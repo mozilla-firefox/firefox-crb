@@ -460,7 +460,7 @@ add_task(async function test_checkForAddons_updatesWithAddons() {
 });
 
 /**
- * Tests that adjustForChromiumUpdateService works as expected.
+ * Tests that forceChromiumUpdate and preferChromiumUpdateURL work as expected.
  */
 add_task(
   {
@@ -488,17 +488,29 @@ add_task(
     // should happen.
     try {
       let addons = structuredClone(defaultAddons);
-      await installManager.adjustForChromiumUpdateService(addons);
+      await installManager.preferChromiumUpdateURL(addons[0]);
       Assert.equal(addons[0].URL, "http://default/path");
       Assert.equal(addons[0].mirrorURLs.length, 0);
       Assert.equal(addons[0].version, "4.10.1000.0");
       Assert.equal(addons[0].hashFunction, "sha256");
       Assert.equal(addons[0].hashValue, "defaultHash");
     } catch (e) {
-      Assert.ok(false, "adjustForChromiumUpdateService should succeed");
+      Assert.ok(false, "preferChromiumUpdateURL should succeed");
     }
 
     setPluginKey(GMPPrefs.KEY_PLUGIN_ALLOW_CHROMIUM_UPDATE, true);
+
+    // Allowed but not forced, should not contact the service to force an update.
+    {
+      let addons = structuredClone(defaultAddons);
+      let myRequest = new mockRequest(200, "");
+      myRequest.responseURL = "http://new/path_4.10.1000.0/bin";
+      await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
+        installManager.forceChromiumUpdate(addons[0])
+      );
+      Assert.ok(!myRequest._url, "Should not contact the service");
+      Assert.equal(addons[0].URL, "http://default/path");
+    }
 
     // Different URL for same version, should prefer new URL.
     try {
@@ -506,7 +518,7 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1000.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.preferChromiumUpdateURL(addons[0])
       );
       Assert.equal(addons[0].URL, "http://new/path_4.10.1000.0/bin");
       Assert.equal(addons[0].mirrorURLs.length, 1);
@@ -515,7 +527,7 @@ add_task(
       Assert.equal(addons[0].hashFunction, "sha256");
       Assert.equal(addons[0].hashValue, "defaultHash");
     } catch (e) {
-      Assert.ok(false, "adjustForChromiumUpdateService should succeed");
+      Assert.ok(false, "preferChromiumUpdateURL should succeed");
     }
 
     // Malformed URL, should prefer old URL.
@@ -524,7 +536,7 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path4.10.1000.0";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.preferChromiumUpdateURL(addons[0])
       );
       Assert.equal(addons[0].URL, "http://default/path");
       Assert.equal(addons[0].mirrorURLs.length, 0);
@@ -532,7 +544,7 @@ add_task(
       Assert.equal(addons[0].hashFunction, "sha256");
       Assert.equal(addons[0].hashValue, "defaultHash");
     } catch (e) {
-      Assert.ok(false, "adjustForChromiumUpdateService should succeed");
+      Assert.ok(false, "preferChromiumUpdateURL should succeed");
     }
 
     // Different URL for different version, should prefer old URL.
@@ -541,7 +553,7 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1100.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.preferChromiumUpdateURL(addons[0])
       );
       Assert.equal(addons[0].URL, "http://default/path");
       Assert.equal(addons[0].mirrorURLs.length, 0);
@@ -549,7 +561,7 @@ add_task(
       Assert.equal(addons[0].hashFunction, "sha256");
       Assert.equal(addons[0].hashValue, "defaultHash");
     } catch (e) {
-      Assert.ok(false, "adjustForChromiumUpdateService should succeed");
+      Assert.ok(false, "preferChromiumUpdateURL should succeed");
     }
 
     // URL is already a mirror, should promote mirror and demote old URL.
@@ -562,7 +574,7 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1000.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.preferChromiumUpdateURL(addons[0])
       );
       Assert.equal(addons[0].URL, "http://new/path_4.10.1000.0/bin");
       Assert.equal(addons[0].mirrorURLs.length, 2);
@@ -572,7 +584,7 @@ add_task(
       Assert.equal(addons[0].hashFunction, "sha256");
       Assert.equal(addons[0].hashValue, "defaultHash");
     } catch (e) {
-      Assert.ok(false, "adjustForChromiumUpdateService should succeed");
+      Assert.ok(false, "preferChromiumUpdateURL should succeed");
     }
 
     setPluginKey(GMPPrefs.KEY_PLUGIN_FORCE_CHROMIUM_UPDATE, true);
@@ -583,7 +595,7 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1100.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.forceChromiumUpdate(addons[0])
       );
       Assert.equal(addons[0].URL, "http://new/path_4.10.1100.0/bin");
       Assert.equal(addons[0].mirrorURLs.length, 0);
@@ -591,7 +603,7 @@ add_task(
       Assert.equal(addons[0].hashFunction, undefined);
       Assert.equal(addons[0].hashValue, undefined);
     } catch (e) {
-      Assert.ok(false, "adjustForChromiumUpdateService should succeed");
+      Assert.ok(false, "forceChromiumUpdate should succeed");
     }
 
     setPluginKey(GMPPrefs.KEY_PLUGIN_ALLOW_CHROMIUM_UPDATE, false);

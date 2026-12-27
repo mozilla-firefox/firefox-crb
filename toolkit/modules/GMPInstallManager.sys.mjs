@@ -369,131 +369,144 @@ GMPInstallManager.prototype = {
       log.info("Failed to force addons: " + err);
     }
 
-    // Now let's check the addons that we are configured to override to go
-    // directly to the Chromium component update service.
-    await this.adjustForChromiumUpdateService(addons);
+    // Now let's check the addons that we are forced to update directly from the
+    // Chromium component update service, since it decides the version. For the
+    // others, installAddon asks the service for its preferred URL.
+    for (let gmpAddon of addons) {
+      await this.forceChromiumUpdate(gmpAddon);
+    }
 
     this._deferred.resolve({ addons });
     delete this._deferred;
     return deferredPromise;
   },
   /**
-   * Adjusts addon records based on the Chromium update service, if applicable.
-   * If not allowed for an addon, there is no change. If allowed but not forced,
-   * it will prefer the URL returned by the Chromium update service if and only
-   * if the version matches that from the balrog service. If allowed and forced,
-   * it will always use the Chromium update service URL and ignores the version
-   * and hash restrictions from balrog.
+   * Asks the Chromium update service which URL and version to use for an addon.
    *
-   * @param addons
-   *        Array of GMPAddon to potentially adjust.
+   * @param {GMPAddon} gmpAddon
+   * @returns {Promise<?{url: string, version: string}>}
+   *          Null if the service did not give us a usable URL.
    */
-  async adjustForChromiumUpdateService(addons) {
-    let log = getScopedLogger("GMPInstallManager.checkForAddons");
-    for (let gmpAddon of addons) {
-      try {
-        const forced = GMPPrefs.getBool(
-          GMPPrefs.KEY_PLUGIN_FORCE_CHROMIUM_UPDATE,
-          false,
-          gmpAddon.id
-        );
-        const allowed = GMPPrefs.getBool(
-          GMPPrefs.KEY_PLUGIN_ALLOW_CHROMIUM_UPDATE,
-          false,
-          gmpAddon.id
-        );
-        if (!allowed && !forced) {
-          continue;
-        }
-
-        const guid = GMPPrefs.getString(
-          GMPPrefs.KEY_PLUGIN_CHROMIUM_GUID,
-          "",
-          gmpAddon.id
-        );
-        if (guid === "") {
-          log.warn("Skipping chromium update, missing GUID for ", gmpAddon.id);
-          continue;
-        }
-
-        const params = GMPUtils._getChromiumUpdateParameters(gmpAddon);
-        const serviceUrl = GMPPrefs.getString(
-          GMPPrefs.KEY_CHROMIUM_UPDATE_URL,
-          ""
-        );
-        const redirectUrl = await redirectChromiumUpdateService(
-          serviceUrl.replace("%GUID%", guid) + params
-        );
-        const versionMatch = redirectUrl.match(/_(\d+\.\d+\.\d+\.\d+)\//);
-        if (!versionMatch || versionMatch.length !== 2) {
-          log.warn(
-            "Skipping chromium update, no version from URL: ",
-            redirectUrl
-          );
-          continue;
-        }
-
-        const version = versionMatch[1];
-        if (forced) {
-          // With a forced update, we just use whatever URL/version the
-          // service gives us.
-          gmpAddon.mirrorURLs = [];
-          gmpAddon.version = version;
-          gmpAddon.forcedChromiumUpdate = true;
-
-          // Delete these properties to avoid verifying the addon against our
-          // balrog configuration, which may or may not match.
-          delete gmpAddon.size;
-          delete gmpAddon.hashValue;
-          delete gmpAddon.hashFunction;
-        } else {
-          // While we prefer the URL given by the Chromium update service,
-          // the version must match what we were provisioned with on balrog.
-          if (gmpAddon.version !== version) {
-            log.warn(
-              "Skipping chromium update, expected version " +
-                gmpAddon.version +
-                ", got " +
-                version
-            );
-            continue;
-          }
-
-          // If the preferred URL is in the mirror list, make sure we remove
-          // it instead of trying twice.
-          gmpAddon.mirrorURLs = gmpAddon.mirrorURLs.filter(
-            url => url !== redirectUrl
-          );
-
-          // Only add the default URL to the mirror list if it is different
-          // from what the Chromium service gave us.
-          if (gmpAddon.URL !== redirectUrl) {
-            gmpAddon.mirrorURLs.unshift(gmpAddon.URL);
-          }
-        }
-
-        // Note that if we only prefer the Chromium update service URL but
-        // we aren't forcing it, we still verify the hash from balrog which
-        // makes this safe.
-        gmpAddon.URL = redirectUrl;
-
-        log.info(
-          "Downloading " +
-            gmpAddon.id +
-            " version " +
-            version +
-            " from chromium update " +
-            redirectUrl
-        );
-      } catch (err) {
-        log.info(
-          "Failed to switch addon " +
-            gmpAddon.id +
-            " to Chromium update service: " +
-            err
-        );
+  async _queryChromiumUpdateService(gmpAddon) {
+    let log = getScopedLogger("GMPInstallManager._queryChromiumUpdateService");
+    try {
+      const guid = GMPPrefs.getString(
+        GMPPrefs.KEY_PLUGIN_CHROMIUM_GUID,
+        "",
+        gmpAddon.id
+      );
+      if (guid === "") {
+        log.warn("Skipping chromium update, missing GUID for ", gmpAddon.id);
+        return null;
       }
+
+      const params = GMPUtils._getChromiumUpdateParameters(gmpAddon);
+      const serviceUrl = GMPPrefs.getString(
+        GMPPrefs.KEY_CHROMIUM_UPDATE_URL,
+        ""
+      );
+      const url = await redirectChromiumUpdateService(
+        serviceUrl.replace("%GUID%", guid) + params
+      );
+      const versionMatch = url.match(/_(\d+\.\d+\.\d+\.\d+)\//);
+      if (!versionMatch || versionMatch.length !== 2) {
+        log.warn("Skipping chromium update, no version from URL: ", url);
+        return null;
+      }
+
+      const version = versionMatch[1];
+      log.info(
+        `Chromium update service has ${gmpAddon.id} version ${version} at ${url}`
+      );
+      return { url, version };
+    } catch (err) {
+      log.info(
+        `Failed to query Chromium update service for ${gmpAddon.id}: ${err}`
+      );
+      return null;
     }
+  },
+  /**
+   * If forced for an addon, always use the URL and version returned by the
+   * Chromium update service, and ignore the version and hash restrictions from
+   * balrog.
+   *
+   * @param {GMPAddon} gmpAddon
+   *        The addon to potentially adjust.
+   */
+  async forceChromiumUpdate(gmpAddon) {
+    if (
+      !GMPPrefs.getBool(
+        GMPPrefs.KEY_PLUGIN_FORCE_CHROMIUM_UPDATE,
+        false,
+        gmpAddon.id
+      )
+    ) {
+      return;
+    }
+
+    const update = await this._queryChromiumUpdateService(gmpAddon);
+    if (!update) {
+      return;
+    }
+
+    gmpAddon.URL = update.url;
+    gmpAddon.mirrorURLs = [];
+    gmpAddon.version = update.version;
+    gmpAddon.forcedChromiumUpdate = true;
+
+    // Delete these properties to avoid verifying the addon against our
+    // balrog configuration, which may or may not match.
+    delete gmpAddon.size;
+    delete gmpAddon.hashValue;
+    delete gmpAddon.hashFunction;
+  },
+  /**
+   * If allowed but not forced for an addon, prefer the URL returned by the
+   * Chromium update service if and only if the version matches that from the
+   * balrog service. We still verify the hash from balrog which makes this safe.
+   *
+   * @param {GMPAddon} gmpAddon
+   *        The addon to potentially adjust.
+   */
+  async preferChromiumUpdateURL(gmpAddon) {
+    let log = getScopedLogger("GMPInstallManager.preferChromiumUpdateURL");
+    const forced = GMPPrefs.getBool(
+      GMPPrefs.KEY_PLUGIN_FORCE_CHROMIUM_UPDATE,
+      false,
+      gmpAddon.id
+    );
+    const allowed = GMPPrefs.getBool(
+      GMPPrefs.KEY_PLUGIN_ALLOW_CHROMIUM_UPDATE,
+      false,
+      gmpAddon.id
+    );
+    if (forced || !allowed) {
+      return;
+    }
+
+    const update = await this._queryChromiumUpdateService(gmpAddon);
+    if (!update) {
+      return;
+    }
+
+    if (gmpAddon.version !== update.version) {
+      log.warn(
+        `Skipping chromium update, expected version ${gmpAddon.version}, got ${update.version}`
+      );
+      return;
+    }
+
+    // If the preferred URL is in the mirror list, make sure we remove
+    // it instead of trying twice.
+    gmpAddon.mirrorURLs = gmpAddon.mirrorURLs.filter(url => url !== update.url);
+
+    // Only add the default URL to the mirror list if it is different
+    // from what the Chromium service gave us.
+    if (gmpAddon.URL !== update.url) {
+      gmpAddon.mirrorURLs.unshift(gmpAddon.URL);
+    }
+    gmpAddon.URL = update.url;
   },
   /**
    * Installs the specified addon and calls a callback when done.
@@ -507,12 +520,13 @@ GMPInstallManager.prototype = {
    *           type: A string to represent the type of error
    *                 downloaderr, verifyerr or previouserrorencountered
    */
-  installAddon(gmpAddon) {
+  async installAddon(gmpAddon) {
     if (this._deferred) {
       let log = getScopedLogger("GMPInstallManager.installAddon");
       log.error("previous error encountered");
       return Promise.reject({ type: "previouserrorencountered" });
     }
+    await this.preferChromiumUpdateURL(gmpAddon);
     this.gmpDownloader = new GMPDownloader(gmpAddon);
     return this.gmpDownloader.start();
   },
