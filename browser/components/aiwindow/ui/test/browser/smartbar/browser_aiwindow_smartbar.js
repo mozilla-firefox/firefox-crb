@@ -10,10 +10,6 @@
 
 "use strict";
 
-add_setup(async function () {
-  stubKeywordIntentEngine();
-});
-
 describe("Smartbar in the Smart Window", () => {
   const page = useSharedAIWindow();
   let aiWindow;
