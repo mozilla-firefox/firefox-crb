@@ -531,7 +531,22 @@ void main() {
         output_color = output_color.rrrr;
     }
 
+#ifdef WR_QUAD_PATTERN_TRANSFORMS_COLOR
     oFragColor = output_color;
+#else
+    #if defined(WR_QUAD_LINEAR_TEXTURE_MODE) && !defined(SWGL)
+    if (v_flags.x == WR_QUAD_LINEAR_TEXTURE_MODE) {
+        // The sampled picture is already linear. Pass it through to a linear
+        // target, or encode it at the boundary of a legacy picture.
+        if (uColorTransform != COLOR_TRANSFORM_SRGB_TO_LINEAR) {
+            output_color = encode_premultiplied_linear(output_color);
+        }
+        oFragColor = output_color;
+        return;
+    }
+    #endif
+    write_output(output_color);
+#endif
 }
 
 #endif

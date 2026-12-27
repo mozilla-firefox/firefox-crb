@@ -5,6 +5,7 @@
 use api::{ColorF, ImageBufferKind, YuvFormat, YuvRangedColorSpace};
 use api::units::*;
 
+use crate::composite::OutputColor;
 use crate::pattern::{Pattern, PatternBuilder, PatternBuilderState, PatternKind, PatternShaderInput, PatternTextureInput};
 use crate::render_task_graph::RenderTaskId;
 use crate::renderer::BlendMode;
@@ -146,6 +147,8 @@ pub struct YuvPattern {
     pub format: YuvFormat,
     pub color_space: YuvRangedColorSpace,
     pub channel_bit_depth: u32,
+    /// Set for HDR10 video, which gets converted for this output.
+    pub hdr10: Option<OutputColor>,
     /// Texture target the planes are sampled from. Selects the matching
     /// ps_quad_yuv shader variant (TEXTURE_2D / RECT / EXTERNAL / EXTERNAL_BT709).
     pub sampler_kind: ImageBufferKind,
@@ -160,6 +163,12 @@ impl PatternBuilder for YuvPattern {
         let mat = YuvColorMatrix::new(self.channel_bit_depth, self.color_space, self.format);
         let m = &mat.rgb_from_debiased_ycbcr;
 
+        let (hdr10_mode, sdr_white_nits) = match self.hdr10 {
+            None => (0, 0.0),
+            Some(OutputColor { tone_map_hdr: false, sdr_white_nits }) => (1, sdr_white_nits),
+            Some(OutputColor { tone_map_hdr: true, sdr_white_nits }) => (2, sdr_white_nits),
+        };
+
         // See fetch_yuv_quad_data in ps_quad_yuv.glsl.
         let mut writer = state.frame_gpu_data.f32.write_blocks(6);
         writer.push_render_task(self.planes[1]);
@@ -171,8 +180,8 @@ impl PatternBuilder for YuvPattern {
             pack_as_float(self.format as u32),
         ]);
         writer.push_one([m[0][0], m[0][1], m[0][2], pack_as_float(mat.rescale_factor as u32)]);
-        writer.push_one([m[1][0], m[1][1], m[1][2], 0.0]);
-        writer.push_one([m[2][0], m[2][1], m[2][2], 0.0]);
+        writer.push_one([m[1][0], m[1][1], m[1][2], pack_as_float(hdr10_mode)]);
+        writer.push_one([m[2][0], m[2][1], m[2][2], sdr_white_nits]);
         let addr = writer.finish();
 
         Pattern {
