@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<title>OffscreenCanvas WebGL contexts can be created in a worker while the main thread is blocked</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-getcontext">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script id="worker" type="text/worker">
+const CREATED = 1;
+const UNSUPPORTED = 2;
+
+self.onmessage = ({ data: { type, state } }) => {
+  // The main thread is blocked once it changes this.
+  while (Atomics.load(state, 0) == 0);
+
+  const ctx = new OffscreenCanvas(16, 16).getContext(type);
+  if (ctx) {
+    ctx.clear(ctx.COLOR_BUFFER_BIT);
+    ctx.finish();
+  }
+  Atomics.store(state, 1, ctx ? CREATED : UNSUPPORTED);
+};
+self.postMessage("ready");
+</script>
+<script>
+const CREATED = 1;
+const UNSUPPORTED = 2;
+
+for (const type of ["webgl", "webgl2"]) {
+  promise_test(async t => {
+    const url = URL.createObjectURL(
+      new Blob([document.getElementById("worker").textContent]));
+    const worker = new Worker(url);
+    t.add_cleanup(() => worker.terminate());
+    await new Promise(resolve => { worker.onmessage = resolve; });
+
+    const state = new Int32Array(new SharedArrayBuffer(8));
+    worker.postMessage({ type, state });
+
+    Atomics.store(state, 0, 1);
+    const end = performance.now() + 3000;
+    while (Atomics.load(state, 1) == 0 && performance.now() < end);
+
+    const result = Atomics.load(state, 1);
+    assert_implements_optional(result != UNSUPPORTED, `${type} is not supported`);
+    assert_equals(result, CREATED, "context was created");
+  }, `${type} context`);
+}
+</script>

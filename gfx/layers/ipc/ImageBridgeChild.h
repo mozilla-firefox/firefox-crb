@@ -182,6 +182,11 @@ class ImageBridgeChild final : public PImageBridgeChild,
    */
   void SyncWithCompositor(const Maybe<CompositableHandle>& aHandle);
 
+  /**
+   * Can be called from any thread.
+   */
+  void InitCanvasManager(Endpoint<gfx::PCanvasManagerParent>&& aEndpoint);
+
   already_AddRefed<PTextureChild> AllocPTextureChild(
       const SurfaceDescriptor& aSharedData, ReadLockDescriptor& aReadLock,
       const LayersBackend& aLayersBackend, const TextureFlags& aFlags,

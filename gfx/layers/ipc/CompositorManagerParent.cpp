@@ -12,6 +12,7 @@
 #include "mozilla/layers/CompositorBridgeParent.h"
 #include "mozilla/layers/CompositorThread.h"
 #include "mozilla/layers/ContentCompositorBridgeParent.h"
+#include "mozilla/layers/ImageBridgeParent.h"
 #include "mozilla/layers/LayerTreeLog.h"
 #include "mozilla/layers/RemoteTextureMap.h"
 #include "mozilla/layers/SharedSurfacesParent.h"
@@ -151,6 +152,16 @@ void CompositorManagerParent::BindComplete(bool aIsRoot) {
   }
 
   MOZ_RELEASE_ASSERT(sManagers.try_emplace(mNamespace, this).second);
+
+  // PImageBridgeParent is always bound first.
+  mCompositorThreadHolder->GetCompositorThread()->Dispatch(
+      NS_NewRunnableFunction(
+          "CompositorManagerParent::BindComplete", [self = RefPtr{this}]() {
+            if (RefPtr<ImageBridgeParent> bridge =
+                    ImageBridgeParent::GetInstance(self->OtherChildID())) {
+              bridge->SetCompositorManager(self);
+            }
+          }));
 }
 
 void CompositorManagerParent::ActorDestroy(ActorDestroyReason aReason) {

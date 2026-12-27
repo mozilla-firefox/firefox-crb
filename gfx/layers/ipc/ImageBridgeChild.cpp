@@ -950,6 +950,25 @@ bool ImageBridgeChild::CanPostTask() const {
   return !mDestroyed;
 }
 
+void ImageBridgeChild::InitCanvasManager(
+    Endpoint<gfx::PCanvasManagerParent>&& aEndpoint) {
+  if (!InImageBridgeChildThread()) {
+    if (!CanPostTask()) {
+      return;
+    }
+
+    GetThread()->Dispatch(
+        NewRunnableMethod<Endpoint<gfx::PCanvasManagerParent>&&>(
+            "ImageBridgeChild::InitCanvasManager", this,
+            &ImageBridgeChild::InitCanvasManager, std::move(aEndpoint)));
+    return;
+  }
+
+  if (CanSend()) {
+    SendInitCanvasManager(std::move(aEndpoint));
+  }
+}
+
 void ImageBridgeChild::ReleaseCompositable(const CompositableHandle& aHandle) {
   if (!InImageBridgeChildThread()) {
     // If we can't post a task, then we definitely cannot send, so there's
