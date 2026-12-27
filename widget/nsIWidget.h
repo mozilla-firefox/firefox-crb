@@ -977,10 +977,11 @@ class nsIWidget : public nsSupportsWeakReference {
   }
 
   /**
-   * Whether the screen which the widget is on can display HDR content. Called
-   * on the render thread when there is no GPU process.
+   * The brightest color the screen which the widget is on can display, as a
+   * multiple of SDR white, or zero if it can't display HDR content. Called on
+   * the render thread when there is no GPU process.
    */
-  virtual bool IsScreenHDR() { return false; }
+  virtual float ScreenHDRHeadroom() { return 0.0f; }
 
   /**
    * Set the native background color for this widget.

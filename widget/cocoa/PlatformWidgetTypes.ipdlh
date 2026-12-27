@@ -14,7 +14,7 @@ struct CocoaCompositorWidgetInitData
 {
   LayoutDeviceIntSize clientSize;
   Endpoint<PNativeLayerRemoteChild> childEndpoint;
-  bool isScreenHDR;
+  float screenHDRHeadroom;
 };
 
 union CompositorWidgetInitData

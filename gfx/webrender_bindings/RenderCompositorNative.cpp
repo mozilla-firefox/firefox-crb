@@ -138,7 +138,10 @@ bool RenderCompositorNative::ShouldUseNativeCompositor() {
 void RenderCompositorNative::GetWindowProperties(
     WindowProperties* aProperties) {
   RenderCompositor::GetWindowProperties(aProperties);
-  aProperties->supports_hdr_output = mWidget->IsScreenHDR();
+  const float headroom = mWidget->ScreenHDRHeadroom();
+  aProperties->supports_hdr_output = headroom > 0.0f;
+  // Extended range tiles map the PQ reference white of 203 nits to SDR white.
+  aProperties->max_output_nits = 203.0f * headroom;
 }
 
 void RenderCompositorNative::GetCompositorCapabilities(

@@ -50,7 +50,8 @@ class HeadlessCompositorWidgetParent final : public PCompositorWidgetParent,
 #endif
 
 #ifdef MOZ_WIDGET_COCOA
-  mozilla::ipc::IPCResult RecvNotifyScreenHDRChanged(const bool&) override {
+  mozilla::ipc::IPCResult RecvNotifyScreenHDRHeadroomChanged(
+      const float&) override {
     return IPC_OK();
   }
 #endif
