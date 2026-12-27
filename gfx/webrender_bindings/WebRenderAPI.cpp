@@ -1718,12 +1718,13 @@ void DisplayListBuilder::PushP010Image(
     wr::ImageKey aImageChannel1, wr::WrColorDepth aColorDepth,
     wr::WrYuvColorSpace aColorSpace, wr::WrColorRange aColorRange,
     wr::ImageRendering aRendering, bool aPreferCompositorSurface,
-    bool aSupportsExternalCompositing, bool aIsHDR10) {
+    bool aSupportsExternalCompositing, bool aIsHDR10, uint16_t aHDRPeakNits) {
   wr_dp_push_yuv_P010_image(mWrState, aBounds, aClip, aIsBackfaceVisible,
                             &mCurrentSpaceAndClipChain, aImageChannel0,
                             aImageChannel1, aColorDepth, aColorSpace,
                             aColorRange, aRendering, aPreferCompositorSurface,
-                            aSupportsExternalCompositing, aIsHDR10);
+                            aSupportsExternalCompositing, aIsHDR10,
+                            aHDRPeakNits);
 }
 
 void DisplayListBuilder::PushNV16Image(

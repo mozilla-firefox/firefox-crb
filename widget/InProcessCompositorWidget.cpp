@@ -106,9 +106,9 @@ LayoutDeviceIntSize InProcessCompositorWidget::GetClientSize() {
   return mWidget->GetClientSize();
 }
 
-bool InProcessCompositorWidget::IsScreenHDR() {
+float InProcessCompositorWidget::ScreenHDRHeadroom() {
   CheckWidgetSanity();
-  return mWidget->IsScreenHDR();
+  return mWidget->ScreenHDRHeadroom();
 }
 
 uint32_t InProcessCompositorWidget::GetGLFrameBufferFormat() {

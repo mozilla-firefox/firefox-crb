@@ -5,8 +5,9 @@
 #ifndef mozilla_widget_CocoaCompositorWidget_h
 #define mozilla_widget_CocoaCompositorWidget_h
 
+#include <atomic>
+
 #include "CompositorWidget.h"
-#include "mozilla/Atomics.h"
 #include "mozilla/ipc/Endpoint.h"
 #include "mozilla/layers/NativeLayer.h"
 
@@ -40,15 +41,17 @@ class CocoaCompositorWidget : public CompositorWidget {
 
   void NotifyClientSizeChanged(const LayoutDeviceIntSize& aClientSize);
 
-  bool IsScreenHDR() override { return mIsScreenHDR; }
-  void NotifyScreenHDRChanged(bool aIsHDR) { mIsScreenHDR = aIsHDR; }
+  float ScreenHDRHeadroom() override { return mScreenHDRHeadroom; }
+  void NotifyScreenHDRHeadroomChanged(float aHeadroom) {
+    mScreenHDRHeadroom = aHeadroom;
+  }
 
   CocoaCompositorWidget* AsCocoa() override { return this; }
 
  protected:
   LayoutDeviceIntSize mClientSize;
   // Written on the compositor thread and read on the render thread.
-  Atomic<bool> mIsScreenHDR{false};
+  std::atomic<float> mScreenHDRHeadroom{0.0f};
   ipc::Endpoint<mozilla::layers::PNativeLayerRemoteChild> mChildEndpoint;
 
  private:

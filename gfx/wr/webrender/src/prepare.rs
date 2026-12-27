@@ -262,9 +262,9 @@ fn hdr10_output(
     } else if config.hdr10_video_extended_range && frame_context.has_hdr_content {
         // Native tiles encode SDR white as 1.0, so map the PQ reference white
         // of 203 nits to it.
-        Some(OutputColor { sdr_white_nits: 203.0, tone_map_hdr: false })
+        Some(OutputColor { sdr_white_nits: 203.0, ..config.output_color })
     } else if config.hdr10_video_tone_mapping {
-        Some(OutputColor { tone_map_hdr: true, ..config.output_color })
+        Some(OutputColor { hdr_headroom: None, ..config.output_color })
     } else if frame_context.has_hdr_content || config.hdr10_video_extended_range {
         Some(config.output_color)
     } else {
@@ -733,6 +733,7 @@ fn prepare_prim_for_render(
                 color_space: yuv_image_data.color_space.with_range(yuv_image_data.color_range),
                 channel_bit_depth: yuv_image_data.color_depth.bit_depth(),
                 hdr10: hdr10_output(frame_context, common_data.flags),
+                hdr_peak_nits: yuv_image_data.hdr_peak_nits,
                 sampler_kind,
             };
 

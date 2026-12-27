@@ -1824,6 +1824,30 @@ impl DisplayListBuilder {
         color_range: di::ColorRange,
         image_rendering: di::ImageRendering,
     ) {
+        self.push_yuv_image_with_hdr_peak(
+            common,
+            bounds,
+            yuv_data,
+            color_depth,
+            color_space,
+            color_range,
+            image_rendering,
+            0,
+        );
+    }
+
+    /// Like `push_yuv_image`, with the peak luminance of HDR10 content.
+    pub fn push_yuv_image_with_hdr_peak(
+        &mut self,
+        common: &di::CommonItemProperties,
+        bounds: LayoutRect,
+        yuv_data: di::YuvData,
+        color_depth: ColorDepth,
+        color_space: di::YuvColorSpace,
+        color_range: di::ColorRange,
+        image_rendering: di::ImageRendering,
+        hdr_peak_nits: u16,
+    ) {
         let (common, offset) = self.normalize_common(common);
         let bounds = self.shift_rect(bounds, offset);
 
@@ -1838,6 +1862,7 @@ impl DisplayListBuilder {
                 color_space,
                 color_range,
                 image_rendering,
+                hdr_peak_nits,
             },
         );
 

@@ -4,6 +4,8 @@
 
 #include "DecoderData.h"
 
+#include <algorithm>
+
 #include "Adts.h"
 #include "AnnexB.h"
 #include "BufferReader.h"
@@ -401,8 +403,10 @@ MediaResult MP4VideoInfo::Update(const Mp4parseTrackInfo* track,
       hdr.mContentLightLevel = Some(gfx::ContentLightLevel{
           cll.max_content_light_level, cll.max_pic_average_light_level});
     } else {
-      // Provide defaults.
-      hdr.mContentLightLevel = Some(gfx::ContentLightLevel{1000, 400});
+      // Provide defaults, without overriding the mastering display's peak.
+      const uint16_t peak = static_cast<uint16_t>(
+          std::min(hdr.mSmpte2086->maxLuminance, 65535.0f));
+      hdr.mContentLightLevel = Some(gfx::ContentLightLevel{peak, 400});
     }
     mHDRMetadata = Some(hdr);
   }

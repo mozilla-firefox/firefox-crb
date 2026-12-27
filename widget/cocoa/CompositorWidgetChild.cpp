@@ -39,8 +39,8 @@ void CompositorWidgetChild::NotifyClientSizeChanged(
   (void)SendNotifyClientSizeChanged(aClientSize);
 }
 
-void CompositorWidgetChild::NotifyScreenHDRChanged(bool aIsHDR) {
-  (void)SendNotifyScreenHDRChanged(aIsHDR);
+void CompositorWidgetChild::NotifyScreenHDRHeadroomChanged(float aHeadroom) {
+  (void)SendNotifyScreenHDRHeadroomChanged(aHeadroom);
 }
 
 }  // namespace widget

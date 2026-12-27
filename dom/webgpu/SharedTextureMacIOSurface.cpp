@@ -97,7 +97,7 @@ SharedTextureMacIOSurface::ToSurfaceDescriptor() {
   return Some(layers::SurfaceDescriptorMacIOSurface(
       mSurface->GetIOSurfaceID(), !mSurface->HasAlpha(),
       mSurface->GetYUVColorSpace(), mSurface->GetTransferFunction(),
-      Some(mFencesHolderId)));
+      /* hdrMetadata */ Nothing(), Some(mFencesHolderId)));
 }
 
 FrontBufferSnapshot SharedTextureMacIOSurface::GetSnapshot() {
