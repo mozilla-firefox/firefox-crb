@@ -1053,7 +1053,13 @@ void nsJXLDecoder::FlushPartialFrame() {
   }
 
   mCurrentPipe->ResetToFirstRow();
-  WritePixelRowsToPipe();
+  // Images which use the original profile are usually lossless, and may be
+  // missing the parts we have not decoded yet. Otherwise the image starts with
+  // a preview of the whole frame, and each flush refines some or all of it.
+  if (WritePixelRowsToPipe() &&
+      !jxl_decoder_get_basic_info(mDecoder.get()).uses_original_profile) {
+    ++mIntermediatePassCount;
+  }
 
   if (Maybe<SurfaceInvalidRect> invalidRect = mCurrentPipe->TakeInvalidRect()) {
     PostInvalidation(invalidRect->mInputSpaceRect,

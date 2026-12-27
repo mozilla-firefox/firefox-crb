@@ -22,6 +22,7 @@ pub struct JxlBasicInfo {
     pub alpha_premultiplied: bool,
     pub is_animated: bool,
     pub num_loops: u32,
+    pub uses_original_profile: bool,
     pub valid: bool,
 }
 
@@ -149,6 +150,7 @@ pub unsafe extern "C" fn jxl_decoder_get_basic_info(decoder: *const JxlApiDecode
         alpha_premultiplied: info.alpha_premultiplied,
         is_animated: info.is_animated,
         num_loops: info.num_loops,
+        uses_original_profile: info.uses_original_profile,
         valid: true,
     }
 }
