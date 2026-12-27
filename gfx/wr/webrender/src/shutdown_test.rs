@@ -87,6 +87,8 @@ fn test_frame_config() -> FrameBuilderConfig {
         enable_dithering: false,
         enable_yuv_overlay_stability: false,
         hdr10_video_compositing: false,
+        hdr10_video_tone_mapping: false,
+        hdr10_video_extended_range: false,
         supports_hdr10_video_overlay: false,
         output_color: Default::default(),
     }

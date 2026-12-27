@@ -157,6 +157,11 @@ class NativeLayer {
   virtual gfx::IntSize GetSize() = 0;
   virtual bool IsOpaque() = 0;
 
+  // Gives the surfaces of this layer a format that can hold extended sRGB
+  // values. Must be called before the first call to NextSurface*. Only
+  // implemented on macOS.
+  virtual void SetExtendedRange() {}
+
   // The location of the layer, in integer device pixels.
   // This is applied to the layer, before the transform is applied.
   virtual void SetPosition(const gfx::IntPoint& aPosition) = 0;

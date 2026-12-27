@@ -75,6 +75,38 @@ ScreenHelperCocoa::~ScreenHelperCocoa() {
   NS_OBJC_END_TRY_IGNORE_BLOCK;
 }
 
+static uint32_t PixelDepthForScreen(NSScreen* aScreen) {
+  uint32_t pixelDepth = 0;
+  const NSWindowDepth* depths = [aScreen supportedWindowDepths];
+  for (size_t d = 0; NSWindowDepth depth = depths[d]; d++) {
+    uint32_t bpp = NSBitsPerPixelFromDepth(depth);
+    if (bpp > pixelDepth) {
+      pixelDepth = bpp;
+    }
+  }
+  return pixelDepth;
+}
+
+/* static */
+bool ScreenHelperCocoa::IsHDRScreen(NSScreen* aScreen) {
+  // Should we treat this as HDR? Based on spec at
+  // https://drafts.csswg.org/mediaqueries-5/#dynamic-range, we'll consider it
+  // HDR if it has pixel depth greater than 24, and if has high peak brightness,
+  // which we measure by checking if it can represent component values greater
+  // than 1.0.
+  //
+  // Also, on HDR screens, users may want to force SDR by setting a different
+  // colorspace, for example by using the "Photography (P3 D65)" preset. In that
+  // case, componentValueMax will be 1.0 and we want to treat the display as
+  // SDR.
+  bool isHDR =
+      PixelDepthForScreen(aScreen) > 24 &&
+      aScreen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0;
+
+  // Double-check HDR against the platform capabilities.
+  return isHDR && nsCocoaFeatures::OnBigSurOrLater();
+}
+
 static already_AddRefed<Screen> MakeScreen(NSScreen* aScreen) {
   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
 
@@ -92,14 +124,7 @@ static already_AddRefed<Screen> MakeScreen(NSScreen* aScreen) {
   // transitioning to an HDR-capable depth when required by a window displayed
   // on the screen. We want to note the maximum capabilities of the screen, so
   // we use the largest depth it offers.
-  uint32_t pixelDepth = 0;
-  const NSWindowDepth* depths = [aScreen supportedWindowDepths];
-  for (size_t d = 0; NSWindowDepth depth = depths[d]; d++) {
-    uint32_t bpp = NSBitsPerPixelFromDepth(depth);
-    if (bpp > pixelDepth) {
-      pixelDepth = bpp;
-    }
-  }
+  uint32_t pixelDepth = PixelDepthForScreen(aScreen);
 
   // But it confuses content if we return too-high a value here. Cap depth with
   // a value that matches what Chrome returns for high bpp screens.
@@ -113,20 +138,7 @@ static already_AddRefed<Screen> MakeScreen(NSScreen* aScreen) {
   CGFloat componentValueMax =
       aScreen.maximumPotentialExtendedDynamicRangeColorComponentValue;
 
-  // Should we treat this as HDR? Based on spec at
-  // https://drafts.csswg.org/mediaqueries-5/#dynamic-range, we'll consider it
-  // HDR if it has pixel depth greater than 24, and if has high peak brightness,
-  // which we measure by checking if it can represent component values greater
-  // than 1.0.
-  //
-  // Also, on HDR screens, users may want to force SDR by setting a different
-  // colorspace, for example by using the "Photography (P3 D65)" preset. In that
-  // case, componentValueMax will be 1.0 and we want to treat the display as
-  // SDR.
-  bool isHDR = pixelDepth > 24 && componentValueMax > 1.0;
-
-  // Double-check HDR against the platform capabilities.
-  isHDR &= nsCocoaFeatures::OnBigSurOrLater();
+  bool isHDR = ScreenHelperCocoa::IsHDRScreen(aScreen);
 
   float dpi = 96.0f;
   // Cocoa doesn't give us real luminance values in cd/m^2, so we use relative

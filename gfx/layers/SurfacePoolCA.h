@@ -70,7 +70,8 @@ class SurfacePoolCA final : public SurfacePool {
   // Get an existing surface of aSize from the pool or create a new surface.
   // The returned surface is guaranteed not to be in use by the window server.
   CFTypeRefPtr<IOSurfaceRef> ObtainSurfaceFromPool(const gfx::IntSize& aSize,
-                                                   gl::GLContext* aGL);
+                                                   gl::GLContext* aGL,
+                                                   bool aExtendedRange);
 
   // Place a surface that was previously obtained from this pool back into the
   // pool. aSurface may or may not be in use by the window server.
@@ -117,7 +118,8 @@ class SurfacePoolCA final : public SurfacePool {
     void DestroyGLResourcesForContext(gl::GLContext* aGL);
 
     CFTypeRefPtr<IOSurfaceRef> ObtainSurfaceFromPool(const gfx::IntSize& aSize,
-                                                     gl::GLContext* aGL);
+                                                     gl::GLContext* aGL,
+                                                     bool aExtendedRange);
     void ReturnSurfaceToPool(CFTypeRefPtr<IOSurfaceRef> aSurface);
     uint64_t CollectPendingSurfaces(uint64_t aCheckGenerationsUpTo);
     void EnforcePoolSizeLimit();
@@ -140,6 +142,7 @@ class SurfacePoolCA final : public SurfacePool {
       gfx::IntSize mSize;
       CFTypeRefPtr<IOSurfaceRef> mIOSurface;  // non-null
       Maybe<GLResourcesForSurface> mGLResources;
+      bool mExtendedRange = false;  // RGBA16F instead of BGRA8
     };
 
     struct PendingSurfaceEntry {
@@ -160,7 +163,7 @@ class SurfacePoolCA final : public SurfacePool {
 
     bool CanRecycleSurfaceForRequest(const SurfacePoolEntry& aEntry,
                                      const gfx::IntSize& aSize,
-                                     gl::GLContext* aGL);
+                                     gl::GLContext* aGL, bool aExtendedRange);
 
     RefPtr<gl::DepthAndStencilBuffer> GetDepthBufferForSharing(
         gl::GLContext* aGL, const gfx::IntSize& aSize);
@@ -260,7 +263,8 @@ class SurfacePoolHandleCA final : public SurfacePoolHandle {
  public:
   SurfacePoolHandleCA* AsSurfacePoolHandleCA() override { return this; }
   const auto& gl() { return mPoolWrapper->mGL; }
-  CFTypeRefPtr<IOSurfaceRef> ObtainSurfaceFromPool(const gfx::IntSize& aSize);
+  CFTypeRefPtr<IOSurfaceRef> ObtainSurfaceFromPool(const gfx::IntSize& aSize,
+                                                   bool aExtendedRange);
   void ReturnSurfaceToPool(CFTypeRefPtr<IOSurfaceRef> aSurface);
   Maybe<GLuint> GetFramebufferForSurface(CFTypeRefPtr<IOSurfaceRef> aSurface,
                                          bool aNeedsDepthBuffer);
