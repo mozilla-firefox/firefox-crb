@@ -51,8 +51,8 @@ class StorageAccessAPIHelper final {
   // PWindowGlobal::RequestStorageAccess. Runs in the parent process only. For
   // eStorageAccessAPI the grantee is the window itself, for
   // ePrivilegeStorageAccessForOriginAPI it is aTrackingPrincipal, and for
-  // eOpenerAfterUserInteraction the window is the popup and the grant goes to
-  // its opener.
+  // eOpenerAfterUserInteraction the window is a popup and is granted access
+  // under its opener's top-level document.
   [[nodiscard]] static RefPtr<StorageAccessRequestPromise>
   DecideStorageAccessRequestOnParentProcess(
       dom::WindowGlobalParent* aRequester,
