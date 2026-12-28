@@ -2,11 +2,15 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import json
+import os
+import tempfile
 import unittest
 
 from mozunit import main
 
 from mozbuild.frontend.reviewers import (
+    herald_repository,
     herald_reviewers_for_files,
     known_review_groups,
     mots_groups_for_files,
@@ -16,7 +20,7 @@ from mozbuild.frontend.reviewers import (
 )
 
 
-def _rule(name, conditions, reviewers):
+def _rule(name, conditions, reviewers, extra_conditions=None):
     return {
         "id": name,
         "name": name,
@@ -24,7 +28,8 @@ def _rule(name, conditions, reviewers):
         "conditions": [
             {"type": "differential-affected-files", "operator": op, "value": value}
             for op, value in conditions
-        ],
+        ]
+        + (extra_conditions or []),
         "actions": [{"type": "add-reviewers", "reviewers": reviewers}],
     }
 
@@ -38,10 +43,127 @@ def _individual(target, blocking=False):
 
 
 def _groups(rules, relpaths):
-    return herald_reviewers_for_files(rules, relpaths)[0]
+    return herald_reviewers_for_files(rules, relpaths, repository="firefox-autoland")[0]
+
+
+def _repository(*names, operator="is-any-of"):
+    return {"type": "repository", "operator": operator, "value": list(names)}
+
+
+class TestHeraldRepository(unittest.TestCase):
+    def setUp(self):
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        self.topsrcdir = tmpdir.name
+
+    def _arcconfig(self, directory, callsign):
+        os.makedirs(os.path.join(self.topsrcdir, directory), exist_ok=True)
+        with open(os.path.join(self.topsrcdir, directory, ".arcconfig"), "w") as fh:
+            json.dump({"repository.callsign": callsign}, fh)
+
+    def test_firefox(self):
+        self._arcconfig("", "FIREFOXAUTOLAND")
+        self._arcconfig("comm", "THUNDERBIRDDESKTOPMAIN")
+        self.assertEqual(
+            herald_repository(self.topsrcdir, ["browser/a.css", "comm/b.css"]),
+            "firefox-autoland",
+        )
+
+    def test_thunderbird(self):
+        self._arcconfig("", "FIREFOXAUTOLAND")
+        self._arcconfig("comm", "THUNDERBIRDDESKTOPMAIN")
+        self.assertEqual(
+            herald_repository(self.topsrcdir, ["comm/mail/a.css", "comm/mail/b.css"]),
+            "thunderbird-desktop-main",
+        )
+
+    def test_unknown_callsign(self):
+        self._arcconfig("", "SOMETHINGELSE")
+        self.assertIsNone(herald_repository(self.topsrcdir, ["a.css"]))
+
+    def test_missing_arcconfig(self):
+        self.assertIsNone(herald_repository(self.topsrcdir, ["a.css"]))
 
 
 class TestHeraldReviewersForFiles(unittest.TestCase):
+    def test_rule_for_another_repository_ignored(self):
+        rules = {
+            "rules": [
+                _rule(
+                    "thunderbird-css",
+                    [("matches-regexp", r"\.css$")],
+                    [_group("thunderbird-design-reviewers")],
+                    [_repository("comm-central")],
+                ),
+                _rule(
+                    "firefox-css",
+                    [("matches-regexp", r"\.css$")],
+                    [_group("desktop-theme-reviewers", blocking=False)],
+                    [_repository("mozilla-central", "firefox-autoland")],
+                ),
+            ]
+        }
+        self.assertEqual(
+            _groups(rules, ["browser/themes/foo.css"]),
+            {"desktop-theme-reviewers": False},
+        )
+
+    def test_rule_for_autoland_only_applies(self):
+        rules = {
+            "rules": [
+                _rule(
+                    "autoland",
+                    [("matches-regexp", r"\.css$")],
+                    [_group("reviewers")],
+                    [_repository("firefox-autoland")],
+                )
+            ]
+        }
+        self.assertEqual(_groups(rules, ["foo.css"]), {"reviewers": True})
+
+    def test_repository_none_of(self):
+        rules = {
+            "rules": [
+                _rule(
+                    "not-firefox",
+                    [("matches-regexp", r"\.css$")],
+                    [_group("reviewers")],
+                    [_repository("firefox-autoland", operator="is-none-of")],
+                )
+            ]
+        }
+        self.assertEqual(_groups(rules, ["foo.css"]), {})
+
+    def test_thunderbird_paths_are_relative_to_comm(self):
+        rules = {
+            "rules": [
+                _rule(
+                    "thunderbird-build",
+                    [("matches-regexp", "^/python/l10n/tb_fluent_migrations")],
+                    [_group("thunderbird-build-system-reviewers")],
+                    [_repository("thunderbird-desktop-main", "comm-central")],
+                )
+            ]
+        }
+        path = "python/l10n/tb_fluent_migrations/__init__.py"
+        groups, _ = herald_reviewers_for_files(
+            rules, [f"comm/{path}"], repository="thunderbird-desktop-main"
+        )
+        self.assertEqual(groups, {"thunderbird-build-system-reviewers": True})
+        self.assertEqual(_groups(rules, [path]), {})
+
+    def test_comm_prefix_kept_with_firefox_files(self):
+        rules = {
+            "rules": [
+                _rule(
+                    "build",
+                    [("matches-regexp", "^/build/")],
+                    [_group("firefox-build-system-reviewers")],
+                )
+            ]
+        }
+        self.assertEqual(_groups(rules, ["browser/a.css", "comm/build/b.py"]), {})
+
     def test_matches_regexp(self):
         rules = {
             "rules": [
