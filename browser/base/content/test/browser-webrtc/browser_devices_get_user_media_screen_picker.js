@@ -109,6 +109,29 @@ var gTests = [
         "Tabs are preselected on Windows only"
       );
 
+      let control = picker.shadowRoot.querySelector("moz-segmented-control");
+      let deck = picker.shadowRoot.querySelector("named-deck");
+      if (AppConstants.platform == "win") {
+        ok(BrowserTestUtils.isVisible(control), "The source type is shown");
+        is(control.value, "tab", "The tab source type is selected");
+        is(deck.selectedViewName, "tab", "The tab view is shown");
+
+        let windowItem = control.querySelector(
+          "moz-segmented-control-item[value=window]"
+        );
+        EventUtils.synthesizeMouseAtCenter(
+          windowItem,
+          {},
+          dialog._frame.contentWindow
+        );
+        await picker.updateComplete;
+        is(picker.sourceType, "window", "Clicking an item updates sourceType");
+        is(deck.selectedViewName, "window", "The window view is shown");
+      } else {
+        ok(!control, "There is no source type control off Windows");
+        ok(!deck, "There is no source type deck off Windows");
+      }
+
       observerPromise = expectObserverCalled("getUserMedia:response:deny");
       let endedPromise = expectObserverCalled("recording-window-ended");
       await promiseMessage(permissionError, () => {

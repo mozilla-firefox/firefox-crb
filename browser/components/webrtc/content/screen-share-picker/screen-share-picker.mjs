@@ -6,6 +6,12 @@ import { html } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-button.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://global/content/elements/moz-segmented-control.mjs";
+
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
 
 /**
  * Lets the user choose a tab, window or screen to share. Fires
@@ -27,6 +33,47 @@ export class ScreenSharePicker extends MozLitElement {
 
   #onClose() {
     this.dispatchEvent(new CustomEvent("screen-share-picker:close"));
+  }
+
+  #onSourceTypeChange(event) {
+    this.sourceType = event.currentTarget.value;
+  }
+
+  sourceTypeTemplate() {
+    if (AppConstants.platform != "win") {
+      return "";
+    }
+    return html`
+      <moz-segmented-control
+        class="source-type-control"
+        name="source-type"
+        deck="source-type-deck"
+        data-l10n-id="screen-share-picker-source-type"
+        .value=${this.sourceType}
+        @change=${this.#onSourceTypeChange}
+      >
+        <moz-segmented-control-item
+          value="tab"
+          iconsrc="chrome://browser/skin/tabs.svg"
+          data-l10n-id="screen-share-picker-source-type-tab"
+        ></moz-segmented-control-item>
+        <moz-segmented-control-item
+          value="window"
+          iconsrc="chrome://browser/skin/window.svg"
+          data-l10n-id="screen-share-picker-source-type-window"
+        ></moz-segmented-control-item>
+        <moz-segmented-control-item
+          value="screen"
+          iconsrc="chrome://browser/skin/device-desktop.svg"
+          data-l10n-id="screen-share-picker-source-type-screen"
+        ></moz-segmented-control-item>
+      </moz-segmented-control>
+      <named-deck id="source-type-deck" selected-view=${this.sourceType}>
+        <section name="tab"></section>
+        <section name="window"></section>
+        <section name="screen"></section>
+      </named-deck>
+    `;
   }
 
   render() {
@@ -56,6 +103,7 @@ export class ScreenSharePicker extends MozLitElement {
           : ""}
         <p data-l10n-id="screen-share-picker-subheading"></p>
       </header>
+      ${this.sourceTypeTemplate()}
     `;
   }
 }

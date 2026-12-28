@@ -10,4 +10,13 @@ screen-share-picker-heading = Choose what to share with { $host }
 screen-share-picker-subheading = Participants and this site will be able to see what you share.
 screen-share-picker-close-button =
     .aria-label = Close
+# Label for screen reader text for section that contains what a user can select to screen share
+screen-share-picker-source-type =
+    .aria-label = What to share
+screen-share-picker-source-type-tab =
+    .label = { -brand-short-name } tab
+screen-share-picker-source-type-window =
+    .label = Window
+screen-share-picker-source-type-screen =
+    .label = Entire screen
 screen-share-tab-dialog-title = Share Your Screen

@@ -3,10 +3,19 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xlarge);
   position: relative;
   /* The design's 40px padding; there is no --space-xxxlarge token. */
   padding: calc(var(--space-xxlarge) + var(--space-small));
+
+  /* The source type control is only shown on Windows. */
+  @media (-moz-platform: windows) {
+    /* The design's content width; there is no token for it. */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    min-width: 710px;
+  }
 }
 
 header {
@@ -15,6 +24,14 @@ header {
   gap: var(--space-large);
   padding-inline: var(--space-xxlarge);
   text-align: center;
+}
+
+.source-type-control {
+  width: 100%;
+}
+
+.source-type-control > moz-segmented-control-item {
+  flex-basis: 0;
 }
 
 .close-button {
