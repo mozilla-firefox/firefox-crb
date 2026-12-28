@@ -1802,11 +1802,10 @@ class CalleeDesc {
     } table;
     SymbolicAddress builtin_;
   } u;
-  bool funcViaJumpTable_ = false;
 
  public:
   CalleeDesc() = default;
-  static CalleeDesc function(uint32_t funcIndex, bool viaJumpTable = false);
+  static CalleeDesc function(uint32_t funcIndex);
   static CalleeDesc import(uint32_t instanceDataOffset);
   static CalleeDesc wasmTable(const CodeMetadata& codeMeta,
                               const TableDesc& desc, uint32_t tableIndex,
@@ -1818,10 +1817,6 @@ class CalleeDesc {
   uint32_t funcIndex() const {
     MOZ_ASSERT(which_ == Func);
     return u.funcIndex_;
-  }
-  bool funcViaJumpTable() const {
-    MOZ_ASSERT(which_ == Func);
-    return funcViaJumpTable_;
   }
   uint32_t importInstanceDataOffset() const {
     MOZ_ASSERT(which_ == Import);
