@@ -625,12 +625,6 @@ class ContentChild final : public PContentChild,
     return mBrowsingContextFieldEpoch;
   }
 
-  mozilla::ipc::IPCResult RecvOnAllowAccessFor(
-      const MaybeDiscarded<BrowsingContext>& aContext,
-      const nsCString& aTrackingOrigin, uint32_t aCookieBehavior,
-      const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
-          aReason);
-
   mozilla::ipc::IPCResult RecvOnContentBlockingDecision(
       const MaybeDiscarded<BrowsingContext>& aContext,
       const ContentBlockingNotifier::BlockingDecision& aDecision,
