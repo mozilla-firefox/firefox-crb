@@ -36,15 +36,6 @@ struct ParamTraits<mozilla::ContentBlockingNotifier::BlockingDecision>
           mozilla::ContentBlockingNotifier::BlockingDecision::eBlock,
           mozilla::ContentBlockingNotifier::BlockingDecision::eAllow> {};
 
-// StorageAccessAPIHelper::StorageAccessPromptChoices over IPC.
-template <>
-struct ParamTraits<mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices>
-    : public ContiguousEnumSerializerInclusive<
-          mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices,
-          mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices::eAllow,
-          mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices::
-              eAllowAutoGrant> {};
-
 // StorageAccessAPIHelper::StorageAccessRequestResult over IPC.
 template <>
 struct ParamTraits<mozilla::StorageAccessAPIHelper::StorageAccessRequestResult>
