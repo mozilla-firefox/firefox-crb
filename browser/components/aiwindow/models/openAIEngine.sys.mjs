@@ -234,6 +234,7 @@ export class openAIEngine {
             engineId,
             featureId: feature,
             flowId,
+            purpose,
             ...onDeviceOptions,
           },
           null,

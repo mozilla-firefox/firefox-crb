@@ -18,6 +18,7 @@ prefs = [
 ["browser_MemoriesGenerationRunTelemetry.js"]
 ["browser_MemoriesMaintenanceRunTelemetry.js"]
 ["browser_MemoriesManager.js"]
+["browser_MemoriesManager_onDevice.js"]
 ["browser_MemoriesSchedulers.js"]
 ["browser_aitab.js"]
 ["browser_aitab_catalog.js"]

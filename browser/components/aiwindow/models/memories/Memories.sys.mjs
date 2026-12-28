@@ -177,6 +177,16 @@ export async function runSessionMemoryPipeline(
         batchHandled = true;
         break;
       } catch (e) {
+        // On device, stop without skipping the batch, so it's retried by a
+        // later run.
+        if (runsOnDevice(conversation)) {
+          setGenerationRunError(
+            stats,
+            GENERATION_RUN_ERROR_STAGE.GENERATION,
+            e
+          );
+          throw e;
+        }
         if (openAIEngine.isRetryableError(e)) {
           // Transient error: these may be simple rate limiting or budget errors
           // In the event it's just rate limiting, retrying the current batch after 2 minutes to salvage the run
@@ -640,6 +650,10 @@ function normalizeMemoryList(parsed) {
   }
 
   return list.map(sanitizeMemory).filter(Boolean);
+}
+
+function runsOnDevice(conversation) {
+  return conversation.engine?.backend === "on_device";
 }
 
 /**
