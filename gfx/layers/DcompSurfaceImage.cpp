@@ -150,6 +150,8 @@ void DcompSurfaceHandleHost::PushResourceUpdates(
   }
   wr::ImageDescriptor descriptor(mSize, *format,
                                  wr::ToOpacityType(GetFormat()));
+  // WebRender can't draw a DComp surface itself.
+  descriptor.is_drm_source = true;
   // Prefer TextureExternal unless the backend requires TextureRect.
   TextureHost::NativeTexturePolicy policy =
       TextureHost::BackendNativeTexturePolicy(

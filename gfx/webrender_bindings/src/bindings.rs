@@ -1321,6 +1321,7 @@ fn placeholder_frame_builder_config() -> FrameBuilderConfig {
         max_shared_surface_size: 4096,
         enable_dithering: false,
         enable_yuv_overlay_stability: false,
+        enable_external_compositing: true,
     }
 }
 
