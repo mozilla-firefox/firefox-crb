@@ -1219,6 +1219,25 @@ mozilla::ipc::IPCResult Quota::RecvStopIdleMaintenance() {
   return IPC_OK();
 }
 
+mozilla::ipc::IPCResult Quota::RecvFlushAllDirtyOriginInfos() {
+  AssertIsOnBackgroundThread();
+
+  QM_TRY(VerifyIsParentProcessActor(), QM_CUF_AND_IPC_FAIL(this));
+
+  if (QuotaManager::IsShuttingDown()) {
+    return IPC_OK();
+  }
+
+  QuotaManager* quotaManager = QuotaManager::Get();
+  if (!quotaManager) {
+    return IPC_OK();
+  }
+
+  quotaManager->FlushAllDirtyOriginInfos();
+
+  return IPC_OK();
+}
+
 mozilla::ipc::IPCResult Quota::RecvAbortOperationsForProcess(
     const ContentParentId& aContentParentId) {
   AssertIsOnBackgroundThread();

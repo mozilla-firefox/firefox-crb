@@ -174,6 +174,8 @@ class Quota final : public PQuotaParent {
 
   virtual mozilla::ipc::IPCResult RecvStopIdleMaintenance() override;
 
+  virtual mozilla::ipc::IPCResult RecvFlushAllDirtyOriginInfos() override;
+
   virtual mozilla::ipc::IPCResult RecvAbortOperationsForProcess(
       const ContentParentId& aContentParentId) override;
 

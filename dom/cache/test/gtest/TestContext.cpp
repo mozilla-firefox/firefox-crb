@@ -188,8 +188,10 @@ class TestCacheContext : public quota::test::QuotaManagerDependencyFixture {
       auto readyResult = Await(RefPtr<BoolPromise>(ready));
       ASSERT_TRUE(readyResult.IsResolve());
       ASSERT_NO_FATAL_FAILURE(WaitForCondition([&] {
-        PerformOnIOThread(
-            [] { quota::QuotaManager::Get()->FlushDirtyOriginInfos(); });
+        PerformOnIOThread([] {
+          quota::QuotaManager::Get()->FlushDirtyOriginInfos(
+              quota::OriginFlushMode::Quiescent);
+        });
         return !quota::QuotaManager::Get()->TryAcquireWriteLease(
             ContextTestPeer::Metadata(*context));
       }));

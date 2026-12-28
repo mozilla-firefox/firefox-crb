@@ -33,6 +33,7 @@ class OriginDirectoryLock;
 struct OriginMetadata;
 class OriginOperationBase;
 class QuotaManager;
+enum class OriginFlushMode : uint8_t;
 class QuotaRequestBase;
 class QuotaUsageRequestBase;
 class RequestParams;
@@ -80,7 +81,7 @@ RefPtr<ResolvableNormalOriginOp<bool>> CreateTemporaryStorageInitializedOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager);
 
 RefPtr<ResolvableNormalOriginOp<bool>> CreateFlushDirtyOriginInfosOp(
-    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager);
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager, OriginFlushMode aMode);
 
 RefPtr<ResolvableNormalOriginOp<bool>> CreateTemporaryGroupInitializedOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
