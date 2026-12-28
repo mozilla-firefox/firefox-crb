@@ -654,6 +654,7 @@ pub enum BoolParameter {
     Multithreading = 1,
     BatchedUploads = 2,
     DrawCallsForTextureCopy = 3,
+    ExternalCompositing = 4,
 }
 
 /// Integer configuration option.
