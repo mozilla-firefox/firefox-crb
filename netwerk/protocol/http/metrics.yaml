@@ -470,11 +470,12 @@ network:
       path; headers on non-cacheable responses are not counted.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103714
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
     notification_emails:
       - necko@mozilla.com
-    expires: 166
+    expires: 179
 
   no_vary_search_match:
     type: labeled_counter
@@ -489,11 +490,12 @@ network:
       candidates existed but none were equivalent.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103714
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
     notification_emails:
       - necko@mozilla.com
-    expires: 166
+    expires: 179
 
   no_vary_search_rule_type:
     type: labeled_counter
@@ -508,11 +510,12 @@ network:
       key-order-only headers and headers that failed to parse.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103714
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
     notification_emails:
       - necko@mozilla.com
-    expires: 166
+    expires: 179
 
   no_vary_search_parse_error:
     type: counter
@@ -521,11 +524,12 @@ network:
       failed to parse and fell back to exact-match behavior.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103714
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
     notification_emails:
       - necko@mozilla.com
-    expires: 166
+    expires: 179
 
   no_vary_search_hit_by_rule:
     type: labeled_counter
@@ -540,11 +544,12 @@ network:
       equals no_vary_search_match['matched'].
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103714
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2038028
     notification_emails:
       - necko@mozilla.com
-    expires: 166
+    expires: 179
 
   cache_read_time:
     type: timing_distribution
