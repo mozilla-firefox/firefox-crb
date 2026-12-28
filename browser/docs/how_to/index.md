@@ -12,10 +12,15 @@ structure to ensure consistency across all guides.
 
 ```{toctree}
 :maxdepth: 1
+:hidden:
 
 add_preview_strings
 upgrading_profile_data
 ```
+
+- {doc}`add_preview_strings`
+- {doc}`upgrading_profile_data`
+- [How to add a sidebar panel](/browser/components/sidebar/docs/adding-a-sidebar-tool.md)
 
 More guides will be added here as they are written.
 
