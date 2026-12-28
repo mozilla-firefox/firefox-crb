@@ -37,6 +37,7 @@ BROWSER_CHROME_MANIFESTS += [
     "test/browser/tasks/monitor/browser.toml",
     "test/browser/telemetry/browser.toml",
     "test/browser/telemetry/turn/browser.toml",
+    "test/browser/toolui/captcha_handoff/browser.toml",
     "test/browser/window/browser.toml",
     "test/browser_perf/perftest.toml",
 ]

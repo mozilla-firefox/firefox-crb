@@ -12,6 +12,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const lazy = XPCOMUtils.declareLazy({
   GetPageContent:
     "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs",
+  ToolUI: "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs",
 });
 
 const NAME = "get_page_content";
@@ -97,7 +98,7 @@ class GetPageContentToolImpl extends Tool {
    * @returns {Promise<{ result: Array<string> }>} One text per requested URL:
    *   the page content, or the sentence explaining why it could not be read.
    */
-  async run(params, { conversation, mode }) {
+  async run(params, { conversation, mode, toolCallId }) {
     const startTime = new Date();
     const pages = await lazy.GetPageContent.getPageContent(
       {
@@ -113,6 +114,7 @@ class GetPageContentToolImpl extends Tool {
       const described = metadata && describePageMetadata(metadata);
       return described ? `${content}\n\n${described}` : content;
     });
+    lazy.ToolUI.onPageContentRead(conversation, toolCallId, pages);
     Glean.smartWindow.getPageContent.record({
       location: mode,
       chat_id: conversation.id,

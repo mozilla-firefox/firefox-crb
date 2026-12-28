@@ -132,6 +132,53 @@ describe("get_page_content read failures", () => {
       );
     });
   });
+  /**
+   * A get_page_content read of a page behind a captcha tells the model the
+   * user can verify it in a tab, and says which bot check stopped the read.
+   */
+  describe("when the page is behind a captcha", () => {
+    const url =
+      "https://example.com/browser/toolkit/components/pageextractor/tests/browser/cf_challenge.sjs";
+
+    it("tells the model the user can get past it and names the captcha", async () => {
+      await askAboutPage(sidebarBrowser, testWindow.engine, url);
+
+      const { respond } = await testWindow.engine.captureRequest({
+        purpose: "chat",
+      });
+      Assert.equal(
+        getPageContentResult(sidebarBrowser).content.body.join("\n"),
+        `The page at ${url} is behind a captcha, so its content is unavailable. The user can open it in a tab and verify they are human. Do not try to read it again yourself.`,
+        "The model is told the user can get past the captcha, not to give up."
+      );
+
+      const answer = "That page wants you to verify you're human first.";
+      respond(answer);
+      await testWindow.engine.respondTo({
+        purpose: "title-generation",
+        response: "Page read",
+      });
+      const rendered = await waitForAssistantReply(sidebarBrowser);
+      Assert.equal(
+        rendered.message,
+        answer,
+        "The turn completes and the assistant answers from the blocked read."
+      );
+
+      const { GetPageContent } = ChromeUtils.importESModule(
+        "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs"
+      );
+      const [result] = await GetPageContent.getPageContent(
+        { url_list: [url] },
+        sidebarBrowser.contentDocument.querySelector("ai-window").conversation
+      );
+      Assert.deepEqual(
+        result.blocked,
+        { reason: "captcha", provider: "cf-turnstile" },
+        "The result says a Cloudflare Turnstile captcha blocked the read."
+      );
+    });
+  });
 });
 
 /**
