@@ -795,7 +795,8 @@ bool Code::finishTier2(UniqueCodeBlock tier2CodeBlock,
     // we depend on the compiler not splitting the stores hidden inside the
     // set*Entry functions.
     if (cr.isFunction()) {
-      jumpTables_.setTieringEntry(cr.funcIndex(), base + cr.funcTierEntry());
+      jumpTables_.setTieringEntry(cr.funcIndex(),
+                                  base + cr.funcUncheckedCallEntry());
       if (codeMeta_->funcs[cr.funcIndex()].canRefFunc()) {
         jumpTables_.setCheckedEntry(cr.funcIndex(),
                                     base + cr.funcCheckedCallEntry());
@@ -1168,20 +1169,17 @@ const FuncExport& CodeBlock::lookupFuncExport(uint32_t funcIndex,
                                                         funcExportIndex);
 }
 
-bool JumpTables::initialize(CompileMode mode, const CodeMetadata& codeMeta,
+bool JumpTables::initialize(const CodeMetadata& codeMeta,
                             const CodeBlock& sharedStubs,
                             const CodeBlock& tier1) {
   static_assert(JSScript::offsetOfJitCodeRaw() == 0,
                 "wasm fast jit entry is at (void*) jit[funcIndex]");
 
-  mode_ = mode;
   numFuncs_ = codeMeta.numFuncs();
 
-  if (mode_ != CompileMode::Once) {
-    tiering_ = TablePointer(js_pod_calloc<void*>(numFuncs_));
-    if (!tiering_) {
-      return false;
-    }
+  tiering_ = TablePointer(js_pod_calloc<void*>(numFuncs_));
+  if (!tiering_) {
+    return false;
   }
 
   // The number of jit entries is overestimated, but it is simpler when
@@ -1201,7 +1199,7 @@ bool JumpTables::initialize(CompileMode mode, const CodeMetadata& codeMeta,
   uint8_t* codeBase = sharedStubs.base();
   for (const CodeRange& cr : sharedStubs.codeRanges) {
     if (cr.isFunction()) {
-      setTieringEntry(cr.funcIndex(), codeBase + cr.funcTierEntry());
+      setTieringEntry(cr.funcIndex(), codeBase + cr.funcUncheckedCallEntry());
       if (codeMeta.funcs[cr.funcIndex()].canRefFunc()) {
         setCheckedEntry(cr.funcIndex(), codeBase + cr.funcCheckedCallEntry());
       }
@@ -1213,7 +1211,7 @@ bool JumpTables::initialize(CompileMode mode, const CodeMetadata& codeMeta,
   codeBase = tier1.base();
   for (const CodeRange& cr : tier1.codeRanges) {
     if (cr.isFunction()) {
-      setTieringEntry(cr.funcIndex(), codeBase + cr.funcTierEntry());
+      setTieringEntry(cr.funcIndex(), codeBase + cr.funcUncheckedCallEntry());
       if (codeMeta.funcs[cr.funcIndex()].canRefFunc()) {
         setCheckedEntry(cr.funcIndex(), codeBase + cr.funcCheckedCallEntry());
       }
@@ -1285,8 +1283,7 @@ bool Code::initialize(FuncImportVector&& funcImports,
   sharedStubs_ = sharedStubs.get();
   completeTier1_ = tier1CodeBlock.get();
   trapCode_ = sharedStubs_->base() + sharedStubsLinkData->trapOffset;
-  if (!jumpTables_.initialize(mode_, *codeMeta_, *sharedStubs_,
-                              *completeTier1_) ||
+  if (!jumpTables_.initialize(*codeMeta_, *sharedStubs_, *completeTier1_) ||
       !addCodeBlock(guard, std::move(sharedStubs),
                     std::move(sharedStubsLinkData)) ||
       !addCodeBlock(guard, std::move(tier1CodeBlock),
