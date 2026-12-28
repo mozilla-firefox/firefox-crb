@@ -128,7 +128,6 @@ class ServiceWorkerContainer final : public DOMEventTargetHelper {
   RefPtr<ServiceWorker> mControllerWorker;
 
   RefPtr<Promise> mReadyPromise;
-  MozPromiseRequestHolder<ServiceWorkerRegistrationPromise> mReadyPromiseHolder;
 
   // Set after StartMessages() has been called.
   bool mMessagesStarted = false;

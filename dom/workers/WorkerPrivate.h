@@ -1622,9 +1622,6 @@ class WorkerPrivate final
 
   nsCOMPtr<nsITimer> mCancelingTimer;
 
-  // fired on the main thread if the worker script fails to load
-  nsCOMPtr<nsIRunnable> mLoadFailedRunnable;
-
   RefPtr<PerformanceStorage> mPerformanceStorage;
 
   RefPtr<WorkerCSPEventListener> mCSPEventListener;
@@ -1673,7 +1670,6 @@ class WorkerPrivate final
   RefPtr<WorkerEventTarget> mWorkerDebuggerEventTarget;
 
   JS::UniqueChars mDefaultLocale;  // nulled during worker JSContext init
-  TimeStamp mKillTime;
   WorkerStatus mParentStatus MOZ_GUARDED_BY(mMutex);
   WorkerStatus mStatus MOZ_GUARDED_BY(mMutex);
 
@@ -1748,7 +1744,6 @@ class WorkerPrivate final
     // cleared after processing the debugger runnables.
     bool mDebuggerInterruptRequested;
 
-    bool mRunningExpiredTimeouts;
     bool mPeriodicGCTimerRunning;
     bool mIdleGCTimerRunning;
     bool mOnLine;
