@@ -29,6 +29,7 @@
 #include "vm/Shape.h"
 #include "vm/StringType.h"
 #include "vm/SymbolType.h"
+#include "wasm/WasmGcObject.h"
 #include "wasm/WasmJS.h"
 
 #include "gc/BufferAllocator-inl.h"
@@ -47,10 +48,17 @@ inline void js::Shape::traceChildren(JSTracer* trc) {
   if (isNative()) {
     asNative().traceChildren(trc);
   }
+  if (isWasmGC()) {
+    asWasmGC().traceChildren(trc);
+  }
 }
 
 inline void js::NativeShape::traceChildren(JSTracer* trc) {
   TraceEdge(trc, &propMap_, "propertymap");
+}
+
+inline void js::WasmGCShape::traceChildren(JSTracer* trc) {
+  TraceRoot(trc, &cache_, "descriptor-cache");
 }
 
 template <uint32_t opts>
@@ -65,6 +73,10 @@ void js::gc::MarkingTracerT<opts>::eagerlyMarkChildren(Shape* shape) {
     if (PropMap* map = shape->asNative().propMap_.getForTracing()) {
       markAndTraverseEdge(shape, map);
     }
+  }
+
+  if (shape->isWasmGC() && shape->asWasmGC().hasWasmGCDescriptor()) {
+    markAndTraverseObjectEdge(shape, shape->asWasmGC().wasmGCDescriptor());
   }
 }
 
