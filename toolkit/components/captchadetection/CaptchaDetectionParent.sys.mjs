@@ -400,6 +400,7 @@ class CaptchaDetectionParent extends JSWindowActorParent {
           ...message.data,
           name: message.name,
           topLevel: !this.browsingContext.parent,
+          topInnerWindowId: this.#topInnerWindowId,
         })
       );
       return null;
