@@ -118,8 +118,8 @@ describe("Smart actions toolbar local actions", () => {
     );
     Assert.deepEqual(
       createAITab.firstCall.args[1],
-      [kindUrl("recipe")],
-      "Leaves out where the page jumped to"
+      [`${kindUrl("recipe")}#steps`],
+      "At the tab's exact address, or its page isn't found there"
     );
   });
 
