@@ -2833,10 +2833,7 @@ class FunctionCompiler {
     CallSiteDesc desc(bytecodeOffset, inlinedCallerOffsetsIndex_,
                       CallSiteKind::Func);
     ResultType resultType = ResultType::Vector(funcType.results());
-    // With eager tiering the tier-2 code is complete and final, and may be
-    // serialized and later deserialized without a jump table.
-    bool viaJumpTable = compilerEnv().mode() == CompileMode::LazyTiering;
-    auto callee = CalleeDesc::function(funcIndex, viaJumpTable);
+    auto callee = CalleeDesc::function(funcIndex);
     ArgTypeVector argTypes(funcType);
 
     return emitCallArgs(funcType, args, &callState) &&
@@ -2856,8 +2853,7 @@ class FunctionCompiler {
     CallCompileState callState(ABIKind::Wasm);
     callState.returnCall = true;
     CallSiteDesc desc(bytecodeOffset, CallSiteKind::ReturnFunc);
-    bool viaJumpTable = compilerEnv().mode() == CompileMode::LazyTiering;
-    auto callee = CalleeDesc::function(funcIndex, viaJumpTable);
+    auto callee = CalleeDesc::function(funcIndex);
     ArgTypeVector argTypes(funcType);
 
     if (!emitCallArgs(funcType, args, &callState)) {

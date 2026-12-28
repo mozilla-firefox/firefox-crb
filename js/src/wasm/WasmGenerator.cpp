@@ -248,6 +248,7 @@ bool ModuleGenerator::linkCallSites() {
           MOZ_ASSERT(kind == CallSiteKind::Func);
           break;
         }
+        MOZ_CRASH("direct wasm calls must go via the jump table");
         auto patch = [this, kind](uint32_t callerOffset,
                                   uint32_t calleeOffset) {
           if (kind == CallSiteKind::ReturnFunc) {

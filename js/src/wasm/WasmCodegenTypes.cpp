@@ -315,11 +315,10 @@ CallIndirectId CallIndirectId::forFuncType(const CodeMetadata& codeMeta,
   return callIndirectId;
 }
 
-CalleeDesc CalleeDesc::function(uint32_t funcIndex, bool viaJumpTable) {
+CalleeDesc CalleeDesc::function(uint32_t funcIndex) {
   CalleeDesc c;
   c.which_ = Func;
   c.u.funcIndex_ = funcIndex;
-  c.funcViaJumpTable_ = viaJumpTable;
   return c;
 }
 CalleeDesc CalleeDesc::import(uint32_t instanceDataOffset) {
