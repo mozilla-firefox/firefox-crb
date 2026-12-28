@@ -16,6 +16,10 @@ const { SmartActionsToolbar } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs"
 );
 
+const { SmartActionsPageParent } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/actors/SmartActionsPageParent.sys.mjs"
+);
+
 describe("Suggestions toolbar journeys", () => {
   const page = useToolbarWindow();
   usePrefs([
@@ -27,6 +31,8 @@ describe("Suggestions toolbar journeys", () => {
   let memoryId = null;
 
   beforeEach(async () => {
+    // The test server doesn't have the journey's pages.
+    sandbox.stub(SmartActionsPageParent.prototype, "status").resolves(200);
     // The mock engine stubs getToken too.
     AuthProvider.getToken.restore();
     stubs = await stubResumeActivityGeneration(sandbox, {
@@ -237,6 +243,31 @@ describe("Suggestions toolbar journeys", () => {
     );
   });
 
+  it("records the journey without its title", async () => {
+    Services.fog.testResetFOG();
+
+    await loadInTab(page.tab, JOURNEY_URL);
+
+    await waitForLocalActions(page.win, [[RESUME_ID, RESUME_ARGS]]);
+    const shown = await TestUtils.waitForCondition(
+      () =>
+        recorded("actionsToolbarShown").find(({ types }) =>
+          types.includes("resume")
+        ),
+      "Waiting for the journey to be recorded"
+    );
+    Assert.ok(shown, "The journey is recorded as shown");
+    Assert.equal(
+      shown.sources.split(",")[shown.types.split(",").indexOf("resume")],
+      "local",
+      "As a local action"
+    );
+    Assert.ok(
+      !JSON.stringify(shown).includes(RESUME_HEADLINE),
+      "The journey's title isn't recorded"
+    );
+  });
+
   it("resumes the journey in the sidebar", async () => {
     await loadInTab(page.tab, JOURNEY_URL);
     await waitForLocalActions(page.win, [[RESUME_ID, RESUME_ARGS]]);
@@ -265,6 +296,28 @@ describe("Suggestions toolbar journeys", () => {
       "Not counted as a sidebar starter click"
     );
     respond("Sure.");
+  });
+
+  it("records a journey that can't be opened", async () => {
+    await loadInTab(page.tab, JOURNEY_URL);
+    await waitForLocalActions(page.win, [[RESUME_ID, RESUME_ARGS]]);
+    Services.fog.testResetFOG();
+    const error = new TypeError("Can't build the chat");
+    sandbox
+      .stub(JourneyManager, "constructConversationToResumeJourney")
+      .rejects(error);
+    // What it falls back to without the journey's own prompt.
+    sandbox.stub(ChatConversation.prototype, "loadSystemPrompt").rejects(error);
+
+    clickAction(page.win, RESUME_ID);
+
+    const [failure] = await TestUtils.waitForCondition(() => {
+      const failures = recorded("actionsToolbarClickFailed");
+      return failures.length && failures;
+    }, "Waiting for the failure to be recorded");
+    Assert.equal(failure.type, "resume", "The journey's button");
+    Assert.equal(failure.error, "TypeError", "The error's name");
+    Assert.equal(failure.lineno, String(error.lineNumber), "Its line");
   });
 
   it("keeps the journey's action running while its chat is built", async () => {
@@ -418,6 +471,123 @@ describe("Suggestions toolbar journeys", () => {
         ),
         "The sidebar leaves the journey to the bar"
       );
+    });
+
+    describe("while page suggestions show in the sidebar", () => {
+      usePrefs([
+        ["browser.smartwindow.actionsToolbar.visible", false],
+        // Drops an answer an earlier test left for the page.
+        customPrompt("Suggest beside a journey for {url}"),
+      ]);
+      useTelemetry();
+
+      it("counts the sidebar's own journey starter in the toolbar's telemetry", async () => {
+        await loadInTab(page.tab, JOURNEY_URL);
+        page.engine
+          .captureRequest({ purpose: "chat" })
+          .then(({ respond }) => respond(chatActions("One", "Two", "Three")))
+          .catch(() => {});
+        await AIWindowUI.openSidebar(page.win);
+        onTestFinished(() => AIWindowUI.closeSidebar(page.win));
+        const aiWindow = await AIWindowUI.waitForAiWindow(
+          page.win.document.getElementById(AIWindowUI.BROWSER_ID)
+        );
+        await TestUtils.waitForCondition(
+          () =>
+            aiWindow.conversation.transientStarters?.some(
+              ({ type }) => type == "resume"
+            ),
+          "The sidebar offers its own journey starter"
+        );
+
+        const shown = await TestUtils.waitForCondition(
+          () =>
+            recorded("actionsToolbarShown").find(
+              ({ types }) => types == "resume,chat,chat"
+            ),
+          "Waiting for the journey starter to be recorded with the chats"
+        );
+        Assert.deepEqual(
+          shown,
+          {
+            cached: "false",
+            count: "3",
+            flow_id: recorded("actionsToolbarRequest")[0].flow_id,
+            lengths: ",3,3",
+            same_page: "false",
+            sources: "local,model,model",
+            surface: "sidebar",
+            types: "resume,chat,chat",
+          },
+          "The journey starter is recorded first, before the chats it leaves room for"
+        );
+
+        [
+          ...aiWindow.shadowRoot
+            .querySelector("smartwindow-prompts")
+            .shadowRoot.querySelectorAll(".sw-prompt-button"),
+        ]
+          .find(button => button.ariaLabel == RESUME_HEADLINE)
+          .click();
+
+        const { shown_ms, ...click } = await TestUtils.waitForCondition(
+          () =>
+            recorded("actionsToolbarClick").find(
+              ({ type }) => type == "resume"
+            ),
+          "Waiting for the click to be recorded"
+        );
+        Assert.greaterOrEqual(Number(shown_ms), 0, "How long it showed");
+        Assert.deepEqual(
+          click,
+          {
+            count: "3",
+            position: "1",
+            source: "local",
+            surface: "sidebar",
+            type: "resume",
+          },
+          "The journey starter's click is recorded as made in the sidebar"
+        );
+      });
+
+      it("records the chats left once an outdated journey is dropped", async () => {
+        await loadInTab(page.tab, JOURNEY_URL);
+        page.engine
+          .captureRequest({ purpose: "chat" })
+          .then(({ respond }) => respond(chatActions("One", "Two")))
+          .catch(() => {});
+        await AIWindowUI.openSidebar(page.win);
+        onTestFinished(() => AIWindowUI.closeSidebar(page.win));
+        const aiWindow = await AIWindowUI.waitForAiWindow(
+          page.win.document.getElementById(AIWindowUI.BROWSER_ID)
+        );
+        const starter = label =>
+          [
+            ...(aiWindow.shadowRoot
+              .querySelector("smartwindow-prompts")
+              ?.shadowRoot.querySelectorAll(".sw-prompt-button") ?? []),
+          ].find(button => button.ariaLabel == label);
+        const journey = await TestUtils.waitForCondition(
+          () => starter("One") && starter(RESUME_HEADLINE),
+          "Waiting for the journey and the chats"
+        );
+        sandbox.stub(JourneyManager, "matchJourneyForUrls").resolves(null);
+
+        journey.click();
+        await TestUtils.waitForCondition(
+          () => recorded("actionsToolbarShown").at(-1).types == "chat,chat",
+          "Waiting for the chats to be recorded without the journey"
+        );
+        starter("One").click();
+
+        const click = await TestUtils.waitForCondition(
+          () => recorded("actionsToolbarClick")[0],
+          "Waiting for the click to be recorded"
+        );
+        Assert.equal(click.position, "1", "The chat moved up to first");
+        Assert.equal(click.count, "2", "The journey isn't counted");
+      });
     });
   });
 });
