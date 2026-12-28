@@ -285,6 +285,7 @@ bool BaseCompiler::generateCallStubs() {
     masm.bind(iter.get().value());
     // On arm64 the stubs are reached by bl, so need no BTI landing pad.
     masm.wasmJumpViaJumpTable(iter.get().key());
+    masm.wasmTrapInstruction();
   }
   return !masm.oom();
 }
