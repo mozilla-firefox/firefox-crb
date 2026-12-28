@@ -373,7 +373,8 @@ bool Instance::callImport(JSContext* cx, uint32_t funcImportIndex,
   const FuncImport& funcImport = code().funcImport(funcImportIndex);
   void* jitExitCode =
       code().sharedStubs().base() + funcImport.jitExitCodeOffset();
-  if (instanceFuncImport.code == jitExitCode) {
+  MOZ_ASSERT(instanceFuncImport.code == &instanceFuncImport.exitCode);
+  if (instanceFuncImport.exitCode == jitExitCode) {
     return true;
   }
 
@@ -403,7 +404,7 @@ bool Instance::callImport(JSContext* cx, uint32_t funcImportIndex,
 
   // Let's optimize it!
 
-  instanceFuncImport.code = jitExitCode;
+  instanceFuncImport.exitCode = jitExitCode;
   return true;
 }
 
@@ -2505,6 +2506,11 @@ void Instance::destroy(Instance* instance) {
   js_free(instance->allocatedBase_);
 }
 
+static void SetImportExitCode(FuncImportInstanceData& import, void* code) {
+  import.exitCode = code;
+  import.code = &import.exitCode;
+}
+
 bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
                     const ValVector& globalImportValues,
                     Handle<WasmMemoryObjectVector> memories,
@@ -2710,23 +2716,26 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
       } else if (void* thunk = MaybeGetTypedNative(fun, funcType)) {
         import.instance = this;
         import.realm = fun->realm();
-        import.code = thunk;
+        SetImportExitCode(import, thunk);
       } else {
         import.instance = this;
         import.realm = fun->realm();
-        import.code = code().sharedStubs().base() + fi.interpExitCodeOffset();
+        SetImportExitCode(
+            import, code().sharedStubs().base() + fi.interpExitCodeOffset());
       }
     } else if (JSObject* callable =
                    MaybeOptimizeFunctionCallBind(funcType, f)) {
       import.instance = this;
       import.callable = callable;
       import.realm = import.callable->nonCCWRealm();
-      import.code = code().sharedStubs().base() + fi.interpExitCodeOffset();
+      SetImportExitCode(
+          import, code().sharedStubs().base() + fi.interpExitCodeOffset());
       import.isFunctionCallBind = true;
     } else {
       import.instance = this;
       import.realm = import.callable->nonCCWRealm();
-      import.code = code().sharedStubs().base() + fi.interpExitCodeOffset();
+      SetImportExitCode(
+          import, code().sharedStubs().base() + fi.interpExitCodeOffset());
     }
   }
 
@@ -3989,13 +3998,11 @@ bool Instance::getExportedFunction(JSContext* cx, uint32_t funcIndex,
   // Otherwise this is a locally defined function which we've never created a
   // function object for yet.
   const CodeBlock& codeBlock = code().funcCodeBlock(funcIndex);
-  const CodeRange& codeRange = codeBlock.codeRange(funcIndex);
   const TypeDef& funcTypeDef = codeMeta().getFuncTypeDef(funcIndex);
   unsigned numArgs = funcTypeDef.funcType().args().length();
   Instance* instance = const_cast<Instance*>(this);
   const SuperTypeVector* superTypeVector = funcTypeDef.superTypeVector();
-  void* uncheckedCallEntry =
-      codeBlock.base() + codeRange.funcUncheckedCallEntry();
+  void* uncheckedCallEntry = code().getAddressOfTieringEntry(funcIndex);
 
   Rooted<JSAtom*> name(cx, NumberToAtom(cx, funcIndex));
   if (!name) {
