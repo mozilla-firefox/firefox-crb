@@ -1373,10 +1373,6 @@ class Document : public nsINode,
   nsresult HasStorageAccessSync(bool& aHasStorageAccess);
   already_AddRefed<Promise> HasStorageAccess(ErrorResult& aRv);
 
-  StorageAccessAPIHelper::PerformPermissionGrant CreatePermissionGrantPromise(
-      nsPIDOMWindowInner* aInnerWindow, nsIPrincipal* aPrincipal,
-      bool aHasUserInteraction, bool aRequireUserInteraction, bool aFrameOnly);
-
   already_AddRefed<Promise> RequestStorageAccess(ErrorResult& aRv);
 
   already_AddRefed<Promise> RequestStorageAccessForOrigin(
@@ -4695,9 +4691,6 @@ class Document : public nsINode,
 
   static bool HasRecentlyStartedForegroundLoads();
 
-  static bool AutomaticStorageAccessPermissionCanBeGranted(
-      nsIPrincipal* aPrincipal);
-
   already_AddRefed<Promise> AddCertException(bool aIsTemporary,
                                              ErrorResult& aError);
 
@@ -5102,12 +5095,6 @@ class Document : public nsINode,
   // point it should have been resolved is resolved right away.
   Promise* GetReadinessPromise(RefPtr<Promise>& aPromise, bool aResolved,
                                ErrorResult& aRv);
-
-  using AutomaticStorageAccessPermissionGrantPromise =
-      MozPromise<bool, bool, true>;
-  [[nodiscard]] RefPtr<AutomaticStorageAccessPermissionGrantPromise>
-  AutomaticStorageAccessPermissionCanBeGranted(bool hasUserActivation,
-                                               bool aIsThirdPartyTracker);
 
   static void AddToplevelLoadingDocument(Document* aDoc);
   static void RemoveToplevelLoadingDocument(Document* aDoc);
