@@ -108,6 +108,15 @@ object LocaleManager {
         return updateConfiguration(baseContext, locale)
     }
 
+    /**
+     * Returns a copy of [context] using the current locale: either the locale set by the user in the app, or the system
+     * one.
+     */
+    fun getLocalizedContext(context: Context): Context {
+        val locale = getCurrentLocale(context) ?: getSystemDefault()
+        return updateConfiguration(context, locale)
+    }
+
     /** Notify the [BrowserStore] that the [Locale] has been changed via [LocaleUseCases]. */
     private fun notifyStore(locale: Locale?, localeUseCase: LocaleUseCases?) {
         localeUseCase?.let { useCases ->
