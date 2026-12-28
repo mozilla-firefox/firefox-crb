@@ -153,8 +153,6 @@ class nsPIDOMWindowInner : public mozIDOMWindow {
   void MuteAudioContexts();
   void UnmuteAudioContexts();
 
-  void SetAudioCapture(bool aCapture);
-
   /**
    * Associate this inner window with a MediaKeys instance.
    */

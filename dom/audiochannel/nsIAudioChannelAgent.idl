@@ -42,11 +42,6 @@ interface nsIAudioChannelAgentCallback : nsISupports
    * Notified when the window needs to be suspended or resumed.
    */
   void windowSuspendChanged(in uint32_t aSuspend);
-
-  /**
-   * Notified when the capture state is changed.
-   */
-  void windowAudioCaptureChanged(in boolean aCapture);
 };
 
 /**

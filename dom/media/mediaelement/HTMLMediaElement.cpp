@@ -37,7 +37,6 @@
 #include "MediaShutdownManager.h"
 #include "MediaSourceDecoder.h"
 #include "MediaStreamError.h"
-#include "MediaStreamWindowCapturer.h"
 #include "MediaTrack.h"
 #include "MediaTrackGraphImpl.h"
 #include "MediaTrackList.h"
@@ -1832,23 +1831,6 @@ class HTMLMediaElement::AudioChannelAgentCallback final
     return NS_OK;
   }
 
-  NS_IMETHODIMP WindowAudioCaptureChanged(bool aCapture) override {
-    MOZ_ASSERT(mAudioChannelAgent);
-    AudioCaptureTrackChangeIfNeeded();
-    return NS_OK;
-  }
-
-  void AudioCaptureTrackChangeIfNeeded() {
-    MOZ_ASSERT(!mIsShutDown);
-    if (!IsPlayingStarted()) {
-      return;
-    }
-
-    MOZ_ASSERT(mAudioChannelAgent);
-    bool isCapturing = mAudioChannelAgent->IsWindowAudioCapturingEnabled();
-    mOwner->AudioCaptureTrackChange(isCapturing);
-  }
-
   void NotifyAudioPlaybackChanged(AudibleChangedReasons aReason) {
     MOZ_ASSERT(!mIsShutDown);
     AudibleState newAudibleState = IsOwnerAudible();
@@ -1920,9 +1902,6 @@ class HTMLMediaElement::AudioChannelAgentCallback final
     MOZ_ASSERT(mAudioChannelAgent);
     MOZ_ASSERT(mAudioChannelAgent->IsPlayingStarted());
     mAudioChannelAgent->NotifyStoppedPlaying();
-    // If we have started audio capturing before, we have to tell media element
-    // to clear the output capturing track.
-    mOwner->AudioCaptureTrackChange(false);
   }
 
   bool IsPlayingStarted() {
@@ -2296,7 +2275,6 @@ NS_IMPL_CYCLE_COLLECTION_CLASS(HTMLMediaElement)
 
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(HTMLMediaElement,
                                                   nsGenericHTMLElement)
-  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mStreamWindowCapturer)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mMediaSource)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mSrcMediaSource)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mSrcStream)
@@ -2348,7 +2326,6 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN_INHERITED(HTMLMediaElement,
           tmp->mMediaStreamTrackListener.get());
     }
   }
-  NS_IMPL_CYCLE_COLLECTION_UNLINK(mStreamWindowCapturer)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mSrcStream)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mSrcAttrStream)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mMediaSource)
@@ -8540,9 +8517,6 @@ void HTMLMediaElement::SetMediaInfo(const MediaInfo& aInfo) {
   } else {
     mTitleChangeObserver->Unsubscribe();
   }
-  if (mAudioChannelWrapper) {
-    mAudioChannelWrapper->AudioCaptureTrackChangeIfNeeded();
-  }
   UpdateWakeLock();
 }
 
@@ -8557,59 +8531,6 @@ void HTMLMediaElement::DispatchAsyncTestingEvent(const nsAString& aName) {
     return;
   }
   QueueEvent(aName);
-}
-
-void HTMLMediaElement::AudioCaptureTrackChange(bool aCapture) {
-  // No need to capture a silent media element.
-  if (!HasAudio()) {
-    return;
-  }
-
-  LOG(LogLevel::Debug,
-      ("{} AudioCaptureTrackChange={}", fmt::ptr(this), aCapture));
-
-  if (aCapture && !mStreamWindowCapturer) {
-    nsPIDOMWindowInner* window = OwnerDoc()->GetInnerWindow();
-    if (!window) {
-      return;
-    }
-
-    mozilla::glean::media::capture_stream_usage
-        .EnumGet(mozilla::glean::media::CaptureStreamUsageLabel::
-                     eWindowaudiocaptured)
-        .Add();
-    MediaTrackGraph* mtg = MediaTrackGraph::GetInstance(
-        MediaTrackGraph::AUDIO_THREAD_DRIVER, window,
-        MediaTrackGraph::REQUEST_DEFAULT_SAMPLE_RATE,
-        MediaTrackGraph::DEFAULT_OUTPUT_DEVICE);
-    RefPtr<DOMMediaStream> stream = CaptureStreamInternal(
-        StreamCaptureBehavior::CONTINUE_WHEN_ENDED,
-        StreamCaptureType::CAPTURE_AUDIO, AudioOutputConfig::Needed, mtg);
-    mStreamWindowCapturer =
-        new MediaStreamWindowCapturer(stream, window->WindowID());
-    mStreamWindowCapturer->mStream->RegisterTrackListener(
-        mStreamWindowCapturer);
-  } else if (!aCapture && mStreamWindowCapturer) {
-    for (size_t i = 0; i < mOutputStreams.Length(); i++) {
-      if (mOutputStreams[i].mStream == mStreamWindowCapturer->mStream) {
-        // We own this MediaStream, it is not exposed to JS.
-        AutoTArray<RefPtr<MediaStreamTrack>, 2> tracks;
-        mStreamWindowCapturer->mStream->GetTracks(tracks);
-        for (auto& track : tracks) {
-          track->Stop();
-        }
-        mOutputStreams.RemoveElementAt(i);
-        break;
-      }
-    }
-
-    mStreamWindowCapturer->mStream->UnregisterTrackListener(
-        mStreamWindowCapturer);
-    mStreamWindowCapturer = nullptr;
-    if (mOutputStreams.IsEmpty()) {
-      mTracksCaptured = nullptr;
-    }
-  }
 }
 
 void HTMLMediaElement::NotifyCueDisplayStatesChanged() {

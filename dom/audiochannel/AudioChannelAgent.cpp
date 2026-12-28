@@ -33,8 +33,7 @@ NS_INTERFACE_MAP_END
 NS_IMPL_CYCLE_COLLECTING_ADDREF(AudioChannelAgent)
 NS_IMPL_CYCLE_COLLECTING_RELEASE(AudioChannelAgent)
 
-AudioChannelAgent::AudioChannelAgent()
-    : mInnerWindowID(0), mIsRegToService(false) {
+AudioChannelAgent::AudioChannelAgent() : mIsRegToService(false) {
   // Init service in the begining, it can help us to know whether there is any
   // created media component via AudioChannelService::IsServiceStarted().
   RefPtr<AudioChannelService> service = AudioChannelService::GetOrCreate();
@@ -104,8 +103,6 @@ nsresult AudioChannelAgent::InitInternal(
     return NS_ERROR_FAILURE;
   }
 
-  mInnerWindowID = aWindow->WindowID();
-
   nsresult rv = FindCorrectWindow(aWindow);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
@@ -133,13 +130,11 @@ void AudioChannelAgent::PullInitialUpdate() {
   AudioPlaybackConfig config = service->GetMediaConfig(mWindow);
   MOZ_LOG(AudioChannelService::GetAudioChannelLog(), LogLevel::Debug,
           ("AudioChannelAgent, PullInitialUpdate, this=%p, "
-           "mute=%s, volume=%f, suspend=%s, audioCapturing=%s\n",
+           "mute=%s, volume=%f, suspend=%s\n",
            this, config.mMuted ? "true" : "false", config.mVolume,
-           SuspendTypeToStr(config.mSuspend),
-           config.mCapturedAudio ? "true" : "false"));
+           SuspendTypeToStr(config.mSuspend)));
   WindowVolumeChanged(config.mVolume, config.mMuted);
   WindowSuspendChanged(config.mSuspend);
-  WindowAudioCaptureChanged(InnerWindowID(), config.mCapturedAudio);
 }
 
 NS_IMETHODIMP
@@ -241,42 +236,8 @@ void AudioChannelAgent::WindowSuspendChanged(nsSuspendedTypes aSuspend) {
   callback->WindowSuspendChanged(aSuspend);
 }
 
-AudioPlaybackConfig AudioChannelAgent::GetMediaConfig() const {
-  RefPtr<AudioChannelService> service = AudioChannelService::GetOrCreate();
-  AudioPlaybackConfig config(1.0, false, nsISuspendedTypes::NONE_SUSPENDED);
-  if (service) {
-    config = service->GetMediaConfig(mWindow);
-  }
-  return config;
-}
-
 uint64_t AudioChannelAgent::WindowID() const {
   return mWindow ? mWindow->WindowID() : 0;
-}
-
-uint64_t AudioChannelAgent::InnerWindowID() const { return mInnerWindowID; }
-
-void AudioChannelAgent::WindowAudioCaptureChanged(uint64_t aInnerWindowID,
-                                                  bool aCapture) {
-  if (aInnerWindowID != mInnerWindowID) {
-    return;
-  }
-
-  nsCOMPtr<nsIAudioChannelAgentCallback> callback = GetCallback();
-  if (!callback) {
-    return;
-  }
-
-  MOZ_LOG(AudioChannelService::GetAudioChannelLog(), LogLevel::Debug,
-          ("AudioChannelAgent, WindowAudioCaptureChanged, this = %p, "
-           "capture = %d\n",
-           this, aCapture));
-
-  callback->WindowAudioCaptureChanged(aCapture);
-}
-
-bool AudioChannelAgent::IsWindowAudioCapturingEnabled() const {
-  return GetMediaConfig().mCapturedAudio;
 }
 
 bool AudioChannelAgent::IsPlayingStarted() const { return mIsRegToService; }

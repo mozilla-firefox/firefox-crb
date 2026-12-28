@@ -388,12 +388,6 @@ nsSpeechTask::WindowSuspendChanged(nsSuspendedTypes aSuspend) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsSpeechTask::WindowAudioCaptureChanged(bool aCapture) {
-  // This is not supported yet.
-  return NS_OK;
-}
-
 void nsSpeechTask::SetAudioOutputVolume(float aVolume) {
   if (mCallback) {
     mCallback->OnVolumeChanged(aVolume);

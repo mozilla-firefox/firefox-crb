@@ -84,8 +84,7 @@ class AudioDestinationNode final : public AudioNode,
 
  private:
   // This would be created for non-offline audio context in order to receive
-  // tab's mute/suspend/audio capture state change and update the audible state
-  // to the tab.
+  // tab's mute/suspend state change and update the audible state to the tab.
   void CreateAndStartAudioChannelAgent();
   void DestroyAudioChannelAgentIfExists();
   RefPtr<AudioChannelAgent> mAudioChannelAgent;
@@ -96,15 +95,6 @@ class AudioDestinationNode final : public AudioNode,
   class MediaSharedKeysListener;
   // Started in Init() and stopped in Close().
   RefPtr<MediaSharedKeysListener> mSharedKeysListener;
-
-  // These members are related to audio capturing. We would start capturing
-  // audio if we're starting capturing audio from whole window, and MUST stop
-  // capturing explicitly when we don't need to capture audio any more, because
-  // we have to release the resource we allocated before.
-  bool IsCapturingAudio() const;
-  void StartAudioCapturingTrack();
-  void StopAudioCapturingTrack();
-  RefPtr<MediaInputPort> mCaptureTrackPort;
 
   // These members are used to determine if the destination node is actual
   // audible and `mFinalAudibleState` represents the final result.

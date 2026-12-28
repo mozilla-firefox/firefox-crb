@@ -38,7 +38,6 @@ class AudioPlaybackConfig {
   float mVolume;
   bool mMuted;
   uint32_t mSuspend;
-  bool mCapturedAudio = false;
   uint32_t mNumberOfAgents;
 };
 
@@ -89,8 +88,6 @@ class AudioChannelService final : public nsIObserver {
    */
   MOZ_DEFINE_ENUM_WITH_BASE_AND_TOSTRING_AT_CLASS_SCOPE(
       AudibleState, uint8_t, (eNotAudible, eMaybeAudible, eAudible));
-
-  enum AudioCaptureState : bool { eCapturing = true, eNotCapturing = false };
 
   MOZ_DEFINE_ENUM_WITH_BASE_AND_TOSTRING_AT_CLASS_SCOPE(
       AudibleChangedReasons, uint32_t,
@@ -145,13 +142,6 @@ class AudioChannelService final : public nsIObserver {
   void RefreshAgentsVolume(nsPIDOMWindowOuter* aWindow, float aVolume,
                            bool aMuted);
 
-  // This method needs to know the inner window that wants to capture audio. We
-  // group agents per top outer window, but we can have multiple innerWindow per
-  // top outerWindow (subiframes, etc.) and we have to identify all the agents
-  // just for a particular innerWindow.
-  void SetWindowAudioCaptured(nsPIDOMWindowOuter* aWindow,
-                              uint64_t aInnerWindowID, bool aCapture);
-
   void NotifyResumingDelayedMedia(nsPIDOMWindowOuter* aWindow);
 
  private:
@@ -176,9 +166,7 @@ class AudioChannelService final : public nsIObserver {
   class AudioChannelWindow final {
    public:
     explicit AudioChannelWindow(uint64_t aWindowID)
-        : mWindowID(aWindowID),
-          mIsAudioCaptured(false),
-          mShouldSendActiveMediaBlockStopEvent(false) {}
+        : mWindowID(aWindowID), mShouldSendActiveMediaBlockStopEvent(false) {}
 
     void AudioAudibleChanged(AudioChannelAgent* aAgent, AudibleState aAudible,
                              AudibleChangedReasons aReason);
@@ -189,7 +177,6 @@ class AudioChannelService final : public nsIObserver {
     void NotifyMediaBlockStop(nsPIDOMWindowOuter* aWindow);
 
     uint64_t mWindowID;
-    bool mIsAudioCaptured;
     AudioPlaybackConfig mConfig;
 
     // Raw pointer because the AudioChannelAgent must unregister itself.
