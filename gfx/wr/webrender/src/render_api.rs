@@ -26,6 +26,7 @@ use crate::api::units::*;
 use crate::api_resources::ApiResources;
 use crate::api::ImageFormat;
 use crate::bump_allocator::ChunkPool;
+use crate::composite::OutputColor;
 use crate::device::{TextureFilter, TextureFormatPair};
 use crate::frame_builder::FrameBuilderConfig;
 use crate::internal_types::{ResultMsg, SwizzleSettings};
@@ -1124,6 +1125,9 @@ pub enum ApiMsg {
     AddDocument(DocumentId, DeviceIntSize, RenderBackendId),
     /// A message targeted at a particular document.
     UpdateDocuments(Vec<Box<TransactionMsg>>),
+    /// Update the reference white for extended-sRGB content in this window, and
+    /// whether HDR content is tone mapped for an SDR output.
+    SetOutputColorProperties(RenderBackendId, OutputColor),
     /// Releases inactive render targets and, optionally, transient upload
     /// buffers without clearing persistent caches.
     TrimTransientResources {
@@ -1154,6 +1158,7 @@ impl fmt::Debug for ApiMsg {
             ApiMsg::UnregisterWindow(..) => "ApiMsg::UnregisterWindow",
             ApiMsg::AddDocument(..) => "ApiMsg::AddDocument",
             ApiMsg::UpdateDocuments(..) => "ApiMsg::UpdateDocuments",
+            ApiMsg::SetOutputColorProperties(..) => "ApiMsg::SetOutputColorProperties",
             ApiMsg::TrimTransientResources { .. } => "ApiMsg::TrimTransientResources",
             ApiMsg::MemoryPressure => "ApiMsg::MemoryPressure",
             ApiMsg::ReportMemory(..) => "ApiMsg::ReportMemory",

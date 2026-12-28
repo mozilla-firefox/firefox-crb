@@ -151,6 +151,8 @@ const NUM_PATTERNS: usize = crate::pattern::NUM_PATTERNS as usize;
 #[cfg_attr(feature = "replay", derive(Deserialize))]
 pub struct RenderTarget {
     pub target_kind: RenderTargetKind,
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub linear_color: bool,
     pub cached: bool,
     screen_size: DeviceIntSize,
     pub texture_id: CacheTextureId,
@@ -214,6 +216,7 @@ impl RenderTarget {
     ) -> Self {
         RenderTarget {
             target_kind,
+            linear_color: false,
             cached,
             screen_size,
             texture_id,

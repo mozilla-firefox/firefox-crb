@@ -6609,6 +6609,20 @@ void nsWindow::OnWindowPosChanged(WINDOWPOS* wp) {
         this, mFrameState->GetSizeMode() != nsSizeMode_Minimized);
   }
 
+  // A same-size monitor move can change the output of an otherwise idle
+  // compositor. Request a frame when crossing monitors.
+  if (mWindowType == WindowType::TopLevel &&
+      (!(wp->flags & SWP_NOMOVE) || !(wp->flags & SWP_NOSIZE)) &&
+      StaticPrefs::gfx_webrender_hdr_compositing_AtStartup()) {
+    const HMONITOR monitor =
+        ::MonitorFromWindow(mWnd, MONITOR_DEFAULTTONEAREST);
+    if (monitor && mLastScRGBMonitor != monitor) {
+      mLastScRGBMonitor = monitor;
+      NS_DispatchToMainThread(NewRunnableMethod("nsWindow::ForcePresent", this,
+                                                &nsWindow::ForcePresent));
+    }
+  }
+
   // Handle window position changes
   if (!(wp->flags & SWP_NOMOVE)) {
     mBounds.MoveTo(wp->x, wp->y);
