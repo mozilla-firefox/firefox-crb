@@ -393,7 +393,9 @@ def file_info_reviewers(command_context, paths, rev=None, fmt=None, offline=Fals
     herald_groups, herald_individuals = {}, {}
     if rules_data:
         herald_groups, herald_individuals = reviewers.herald_reviewers_for_files(
-            rules_data, relpaths
+            rules_data,
+            relpaths,
+            repository=reviewers.herald_repository(command_context.topsrcdir, relpaths),
         )
     else:
         print(

@@ -15,8 +15,10 @@ import sys
 import time
 import urllib.request
 from collections import defaultdict
+from pathlib import Path
 
 import mozpack.path as mozpath
+from mach.telemetry import resolve_setting_from_arcconfig
 
 # Herald rules as scraped from Phabricator by the reviewer-selector tool. We use
 # them to replicate the reviewers Herald would automatically add for a set of
@@ -29,6 +31,12 @@ HERALD_RULES_URL = (
 )
 # Re-download the cached copy once it gets older than this.
 HERALD_RULES_MAX_AGE = 24 * 60 * 60
+# Repository names used by Herald rules, keyed by the `repository.callsign` in
+# the .arcconfig of the tree revisions are submitted from.
+HERALD_REPOSITORIES = {
+    "FIREFOXAUTOLAND": "firefox-autoland",
+    "THUNDERBIRDDESKTOPMAIN": "thunderbird-desktop-main",
+}
 
 # Number of recent commits to inspect when falling back to version control
 # history to find past reviewers for a file.
@@ -80,18 +88,40 @@ def load_herald_rules(offline=False):
         return json.load(fh)
 
 
-def herald_reviewers_for_files(rules_data, relpaths):
+def _all_in_comm(relpaths):
+    """Whether the files are all in Thunderbird's repository, checked out in comm/."""
+    return all(p.startswith("comm/") for p in relpaths)
+
+
+def herald_repository(topsrcdir, relpaths):
+    """Return the Herald repository name for a revision touching `relpaths`.
+
+    Files all under comm/ use Thunderbird's .arcconfig. Returns None for an
+    unknown or missing callsign.
+    """
+    root = Path(topsrcdir)
+    if _all_in_comm(relpaths):
+        root /= "comm"
+    return HERALD_REPOSITORIES.get(
+        resolve_setting_from_arcconfig(root, "repository.callsign")
+    )
+
+
+def herald_reviewers_for_files(rules_data, relpaths, repository=None):
     """Return the reviewers Herald would auto-add for the given files.
 
     Returns (groups, individuals), each a dict mapping a reviewer target to
     whether it is added as a blocking reviewer by at least one matching rule.
-    Only the file-based conditions of a rule are evaluated; conditions that
-    depend on revision context (author, reviewers already on the revision,
+    Rules whose repository condition excludes `repository` are skipped.
+    Otherwise only the file-based conditions of a rule are evaluated; conditions
+    that depend on revision context (author, reviewers already on the revision,
     status, etc.) are ignored, since we only have a set of files to work from.
     """
     # Phabricator presents affected files with a leading slash, which is how the
     # rules' regexps and substrings are written, so match against that form.
-    candidates = ["/" + p for p in relpaths]
+    # Paths in a Thunderbird revision are relative to comm/.
+    prefix = "comm/" if _all_in_comm(relpaths) else ""
+    candidates = ["/" + p.removeprefix(prefix) for p in relpaths]
 
     def condition_matches(condition, candidates):
         op = condition["operator"]
@@ -110,16 +140,28 @@ def herald_reviewers_for_files(rules_data, relpaths):
         # Unknown file operator: don't match on a condition we don't understand.
         return False
 
+    def repository_matches(condition):
+        named = repository in condition["value"]
+        if condition["operator"] == "is-any-of":
+            return named
+        if condition["operator"] == "is-none-of":
+            return not named
+        return False
+
     groups = {}
     individuals = {}
     for rule in rules_data.get("rules", []):
         if rule.get("status") != "active":
             continue
 
+        conditions = rule.get("conditions", [])
+        if not all(
+            repository_matches(c) for c in conditions if c["type"] == "repository"
+        ):
+            continue
+
         file_conditions = [
-            c
-            for c in rule.get("conditions", [])
-            if c["type"] == "differential-affected-files"
+            c for c in conditions if c["type"] == "differential-affected-files"
         ]
         # Require at least one positive condition that actually matches a file.
         # Rules whose only file condition is negative (e.g. does-not-contain
