@@ -4,7 +4,6 @@
 
 #include "DOMMediaStream.h"
 
-#include "AudioCaptureTrack.h"
 #include "AudioChannelAgent.h"
 #include "AudioStreamTrack.h"
 #include "MediaTrackGraph.h"

@@ -27,7 +27,6 @@ class nsPIDOMWindowInner;
 
 namespace mozilla {
 class AsyncLogger;
-class AudioCaptureTrack;
 class CrossGraphTransmitter;
 class CrossGraphReceiver;
 class NativeInputTrack;
@@ -1121,11 +1120,6 @@ class MediaTrackGraph {
    */
   ProcessedMediaTrack* CreateForwardedInputTrack(
       MediaSegment::Type aType, MediaTrack::Flags aFlags = MediaTrack::Flags());
-  /**
-   * Create a track that will mix all its audio inputs.
-   */
-  AudioCaptureTrack* CreateAudioCaptureTrack();
-
   CrossGraphTransmitter* CreateCrossGraphTransmitter(
       CrossGraphReceiver* aReceiver);
   CrossGraphReceiver* CreateCrossGraphReceiver(TrackRate aTransmitterRate);
@@ -1228,12 +1222,6 @@ class MediaTrackGraph {
    * explicit and matches the current system default output device.
    * Graph thread only. */
   bool OutputForAECIsPrimary();
-
-  void RegisterCaptureTrackForWindow(uint64_t aWindowId,
-                                     ProcessedMediaTrack* aCaptureTrack);
-  void UnregisterCaptureTrackForWindow(uint64_t aWindowId);
-  already_AddRefed<MediaInputPort> ConnectToCaptureTrack(
-      uint64_t aWindowId, MediaTrack* aMediaTrack);
 
   void AssertOnGraphThread() const { MOZ_ASSERT(OnGraphThread()); }
   void AssertOnGraphThreadOrNotRunning() const {

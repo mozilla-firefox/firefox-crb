@@ -2,7 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#include "AudioCaptureTrack.h"
 #include "AudioDeviceInfo.h"
 #include "AudioNodeExternalInputTrack.h"
 #include "AudioNodeTrack.h"
@@ -3741,12 +3740,6 @@ ProcessedMediaTrack* MediaTrackGraph::CreateForwardedInputTrack(
   return track;
 }
 
-AudioCaptureTrack* MediaTrackGraph::CreateAudioCaptureTrack() {
-  AudioCaptureTrack* track = new AudioCaptureTrack(GraphRate());
-  AddTrack(track, {});
-  return track;
-}
-
 CrossGraphTransmitter* MediaTrackGraph::CreateCrossGraphTransmitter(
     CrossGraphReceiver* aReceiver) {
   CrossGraphTransmitter* track =
@@ -4156,52 +4149,6 @@ void MediaTrackGraphImpl::SwitchAtNextIteration(GraphDriver* aNextDriver) {
     }
   }
   mNextDriver = aNextDriver;
-}
-
-void MediaTrackGraph::RegisterCaptureTrackForWindow(
-    uint64_t aWindowId, ProcessedMediaTrack* aCaptureTrack) {
-  MOZ_ASSERT(NS_IsMainThread());
-  MediaTrackGraphImpl* graphImpl = static_cast<MediaTrackGraphImpl*>(this);
-  graphImpl->RegisterCaptureTrackForWindow(aWindowId, aCaptureTrack);
-}
-
-void MediaTrackGraphImpl::RegisterCaptureTrackForWindow(
-    uint64_t aWindowId, ProcessedMediaTrack* aCaptureTrack) {
-  MOZ_ASSERT(NS_IsMainThread());
-  WindowAndTrack winAndTrack;
-  winAndTrack.mWindowId = aWindowId;
-  winAndTrack.mCaptureTrackSink = aCaptureTrack;
-  mWindowCaptureTracks.AppendElement(winAndTrack);
-}
-
-void MediaTrackGraph::UnregisterCaptureTrackForWindow(uint64_t aWindowId) {
-  MOZ_ASSERT(NS_IsMainThread());
-  MediaTrackGraphImpl* graphImpl = static_cast<MediaTrackGraphImpl*>(this);
-  graphImpl->UnregisterCaptureTrackForWindow(aWindowId);
-}
-
-void MediaTrackGraphImpl::UnregisterCaptureTrackForWindow(uint64_t aWindowId) {
-  MOZ_ASSERT(NS_IsMainThread());
-  mWindowCaptureTracks.RemoveElementsBy(
-      [aWindowId](const auto& track) { return track.mWindowId == aWindowId; });
-}
-
-already_AddRefed<MediaInputPort> MediaTrackGraph::ConnectToCaptureTrack(
-    uint64_t aWindowId, MediaTrack* aMediaTrack) {
-  return aMediaTrack->GraphImpl()->ConnectToCaptureTrack(aWindowId,
-                                                         aMediaTrack);
-}
-
-already_AddRefed<MediaInputPort> MediaTrackGraphImpl::ConnectToCaptureTrack(
-    uint64_t aWindowId, MediaTrack* aMediaTrack) {
-  MOZ_ASSERT(NS_IsMainThread());
-  for (uint32_t i = 0; i < mWindowCaptureTracks.Length(); i++) {
-    if (mWindowCaptureTracks[i].mWindowId == aWindowId) {
-      ProcessedMediaTrack* sink = mWindowCaptureTracks[i].mCaptureTrackSink;
-      return sink->AllocateInputPort(aMediaTrack);
-    }
-  }
-  return nullptr;
 }
 
 void MediaTrackGraph::DispatchToMainThreadStableState(

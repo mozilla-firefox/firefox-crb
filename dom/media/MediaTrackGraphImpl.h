@@ -651,13 +651,6 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
 
   void EnsureNextIteration() { CurrentDriver()->EnsureNextIteration(); }
 
-  // Capture API. This allows to get a mixed-down output for a window.
-  void RegisterCaptureTrackForWindow(uint64_t aWindowId,
-                                     ProcessedMediaTrack* aCaptureTrack);
-  void UnregisterCaptureTrackForWindow(uint64_t aWindowId);
-  already_AddRefed<MediaInputPort> ConnectToCaptureTrack(
-      uint64_t aWindowId, MediaTrack* aMediaTrack);
-
   /**
    * Interrupt any JS running on the graph thread.
    * Called on the main thread when shutting down the graph.
@@ -1048,15 +1041,6 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
    * and Destroy() nulls this self-reference in order to trigger self-deletion.
    */
   RefPtr<MediaTrackGraphImpl> mSelfRef;
-
-  struct WindowAndTrack {
-    uint64_t mWindowId;
-    RefPtr<ProcessedMediaTrack> mCaptureTrackSink;
-  };
-  /**
-   * Track for window audio capture.
-   */
-  nsTArray<WindowAndTrack> mWindowCaptureTracks;
 
   /**
    * Main thread unordered record of audio outputs, keyed by Track and output
