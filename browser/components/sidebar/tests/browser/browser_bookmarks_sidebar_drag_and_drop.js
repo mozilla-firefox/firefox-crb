@@ -469,3 +469,157 @@ add_task(async function test_bookmarks_drag_tab_to_panel() {
   await PlacesUtils.bookmarks.remove(bm.guid);
   SidebarTestUtils.closePanel(window);
 });
+
+/**
+ * Drops a row at a point in a list that isn't covered by any item.
+ *
+ * @param {SidebarBookmarkRow} sourceRow
+ * @param {SidebarBookmarkList} list - The innermost list under the point.
+ * @param {number} clientX
+ * @param {number} clientY
+ * @param {SidebarBookmarkList} indicatorList
+ *   The list expected to show the drop indicator.
+ */
+function dropBetweenItems(
+  sourceRow,
+  list,
+  clientX,
+  clientY,
+  indicatorList = list
+) {
+  const contentWindow = list.documentGlobal;
+  const hit = list.shadowRoot.elementFromPoint(clientX, clientY);
+  ok(
+    hit && !hit.closest("sidebar-bookmark-row, summary, sidebar-bookmark-list"),
+    `The point is not over an item, but over ${hit?.localName}.`
+  );
+
+  const dragEvent = { clientX, clientY, _domDispatchOnly: true };
+  EventUtils.startDragSession(contentWindow, "move");
+  try {
+    const [result, dataTransfer] = EventUtils.synthesizeDragOver(
+      sourceRow,
+      hit,
+      null,
+      "move",
+      contentWindow,
+      contentWindow,
+      dragEvent
+    );
+    const indicator = indicatorList.shadowRoot.querySelector(".drag-indicator");
+    ok(
+      indicator.classList.contains("visible"),
+      "The drop indicator is shown between the items."
+    );
+    Assert.lessOrEqual(
+      Math.abs(indicator.getBoundingClientRect().top - clientY),
+      indicatorList.rowEls[0].getBoundingClientRect().height / 2 + 1,
+      "The drop indicator is next to the pointer."
+    );
+    ok(
+      !list.closest("details")?.hasAttribute("drag-over"),
+      "The parent folder is not the drop target."
+    );
+    EventUtils.synthesizeDropAfterDragOver(
+      result,
+      dataTransfer,
+      hit,
+      contentWindow,
+      dragEvent
+    );
+    ok(
+      !indicator.classList.contains("visible"),
+      "The drop indicator is hidden after the drop."
+    );
+  } finally {
+    contentWindow.windowUtils.dragSession?.endDragSession(true);
+  }
+}
+
+async function openFolderWithBookmarks() {
+  const folder = await addFolder("Gap Folder");
+  const bookmarks = [];
+  for (const name of ["a", "b", "c", "d"]) {
+    bookmarks.push(
+      await addBookmark({
+        title: `Gap ${name}`,
+        url: `https://example.com/gap-${name}`,
+        parentGuid: folder.guid,
+      })
+    );
+  }
+  const { component } = await showBookmarksSidebar(window);
+  const rows = [];
+  for (const bookmark of bookmarks) {
+    rows.push(await getBookmarkRow(component.bookmarkList, bookmark));
+  }
+  const details = await getBookmarkFolder(component.bookmarkList, folder);
+  return { folder, bookmarks, rows, details };
+}
+
+async function waitForIndex(bookmark, folder, index) {
+  await TestUtils.waitForCondition(async () => {
+    const info = await PlacesUtils.bookmarks.fetch(bookmark.guid);
+    return info.parentGuid === folder.guid && info.index === index;
+  }, `Bookmark is moved to index ${index} in its folder.`);
+}
+
+add_task(async function test_bookmarks_drop_in_gap_between_rows() {
+  const { folder, bookmarks, rows } = await openFolderWithBookmarks();
+  const rectA = rows[0].getBoundingClientRect();
+  const rectB = rows[1].getBoundingClientRect();
+  Assert.greater(rectB.top, rectA.bottom, "There is a gap between the rows.");
+
+  dropBetweenItems(
+    rows[3],
+    rows[0].getRootNode().host,
+    rectA.left + rectA.width / 2,
+    (rectA.bottom + rectB.top) / 2
+  );
+  await waitForIndex(bookmarks[3], folder, 1);
+
+  await PlacesUtils.bookmarks.eraseEverything();
+  SidebarTestUtils.closePanel(window);
+});
+
+add_task(async function test_bookmarks_drop_in_gap_below_folder_label() {
+  const { folder, bookmarks, rows, details } = await openFolderWithBookmarks();
+  const rectSummary = details.querySelector("summary").getBoundingClientRect();
+  const rectA = rows[0].getBoundingClientRect();
+  Assert.greater(
+    rectA.top,
+    rectSummary.bottom,
+    "There is a gap between the folder label and its first child."
+  );
+
+  dropBetweenItems(
+    rows[3],
+    details.getRootNode().host,
+    rectA.left + rectA.width / 2,
+    (rectSummary.bottom + rectA.top) / 2,
+    rows[0].getRootNode().host
+  );
+  await waitForIndex(bookmarks[3], folder, 0);
+
+  await PlacesUtils.bookmarks.eraseEverything();
+  SidebarTestUtils.closePanel(window);
+});
+
+add_task(async function test_bookmarks_drop_in_indent_beside_row() {
+  const { folder, bookmarks, rows, details } = await openFolderWithBookmarks();
+  const rectB = rows[1].getBoundingClientRect();
+  const rectDetails = details.getBoundingClientRect();
+  Assert.greater(rectB.left, rectDetails.left, "Nested rows are indented.");
+
+  dropBetweenItems(
+    rows[3],
+    details.getRootNode().host,
+    (rectDetails.left + rectB.left) / 2,
+    rectB.top + rectB.height * 0.25,
+    rows[0].getRootNode().host
+  );
+  await waitForIndex(bookmarks[3], folder, 1);
+
+  await PlacesUtils.bookmarks.eraseEverything();
+  SidebarTestUtils.closePanel(window);
+});

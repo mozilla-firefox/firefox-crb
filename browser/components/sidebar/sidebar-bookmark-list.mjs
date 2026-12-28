@@ -25,6 +25,9 @@ const DROP_AFTER = 1;
 // which uses LookAndFeel::IntID::TreeOpenDelay (1000ms on all platforms).
 const DRAG_HOVER_EXPAND_DELAY_MS = 1000;
 
+const DROP_ITEM_SELECTOR =
+  "sidebar-bookmark-row, details, .bookmark-folder-label, .bookmark-separator";
+
 let activeDropList = null;
 
 /**
@@ -55,6 +58,7 @@ export class SidebarBookmarkList extends SidebarTabList {
 
   #draggedGuid = null;
   #dropTarget = null;
+  #dropIndicator = null;
   #hoverFolderGuid = null;
   #hoverFolderTimer = null;
 
@@ -452,64 +456,74 @@ export class SidebarBookmarkList extends SidebarTabList {
       if (!el || el.nodeType !== Node.ELEMENT_NODE) {
         continue;
       }
-      if (el.localName === "sidebar-bookmark-row" && el.guid) {
-        const rect = el.getBoundingClientRect();
-        const orientation =
-          clientY < rect.top + rect.height / 2 ? DROP_BEFORE : DROP_AFTER;
-        return { element: el, guid: el.guid, orientation };
-      }
-      if (el.localName === "summary") {
-        const details = el.parentElement;
-        if (details?.guid) {
-          const rect = el.getBoundingClientRect();
-          const relY = (clientY - rect.top) / rect.height;
-          let orientation;
-          if (relY < 0.25) {
-            orientation = DROP_BEFORE;
-          } else if (relY > 0.75) {
-            orientation = DROP_AFTER;
-          } else {
-            orientation = DROP_ON;
-          }
-          return {
-            element: details,
-            guid: details.guid,
-            targetFolderGuid: details.targetFolderGuid,
-            orientation,
-            isFolder: true,
-          };
-        }
-      }
-      if (el.classList?.contains("bookmark-folder-label") && el.guid) {
-        const rect = el.getBoundingClientRect();
-        const relY = (clientY - rect.top) / rect.height;
-        let orientation;
-        if (relY < 0.25) {
-          orientation = DROP_BEFORE;
-        } else if (relY > 0.75) {
-          orientation = DROP_AFTER;
-        } else {
-          orientation = DROP_ON;
-        }
-        return {
-          element: el,
-          guid: el.guid,
-          targetFolderGuid: el.targetFolderGuid,
-          orientation,
-          isFolder: true,
-        };
-      }
-      if (el.classList?.contains("bookmark-separator") && el.guid) {
-        const rect = el.getBoundingClientRect();
-        const orientation =
-          clientY < rect.top + rect.height / 2 ? DROP_BEFORE : DROP_AFTER;
-        return { element: el, guid: el.guid, orientation };
-      }
-      if (el.id === "fxview-tab-list") {
+      // An open folder also contains its children, so only its summary counts.
+      if (el.localName === "details" || el.id === "fxview-tab-list") {
         break;
       }
+      const item = el.localName === "summary" ? el.parentElement : el;
+      if (item?.guid && item.matches(DROP_ITEM_SELECTOR)) {
+        return this.#getItemDropTarget(item, clientY);
+      }
     }
-    return null;
+    return this.#findNearestDropTarget(clientY);
+  }
+
+  #getItemDropTarget(element, clientY) {
+    const isFolder = element.matches("details, .bookmark-folder-label");
+    const rect = (
+      element.querySelector(":scope > summary") ?? element
+    ).getBoundingClientRect();
+    const relY = (clientY - rect.top) / rect.height;
+    let orientation;
+    if (isFolder && relY >= 0.25 && relY <= 0.75) {
+      orientation = DROP_ON;
+    } else {
+      orientation = relY < 0.5 ? DROP_BEFORE : DROP_AFTER;
+    }
+    return {
+      element,
+      guid: element.guid,
+      targetFolderGuid: element.targetFolderGuid,
+      orientation,
+      isFolder,
+    };
+  }
+
+  /**
+   * Find the drop target for a pointer that is over the list but not over any
+   * item, i.e. in the gap between two items or in the indent beside an open
+   * folder's contents.
+   *
+   * @param {number} clientY
+   * @returns {?object}
+   */
+  #findNearestDropTarget(clientY) {
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const element of this.shadowRoot.querySelectorAll(
+      DROP_ITEM_SELECTOR
+    )) {
+      const rect = element.getBoundingClientRect();
+      const distance = Math.max(rect.top - clientY, clientY - rect.bottom, 0);
+      if (distance >= nearestDistance) {
+        break;
+      }
+      nearest = element;
+      nearestDistance = distance;
+    }
+    if (!nearest) {
+      return null;
+    }
+    if (nearest.open && nearestDistance === 0) {
+      const summary = nearest.querySelector(":scope > summary");
+      if (clientY >= summary.getBoundingClientRect().bottom) {
+        const sublist = nearest.querySelector("sidebar-bookmark-list");
+        const target =
+          !sublist.readOnly && sublist.#findNearestDropTarget(clientY);
+        return target || this.#getFolderDropTarget(nearest);
+      }
+    }
+    return this.#getItemDropTarget(nearest, clientY);
   }
 
   #getSupportedFlavor(dataTransfer) {
@@ -529,17 +543,19 @@ export class SidebarBookmarkList extends SidebarTabList {
       previousList.#dropTarget = null;
     }
     activeDropList = this;
-    const listEl = this.shadowRoot?.querySelector("#fxview-tab-list");
-    if (!listEl) {
-      return;
-    }
-    const indicator = listEl.querySelector(".drag-indicator");
-    if (!indicator) {
-      return;
+    // The target can belong to a nested list, whose own indicator lines up with
+    // its items.
+    const listEl = target.element.closest("#fxview-tab-list");
+    const indicator = listEl?.querySelector(".drag-indicator");
+    if (target.orientation === DROP_ON || this.#dropIndicator !== indicator) {
+      this.#dropIndicator?.classList.remove("visible");
+      this.#dropIndicator = null;
     }
     if (target.orientation === DROP_ON) {
       target.element.setAttribute("drag-over", "");
-      indicator.classList.remove("visible");
+      return;
+    }
+    if (!indicator) {
       return;
     }
     const listRect = listEl.getBoundingClientRect();
@@ -550,14 +566,15 @@ export class SidebarBookmarkList extends SidebarTabList {
       (target.orientation === DROP_AFTER ? itemRect.height : 0);
     indicator.style.top = `${indicatorTop}px`;
     indicator.classList.add("visible");
+    this.#dropIndicator = indicator;
   }
 
   #cleanupIndicator() {
     if (this.#dropTarget?.orientation === DROP_ON) {
       this.#dropTarget.element.removeAttribute("drag-over");
     }
-    const listEl = this.shadowRoot?.querySelector("#fxview-tab-list");
-    listEl?.querySelector(".drag-indicator")?.classList.remove("visible");
+    this.#dropIndicator?.classList.remove("visible");
+    this.#dropIndicator = null;
     if (activeDropList === this) {
       activeDropList = null;
     }
@@ -671,7 +688,7 @@ export class SidebarBookmarkList extends SidebarTabList {
     }
     let target = this.#findDropTarget(e.composedPath(), e.clientY);
     if (!target) {
-      target = this.#getFolderDropTarget();
+      target = this.#getFolderDropTarget(this.closest("details"));
     }
     if (
       !target ||
@@ -702,13 +719,12 @@ export class SidebarBookmarkList extends SidebarTabList {
       : "copy";
   }
 
-  #getFolderDropTarget() {
-    const parentDetails = this.closest("details");
-    if (parentDetails?.guid) {
+  #getFolderDropTarget(details) {
+    if (details?.guid) {
       return {
-        element: parentDetails,
-        guid: parentDetails.guid,
-        targetFolderGuid: parentDetails.targetFolderGuid,
+        element: details,
+        guid: details.guid,
+        targetFolderGuid: details.targetFolderGuid,
         orientation: DROP_ON,
         isFolder: true,
       };
