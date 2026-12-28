@@ -81,10 +81,11 @@ parent:
   // nsIDOMWindowUtils::wrStopCaptureSequence for documentation.
   async StopCaptureSequence();
 
-  // Replacement for PCompositorBridge::SyncWithCompositor, but for WR. We need
-  // it on PWebRenderBridge because it associated with a particular top-level
-  // window, and PCompositorBridge doesn't allow doing that in a secure manner.
-  sync SyncWithCompositor();
+  // Flush our window, so that any textures which are no longer needed are
+  // released. This is on PWebRenderBridge so that it covers every transaction
+  // sent before it. The caller blocks the main thread, so it must wait for the
+  // reply with PImageBridge::SyncWithCompositor.
+  async SyncWithCompositor();
 
   // Tell the compositor to notify APZ that a target scroll frame has been
   // confirmed for an input event.
