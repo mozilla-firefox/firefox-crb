@@ -15,6 +15,7 @@
 #include "mozilla/layers/ActiveResource.h"
 #include "mozilla/layers/CanvasChild.h"
 #include "mozilla/layers/CompositorManagerChild.h"
+#include "mozilla/layers/ImageBridgeChild.h"
 #include "mozilla/webgpu/WebGPUChild.h"
 
 namespace mozilla::gfx {
@@ -76,18 +77,6 @@ void CanvasManagerChild::Destroy() {
   }
 }
 
-/* static */ bool CanvasManagerChild::CreateParent(
-    ipc::Endpoint<PCanvasManagerParent>&& aEndpoint) {
-  MOZ_ASSERT(NS_IsMainThread());
-
-  CompositorManagerChild* manager = CompositorManagerChild::GetInstance();
-  if (!manager || !manager->CanSend()) {
-    return false;
-  }
-
-  return manager->SendInitCanvasManager(std::move(aEndpoint));
-}
-
 /* static */ CanvasManagerChild* CanvasManagerChild::Get() {
   if (NS_WARN_IF(!sLocalManager.init())) {
     return nullptr;
@@ -104,8 +93,7 @@ void CanvasManagerChild::Destroy() {
   }
 
   // We are only used on the main thread, or on worker threads.
-  dom::WorkerPrivate* worker = dom::GetCurrentThreadWorkerPrivate();
-  MOZ_ASSERT_IF(!worker, NS_IsMainThread());
+  MOZ_ASSERT_IF(!dom::GetCurrentThreadWorkerPrivate(), NS_IsMainThread());
 
   ipc::Endpoint<PCanvasManagerParent> parentEndpoint;
   ipc::Endpoint<PCanvasManagerChild> childEndpoint;
@@ -126,19 +114,13 @@ void CanvasManagerChild::Destroy() {
     return nullptr;
   }
 
-  // We can't talk to the compositor process directly from worker threads, but
-  // the main thread can via CompositorManagerChild.
-  if (worker) {
-    worker->DispatchToMainThread(NS_NewRunnableFunction(
-        "CanvasManagerChild::CreateParent",
-        [parentEndpoint = std::move(parentEndpoint)]() {
-          CreateParent(
-              std::move(const_cast<ipc::Endpoint<PCanvasManagerParent>&&>(
-                  parentEndpoint)));
-        }));
-  } else if (NS_WARN_IF(!CreateParent(std::move(parentEndpoint)))) {
+  // We can't use CompositorManagerChild from worker threads, and the main
+  // thread may be blocked waiting for us, but we can use ImageBridgeChild.
+  RefPtr<ImageBridgeChild> imageBridge = ImageBridgeChild::GetSingleton();
+  if (NS_WARN_IF(!imageBridge)) {
     return nullptr;
   }
+  imageBridge->InitCanvasManager(std::move(parentEndpoint));
 
   manager->SendInitialize(manager->Id());
   shutdownManager->OnRemoteCanvasRestored();

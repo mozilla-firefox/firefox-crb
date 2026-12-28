@@ -26,6 +26,7 @@ namespace layers {
 
 struct ImageCompositeNotificationInfo;
 class RemoteTextureTxnScheduler;
+class SharedSurfacesHolder;
 
 /**
  * ImageBridgeParent is the manager Protocol of async Compositables.
@@ -40,7 +41,8 @@ class ImageBridgeParent final : public PImageBridgeParent,
  protected:
   ImageBridgeParent(nsISerialEventTarget* aThread,
                     ipc::EndpointProcInfo aChildProcessInfo,
-                    dom::ContentParentId aContentId, uint32_t aNamespace);
+                    dom::ContentParentId aContentId, uint32_t aNamespace,
+                    uint32_t aSharedSurfacesNamespace);
 
  public:
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(ImageBridgeParent, final);
@@ -50,12 +52,17 @@ class ImageBridgeParent final : public PImageBridgeParent,
    */
   static void Setup();
 
-  static ImageBridgeParent* CreateSameProcess(uint32_t aNamespace);
+  // aSharedSurfacesNamespace is the namespace of the PCompositorManager for the
+  // same process.
+  static ImageBridgeParent* CreateSameProcess(
+      uint32_t aNamespace, uint32_t aSharedSurfacesNamespace);
   static bool CreateForGPUProcess(Endpoint<PImageBridgeParent>&& aEndpoint,
-                                  uint32_t aNamespace);
+                                  uint32_t aNamespace,
+                                  uint32_t aSharedSurfacesNamespace);
   static bool CreateForContent(Endpoint<PImageBridgeParent>&& aEndpoint,
                                dom::ContentParentId aContentId,
-                               uint32_t aNamespace);
+                               uint32_t aNamespace,
+                               uint32_t aSharedSurfacesNamespace);
   static void Shutdown();
 
   IShmemAllocator* AsShmemAllocator() override { return this; }
@@ -89,6 +96,8 @@ class ImageBridgeParent final : public PImageBridgeParent,
   mozilla::ipc::IPCResult RecvSyncWithCompositor(
       const Maybe<CompositableHandle>& aHandle,
       SyncWithCompositorResolver&& aResolve);
+  mozilla::ipc::IPCResult RecvInitCanvasManager(
+      Endpoint<PCanvasManagerParent>&& aEndpoint);
 
   PMediaSystemResourceManagerParent* AllocPMediaSystemResourceManagerParent();
   bool DeallocPMediaSystemResourceManagerParent(
@@ -110,6 +119,9 @@ class ImageBridgeParent final : public PImageBridgeParent,
   bool IsSameProcess() const override;
 
   static already_AddRefed<ImageBridgeParent> GetInstance(GeckoChildID aId);
+
+  static already_AddRefed<SharedSurfacesHolder> GetSharedSurfacesHolder(
+      GeckoChildID aId);
 
   // Provides the result for the SyncWithCompositor request which has no
   // compositable. The caller only waits for one at a time.
@@ -150,6 +162,8 @@ class ImageBridgeParent final : public PImageBridgeParent,
   RefPtr<CompositorThreadHolder> mCompositorThreadHolder;
 
   RefPtr<RemoteTextureTxnScheduler> mRemoteTextureTxnScheduler;
+
+  const RefPtr<SharedSurfacesHolder> mSharedSurfacesHolder;
 
   // PWebRenderBridge starts a window sync, but we are what replies once it has
   // completed. The two requests may be received in either order, so at most one
