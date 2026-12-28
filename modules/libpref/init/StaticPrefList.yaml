@@ -5671,6 +5671,18 @@
   value: true
   mirror: always
 
+# Skips the storage access prompt in tests, and answers it with
+# dom.storage_access.prompt.testing.allow.
+- name: dom.storage_access.prompt.testing
+  type: bool
+  value: false
+  mirror: always
+
+- name: dom.storage_access.prompt.testing.allow
+  type: bool
+  value: true
+  mirror: always
+
 # Only grant storage access to secure contexts.
 - name: dom.storage_access.dont_grant_insecure_contexts
   type: RelaxedAtomicBool
