@@ -25,6 +25,7 @@ import org.mozilla.fenix.databinding.FragmentLocaleSettingsBinding
 import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.showToolbar
+import org.mozilla.gecko.search.SearchWidgetProvider
 
 /** Settings screen allowing users to change the locale used inside the application. */
 class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragment {
@@ -63,6 +64,7 @@ class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragm
                         localeSettingsStore = localeSettingsStore,
                         browserStore = browserStore,
                         localeUseCase = localeUseCase,
+                        updateWidgets = ::updateWidgets,
                     )
             )
         localeView = LocaleSettingsView(binding.root, interactor)
@@ -111,6 +113,10 @@ class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragm
         consumeFrom(localeSettingsStore) {
             localeView.update(it)
         }
+    }
+
+    private fun updateWidgets() {
+        SearchWidgetProvider.updateAllWidgets(requireContext().applicationContext)
     }
 
     override fun onDestroyView() {
