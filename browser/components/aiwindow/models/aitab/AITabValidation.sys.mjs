@@ -212,9 +212,13 @@ export class AITabValidation {
    * pref when it is set (see lazy.overrideCatalog), otherwise from the packaged
    * catalog. Returns a validation `env` built from it.
    *
+   * @param {object} [lists] - A page type's component lists, as
+   *   #filterComponents takes them.
+   * @param {string[]} [lists.allowedComponents]
+   * @param {string[]} [lists.blockedComponents]
    * @returns {Promise<{env: ValidationEnv}>}
    */
-  static async loadAssets() {
+  static async loadAssets(lists = {}) {
     const override = lazy.overrideCatalog;
     const catalog = override ?? (await AITabValidation.#loadPackagedCatalog());
     // The packaged catalog must declare its version; a dev override may omit
@@ -222,7 +226,11 @@ export class AITabValidation {
     AITabValidation.#checkCatalogVersion(catalog, {
       versionRequired: !override,
     });
-    return { env: AITabValidation.#makeEnv(catalog) };
+    return {
+      env: AITabValidation.#makeEnv(
+        AITabValidation.#filterComponents(catalog, lists)
+      ),
+    };
   }
 
   /**
@@ -421,7 +429,80 @@ export class AITabValidation {
   }
 
   /**
-   * Build a validation `env` from an A2UI catalog. Compiles one JsonSchema
+   * Narrow a catalog to the components a page type may use, and to the `$defs`
+   * those components reference. A list that is missing or empty does not apply.
+   *
+   * @param {A2UICatalog} catalog - Left unmodified, as the packaged catalog is
+   *   cached and shared by every page type.
+   * @param {object} lists
+   * @param {string[]} [lists.allowedComponents] - The only components to keep.
+   * @param {string[]} [lists.blockedComponents] - Components to remove, after
+   *   `allowedComponents` is applied.
+   * @returns {A2UICatalog} `catalog` itself when neither list applies.
+   */
+  static #filterComponents(
+    catalog,
+    { allowedComponents = [], blockedComponents = [] }
+  ) {
+    if (!allowedComponents.length && !blockedComponents.length) {
+      return catalog;
+    }
+
+    for (const [listName, list] of Object.entries({
+      allowedComponents,
+      blockedComponents,
+    })) {
+      for (const name of list) {
+        if (!Object.hasOwn(catalog.components, name)) {
+          lazy.console.error(`unknown component "${name}" in ${listName}`);
+        }
+      }
+    }
+
+    const allowed = new Set(allowedComponents);
+    const blocked = new Set(blockedComponents);
+    const components = Object.fromEntries(
+      Object.entries(catalog.components).filter(
+        ([name]) => (!allowed.size || allowed.has(name)) && !blocked.has(name)
+      )
+    );
+    return {
+      ...catalog,
+      components,
+      $defs: AITabValidation.#reachableDefs(components, catalog.$defs ?? {}),
+    };
+  }
+
+  /**
+   * @param {Record<string, A2UISchema>} components - Component schemas to
+   *   start from.
+   * @param {Record<string, A2UISchema>} $defs - All the catalog's definitions.
+   * @returns {Record<string, A2UISchema>} The definitions the components
+   *   reference, directly or through another definition, in `$defs` order.
+   */
+  static #reachableDefs(components, $defs) {
+    const reached = new Set();
+    const visit = node => {
+      if (!node || typeof node != "object") {
+        return;
+      }
+      if (typeof node.$ref == "string") {
+        const name = node.$ref.replace(/^#\/\$defs\//, "");
+        if (!reached.has(name)) {
+          reached.add(name);
+          visit($defs[name]);
+        }
+      }
+      Object.values(node).forEach(visit);
+    };
+    visit(components);
+    return Object.fromEntries(
+      Object.entries($defs).filter(([name]) => reached.has(name))
+    );
+  }
+
+  /**
+   * Build a validation `env` from an A2UI catalog.Compiles one JsonSchema
    * validator per component type (each rooted at that component's property
    * schema, with the catalog's shared `$defs` inlined so `#/$defs/...` refs
    * resolve), and records the ordered component-name list.

@@ -11,6 +11,9 @@ const { AITabValidation } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs"
 );
 const { loadAssets, buildSurface } = AITabValidation;
+const { AITAB_PAGE_TYPES, getAITabPageType } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs"
+);
 const { FEATURE_MAJOR_VERSIONS, MODEL_FEATURES, parseVersion } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
@@ -121,4 +124,98 @@ add_task(function test_bound_array_nested_in_slot_validated() {
     gEnv
   );
   Assert.ok(!bad.ok, "a bound source link missing required `href` is rejected");
+});
+
+const namesFor = async lists => (await loadAssets(lists)).env.names;
+
+add_task(async function test_component_lists_filter_the_catalog() {
+  const all = gEnv.names;
+  const without = (...names) => all.filter(name => !names.includes(name));
+
+  Assert.deepEqual(await namesFor({}), all, "no lists keeps everything");
+  Assert.deepEqual(
+    await namesFor({ allowedComponents: [], blockedComponents: [] }),
+    all,
+    "empty lists keep everything"
+  );
+  Assert.deepEqual(
+    await namesFor({ allowedComponents: ["List", "Page", "Header"] }),
+    ["Page", "Header", "List"],
+    "only allowed components are kept, in catalog order"
+  );
+  Assert.deepEqual(
+    await namesFor({ blockedComponents: ["Timeline", "List"] }),
+    without("Timeline", "List"),
+    "blocked components are removed"
+  );
+  Assert.deepEqual(
+    await namesFor({
+      allowedComponents: ["Page", "Header", "List"],
+      blockedComponents: ["List"],
+    }),
+    ["Page", "Header"],
+    "a name in both lists is removed"
+  );
+  Assert.deepEqual(
+    await namesFor({ blockedComponents: ["NoSuchComponent", "List"] }),
+    without("List"),
+    "an unknown name leaves the other names in effect"
+  );
+  Assert.deepEqual(await namesFor(), all, "filtering leaves the cache intact");
+});
+
+add_task(async function test_component_lists_prune_defs() {
+  const { env } = await loadAssets({
+    blockedComponents: ["SourceLinks", "Timeline", "List"],
+  });
+  const defs = Object.keys(env.catalog.$defs);
+
+  for (const name of ["TimelineItem", "ListGroup", "ListItem"]) {
+    Assert.ok(!defs.includes(name), `unreferenced ${name} is pruned`);
+  }
+  for (const name of ["SourceLinks", "SourceLink", "Image"]) {
+    Assert.ok(defs.includes(name), `${name} is still referenced, so kept`);
+  }
+
+  const refs = JSON.stringify(env.catalog).matchAll(
+    /"\$ref":"#\/\$defs\/(\w+)"/g
+  );
+  for (const [, name] of refs) {
+    Assert.ok(defs.includes(name), `$ref to ${name} resolves`);
+  }
+});
+
+add_task(async function test_blocked_component_fails_validation() {
+  const surface = {
+    components: [
+      { id: "root", component: "Page", header: "h", children: ["c"] },
+      { id: "h", component: "Header", title: "Timeline" },
+      {
+        id: "c",
+        component: "Timeline",
+        items: [{ date_label: "Mon", title: "A" }],
+      },
+    ],
+  };
+  Assert.ok(buildSurface(surface, gEnv).ok, "valid with the full catalog");
+
+  const { env } = await loadAssets({ blockedComponents: ["Timeline"] });
+  Assert.ok(!buildSurface(surface, env).ok, "rejected once blocked");
+});
+
+add_task(function test_page_type_lists_name_real_components() {
+  for (const pageType of Object.values(AITAB_PAGE_TYPES)) {
+    const {
+      name,
+      allowedComponents = [],
+      blockedComponents = [],
+    } = getAITabPageType(pageType);
+    Assert.deepEqual(
+      [...allowedComponents, ...blockedComponents].filter(
+        component => !gEnv.names.includes(component)
+      ),
+      [],
+      `${name} lists only catalog components`
+    );
+  }
 });

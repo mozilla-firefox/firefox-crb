@@ -34,6 +34,10 @@ export const DEFAULT_AITAB_PAGE_TYPE = AITAB_PAGE_TYPES.CHAT;
  * @property {string|null} systemPromptAddendum - Name of an optional aitab prompt
  *   module filled into the system prompt's `{pageTypeInstructions}` for pages
  *   of this type, or null for none.
+ * @property {string[]} [allowedComponents] - Catalog components pages of this
+ *   type may use. Missing or empty allows all of them.
+ * @property {string[]} [blockedComponents] - Catalog components pages of this
+ *   type may not use, removed after `allowedComponents` is applied.
  */
 
 // Sized so that ten long pages still get about 2,500 characters each: below

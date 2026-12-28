@@ -1016,7 +1016,9 @@ export class AITab {
     stats,
   }) {
     try {
-      const { env } = await AITabValidation.loadAssets();
+      const { env } = await AITabValidation.loadAssets(
+        getAITabPageType(pageType)
+      );
 
       const { conversation, system, addendum, user } =
         await AITab.#resolvePromptSet(priorConversation, pageType);
