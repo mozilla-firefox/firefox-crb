@@ -9,6 +9,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
   ACTION_TYPES,
+  actionLabel,
   suggestionTypes,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
 import {
@@ -481,21 +482,6 @@ function contextKey(browser) {
     return null;
   }
   return uri.specIgnoringRef;
-}
-
-/**
- * @param {Document} doc
- * @param {ToolbarAction} action
- * @returns {Promise<string>} The button's label, even when the bar is hidden.
- */
-async function actionLabel(doc, action) {
-  if (action.label != null) {
-    return action.label;
-  }
-  const [message] = await doc.l10n.formatMessages([
-    { args: action.l10nArgs, id: action.l10nId },
-  ]);
-  return message.attributes.find(attribute => attribute.name == "label").value;
 }
 
 /**
