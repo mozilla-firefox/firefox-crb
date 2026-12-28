@@ -389,6 +389,7 @@ class NativeLayerCA : public NativeLayer {
   void NotifySurfaceReady() override;
   void DiscardBackbuffers() override;
   bool IsOpaque() override;
+  void SetExtendedRange() override;
   void SetClipRect(const Maybe<gfx::IntRect>& aClipRect) override;
   Maybe<gfx::IntRect> ClipRect() override;
   void SetRoundedClipRect(const Maybe<gfx::RoundedRect>& aClip) override;

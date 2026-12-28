@@ -22,6 +22,8 @@ class ScreenHelperCocoa final : public ScreenManager::Helper {
 
   static NSScreen* CocoaScreenForScreen(nsIScreen* aScreen);
 
+  static bool IsHDRScreen(NSScreen* aScreen);
+
  private:
   ScreenHelperDelegate* mDelegate;
 };

@@ -622,8 +622,11 @@ impl<'a> SceneBuilder<'a> {
 
         // Backdrop readback and mix-blend shaders operate in their existing
         // color space. Keep those scenes on the extended-sRGB path.
-        let has_hdr10_video = builder.config.hdr10_video_compositing && builder.has_hdr10_video;
+        let has_hdr10_video = builder.has_hdr10_video &&
+            (builder.config.hdr10_video_compositing || builder.config.hdr10_video_extended_range);
+        // Native compositor tiles have no later pass to encode linear color.
         let supports_linear_hdr = has_hdr10_video &&
+            builder.config.hdr10_video_compositing &&
             builder.backdrop_chains.is_empty() &&
             builder.snapshot_pictures.is_empty() &&
             !builder.prim_store.pictures.iter().any(|pic| {
