@@ -26,9 +26,23 @@
   padding: var(--space-xlarge);
   border: none;
   box-sizing: border-box;
+  /* The toolbox color can be translucent, so keep an opaque color below it. */
   background-color: var(--background-color-canvas);
-  color: var(--text-color);
+  background-image: image(var(--toolbox-background-color));
+  color: var(--toolbox-text-color);
   font-size: var(--font-size-large);
+
+  /* Themes can't set primary button colors, so invert the window's colors. */
+  :root[lwtheme]:not([theme-in-app]) & {
+    @media not (forced-colors) {
+      --button-background-color-primary: var(--toolbox-text-color);
+      --button-background-color-primary-hover: color-mix(in srgb, var(--toolbox-text-color) 90%, var(--toolbox-background-color));
+      --button-background-color-primary-active: color-mix(in srgb, var(--toolbox-text-color) 80%, var(--toolbox-background-color));
+      --button-text-color-primary: var(--toolbox-background-color);
+      --button-text-color-primary-hover: var(--toolbox-background-color);
+      --button-text-color-primary-active: var(--toolbox-background-color);
+    }
+  }
 
   &[open] {
     display: flex;
