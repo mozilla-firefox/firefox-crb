@@ -3562,61 +3562,6 @@ CodeOffset MacroAssembler::call(Label* label) {
   return CodeOffset(currentOffset());
 }
 
-CodeOffset MacroAssembler::callWithPatch() {
-  UseScratchRegisterScope temps(asMasm());
-  const Register scratch = temps.Acquire();
-  ma_call36(0, scratch);
-  return CodeOffset(currentOffset());
-}
-
-void MacroAssembler::patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-  BufferOffset pcaddu18iOffset(callerOffset - 2 * sizeof(uint32_t));
-  BufferOffset jirlOffset(callerOffset - 1 * sizeof(uint32_t));
-
-  InstImm* const inst0 = reinterpret_cast<InstImm*>(editSrc(pcaddu18iOffset));
-  InstImm* const inst1 = reinterpret_cast<InstImm*>(editSrc(jirlOffset));
-  MOZ_ASSERT(inst0->extractBitField(31, 25) == ((uint32_t)op_pcaddu18i) >> 25);
-  MOZ_ASSERT(inst1->extractBitField(31, 26) == ((uint32_t)op_jirl) >> 26);
-
-  const Register scratch = Register::FromCode(inst0->extractRD());
-  MOZ_ASSERT(scratch == Register::FromCode(inst1->extractRJ()));
-
-  const int64_t offset = static_cast<int64_t>(calleeOffset) -
-                         static_cast<int64_t>(pcaddu18iOffset.getOffset());
-  const auto [si20, offs16] = SplitJump36Offset(offset);
-  *inst0 = InstImm(op_pcaddu18i, si20, scratch, false);
-  *inst1 = InstImm(op_jirl, BOffImm16(offs16), scratch, ra);
-}
-
-CodeOffset MacroAssembler::farJumpWithPatch() {
-  UseScratchRegisterScope temps(asMasm());
-  Register scratch = temps.Acquire();
-  Register scratch2 = temps.Acquire();
-  as_pcaddi(scratch, 4);
-  as_ld_w(scratch2, scratch, 0);
-  as_add_d(scratch, scratch, scratch2);
-  as_jirl(zero, scratch, BOffImm16(0));
-  // Allocate space which will be patched by patchFarJump().
-  CodeOffset farJump(currentOffset());
-  comment(".space 32bit [0xffff'ffff]");
-  writeInst(UINT32_MAX);
-  return farJump;
-}
-
-void MacroAssembler::patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-  uint32_t* u32 =
-      reinterpret_cast<uint32_t*>(editSrc(BufferOffset(farJump.offset())));
-  MOZ_ASSERT(*u32 == UINT32_MAX);
-  *u32 = targetOffset - farJump.offset();
-}
-
-void MacroAssembler::patchFarJump(uint8_t* farJump, uint8_t* target) {
-  uint32_t* u32 = reinterpret_cast<uint32_t*>(farJump);
-  MOZ_ASSERT(*u32 == UINT32_MAX);
-
-  *u32 = (int64_t)target - (int64_t)farJump;
-}
-
 CodeOffset MacroAssembler::call(wasm::SymbolicAddress target) {
   movePtr(target, CallReg);
   return call(CallReg);

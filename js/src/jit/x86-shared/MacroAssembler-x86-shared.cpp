@@ -723,13 +723,6 @@ void MacroAssembler::call(ImmPtr target) { Assembler::call(target); }
 
 void MacroAssembler::call(JitCode* target) { Assembler::call(target); }
 
-CodeOffset MacroAssembler::callWithPatch() {
-  return Assembler::callWithPatch();
-}
-void MacroAssembler::patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-  Assembler::patchCall(callerOffset, calleeOffset);
-}
-
 void MacroAssembler::callAndPushReturnAddress(Register reg) { call(reg); }
 
 void MacroAssembler::callAndPushReturnAddress(Label* label) { call(label); }
@@ -747,18 +740,6 @@ void MacroAssembler::tailJump(JitCode* code) { jump(code); }
 
 // ===============================================================
 // Patchable near/far jumps.
-
-CodeOffset MacroAssembler::farJumpWithPatch() {
-  return Assembler::farJumpWithPatch();
-}
-
-void MacroAssembler::patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-  Assembler::patchFarJump(farJump, targetOffset);
-}
-
-void MacroAssembler::patchFarJump(uint8_t* farJump, uint8_t* target) {
-  Assembler::patchFarJump(farJump, target);
-}
 
 CodeOffset MacroAssembler::nopPatchableToCall() {
   masm.nop_five();

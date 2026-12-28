@@ -504,7 +504,6 @@ FloatRegister::LiveAsIndexableSet<RegTypeName::Any>(SetType set) {
 inline bool hasMultiAlias() { return false; }
 
 static constexpr uint32_t ShadowStackSpace = 0;
-static const uint32_t JumpImmediateRange = INT32_MAX;
 
 static const uint32_t SpillSlotSize =
     std::max(sizeof(Registers::RegisterContent),
