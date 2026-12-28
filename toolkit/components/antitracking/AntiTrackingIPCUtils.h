@@ -45,6 +45,15 @@ struct ParamTraits<mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices>
           mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices::
               eAllowAutoGrant> {};
 
+// StorageAccessAPIHelper::StorageAccessRequestResult over IPC.
+template <>
+struct ParamTraits<mozilla::StorageAccessAPIHelper::StorageAccessRequestResult>
+    : public ContiguousEnumSerializerInclusive<
+          mozilla::StorageAccessAPIHelper::StorageAccessRequestResult,
+          mozilla::StorageAccessAPIHelper::StorageAccessRequestResult::eDenied,
+          mozilla::StorageAccessAPIHelper::StorageAccessRequestResult::
+              eAllowedAutoGrant> {};
+
 // nsILoadInfo::StoragePermissionState over IPC.
 template <>
 struct ParamTraits<nsILoadInfo::StoragePermissionState>
