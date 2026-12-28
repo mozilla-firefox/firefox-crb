@@ -192,8 +192,6 @@ nsresult nsCertTree::GetCertsByTypeFromCertList(
     nsCertCompareFunc aCertCmpFn, CompareCache* aCertCmpFnArg) {
   MOZ_LOG(gPIPNSSLog, LogLevel::Debug, ("GetCertsByTypeFromCertList"));
 
-  nsTHashtable<nsCStringHashKey> allHostPortOverrideKeys;
-
   if (aWantedType == nsIX509Cert::SERVER_CERT) {
     return NS_ERROR_INVALID_ARG;
   }
