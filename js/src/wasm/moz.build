@@ -38,6 +38,7 @@ UNIFIED_SOURCES += [
     "WasmInstance.cpp",
     "WasmIonCompile.cpp",
     "WasmJS.cpp",
+    "WasmJSPrototypes.cpp",
     "WasmLog.cpp",
     "WasmMemory.cpp",
     "WasmMetadata.cpp",
