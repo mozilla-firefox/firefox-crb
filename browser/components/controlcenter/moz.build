@@ -5,6 +5,7 @@
 JAR_MANIFESTS += ["jar.mn"]
 
 MOZ_SRC_FILES += [
+    "MerinoManifest.sys.mjs",
     "TrustPanelTrackerLogs.sys.mjs",
 ]
 
