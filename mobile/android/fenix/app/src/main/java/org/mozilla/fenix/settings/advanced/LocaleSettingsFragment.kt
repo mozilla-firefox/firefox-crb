@@ -16,6 +16,8 @@ import androidx.appcompat.widget.SearchView
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import mozilla.components.lib.state.ext.consumeFrom
 import mozilla.components.lib.state.helpers.StoreProvider.Companion.storeProvider
 import mozilla.components.support.ktx.android.view.hideKeyboard
@@ -25,6 +27,7 @@ import org.mozilla.fenix.databinding.FragmentLocaleSettingsBinding
 import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.showToolbar
+import org.mozilla.fenix.widget.glance.SearchBarWidgetPreviews
 import org.mozilla.gecko.search.SearchWidgetProvider
 
 /** Settings screen allowing users to change the locale used inside the application. */
@@ -116,7 +119,11 @@ class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragm
     }
 
     private fun updateWidgets() {
-        SearchWidgetProvider.updateAllWidgets(requireContext().applicationContext)
+        val appContext = requireContext().applicationContext
+        SearchWidgetProvider.updateAllWidgets(appContext)
+        requireContext().components.applicationScope.launch(Dispatchers.IO) {
+            SearchBarWidgetPreviews.publishIfNeeded(appContext)
+        }
     }
 
     override fun onDestroyView() {

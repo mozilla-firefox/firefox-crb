@@ -2105,6 +2105,13 @@ class Settings(
             default = 0,
         )
 
+    /** The locale used by the last published search bar widget previews. */
+    var searchBarWidgetPreviewsLocale by
+        stringPreference(
+            appContext.getPreferenceKey(R.string.pref_key_search_bar_widget_previews_locale),
+            default = "",
+        )
+
     /** Indicates if the "pocket_recommendations" database has been deleted. */
     private var hasDeletedLegacyPocketDatabase by
         booleanPreference(
