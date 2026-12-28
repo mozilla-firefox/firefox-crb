@@ -760,6 +760,7 @@ export interface Modules {
   "moz-src:///toolkit/components/narrate/NarrateControls.sys.mjs": typeof import("moz-src:///toolkit/components/narrate/NarrateControls.sys.mjs"),
   "moz-src:///toolkit/components/pageextractor/DOMExtractor.sys.mjs": typeof import("moz-src:///toolkit/components/pageextractor/DOMExtractor.sys.mjs"),
   "moz-src:///toolkit/components/pageextractor/GoogleDocsExtraction.sys.mjs": typeof import("moz-src:///toolkit/components/pageextractor/GoogleDocsExtraction.sys.mjs"),
+  "moz-src:///toolkit/components/pageextractor/PageExtractorCaptcha.sys.mjs": typeof import("moz-src:///toolkit/components/pageextractor/PageExtractorCaptcha.sys.mjs"),
   "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs": typeof import("moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs"),
   "moz-src:///toolkit/components/pageextractor/StructuredMetadata.sys.mjs": typeof import("moz-src:///toolkit/components/pageextractor/StructuredMetadata.sys.mjs"),
   "moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs": typeof import("moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs"),
