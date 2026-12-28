@@ -11,7 +11,7 @@ use crate::command_buffer::{PrimitiveCommand, CommandBufferList, CommandBufferIn
 use crate::{debug_colors, ChunkPool};
 use crate::spatial_node::SpatialNodeType;
 use crate::spatial_tree::{SpatialTree, SpatialNodeIndex};
-use crate::composite::{CompositorKind, CompositeState, CompositeStatePreallocator};
+use crate::composite::{OutputColor, TileColorMode, CompositorKind, CompositeState, CompositeStatePreallocator};
 use crate::debug_item::DebugItem;
 use crate::gpu_types::{PrimitiveHeaders, ZBufferIdGenerator};
 use crate::gpu_types::QuadSegment;
@@ -77,6 +77,12 @@ pub struct FrameBuilderConfig {
     pub max_shared_surface_size: i32,
     pub enable_dithering: bool,
     pub enable_yuv_overlay_stability: bool,
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub hdr10_video_compositing: bool,
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub supports_hdr10_video_overlay: bool,
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub output_color: OutputColor,
 }
 
 pub struct FrameScratchBuffer {
@@ -126,6 +132,7 @@ pub struct FrameBuildingContext<'a> {
     pub debug_flags: DebugFlags,
     pub debug_override: &'a SceneDebugOverride,
     pub fb_config: &'a FrameBuilderConfig,
+    pub color_mode: TileColorMode,
     pub root_spatial_node_index: SpatialNodeIndex,
     pub dl_stores: &'a DlStores,
 }
@@ -341,13 +348,14 @@ impl FrameBuilder {
             splitter.reset();
         }
 
-        let frame_context = FrameBuildingContext {
+        let mut frame_context = FrameBuildingContext {
             scene_properties,
             global_screen_device_rect,
             spatial_tree,
             debug_flags,
             debug_override,
             fb_config: &scene.config,
+            color_mode: TileColorMode::Sdr,
             root_spatial_node_index,
             dl_stores,
         };
@@ -604,6 +612,34 @@ impl FrameBuilder {
                     frame_context.spatial_tree,
                 );
             }
+            let has_hdr_content = scene.has_hdr10_video &&
+                scene.tile_cache_pictures.iter().any(|&pic_index| {
+                    let pic = &scene.prim_store.pictures[pic_index.0 as usize];
+                    let Some(RasterConfig {
+                        composite_mode: PictureCompositeMode::TileCache { slice_id }, ..
+                    }) = pic.raster_config else {
+                        return false;
+                    };
+                    tile_caches[&slice_id].has_visible_hdr_blit(
+                        pic_index,
+                        &scratch.primitive.frame,
+                        &scene.prim_instances,
+                    )
+                });
+            frame_context.color_mode = if !has_hdr_content {
+                TileColorMode::Sdr
+            } else if scene.supports_linear_hdr {
+                TileColorMode::Linear
+            } else {
+                TileColorMode::ExtendedSrgb
+            };
+            composite_state.color_mode = frame_context.color_mode;
+            if scene.config.hdr10_video_compositing {
+                for tile_cache in tile_caches.values_mut() {
+                    tile_cache.update_tile_color_mode(frame_context.color_mode, composite_state);
+                }
+            }
+
             crate::tile_cache::update_cross_slice_backdrops(
                 &slice_ids,
                 tile_caches,
@@ -808,6 +844,7 @@ impl FrameBuilder {
             scene.config.max_depth_ids,
             dirty_rects_are_valid,
             scene.config.low_quality_pinch_zoom,
+            scene.config.output_color,
             &frame_memory,
         );
 
@@ -851,6 +888,7 @@ impl FrameBuilder {
             &mut gpu_buffer_builder,
             &mut deferred_resolves,
             scene.config.max_shared_surface_size,
+            composite_state.color_mode.uses_fp16(),
             &frame_memory,
         );
 
@@ -1270,7 +1308,7 @@ pub fn build_render_pass(
 
     for sub_pass in &src_pass.sub_passes {
         match sub_pass.surface {
-            SubPassSurface::Dynamic { target_kind, texture_id, used_rect } => {
+            SubPassSurface::Dynamic { target_kind, texture_id, used_rect, linear_color } => {
                 match target_kind {
                     RenderTargetKind::Color => {
                         let mut target = RenderTarget::new(
@@ -1293,6 +1331,7 @@ pub fn build_render_pass(
                             );
                         }
 
+                        target.linear_color = linear_color;
                         pass.color.targets.push(target);
                     }
                     RenderTargetKind::Alpha => {

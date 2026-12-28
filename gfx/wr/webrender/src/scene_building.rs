@@ -457,6 +457,7 @@ pub struct SceneBuilder<'a> {
     /// are off-screen and the visibility traversal does not reach them.
     snapshot_pictures: Vec<PictureIndex>,
     backdrop_chains: Vec<BackdropChain>,
+    has_hdr10_video: bool,
 
     /// Keep track of allocated plane splitters for this scene. A plane
     /// splitter is allocated whenever we encounter a new 3d rendering context.
@@ -550,6 +551,7 @@ impl<'a> SceneBuilder<'a> {
             // This vector is empty most of the time, don't bother with recycling it for now.
             snapshot_pictures: Vec::new(),
             backdrop_chains: Vec::new(),
+            has_hdr10_video: false,
             next_plane_splitter_index: 0,
             prim_instances: mem::take(&mut recycler.prim_instances),
             surfaces: mem::take(&mut recycler.surfaces),
@@ -618,7 +620,19 @@ impl<'a> SceneBuilder<'a> {
         recycler.containing_block_stack = builder.containing_block_stack;
         recycler.iframe_size = builder.iframe_size;
 
+        // Backdrop readback and mix-blend shaders operate in their existing
+        // color space. Keep those scenes on the extended-sRGB path.
+        let has_hdr10_video = builder.config.hdr10_video_compositing && builder.has_hdr10_video;
+        let supports_linear_hdr = has_hdr10_video &&
+            builder.backdrop_chains.is_empty() &&
+            builder.snapshot_pictures.is_empty() &&
+            !builder.prim_store.pictures.iter().any(|pic| {
+                matches!(pic.composite_mode, Some(PictureCompositeMode::MixBlend(..)))
+            });
+
         BuiltScene {
+            has_hdr10_video,
+            supports_linear_hdr,
             has_root_pipeline: scene.has_root_pipeline(),
             pipeline_epochs: scene.pipeline_epochs.clone(),
             output_rect: view.device_rect.size().into(),
@@ -1346,13 +1360,14 @@ impl<'a> SceneBuilder<'a> {
 
                 // The planes' namespaces are checked where the entry is resolved.
                 let stores = self.scene_stores;
-                self.add_dl_prim(
+                let flags = self.add_dl_prim(
                     info.spatial_id,
                     info.clip_chain_id,
                     &stores.yuv_images,
                     info.yuv_image,
                     |handle| PrimitiveKind::YuvImage { handle },
                 );
+                self.has_hdr10_video |= flags.contains(PrimitiveFlags::HDR10_VIDEO);
             }
             DisplayItem::Text(ref info) => {
                 tracy_rs::profile_scope!("text");
