@@ -6854,7 +6854,7 @@ interface GleanImpl {
   }
 
   pageExtractor: {
-    phase: GleanEventWithExtras<{ canvas_count?: string|number, duration_ms?: string|number, error_name?: string, flow_id?: string, link_count?: string|number, phase?: string, process?: string, site_strategy?: string, status?: string, strategy?: string, text_length?: string|number }>;
+    phase: GleanEventWithExtras<{ block_reason?: string, canvas_count?: string|number, duration_ms?: string|number, error_name?: string, flow_id?: string, link_count?: string|number, phase?: string, process?: string, site_strategy?: string, status?: string, strategy?: string, text_length?: string|number }>;
   }
 
   formAutocomplete: {
