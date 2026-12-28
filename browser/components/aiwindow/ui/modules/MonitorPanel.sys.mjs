@@ -41,6 +41,7 @@ const VIEW_TITLE_L10N_IDS = {
  * @typedef {object} CreateFormOptions
  * @property {string} [condition] - What the form suggests watching for.
  * @property {string} [name] - What the form suggests calling the task.
+ * @property {string} [source] - Where the form was opened from, for telemetry.
  */
 
 /**
@@ -358,7 +359,12 @@ export const MonitorPanel = {
 
   // Switching to the create view while the list is already showing animates
   // the form sliding in.
-  _openCreateView(panel, win, { condition, name } = {}) {
+  _openCreateView(
+    panel,
+    win,
+    { condition, name, source = "toolbar_panel" } = {}
+  ) {
+    panel._createSource = source;
     panel._contents.agent = {
       condition,
       monitorName: name,
@@ -441,7 +447,7 @@ export const MonitorPanel = {
         watchUrls,
         pageTitle: monitorName,
         schedule: this._toAgentSchedule(schedule),
-        source: "toolbar_panel",
+        source: panel._createSource,
       });
     } catch (error) {
       console.error("Failed to create monitor:", error);
