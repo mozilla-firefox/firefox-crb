@@ -406,6 +406,9 @@ pref("gfx.webrender.debug.window-visibility", false);
 pref("gfx.webrender.debug.external-composite-borders", false);
 
 pref("gfx.webrender.multithreading", true);
+// Whether images and videos may be promoted to overlays or underlays. DRM
+// protected content is promoted regardless.
+pref("gfx.webrender.compositor-surfaces.enabled", true);
 #ifdef XP_WIN
 pref("gfx.webrender.pbo-uploads", false);
 pref("gfx.webrender.batched-texture-uploads", true);

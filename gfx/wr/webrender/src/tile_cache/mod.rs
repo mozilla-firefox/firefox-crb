@@ -2594,7 +2594,10 @@ impl TileCacheInstance {
                 }
 
                 let mut promotion_result: Result<CompositorSurfaceKind, SurfacePromotionFailure> = Ok(CompositorSurfaceKind::Blit);
-                if image_key.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) {
+                let wants_surface =
+                    image_key.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) &&
+                    (frame_context.config.enable_compositor_surfaces || is_drm_source);
+                if wants_surface {
                     // DRM images should not wait for unrelated YUV images.
                     if self.yuv_images_remaining > 0 && !is_drm_source {
                         promotion_result = Err(ImageWaitingOnYuvImage);
@@ -2680,7 +2683,12 @@ impl TileCacheInstance {
                 let prim_data = &dl_stores.yuv_images[handle];
 
                 let mut promotion_result: Result<CompositorSurfaceKind, SurfacePromotionFailure> = Ok(CompositorSurfaceKind::Blit);
-                if prim_data.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) {
+                let is_drm_source = prim_data.kind.yuv_key.iter().any(|&key| {
+                    key != ImageKey::DUMMY && resource_cache.get_image_properties(key)
+                        .map_or(false, |properties| properties.descriptor.is_drm_source())
+                });
+                if prim_data.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) &&
+                    (frame_context.config.enable_compositor_surfaces || is_drm_source) {
                     // Note if this is one of the YuvImages we were considering for
                     // surface promotion. We only care for primitives that were added
                     // to us, indicated by is_root_tile_cache. Those are the only ones
@@ -2690,10 +2698,6 @@ impl TileCacheInstance {
                         self.yuv_images_remaining -= 1;
                     }
 
-                    let is_drm_source = prim_data.kind.yuv_key.iter().any(|&key| {
-                        key != ImageKey::DUMMY && resource_cache.get_image_properties(key)
-                            .map_or(false, |properties| properties.descriptor.is_drm_source())
-                    });
                     let force_external_composition =
                         prim_data.kind.color_depth != ColorDepth::Color8 || is_drm_source;
 

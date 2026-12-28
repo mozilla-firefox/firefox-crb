@@ -477,6 +477,8 @@ static void WebRendeProfilerUIPrefChangeCallback(const char* aPrefName, void*) {
   _("gfx.webrender.draw-calls-for-texture-copy",                      \
     wr::BoolParameter::DrawCallsForTextureCopy, true)                 \
   _("gfx.webrender.pbo-uploads", wr::BoolParameter::PboUploads, true) \
+  _("gfx.webrender.compositor-surfaces.enabled",                      \
+    wr::BoolParameter::CompositorSurfaces, true)                      \
   _("gfx.webrender.multithreading", wr::BoolParameter::Multithreading, true)
 
 static void WebRenderBoolParameterChangeCallback(const char*, void*) {

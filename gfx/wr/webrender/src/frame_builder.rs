@@ -77,6 +77,9 @@ pub struct FrameBuilderConfig {
     pub max_shared_surface_size: i32,
     pub enable_dithering: bool,
     pub enable_yuv_overlay_stability: bool,
+    /// Whether primitives may be promoted to overlays or underlays. Those with
+    /// a DRM source are promoted regardless.
+    pub enable_compositor_surfaces: bool,
 }
 
 pub struct FrameScratchBuffer {

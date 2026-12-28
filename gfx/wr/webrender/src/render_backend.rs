@@ -1169,6 +1169,20 @@ impl RenderBackend {
             .collect()
     }
 
+    fn set_enable_compositor_surfaces(&mut self, backend_id: RenderBackendId, enabled: bool) {
+        match self.windows.get_mut(&backend_id) {
+            Some(win) => win.frame_config.enable_compositor_surfaces = enabled,
+            None => return,
+        }
+        for doc_id in self.documents_for_window(backend_id) {
+            if let Some(doc) = self.documents.get_mut(&doc_id) {
+                doc.scene.config.enable_compositor_surfaces = enabled;
+                doc.frame_is_valid = false;
+            }
+        }
+        self.update_frame_builder_config_for(backend_id);
+    }
+
     /// Send a `SceneBuilderRequest::SetFrameBuilderConfig` reflecting the
     /// given window's current `frame_config`. Scoped per-window because the
     /// scene builder may be shared across windows on the same backend.
@@ -1968,6 +1982,9 @@ impl RenderBackend {
                 self.document_to_window.remove(&document_id);
             }
             SceneBuilderResult::SetParameter(backend_id, param) => {
+                if let Parameter::Bool(BoolParameter::CompositorSurfaces, enabled) = param {
+                    self.set_enable_compositor_surfaces(backend_id, enabled);
+                }
                 if let Some(win) = self.live_window(backend_id) {
                     if let Parameter::Bool(BoolParameter::Multithreading, enabled) = param {
                         win.resource_cache.enable_multithreading(enabled);
