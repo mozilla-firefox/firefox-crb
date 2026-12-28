@@ -469,7 +469,8 @@ nsresult GPUProcessManager::EnsureGPUReady() {
 }
 
 bool GPUProcessManager::EnsureProtocolsReady() {
-  return EnsureCompositorManagerChild() && EnsureImageBridgeChild() &&
+  // PWebRenderBridgeParent depends on PImageBridgeParent, so bind it first.
+  return EnsureImageBridgeChild() && EnsureCompositorManagerChild() &&
          EnsureVRManager();
 }
 
@@ -1467,11 +1468,12 @@ bool GPUProcessManager::CreateContentBridges(
   const uint32_t compositorBridgeNamespace = AllocateNamespace();
   const uint32_t imageBridgeNamespace = AllocateNamespace();
   const uint32_t vrManagerNamespace = AllocateNamespace();
-  if (!CreateContentCompositorManager(
+  // PWebRenderBridgeParent depends on PImageBridgeParent, so bind it first.
+  if (!CreateContentImageBridge(aOtherProcess, aChildId, imageBridgeNamespace,
+                                aOutImageBridge) ||
+      !CreateContentCompositorManager(
           aOtherProcess, aChildId, compositorManagerNamespace,
           compositorBridgeNamespace, aOutCompositor) ||
-      !CreateContentImageBridge(aOtherProcess, aChildId, imageBridgeNamespace,
-                                aOutImageBridge) ||
       !CreateContentVRManager(aOtherProcess, aChildId, vrManagerNamespace,
                               aOutVRBridge)) {
     LAYERTREE_LOG("Failed to create compositor bridges for content {}",
