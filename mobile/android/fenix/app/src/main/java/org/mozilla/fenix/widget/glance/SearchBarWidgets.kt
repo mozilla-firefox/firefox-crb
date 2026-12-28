@@ -12,6 +12,7 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import androidx.glance.text.TextStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import mozilla.components.compose.base.theme.layout.AcornSpace
+import mozilla.components.support.locale.LocaleManager
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.iconpicker.DefaultAppIconRepository
@@ -128,6 +130,7 @@ abstract class BaseSearchBarWidgetReceiver(style: SearchBarWidgetStyle) : Glance
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
+        SearchBarWidget.refresh()
         SearchWidgets.syncInstalledState(context)
     }
 }
@@ -194,10 +197,15 @@ private fun Context.withNightMode(night: Boolean): Context {
 
 @Composable
 private fun SearchBar(style: SearchBarWidgetStyle, state: SearchBarState) {
-    when (style) {
-        SearchBarWidgetStyle.FULL_WIDTH -> FullWidthSearchBar(state, style.telemetryId)
-        SearchBarWidgetStyle.FULL_WIDTH_WITH_LENS -> FullWidthSearchBarWithLens(state, style.telemetryId)
-        SearchBarWidgetStyle.COMPACT -> CompactSearchBar(state, style.telemetryId)
+    // The application context keeps the locale the process started with.
+    val localizedContext = LocaleManager.getLocalizedContext(LocalContext.current)
+
+    CompositionLocalProvider(LocalContext provides localizedContext) {
+        when (style) {
+            SearchBarWidgetStyle.FULL_WIDTH -> FullWidthSearchBar(state, style.telemetryId)
+            SearchBarWidgetStyle.FULL_WIDTH_WITH_LENS -> FullWidthSearchBarWithLens(state, style.telemetryId)
+            SearchBarWidgetStyle.COMPACT -> CompactSearchBar(state, style.telemetryId)
+        }
     }
 }
 
