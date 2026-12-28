@@ -599,7 +599,7 @@ static_assert(gc::CellAlignBytes >= WasmArrayObject::ArrayDataAlignment);
 // If the structure describes the other object, TypeDef::describesTypeDef_ is
 // specified, the structure will have one header field with size of a pointer.
 // The header field is allocated in the inline area and is a pointer to the
-// shape of the described object.
+// shape of the described object. See also SMDOC for Wasm custom descriptors.
 class WasmStructObject : public WasmGcObject,
                          public TrailingArray<WasmStructObject> {
  public:
@@ -621,14 +621,14 @@ class WasmStructObject : public WasmGcObject,
   template <bool ZeroFields>
   static MOZ_ALWAYS_INLINE WasmStructObject* createStructIL(
       JSContext* cx, wasm::TypeDefInstanceData* typeDefData,
-      gc::AllocSite* allocSite, js::gc::Heap initialHeap);
+      gc::AllocSite* allocSite, js::gc::Heap initialHeap, WasmGCShape* shape);
 
   // Same as ::createStructIL, except it is assumed and debug-asserted that
   // `typeDefData` refers to a type that does need OOL storage.
   template <bool ZeroFields>
   static MOZ_ALWAYS_INLINE WasmStructObject* createStructOOL(
       JSContext* cx, wasm::TypeDefInstanceData* typeDefData,
-      gc::AllocSite* allocSite, js::gc::Heap initialHeap);
+      gc::AllocSite* allocSite, js::gc::Heap initialHeap, WasmGCShape* shape);
 
   // Given the index of a field, return its actual address.
   uint8_t* fieldIndexToAddress(uint32_t fieldIndex);
@@ -656,6 +656,11 @@ class WasmStructObject : public WasmGcObject,
   static size_t obj_moved(JSObject* objNew, JSObject* objOld);
 
   void storeVal(const wasm::Val& val, uint32_t fieldIndex);
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  static bool initDescriptorShape(Handle<WasmStructObject*> obj, JSContext* cx);
+  WasmGCShape* getDescriptorShape();
+#endif
 };
 
 // This isn't specifically required.  Is merely here to make it obvious when
