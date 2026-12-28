@@ -228,7 +228,6 @@ class Classifier {
   LookupCacheArray mLookupCaches;  // For query only.
   const RefPtr<V5FullHashCache> mV5FullHashCache;
   nsTArray<nsCString> mActiveTablesCache;
-  uint32_t mHashKey;
 
   // In-memory cache for the result of TableRequest. See
   // nsIUrlClassifierDBService.getTables for the format.
