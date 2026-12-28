@@ -44,9 +44,8 @@ LayersIPCActor* KnowsCompositorMediaProxy::GetLayersIPCActor() {
   return mThreadSafeAllocator->GetLayersIPCActor();
 }
 
-void KnowsCompositorMediaProxy::SyncWithCompositor(
-    const Maybe<uint64_t>& aWindowID) {
-  mThreadSafeAllocator->SyncWithCompositor(aWindowID);
+void KnowsCompositorMediaProxy::SyncWithCompositor(ImageContainer* aContainer) {
+  mThreadSafeAllocator->SyncWithCompositor(aContainer);
 }
 
 bool IsSurfaceDescriptorValid(const SurfaceDescriptor& aSurface) {

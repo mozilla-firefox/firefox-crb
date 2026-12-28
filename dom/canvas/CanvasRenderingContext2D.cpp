@@ -2073,7 +2073,7 @@ bool CanvasRenderingContext2D::TrySharedTarget(
     aOutProvider = PersistentBufferProviderShared::Create(
         GetSize(), GetSurfaceFormat(), imageBridge,
         !mAllowAcceleration || UseSoftwareRendering(),
-        mOffscreenCanvas->GetWindowID());
+        mOffscreenCanvas->GetImageContainer());
   }
 
   if (!aOutProvider) {

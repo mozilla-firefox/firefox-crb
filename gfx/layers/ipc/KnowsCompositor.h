@@ -15,6 +15,7 @@ namespace mozilla::layers {
 class TextureForwarder;
 class LayersIPCActor;
 class ImageBridgeChild;
+class ImageContainer;
 
 /**
  * An abstract interface for classes that are tied to a specific Compositor
@@ -162,9 +163,11 @@ class KnowsCompositor {
    * the compositor may be blocked for a long period of time, to avoid that the
    * content process accumulates resource allocations that the compositor is not
    * consuming and releasing.
+   *
+   * aContainer is the container presenting the resources, if they are presented
+   * asynchronously via ImageBridge.
    */
-  virtual void SyncWithCompositor(
-      const Maybe<uint64_t>& aWindowID = Nothing()) {
+  virtual void SyncWithCompositor(ImageContainer* aContainer = nullptr) {
     MOZ_ASSERT_UNREACHABLE("Unimplemented");
   }
 
@@ -207,8 +210,7 @@ class KnowsCompositorMediaProxy : public KnowsCompositor {
 
   LayersIPCActor* GetLayersIPCActor() override;
 
-  void SyncWithCompositor(
-      const Maybe<uint64_t>& aWindowID = Nothing()) override;
+  void SyncWithCompositor(ImageContainer* aContainer = nullptr) override;
 
  protected:
   virtual ~KnowsCompositorMediaProxy();

@@ -8,6 +8,7 @@
 #include "mozilla/Assertions.h"  // for MOZ_ASSERT, etc
 #include "mozilla/RefCounted.h"
 #include "mozilla/RefPtr.h"  // for RefPtr, already_AddRefed, etc
+#include "mozilla/ThreadSafeWeakPtr.h"
 #include "mozilla/Vector.h"
 #include "mozilla/WeakPtr.h"
 #include "mozilla/gfx/Types.h"
@@ -28,6 +29,7 @@ namespace layers {
 
 class CompositableForwarder;
 class FwdTransactionTracker;
+class ImageContainer;
 class KnowsCompositor;
 class TextureClient;
 
@@ -218,7 +220,7 @@ class PersistentBufferProviderShared : public PersistentBufferProvider,
   static already_AddRefed<PersistentBufferProviderShared> Create(
       gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
       KnowsCompositor* aKnowsCompositor, bool aWillReadFrequently = false,
-      const Maybe<uint64_t>& aWindowID = Nothing());
+      const RefPtr<ImageContainer>& aImageContainer = nullptr);
 
   bool IsShared() const override { return true; }
 
@@ -250,7 +252,7 @@ class PersistentBufferProviderShared : public PersistentBufferProvider,
                                  KnowsCompositor* aKnowsCompositor,
                                  RefPtr<TextureClient>& aTexture,
                                  bool aWillReadFrequently,
-                                 const Maybe<uint64_t>& aWindowID);
+                                 const RefPtr<ImageContainer>& aImageContainer);
 
   ~PersistentBufferProviderShared();
 
@@ -275,8 +277,9 @@ class PersistentBufferProviderShared : public PersistentBufferProvider,
   Maybe<uint32_t> mFront;
   // Whether to avoid acceleration.
   bool mWillReadFrequently = false;
-  // Owning window ID of the buffer provider.
-  Maybe<uint64_t> mWindowID;
+  // The container presenting our textures, if done via ImageBridge. This is
+  // weak because we may outlive the canvas element displaying it.
+  ThreadSafeWeakPtr<ImageContainer> mImageContainer;
 
   RefPtr<gfx::DrawTarget> mDrawTarget;
   RefPtr<gfx::SourceSurface> mSnapshot;
