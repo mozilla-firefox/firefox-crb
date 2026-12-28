@@ -414,7 +414,6 @@ Database::Database()
       mClosed(false),
       mClientsShutdown(new ClientsShutdownBlocker()),
       mConnectionShutdown(new ConnectionShutdownBlocker(this)),
-      mMaxUrlLength(0),
       mCacheObservers(TOPIC_PLACES_INIT_COMPLETE),
       mRootId(-1),
       mMenuRootId(-1),

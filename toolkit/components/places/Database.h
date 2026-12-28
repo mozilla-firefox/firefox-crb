@@ -383,12 +383,6 @@ class Database final : public nsIObserver, public nsSupportsWeakReference {
   RefPtr<ClientsShutdownBlocker> mClientsShutdown;
   RefPtr<ConnectionShutdownBlocker> mConnectionShutdown;
 
-  // Maximum length of a stored url.
-  // For performance reasons we don't store very long urls in history, since
-  // they are slower to search through and cause abnormal database growth,
-  // affecting the awesomebar fetch time.
-  uint32_t mMaxUrlLength;
-
   // Used to initialize components on places startup.
   nsCategoryCache<nsIObserver> mCacheObservers;
 
