@@ -184,6 +184,10 @@ class AntiTrackingUtils final {
   // is considered as a third party in respect to the top-level context.
   static bool IsThirdPartyContext(dom::BrowsingContext* aBrowsingContext);
 
+  // Whether the storage access API is enabled and aSandboxFlags carry the
+  // storage-access sandbox flag.
+  static bool StorageAccessSandboxed(uint32_t aSandboxFlags);
+
   static nsCString GrantedReasonToString(
       ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason);
 
