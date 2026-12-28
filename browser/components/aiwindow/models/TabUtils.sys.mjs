@@ -2,6 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/**
+ * @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+ */
+
 import {
   sanitizeUntrustedContent,
   isNewPageUrl,
@@ -83,19 +87,39 @@ export function getTabList(amount = MAX_TABS) {
  */
 
 /**
- * Search through all AI Windows to find the tab with the matching URL.
+ * Pages the user got to past a captcha, in a popup opened from the chat. They
+ * are read like an AI Window's, but only by the conversation that opened the
+ * popup. A page loaded in the popup afterwards is not the chat's to read.
+ *
+ * @type {WeakMap<WindowContext, ChatConversation>}
+ */
+export const captchaHandoffPages = new WeakMap();
+
+/**
+ * Search through all AI Windows, and the captcha hand-off pages `conversation`
+ * may read, to find the tab with the matching URL.
  *
  * @param {string} url
+ * @param {ChatConversation} [conversation]
  * @returns {Tab | null}
  */
-export function getTabWithURL(url) {
+export function getTabWithURL(url, conversation) {
   for (const win of lazy.BrowserWindowTracker.orderedWindows) {
-    if (!lazy.AIWindow.isAIWindowActive(win) || win.closed || !win.gBrowser) {
+    if (win.closed || !win.gBrowser) {
       continue;
     }
 
+    const isAIWindow = lazy.AIWindow.isAIWindowActive(win);
     for (const tab of win.gBrowser.tabs) {
-      if (tab?.linkedBrowser?.currentURI?.spec === url) {
+      const browser = tab?.linkedBrowser;
+      if (browser?.currentURI?.spec !== url) {
+        continue;
+      }
+      const page = browser.browsingContext?.currentWindowContext;
+      if (
+        isAIWindow ||
+        (conversation && captchaHandoffPages.get(page) === conversation)
+      ) {
         return tab;
       }
     }

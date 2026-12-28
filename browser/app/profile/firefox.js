@@ -2522,6 +2522,9 @@ pref("browser.smartwindow.actionsToolbar.sidebarMenu", true);
 pref("browser.smartwindow.actionsToolbar.skipPlaceholders", "page_text,page_anchors");
 pref("browser.smartwindow.actionsToolbar.suggestionCache", 50);
 pref("browser.smartwindow.actionsToolbar.visible", true);
+// How long a captcha hand-off popup's page settles before it is read, so a
+// widget its script adds is found.
+pref("browser.smartwindow.captchaHandoff.settleMs", 1000);
 pref("browser.smartwindow.pageMetadata.enabled", false);
 // Default endpoint for preset models
 pref("browser.smartwindow.endpoint", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1");

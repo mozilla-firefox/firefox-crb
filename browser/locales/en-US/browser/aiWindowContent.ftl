@@ -85,6 +85,33 @@ smartwindow-loading-assistant-response =
 smartwindow-nl-undo-button =
     .label = Undo
 
+## Captcha hand-off
+
+# Shown when a page the assistant tried to read is behind a captcha.
+# Variables:
+#   $host (String) - The host name of the page, e.g. "example.com"
+smartwindow-captcha-handoff-message = { $host } wants you to verify you’re human. The page opens in a pop-up using your own browsing session, and the chat continues once you’re through.
+smartwindow-captcha-handoff-open-button =
+    .label = Open page
+
+# Shown while the page behind a captcha is open in a pop-up.
+# Variables:
+#   $host (String) - The host name of the page, e.g. "example.com"
+smartwindow-captcha-handoff-waiting = { $host } is open in a pop-up. Finish the check there and the chat continues.
+smartwindow-captcha-handoff-show-button =
+    .label = Show pop-up
+
+# Shown once the pop-up for a page behind a captcha is closed before the
+# check was passed.
+# Variables:
+#   $host (String) - The host name of the page, e.g. "example.com"
+smartwindow-captcha-handoff-closed = The pop-up for { $host } closed before you got through.
+smartwindow-captcha-handoff-retry-button =
+    .label = Try again
+
+smartwindow-captcha-handoff-skip-button =
+    .label = Skip this page
+
 ## Variables
 ##   $count (number) - Number of tabs closed/restored
 

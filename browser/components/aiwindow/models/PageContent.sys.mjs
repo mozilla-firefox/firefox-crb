@@ -106,6 +106,7 @@ export class GetPageContent {
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
    * `timedOut` is set when loading the page or extracting its content times out.
+   * `blocked` is set when the site kept the page from being read.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
@@ -120,7 +121,8 @@ export class GetPageContent {
    *   missing when the read failed.
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata}>>}
+   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata,
+   *   blocked?: {reason: "off-site"|"captcha", provider?: string}}>>}
    */
   static async getPageContent(
     { url_list, signal, settleDelayMs, loadTimeoutMs, includeMetadata = false },
@@ -206,7 +208,14 @@ export class GetPageContent {
             return {
               url,
               ok: false,
-              content: `The page at ${url_list[index]} appears to block automated access (e.g. a bot-detection challenge), so its content is unavailable. Do not retry it.`,
+              blocked: {
+                reason: error.blockReason,
+                provider: error.captchaType,
+              },
+              content:
+                error.blockReason === "captcha"
+                  ? `The page at ${url_list[index]} is behind a captcha, so its content is unavailable. The user can open it in a tab and verify they are human. Do not try to read it again yourself.`
+                  : `The page at ${url_list[index]} appears to block automated access (e.g. a bot-detection challenge), so its content is unavailable. Do not retry it.`,
             };
           }
           console.error(error);
@@ -239,7 +248,10 @@ export class GetPageContent {
       // conversation state.
       return false;
     }
-    if (getTabWithURL(url) || conversation.getAllMentionURLs().has(url)) {
+    if (
+      getTabWithURL(url, conversation) ||
+      conversation.getAllMentionURLs().has(url)
+    ) {
       // The user deliberately brought this page into the conversation —
       // it is open as a tab or was mentioned by them — so reading it
       // reflects direct user intent rather than a model-chosen fetch.
@@ -293,7 +305,7 @@ export class GetPageContent {
     // First try to get the contents from an existing tab. This is always allowed from
     // a security perspective as it doesn't involve a network request, so there is
     // no risk for data exfiltration.
-    const tab = getTabWithURL(url);
+    const tab = getTabWithURL(url, conversation);
     if (tab) {
       // Extract the tab contents.
       const currentWindowContext =
@@ -417,6 +429,7 @@ export class GetPageContent {
           cleanWhitespace: true,
           removeBoilerplate: true,
           sourceUrl,
+          detectCaptcha: true,
         },
         traceId
       ),

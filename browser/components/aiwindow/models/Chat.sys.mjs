@@ -131,6 +131,8 @@ Object.assign(Chat, {
    * @param {Promise<string|null>} [options.tokenPromise] - A token
    *   fetch the caller already started, so a cold or expired token resolves
    *   alongside prompt construction rather than after it. Omit to fetch here.
+   * @param {ToolCall[]} [options.toolCalls] - Tool calls to run first, as if
+   *   the model had asked for them, before it is asked for anything.
    * @returns {Promise<ChatTurnResult | null>} Completed-turn work counts, or null
    *   if the turn was stopped early or handed off to another surface.
    */
@@ -141,6 +143,7 @@ Object.assign(Chat, {
     signal,
     turnAttemptId,
     tokenPromise,
+    toolCalls: seededToolCalls,
   }) {
     if (!browsingContext && !Cu.isInAutomation) {
       const err = new Error(
@@ -207,56 +210,59 @@ Object.assign(Chat, {
       // calls can run.
       const tools = ToolBroker.getTools(conversation.task, TOOL_CONTEXT.CHAT);
       /** @type {ToolCall[] | null} */
-      let pendingToolCalls = null;
+      let pendingToolCalls = seededToolCalls ?? null;
+      seededToolCalls = null;
 
-      ChromeUtils.addProfilerMarker(
-        "SmartWindow",
-        {},
-        "chat-server-request-start"
-      );
-      const requestStartTime = ChromeUtils.now();
-
-      try {
-        this.lastUsage = null;
-        const response = await conversation.receiveResponse(
-          streamModelResponse(tools),
-          { signal, turnAttemptId, requestStartTime }
-        );
-
-        fullResponseText = response.fullResponseText;
-        pendingToolCalls = response.pendingToolCalls;
-        turnResult.modelRequestCount++;
-        turnResult.outputTokens =
-          turnResult.outputTokens !== null &&
-          response.usage?.completion_tokens != null
-            ? turnResult.outputTokens + response.usage.completion_tokens
-            : null;
-        turnResult.accumulatedTimeToFirstChunk =
-          turnResult.accumulatedTimeToFirstChunk !== null &&
-          response.timeToFirstOutputChunk != null
-            ? turnResult.accumulatedTimeToFirstChunk +
-              response.timeToFirstOutputChunk
-            : null;
-
-        // Debug logging: Record the raw text and requested tool calls from the model
-        logConversationStream(currentTurn, "CHAT RECV", {
-          text: fullResponseText,
-          toolCalls: pendingToolCalls,
-        });
-
-        if (response.usage) {
-          this.lastUsage = response.usage;
-        }
-      } catch (err) {
-        console.error("fetchWithHistory streaming error:", err);
-        classifyStreamingError(err);
-        throw err;
-      } finally {
+      if (!pendingToolCalls) {
         ChromeUtils.addProfilerMarker(
           "SmartWindow",
-          { startTime: requestStartTime },
-          "ServerE2E"
+          {},
+          "chat-server-request-start"
         );
+        const requestStartTime = ChromeUtils.now();
+
+        try {
+          this.lastUsage = null;
+          const response = await conversation.receiveResponse(
+            streamModelResponse(tools),
+            { signal, turnAttemptId, requestStartTime }
+          );
+
+          fullResponseText = response.fullResponseText;
+          pendingToolCalls = response.pendingToolCalls;
+          turnResult.modelRequestCount++;
+          turnResult.outputTokens =
+            turnResult.outputTokens !== null &&
+            response.usage?.completion_tokens != null
+              ? turnResult.outputTokens + response.usage.completion_tokens
+              : null;
+          turnResult.accumulatedTimeToFirstChunk =
+            turnResult.accumulatedTimeToFirstChunk !== null &&
+            response.timeToFirstOutputChunk != null
+              ? turnResult.accumulatedTimeToFirstChunk +
+                response.timeToFirstOutputChunk
+              : null;
+
+          // Debug logging: Record the raw text and requested tool calls from the model
+          logConversationStream(currentTurn, "CHAT RECV", {
+            text: fullResponseText,
+            toolCalls: pendingToolCalls,
+          });
+
+          if (response.usage) {
+            this.lastUsage = response.usage;
+          }
+        } catch (err) {
+          console.error("fetchWithHistory streaming error:", err);
+          classifyStreamingError(err);
+          throw err;
+        } finally {
+          ChromeUtils.addProfilerMarker(
+            "SmartWindow",
+            { startTime: requestStartTime },
+            "ServerE2E"
+          );
+        }
       }
 
       // The model was offered no tools after the search limit. Tool calls it
