@@ -1068,3 +1068,28 @@
   uses_memory: false
 
 #endif // ENABLE_WASM_COMPONENTS
+
+#if defined(ENABLE_WASM_CUSTOM_DESCRIPTORS)
+
+- op: PrototypesConfigureAll
+  symbolic_address:
+    name: PrototypesConfigureAll
+    type: Args_Int32_GeneralGeneralGeneralGeneralGeneral
+    needs_thunk: true
+  entry: PrototypesConfigureAll
+  export: configureAll
+  params:
+    - type: "StaticTypeDefs::arrayMutExtern"
+      nullable: true
+      exact: false
+    - type: "StaticTypeDefs::arrayMutFunc"
+      nullable: true
+      exact: false
+    - type: "StaticTypeDefs::arrayMutI8"
+      nullable: true
+      exact: false
+    - 'externref'
+  fail_mode: FailOnNegI32
+  uses_memory: false
+
+#endif // ENABLE_WASM_CUSTOM_DESCRIPTORS
