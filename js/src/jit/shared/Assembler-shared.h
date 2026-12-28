@@ -707,7 +707,6 @@ namespace jit {
 class AssemblerShared {
   wasm::InliningContext inliningContext_;
   wasm::CallSites callSites_;
-  wasm::CallSiteTargetVector callSiteTargets_;
   wasm::TrapSites trapSites_;
   wasm::SymbolicAccessVector symbolicAccesses_;
   wasm::TryNoteVector tryNotes_;
@@ -762,11 +761,8 @@ class AssemblerShared {
   // WebAssembly metadata emitted by masm operations accumulated on the
   // MacroAssembler, and swapped into a wasm::CompiledCode after finish().
 
-  template <typename... Args>
-  void append(const wasm::CallSiteDesc& desc, CodeOffset retAddr,
-              Args&&... args) {
+  void append(const wasm::CallSiteDesc& desc, CodeOffset retAddr) {
     enoughMemory_ &= callSites_.append(desc, retAddr.offset());
-    enoughMemory_ &= callSiteTargets_.emplaceBack(std::forward<Args>(args)...);
   }
   // Append the specified trap to our collection thereof; make no attempt to
   // verify that `fcr` or `insn` is correct.  Don't call this directly; use
@@ -809,7 +805,6 @@ class AssemblerShared {
 
   wasm::InliningContext& inliningContext() { return inliningContext_; }
   wasm::CallSites& callSites() { return callSites_; }
-  wasm::CallSiteTargetVector& callSiteTargets() { return callSiteTargets_; }
   wasm::TrapSites& trapSites() { return trapSites_; }
   const wasm::TrapSites& trapSites() const { return trapSites_; }
   wasm::SymbolicAccessVector& symbolicAccesses() { return symbolicAccesses_; }

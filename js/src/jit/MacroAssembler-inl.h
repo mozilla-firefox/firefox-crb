@@ -162,18 +162,6 @@ CodeOffset MacroAssembler::call(const wasm::CallSiteDesc& desc,
 }
 
 CodeOffset MacroAssembler::call(const wasm::CallSiteDesc& desc,
-                                uint32_t funcIndex) {
-  CodeOffset l = callWithPatch();
-  append(desc, l, funcIndex);
-  return l;
-}
-
-void MacroAssembler::call(const wasm::CallSiteDesc& desc, wasm::Trap trap) {
-  CodeOffset l = callWithPatch();
-  append(desc, l, trap);
-}
-
-CodeOffset MacroAssembler::call(const wasm::CallSiteDesc& desc,
                                 wasm::SymbolicAddress imm) {
   CodeOffset raOffset = call(imm);
   append(desc, raOffset);

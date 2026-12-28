@@ -112,8 +112,7 @@ void FreeCode::operator()(uint8_t* bytes) {
 }
 
 bool wasm::StaticallyLink(jit::AutoMarkJitCodeWritableForThread& writable,
-                          uint8_t* base, const LinkData& linkData,
-                          const Code* maybeCode) {
+                          uint8_t* base, const LinkData& linkData) {
   if (!EnsureBuiltinThunksInitialized(writable)) {
     return false;
   }
@@ -126,16 +125,6 @@ bool wasm::StaticallyLink(jit::AutoMarkJitCodeWritableForThread& writable,
     label.setLinkMode(static_cast<CodeLabel::LinkMode>(link.mode));
 #endif
     Assembler::Bind(base, label);
-  }
-
-  for (CallFarJump far : linkData.callFarJumps) {
-    MOZ_ASSERT(maybeCode && maybeCode->mode() == CompileMode::LazyTiering);
-    const CodeBlock& bestBlock = maybeCode->funcCodeBlock(far.targetFuncIndex);
-    uint32_t stubRangeIndex = bestBlock.funcToCodeRange[far.targetFuncIndex];
-    const CodeRange& stubRange = bestBlock.codeRanges[stubRangeIndex];
-    uint8_t* stubBase = bestBlock.base();
-    MacroAssembler::patchFarJump(base + far.jumpOffset,
-                                 stubBase + stubRange.funcUncheckedCallEntry());
   }
 
   for (auto imm : MakeEnumeratedRange(SymbolicAddress::Limit)) {
@@ -183,21 +172,15 @@ void wasm::StaticallyUnlink(uint8_t* base, const LinkData& linkData) {
   }
 }
 
-CodeSource::CodeSource(jit::MacroAssembler& masm, const LinkData* linkData,
-                       const Code* code)
+CodeSource::CodeSource(jit::MacroAssembler& masm, const LinkData* linkData)
     : masm_(&masm),
       bytes_(nullptr),
       length_(masm.bytesNeeded()),
-      linkData_(linkData),
-      code_(code) {}
+      linkData_(linkData) {}
 
 CodeSource::CodeSource(const uint8_t* bytes, uint32_t length,
-                       const LinkData& linkData, const Code* code)
-    : masm_(nullptr),
-      bytes_(bytes),
-      length_(length),
-      linkData_(&linkData),
-      code_(code) {}
+                       const LinkData& linkData)
+    : masm_(nullptr), bytes_(bytes), length_(length), linkData_(&linkData) {}
 
 bool CodeSource::copyAndLink(jit::AutoMarkJitCodeWritableForThread& writable,
                              uint8_t* codeStart) const {
@@ -211,14 +194,11 @@ bool CodeSource::copyAndLink(jit::AutoMarkJitCodeWritableForThread& writable,
   // Use link data if we have it, or else fall back to basic linking using the
   // MacroAssembler.
   if (linkData_) {
-    return StaticallyLink(writable, codeStart, *linkData_, code_);
+    return StaticallyLink(writable, codeStart, *linkData_);
   }
 
   // We must always have link data if we're coming from raw bytes.
   MOZ_ASSERT(masm_);
-  // If we didn't provide link data, then we shouldn't have provided the code
-  // object.
-  MOZ_ASSERT(!code_);
   PatchDebugSymbolicAccesses(codeStart, *masm_);
   for (const CodeLabel& label : masm_->codeLabels()) {
     Assembler::Bind(codeStart, label);
@@ -447,7 +427,6 @@ bool Code::createManyLazyEntryStubs(const WriteGuard& guard,
 
   MOZ_ASSERT(masm.inliningContext().empty());
   MOZ_ASSERT(masm.callSites().empty());
-  MOZ_ASSERT(masm.callSiteTargets().empty());
   MOZ_ASSERT(masm.trapSites().empty());
   MOZ_ASSERT(masm.tryNotes().empty());
   MOZ_ASSERT(masm.codeRangeUnwindInfos().empty());
@@ -466,7 +445,7 @@ bool Code::createManyLazyEntryStubs(const WriteGuard& guard,
   uint32_t codeLength = masm.bytesNeeded();
   uint8_t* codeStart;
   uint32_t allocationLength;
-  CodeSource codeSource(masm, nullptr, nullptr);
+  CodeSource codeSource(masm, nullptr);
   stubCodeBlock->segment = CodeSegment::allocate(
       codeSource, &guard->lazyStubSegments,
       /* allowLastDitchGC = */ false, &codeStart, &allocationLength);
@@ -851,7 +830,7 @@ SharedCodeSegment Code::createFuncCodeSegmentFromPool(
 
     uint8_t* codeStart;
     uint32_t allocationLength;
-    CodeSource codeSource(masm, &linkData, this);
+    CodeSource codeSource(masm, &linkData);
     SharedCodeSegment result = CodeSegment::allocate(
         codeSource, &guard->lazyFuncSegments,
         /* allowLastDitchGC = */ false, &codeStart, &allocationLength);

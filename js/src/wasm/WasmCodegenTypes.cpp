@@ -196,7 +196,6 @@ CodeRange::CodeRange(Kind kind, Offsets offsets)
   PodZero(&u);
 #ifdef DEBUG
   switch (kind_) {
-    case FarJumpIsland:
     case TrapExit:
     case Throw:
 #  ifdef ENABLE_WASM_JSPI

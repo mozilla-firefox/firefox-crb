@@ -131,16 +131,13 @@ struct LinkData : LinkDataCacheablePod {
   };
 
   InternalLinkVector internalLinks;
-  CallFarJumpVector callFarJumps;
   SymbolicLinkArray symbolicLinks;
 
   bool isEmpty() const {
-    return internalLinks.length() == 0 && callFarJumps.length() == 0 &&
-           symbolicLinks.isEmpty();
+    return internalLinks.length() == 0 && symbolicLinks.isEmpty();
   }
   void clear() {
     internalLinks.clear();
-    callFarJumps.clear();
     symbolicLinks.clear();
   }
 
@@ -197,21 +194,12 @@ class CodeSource {
   // code labels and debug symbolic accesses.
   const LinkData* linkData_;
 
-  // The code object to use, if any, for linking. This is optionally present
-  // in either case. This will not be present if we are doing basic linking
-  // without a link data.
-  const Code* code_;
-
  public:
-  // Get the machine code from a macro assembler, optional link data, and
-  // optional code object.
-  CodeSource(jit::MacroAssembler& masm, const LinkData* linkData,
-             const Code* code);
+  // Get the machine code from a macro assembler and optional link data.
+  CodeSource(jit::MacroAssembler& masm, const LinkData* linkData);
 
-  // Get the machine code from a raw bytes range, link data, and optional code
-  // object.
-  CodeSource(const uint8_t* bytes, uint32_t length, const LinkData& linkData,
-             const Code* code);
+  // Get the machine code from a raw bytes range and link data.
+  CodeSource(const uint8_t* bytes, uint32_t length, const LinkData& linkData);
 
   // The length of machine code in bytes.
   uint32_t lengthBytes() const { return length_; }
@@ -344,8 +332,7 @@ extern UniqueCodeBytes AllocateCodeBytes(
     mozilla::Maybe<jit::AutoMarkJitCodeWritableForThread>& writable,
     uint32_t codeLength, bool allowLastDitchGC);
 extern bool StaticallyLink(jit::AutoMarkJitCodeWritableForThread& writable,
-                           uint8_t* base, const LinkData& linkData,
-                           const Code* maybeCode);
+                           uint8_t* base, const LinkData& linkData);
 extern void StaticallyUnlink(uint8_t* base, const LinkData& linkData);
 
 enum class TierUpState : uint32_t {
