@@ -364,7 +364,8 @@ class SuspendingFunctionModuleFactory {
     if (!encodeExportedFunction(
             *codeMeta, paramsSize, resultsSize, paramsOffset,
             RefType::fromTypeDef(
-                &(*codeMeta->types)[baseTypeIndex_ + ResultsTypeIndex], false),
+                &(*codeMeta->types)[baseTypeIndex_ + ResultsTypeIndex], false,
+                false),
             bytecode)) {
       ReportOutOfMemory(cx);
       return nullptr;
@@ -706,7 +707,8 @@ class PromisingFunctionModuleFactory {
 
     ValTypeVector locals;
     if (!locals.emplaceBack(RefType::fromTypeDef(
-            &codeMeta.types->type(baseTypeIndex_ + ParamsTypeIndex), true)) ||
+            &codeMeta.types->type(baseTypeIndex_ + ParamsTypeIndex), true,
+            false)) ||
         !locals.emplaceBack(RefType::extern_())) {
       return false;
     }
@@ -1034,7 +1036,8 @@ class PromisingFunctionModuleFactory {
     ValTypeVector suspendBlockParams, suspendBlockResults;
     if (!suspendBlockResults.emplaceBack(RefType::extern_()) ||
         !suspendBlockResults.emplaceBack(RefType::fromTypeDef(
-            &codeMeta->types->type(baseTypeIndex_ + ContTypeIndex), false))) {
+            &codeMeta->types->type(baseTypeIndex_ + ContTypeIndex), false,
+            false))) {
       ReportOutOfMemory(cx);
       return nullptr;
     }
@@ -1085,8 +1088,8 @@ class PromisingFunctionModuleFactory {
     // Global 1: $params (mut (ref null $params))
     if (!codeMeta->globals.emplaceBack(
             InitExpr(LitVal(ValType(RefType::fromTypeDef(
-                &codeMeta->types->type(baseTypeIndex_ + ParamsTypeIndex),
-                true)))),
+                &codeMeta->types->type(baseTypeIndex_ + ParamsTypeIndex), true,
+                false)))),
             /* isMutable = */ true)) {
       ReportOutOfMemory(cx);
       return nullptr;
