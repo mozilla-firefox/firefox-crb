@@ -2598,6 +2598,7 @@ networking:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2010465
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2048457
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2072830
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103722
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1989916#c5
     data_sensitivity:
@@ -2608,7 +2609,7 @@ networking:
       - necko@mozilla.com
     send_in_pings:
       - local-network-access
-    expires: 166
+    expires: 179
     extra_keys:
       top_level_site:
         description: The base domain (eTLD+1) of the top-level document/main window.
