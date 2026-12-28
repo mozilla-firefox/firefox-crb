@@ -56,6 +56,10 @@ parent:
 
   sync NewCompositable(CompositableHandle aHandle, TextureInfo aInfo);
   async ReleaseCompositable(CompositableHandle aHandle);
+
+  // Flush the windows displaying the compositable, so that any textures which
+  // are no longer needed are released. Replies once the flush has completed.
+  async SyncWithCompositor(CompositableHandle? aHandle) returns (bool aOk);
 };
 
 
