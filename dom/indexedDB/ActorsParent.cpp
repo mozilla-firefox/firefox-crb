@@ -660,6 +660,29 @@ nsresult SetDefaultPragmas(mozIStorageConnection& aConnection) {
   return NS_OK;
 }
 
+// Configures the connection for the journal mode the database is already in,
+// without writing to the database.
+nsresult ConfigureJournalMode(mozIStorageConnection& aConnection,
+                              const nsACString& aJournalMode) {
+  MOZ_ASSERT(!NS_IsMainThread());
+
+  if (aJournalMode.EqualsLiteral("wal")) {
+    // WAL mode successfully enabled. Maybe set limits on its size here.
+    if (kMaxWALPages >= 0) {
+      QM_TRY(MOZ_TO_RESULT(aConnection.ExecuteSimpleSQL(
+          "PRAGMA wal_autocheckpoint = "_ns + IntToCString(kMaxWALPages))));
+    }
+  } else {
+    NS_WARNING("Failed to set WAL mode, falling back to normal journal mode.");
+#ifdef IDB_MOBILE
+    QM_TRY(MOZ_TO_RESULT(
+        aConnection.ExecuteSimpleSQL("PRAGMA journal_mode = truncate"_ns)));
+#endif
+  }
+
+  return NS_OK;
+}
+
 nsresult SetJournalMode(mozIStorageConnection& aConnection) {
   MOZ_ASSERT(!NS_IsMainThread());
 
@@ -676,19 +699,13 @@ nsresult SetJournalMode(mozIStorageConnection& aConnection) {
       const auto& journalMode,
       MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCString, *stmt, GetUTF8String, 0));
 
-  if (journalMode.Equals(journalModeWAL)) {
-    // WAL mode successfully enabled. Maybe set limits on its size here.
-    if (kMaxWALPages >= 0) {
-      QM_TRY(MOZ_TO_RESULT(aConnection.ExecuteSimpleSQL(
-          "PRAGMA wal_autocheckpoint = "_ns + IntToCString(kMaxWALPages))));
-    }
-  } else {
-    NS_WARNING("Failed to set WAL mode, falling back to normal journal mode.");
-#ifdef IDB_MOBILE
-    QM_TRY(MOZ_TO_RESULT(
-        aConnection.ExecuteSimpleSQL(journalModeQueryStart + "truncate"_ns)));
-#endif
-  }
+  // The new mode is only committed when the statement runs to completion, and
+  // finalizing the statement would ignore a failure to commit.
+  QM_TRY_UNWRAP(const DebugOnly<bool> hasResult,
+                MOZ_TO_RESULT_INVOKE_MEMBER(*stmt, ExecuteStep));
+  MOZ_ASSERT(!hasResult);
+
+  QM_TRY(MOZ_TO_RESULT(ConfigureJournalMode(aConnection, journalMode)));
 
   return NS_OK;
 }
@@ -1142,7 +1159,16 @@ GetStorageConnection(nsIFile& aDatabaseFile, const int64_t aDirectoryLockId,
 
   QM_TRY(MOZ_TO_RESULT(SetDefaultPragmas(*connection)));
 
-  QM_TRY(MOZ_TO_RESULT(SetJournalMode(*connection)));
+  // CreateStorageConnection has set the journal mode, which is persistent.
+  // Setting it here could write to the database without a write lease.
+  QM_TRY_INSPECT(const auto& stmt, CreateAndExecuteSingleStepStatement(
+                                       *connection, "PRAGMA journal_mode;"_ns));
+
+  QM_TRY_INSPECT(
+      const auto& journalMode,
+      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCString, *stmt, GetUTF8String, 0));
+
+  QM_TRY(MOZ_TO_RESULT(ConfigureJournalMode(*connection, journalMode)));
 
   return WrapMovingNotNullUnchecked(std::move(connection));
 }
