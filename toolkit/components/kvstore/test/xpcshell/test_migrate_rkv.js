@@ -39,8 +39,8 @@ add_task(async function ordinaryOpenMigratesLegacyStores() {
   const dir = await makeDir("ordinary-open");
   await restoreLegacyFile(dir);
   const [foo, bar] = await Promise.all([
-    SQLiteKeyValueService.getOrCreate(dir, "foo"),
-    SQLiteKeyValueService.getOrCreate(dir, "bar"),
+    KeyValueService.getOrCreate(dir, "foo"),
+    KeyValueService.getOrCreate(dir, "bar"),
   ]);
   Assert.equal(await foo.get("bool-key"), true);
   Assert.equal(await foo.get("double-key"), 56.78);
@@ -54,11 +54,11 @@ add_task(async function ordinaryOpenMigratesLegacyStores() {
 
 add_task(async function existingSqliteValuesWin() {
   const dir = await makeDir("existing-values");
-  let foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  let foo = await KeyValueService.getOrCreate(dir, "foo");
   await foo.put("bool-key", false);
   await foo.close();
   await restoreLegacyFile(dir);
-  foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), false);
   Assert.equal(await foo.get("double-key"), 56.78);
   await foo.close();
@@ -68,14 +68,14 @@ add_task(async function existingSqliteValuesWin() {
 add_task(async function completedMigrationDoesNotResurrectData() {
   const dir = await makeDir("retry-cleanup");
   await restoreLegacyFile(dir);
-  let foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  let foo = await KeyValueService.getOrCreate(dir, "foo");
   await foo.delete("bool-key");
   await foo.put("double-key", 99);
   await foo.close();
   assertMigrations({ imported: 1 });
   // Recreate the state of an interrupted cleanup after a committed migration.
   await restoreLegacyFile(dir);
-  foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), null);
   Assert.equal(await foo.get("double-key"), 99);
   Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
@@ -86,7 +86,7 @@ add_task(async function completedMigrationDoesNotResurrectData() {
 add_task(async function failedMigrationOpensAndRetries() {
   const dir = await makeDir("retry-import");
   const path = PathUtils.join(dir, "kvstore.sqlite");
-  let foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  let foo = await KeyValueService.getOrCreate(dir, "foo");
   await foo.put("temporary", true);
   await foo.clear();
   await foo.close();
@@ -96,7 +96,7 @@ add_task(async function failedMigrationOpensAndRetries() {
   );
   await sql.close();
   await restoreLegacyFile(dir);
-  foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), null);
   await foo.put("double-key", 1);
   await foo.close();
@@ -113,7 +113,7 @@ add_task(async function failedMigrationOpensAndRetries() {
   );
   await sql.execute("DROP TRIGGER fail_import");
   await sql.close();
-  foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), true);
   Assert.equal(
     await foo.get("double-key"),
@@ -128,7 +128,7 @@ add_task(async function failedMigrationOpensAndRetries() {
 add_task(async function incompleteCheckpointKeepsLegacyFileUntilNextOpen() {
   const dir = await makeDir("busy-checkpoint");
   const path = PathUtils.join(dir, "kvstore.sqlite");
-  let foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  let foo = await KeyValueService.getOrCreate(dir, "foo");
   await foo.put("existing", 1);
   await foo.close();
   const sql = await Sqlite.openConnection({ path });
@@ -144,7 +144,7 @@ add_task(async function incompleteCheckpointKeepsLegacyFileUntilNextOpen() {
   await restoreLegacyFile(dir);
   // The reader's older snapshot keeps the checkpoint from copying the whole
   // WAL.
-  foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("existing"), 1);
   Assert.equal(await foo.get("bool-key"), true);
   Assert.ok(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin")));
@@ -153,7 +153,7 @@ add_task(async function incompleteCheckpointKeepsLegacyFileUntilNextOpen() {
   assertMigrations({ checkpoint_incomplete: 1 });
   release();
   await sql.close();
-  foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+  foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), null);
   Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
   await foo.close();
@@ -165,7 +165,7 @@ add_task(
   async function failedCleanupKeepsImportedData() {
     const dir = await makeDir("failed-cleanup");
     const path = PathUtils.join(dir, "kvstore.sqlite");
-    let foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+    let foo = await KeyValueService.getOrCreate(dir, "foo");
     await foo.put("existing", 1);
     await foo.close();
     // An open connection keeps the WAL files, so the database stays writable
@@ -175,7 +175,7 @@ add_task(
     await restoreLegacyFile(dir);
     await IOUtils.setPermissions(dir, 0o500);
     try {
-      foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+      foo = await KeyValueService.getOrCreate(dir, "foo");
       Assert.equal(await foo.get("bool-key"), true);
       await foo.close();
     } finally {
@@ -184,7 +184,7 @@ add_task(
     Assert.ok(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin")));
     assertMigrations({ cleanup_failed: 1 });
     await sql.close();
-    foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
+    foo = await KeyValueService.getOrCreate(dir, "foo");
     Assert.equal(await foo.get("bool-key"), true);
     Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
     await foo.close();
@@ -200,7 +200,7 @@ add_task(
     const file = PathUtils.join(dir, "data.safe.bin");
     await IOUtils.setPermissions(file, 0o000);
     await Assert.rejects(
-      SQLiteKeyValueService.getOrCreate(dir, "foo"),
+      KeyValueService.getOrCreate(dir, "foo"),
       /PermissionDenied/
     );
     await IOUtils.setPermissions(file, 0o600);
