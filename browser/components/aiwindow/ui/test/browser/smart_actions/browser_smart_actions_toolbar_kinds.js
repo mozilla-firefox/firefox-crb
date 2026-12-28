@@ -499,6 +499,114 @@ describe("Smart actions toolbar local actions", () => {
     await SpecialPowers.popPrefEnv();
   });
 
+  describe("when a page declares a product after it loads", () => {
+    beforeEach(async () => {
+      // An address not seen before, which declares nothing with actions.
+      await loadInTab(
+        page.tab,
+        `${kindUrl("two-recipes")}&${crypto.randomUUID()}`
+      );
+      await readMetadata(page.tab);
+    });
+
+    async function declareLate() {
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        content.document.getElementById("declared").textContent =
+          JSON.stringify({ "@type": "Product", name: "Pan" });
+      });
+    }
+
+    it("adds the product's actions", async () => {
+      await declareLate();
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+    });
+
+    it("finds a product in text the page edits in place", async () => {
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        content.document.getElementById("declared").firstChild.data =
+          JSON.stringify({ "@type": "Product", name: "Pan" });
+      });
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+    });
+
+    it("finds the page's recipe once another one is gone", async () => {
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        const first = content.document.getElementById("declared");
+        first.textContent = JSON.stringify({ "@type": "Recipe", name: "A" });
+        const second = first.cloneNode(true);
+        second.textContent = JSON.stringify({ "@type": "Recipe", name: "B" });
+        first.after(second);
+        content.setTimeout(() => second.remove(), 1500);
+      });
+
+      await waitForLocalActions(page.win, ["smart-actions-smart-page-recipe"]);
+    });
+
+    it("reads what a page declares just before it's no longer watched", async () => {
+      await SpecialPowers.pushPrefEnv({
+        set: [
+          ["browser.smartwindow.actionsToolbar.pageInfoRetries", 1],
+          ["browser.smartwindow.actionsToolbar.pageInfoWaitMs", 1000],
+        ],
+      });
+      onTestFinished(() => SpecialPowers.popPrefEnv());
+      await loadInTab(
+        page.tab,
+        `${kindUrl("two-recipes")}&${crypto.randomUUID()}`
+      );
+      await readMetadata(page.tab);
+
+      await declareLate();
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+    });
+
+    it("finds a product in a script the page adds", async () => {
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        content.document.getElementById("declared").remove();
+        const container = content.document.createElement("div");
+        const script = content.document.createElement("script");
+        script.type = "application/ld+json";
+        script.textContent = JSON.stringify({
+          "@type": "Product",
+          name: "Pan",
+        });
+        container.append(script);
+        content.document.body.append(container);
+      });
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+    });
+
+    it("replaces the model's suggestion to watch the page", async () => {
+      const { respond } = await askForSuggestions(page);
+      respond(
+        JSON.stringify({
+          actions: [
+            { type: "watch", label: "Watch for a sale", detail: "A sale" },
+            { type: "chat", label: SUGGESTION },
+          ],
+        })
+      );
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).length == 2,
+        "Waiting for both suggestions"
+      );
+
+      await declareLate();
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        [SUGGESTION],
+        "Keeps only the suggestion the page's own actions don't cover"
+      );
+    });
+  });
+
   describe("when a site changes pages without loading them", () => {
     usePrefs([customPrompt("Declared:\n{page_metadata}")]);
 
