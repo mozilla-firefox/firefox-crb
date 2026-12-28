@@ -77,6 +77,9 @@ pub struct FrameBuilderConfig {
     pub max_shared_surface_size: i32,
     pub enable_dithering: bool,
     pub enable_yuv_overlay_stability: bool,
+    /// Whether external images of compositor surfaces may be handed directly to
+    /// the native compositor. Disabling it is only meant for testing.
+    pub enable_external_compositing: bool,
 }
 
 pub struct FrameScratchBuffer {

@@ -406,6 +406,7 @@ pref("gfx.webrender.debug.window-visibility", false);
 pref("gfx.webrender.debug.external-composite-borders", false);
 
 pref("gfx.webrender.multithreading", true);
+pref("gfx.webrender.external-compositing.enabled", true);
 #ifdef XP_WIN
 pref("gfx.webrender.pbo-uploads", false);
 pref("gfx.webrender.batched-texture-uploads", true);
