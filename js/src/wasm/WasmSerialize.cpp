@@ -1176,10 +1176,9 @@ CoderResult CodeLinkData(Coder<mode>& coder,
   // SymbolicLinkArray depends on SymbolicAddress::Limit, which is changed
   // often. Exclude symbolicLinks field from trip wire value calculation.
   WASM_VERIFY_SERIALIZATION_FOR_SIZE(
-      wasm::LinkData, 88 + sizeof(wasm::LinkData::SymbolicLinkArray));
+      wasm::LinkData, 48 + sizeof(wasm::LinkData::SymbolicLinkArray));
   MOZ_TRY(CodePod(coder, &item->pod()));
   MOZ_TRY(CodePodVector(coder, &item->internalLinks));
-  MOZ_TRY(CodePodVector(coder, &item->callFarJumps));
   MOZ_TRY(CodeSymbolicLinkArray(coder, &item->symbolicLinks));
   return Ok();
 }
@@ -1365,7 +1364,7 @@ CoderResult CodeCodeBlock(Coder<MODE_DECODE>& coder,
   // Allocate a code segment using the code bytes
   uint8_t* codeStart;
   uint32_t allocationLength;
-  CodeSource codeSource(codeBytes, codeBytesLength, linkData, nullptr);
+  CodeSource codeSource(codeBytes, codeBytesLength, linkData);
   (*item)->segment =
       CodeSegment::allocate(codeSource, nullptr, /* allowLastDitchGC = */ true,
                             &codeStart, &allocationLength);

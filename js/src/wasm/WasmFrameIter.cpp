@@ -1846,7 +1846,6 @@ void ProfilingFrameIterator::initFromExitFP(const Frame* fp) {
     case CodeRange::RequestTierUpStub:
     case CodeRange::UpdateCallRefMetricsStub:
     case CodeRange::Throw:
-    case CodeRange::FarJumpIsland:
       MOZ_CRASH("Unexpected CodeRange kind");
   }
 
@@ -2002,7 +2001,6 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
   void* fixedPC = nullptr;
   switch (codeRange->kind()) {
     case CodeRange::Function:
-    case CodeRange::FarJumpIsland:
     case CodeRange::ImportJitExit:
     case CodeRange::ImportInterpExit:
     case CodeRange::BuiltinThunk:
@@ -2010,16 +2008,7 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
     case CodeRange::RequestTierUpStub:
     case CodeRange::UpdateCallRefMetricsStub:
 #if defined(JS_CODEGEN_MIPS64)
-      if (codeRange->isThunk()) {
-        // The FarJumpIsland sequence temporary scrambles ra.
-        // Don't unwind to caller.
-        fixedPC = pc;
-        fixedFP = fp;
-        *unwoundCaller = false;
-        AssertMatchesCallSite(
-            Frame::fromUntaggedWasmExitFP(fp)->returnAddress(),
-            Frame::fromUntaggedWasmExitFP(fp)->rawCaller());
-      } else if (offsetFromEntry < PushedFP) {
+      if (offsetFromEntry < PushedFP) {
         // On MIPS we rely on register state instead of state saved on
         // stack until the wasm::Frame is completely built.
         // On entry the return address is in ra (registers.lr) and
@@ -2029,16 +2018,7 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
         AssertMatchesCallSite(fixedPC, fixedFP);
       } else
 #elif defined(JS_CODEGEN_LOONG64)
-      if (codeRange->isThunk()) {
-        // The FarJumpIsland sequence temporary scrambles ra.
-        // Don't unwind to caller.
-        fixedPC = pc;
-        fixedFP = fp;
-        *unwoundCaller = false;
-        AssertMatchesCallSite(
-            Frame::fromUntaggedWasmExitFP(fp)->returnAddress(),
-            Frame::fromUntaggedWasmExitFP(fp)->rawCaller());
-      } else if (offsetFromEntry < PushedFP) {
+      if (offsetFromEntry < PushedFP) {
         // On LoongArch we rely on register state instead of state saved on
         // stack until the wasm::Frame is completely built.
         // On entry the return address is in ra (registers.lr) and
@@ -2048,16 +2028,7 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
         AssertMatchesCallSite(fixedPC, fixedFP);
       } else
 #elif defined(JS_CODEGEN_RISCV64)
-      if (codeRange->isThunk()) {
-        // The FarJumpIsland sequence temporary scrambles ra.
-        // Don't unwind to caller.
-        fixedPC = pc;
-        fixedFP = fp;
-        *unwoundCaller = false;
-        AssertMatchesCallSite(
-            Frame::fromUntaggedWasmExitFP(fp)->returnAddress(),
-            Frame::fromUntaggedWasmExitFP(fp)->rawCaller());
-      } else if (offsetFromEntry < PushedFP) {
+      if (offsetFromEntry < PushedFP) {
         // On Riscv64 we rely on register state instead of state saved on
         // stack until the wasm::Frame is completely built.
         // On entry the return address is in ra (registers.lr) and
@@ -2067,7 +2038,7 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
         AssertMatchesCallSite(fixedPC, fixedFP);
       } else
 #elif defined(JS_CODEGEN_ARM64)
-      if (offsetFromEntry < SetFP || codeRange->isThunk()) {
+      if (offsetFromEntry < SetFP) {
         // On ARM64 we rely on register state instead of state saved on
         // stack until the wasm::Frame is completely built.
         // On entry the return address is in lr, and fp holds the caller's fp.
@@ -2077,14 +2048,14 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
         AssertMatchesCallSite(fixedPC, fixedFP);
       } else
 #elif defined(JS_CODEGEN_ARM)
-      if (offsetFromEntry == BeforePushRetAddr || codeRange->isThunk()) {
+      if (offsetFromEntry == BeforePushRetAddr) {
         // The return address is still in lr and fp holds the caller's fp.
         fixedPC = (uint8_t*)registers.lr;
         fixedFP = fp;
         AssertMatchesCallSite(fixedPC, fixedFP);
       } else
 #endif
-          if (offsetFromEntry <= PushedRetAddr || codeRange->isThunk()) {
+          if (offsetFromEntry <= PushedRetAddr) {
         // The return address has been pushed on the stack but fp still
         // points to the caller's fp. This includes the entry's landing pad.
         fixedPC = sp[0];
@@ -2389,8 +2360,7 @@ void ProfilingFrameIterator::operator++() {
     case CodeRange::TrapExit:
     case CodeRange::DebugStub:
     case CodeRange::RequestTierUpStub:
-    case CodeRange::UpdateCallRefMetricsStub:
-    case CodeRange::FarJumpIsland: {
+    case CodeRange::UpdateCallRefMetricsStub: {
       stackAddress_ = callerFP_;
       const auto* frame = Frame::fromUntaggedWasmExitFP(callerFP_);
       callerPC_ = frame->returnAddress();
@@ -2674,8 +2644,6 @@ const char* ProfilingFrameIterator::label() const {
     case CodeRange::ContBaseFrame:
       return "cont base frame";
 #endif
-    case CodeRange::FarJumpIsland:
-      return "interstitial (in wasm)";
     case CodeRange::Throw:
       MOZ_CRASH("does not have a frame");
   }
