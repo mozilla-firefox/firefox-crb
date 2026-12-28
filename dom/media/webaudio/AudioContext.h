@@ -111,7 +111,6 @@ class StateChangeTask final : public Runnable {
  private:
   RefPtr<AudioContext> mAudioContext;
   void* mPromise;
-  RefPtr<AudioNodeTrack> mAudioNodeTrack;
   AudioContextState mNewState;
 };
 

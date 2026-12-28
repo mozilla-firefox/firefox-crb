@@ -710,7 +710,6 @@ void TextTrackManager::TimeMarchesOn() {
   }
 
   // Step 11, 17.
-  nsTArray<RefPtr<TextTrackCue>> cuesShouldDispatchExit;
   for (const auto& cue : otherCues.AllCues()) {
     if (cue->GetActive() || missedCues.AllCues().Contains(cue)) {
       double time =

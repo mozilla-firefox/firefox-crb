@@ -997,13 +997,6 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
   // Main thread only
 
   /**
-   * Messages posted by the current event loop task. These are forwarded to
-   * the media graph thread during RunInStableState. We can't forward them
-   * immediately because we want all messages between stable states to be
-   * processed as an atomic batch.
-   */
-  nsTArray<nsCOMPtr<nsIRunnable>> mCurrentTaskMessageQueue;
-  /**
    * True from when RunInStableState sets mLifecycleState to LIFECYCLE_RUNNING,
    * until RunInStableState has determined that mLifecycleState is >
    * LIFECYCLE_RUNNING.

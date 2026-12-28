@@ -91,7 +91,6 @@ class MockGraphInterface : public GraphInterface {
   Atomic<bool> mKeepProcessing{true};
   DataMutex<Maybe<std::tuple<RefPtr<GraphDriver>, RefPtr<Runnable>>>>
       mNextDriver{"MockGraphInterface::mNextDriver"};
-  RefPtr<Runnable> mNextDriverSwitchedRunnable;
   MediaEventProducer<uint32_t> mFramesIteratedEvent;
   AudioMixer mMixer;
   virtual ~MockGraphInterface() = default;

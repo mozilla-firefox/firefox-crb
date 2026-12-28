@@ -121,22 +121,6 @@ class MFCDMChild final : public PMFCDMChild {
                                      mozilla::ipc::ResponseRejectReason, true>;
   MozPromiseRequestHolder<InitIPDLPromise> mInitRequest;
 
-  MozPromiseHolder<SessionPromise> mCreateSessionPromiseHolder;
-  MozPromiseRequestHolder<CreateSessionAndGenerateRequestPromise>
-      mCreateSessionRequest;
-
-  MozPromiseHolder<GenericPromise> mLoadSessionPromiseHolder;
-  MozPromiseRequestHolder<LoadSessionPromise> mLoadSessionRequest;
-
-  MozPromiseHolder<GenericPromise> mUpdateSessionPromiseHolder;
-  MozPromiseRequestHolder<UpdateSessionPromise> mUpdateSessionRequest;
-
-  MozPromiseHolder<GenericPromise> mCloseSessionPromiseHolder;
-  MozPromiseRequestHolder<CloseSessionPromise> mCloseSessionRequest;
-
-  MozPromiseHolder<GenericPromise> mRemoveSessionPromiseHolder;
-  MozPromiseRequestHolder<RemoveSessionPromise> mRemoveSessionRequest;
-
   mutable Mutex mMutex{"MFCDMChild"};
 
   std::unordered_map<uint32_t, MozPromiseHolder<SessionPromise>>

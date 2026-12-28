@@ -159,7 +159,6 @@ class MediaControlService final : public nsIObserver {
   AudioFocusManager mAudioFocusManager;
   RefPtr<MediaControlKeyManager> mMediaControlKeyManager;
   RefPtr<MediaControlKeyListener> mMediaKeysHandler;
-  MediaEventProducer<uint64_t> mMediaControllerAmountChangedEvent;
   UniquePtr<ControllerManager> mControllerManager;
   nsString mFallbackTitle;
 

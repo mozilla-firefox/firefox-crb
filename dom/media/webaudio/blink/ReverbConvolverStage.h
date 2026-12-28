@@ -74,8 +74,6 @@ class ReverbConvolverStage {
   int m_inputReadIndex;
 
   size_t m_postDelayLength;
-
-  nsTArray<float> m_temporaryBuffer;
 };
 
 }  // namespace WebCore

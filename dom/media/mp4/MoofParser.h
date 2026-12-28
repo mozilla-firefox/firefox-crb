@@ -375,7 +375,6 @@ class MoofParser : public DecoderDoctorLifeLogger<MoofParser> {
   Mvhd mMvhd;
   Mdhd mMdhd;
   Trex mTrex;
-  Tfdt mTfdt;
   Edts mEdts;
   Sinf mSinf;
 

@@ -101,7 +101,6 @@ class GMPChild : public PGMPChild {
 
   nsTArray<RefPtr<GMPContentChild>> mGMPContentChildren;
 
-  RefPtr<GMPTimerChild> mTimerChild;
   RefPtr<GMPStorageChild> mStorage;
 
   RefPtr<ChildProfilerController> mProfilerController;

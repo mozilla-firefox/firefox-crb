@@ -4198,15 +4198,6 @@ nsresult MediaManager::GetActiveMediaCaptureWindows(nsIArray** aArray) {
   return NS_OK;
 }
 
-struct CaptureWindowStateData {
-  uint16_t* mCamera;
-  uint16_t* mMicrophone;
-  uint16_t* mScreenShare;
-  uint16_t* mWindowShare;
-  uint16_t* mAppShare;
-  uint16_t* mBrowserShare;
-};
-
 NS_IMETHODIMP
 MediaManager::MediaCaptureWindowState(
     nsIDOMWindow* aCapturedWindow, uint16_t* aCamera, uint16_t* aMicrophone,

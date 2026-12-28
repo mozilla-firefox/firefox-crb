@@ -110,11 +110,6 @@ class HRTFPanner {
   FFTConvolver m_convolverR2;
 
   mozilla::DelayBuffer m_delayLine;
-
-  AudioFloatArray m_tempL1;
-  AudioFloatArray m_tempR1;
-  AudioFloatArray m_tempL2;
-  AudioFloatArray m_tempR2;
 };
 
 }  // namespace WebCore

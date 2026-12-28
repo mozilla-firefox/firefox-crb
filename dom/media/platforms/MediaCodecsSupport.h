@@ -290,7 +290,6 @@ class MCSInfo final {
   static CodecDefinition GetCodecDefinition(const MediaCodec& aCodec);
 
   UniquePtr<nsTHashMap<MediaCodecsSupport, CodecDefinition>> mHashTableMCS;
-  UniquePtr<nsTHashMap<const char*, CodecDefinition>> mHashTableString;
   UniquePtr<nsTHashMap<MediaCodec, CodecDefinition>> mHashTableCodec;
   MediaCodecsSupported mSupport;
 };

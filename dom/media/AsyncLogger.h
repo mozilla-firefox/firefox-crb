@@ -85,8 +85,6 @@ class AsyncLogger {
  public:
   enum class TracingPhase : uint8_t { BEGIN, END, COMPLETE };
 
-  const char TRACING_PHASE_STRINGS[3] = {'B', 'E', 'X'};
-
   struct TextPayload {
     char mPayload[PAYLOAD_TOTAL_SIZE - MPSC_MSG_RESERVED];
   };

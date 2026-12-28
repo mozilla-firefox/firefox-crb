@@ -1751,14 +1751,6 @@ class HTMLMediaElement : public nsGenericHTMLElement,
   // 'Pause' method, or playback not yet having started.
   Watchable<bool> mPaused = {true, "HTMLMediaElement::mPaused"};
 
-  // The following two fields are here for the private storage of the builtin
-  // video controls, and control 'casting' of the video to external devices
-  // (TVs, projectors etc.)
-  // True if casting is currently allowed
-  bool mAllowCasting = false;
-  // True if currently casting this video
-  bool mIsCasting = false;
-
   // Set while there are some OutputMediaStreams this media element's enabled
   // and selected tracks are captured into. When set, all tracks are captured
   // into the graph of this dummy track.
@@ -1890,10 +1882,6 @@ class HTMLMediaElement : public nsGenericHTMLElement,
   // The principal guarding mVideoFrameContainer access when playing a
   // MediaStream.
   nsCOMPtr<nsIPrincipal> mSrcStreamVideoPrincipal;
-
-  // True if the autoplay media was blocked because it hadn't loaded metadata
-  // yet.
-  bool mBlockedAsWithoutMetadata = false;
 
   // This promise is used to notify MediaElementAudioSourceNode that media
   // element is allowed to play when MediaElement is used as a source for web

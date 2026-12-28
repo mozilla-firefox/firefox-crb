@@ -297,7 +297,6 @@ class FFmpegVideoDecoder<LIBAV_VER>
   bool ReleaseFrameMediaCodec(void* aKey, bool aRender);
   void ReleaseFramesMediaCodec();
   void ReleaseSurfaceMediaCodec();
-  int32_t mTextureAlignment;
   AVBufferRef* mMediaCodecDeviceContext = nullptr;
   // True if MediaCodec was configured for adaptive playback, so it can change
   // resolution without being recreated. Only written during initialization.
@@ -354,7 +353,6 @@ class FFmpegVideoDecoder<LIBAV_VER>
   FFmpegVulkanVideoDecoder mVulkanDecoder;
   VkImageDrmFormatModifierListCreateInfoEXT mVulkanDrmModifierList = {};
   VkImageFormatListCreateInfo mVulkanImageFormatList = {};
-  VkMemoryDedicatedAllocateInfo mVulkanAllocPnextDedicated[2] = {};
   bool mVulkanDecodeUsesDrmModifier = false;
   bool mVulkanTilingSettled = false;
 #  endif
