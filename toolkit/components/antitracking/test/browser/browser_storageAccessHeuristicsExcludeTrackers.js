@@ -204,13 +204,24 @@ add_task(
       TEST_TOP_PAGE
     );
 
-    info(
-      "Call window.open() in the first-party context to open a third-party tracking URL."
+    info("Load a third-party tracking frame.");
+    await SpecialPowers.spawn(
+      tab.linkedBrowser,
+      [TEST_TRACK_TOP_PAGE],
+      async src => {
+        let iframe = content.document.createElement("iframe");
+        let loaded = ContentTaskUtils.waitForEvent(iframe, "load");
+        iframe.src = src;
+        content.document.body.appendChild(iframe);
+        await loaded;
+      }
     );
+
+    info("Call window.open() in the tracking frame to open its own origin.");
     let tabOpenPromise = BrowserTestUtils.waitForNewTab(gBrowser);
 
     await SpecialPowers.spawn(
-      tab.linkedBrowser,
+      tab.linkedBrowser.browsingContext.children[0],
       [TEST_TRACK_TOP_PAGE],
       async domain => {
         content.open(domain);
