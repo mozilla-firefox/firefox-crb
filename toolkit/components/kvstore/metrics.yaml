@@ -22,9 +22,10 @@ kvstore:
       file was kept because the WAL checkpoint after the import was incomplete,
       `unreadable` when the legacy file couldn't be read and the open was
       rejected, `import_failed` when the import failed and the store opened
-      without the legacy data, and `cleanup_failed` when the data was imported
-      but the checkpoint or the deletion of the legacy file failed. A legacy
-      file that rkv can't parse is counted in kvstore.rkv_recovery instead.
+      without the legacy data, which is deleted on the next open, and
+      `cleanup_failed` when the data was imported but the checkpoint or the
+      deletion of the legacy file failed. A legacy file that rkv can't parse is
+      counted in kvstore.rkv_recovery instead.
     labels:
       - imported
       - already_imported

@@ -83,47 +83,79 @@ add_task(async function completedMigrationDoesNotResurrectData() {
   assertMigrations({ already_imported: 1 });
 });
 
-add_task(async function failedMigrationOpensAndRetries() {
-  const dir = await makeDir("retry-import");
+async function makeFailingImport(dir) {
   const path = PathUtils.join(dir, "kvstore.sqlite");
-  let foo = await KeyValueService.getOrCreate(dir, "foo");
+  const foo = await KeyValueService.getOrCreate(dir, "foo");
   await foo.put("temporary", true);
   await foo.clear();
   await foo.close();
-  let sql = await Sqlite.openConnection({ path });
+  const sql = await Sqlite.openConnection({ path });
   await sql.execute(
     "CREATE TRIGGER fail_import BEFORE INSERT ON data WHEN NEW.key = 'string-key' BEGIN SELECT RAISE(ABORT, 'migration test failure'); END"
   );
-  await sql.close();
   await restoreLegacyFile(dir);
-  foo = await KeyValueService.getOrCreate(dir, "foo");
+  return sql;
+}
+
+add_task(async function failedMigrationDiscardsLegacyData() {
+  const dir = await makeDir("discard-import");
+  const legacyFile = PathUtils.join(dir, "data.safe.bin");
+  const failedFile = PathUtils.join(dir, "data.safe.bin.failed");
+  const sql = await makeFailingImport(dir);
+  let foo = await KeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), null);
   await foo.put("double-key", 1);
   await foo.close();
-  Assert.ok(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin")));
+  Assert.ok(!(await IOUtils.exists(legacyFile)));
+  Assert.ok(await IOUtils.exists(failedFile));
   assertMigrations({ import_failed: 1 });
-  sql = await Sqlite.openConnection({ path });
-  Assert.equal(
-    (
-      await sql.execute(
-        "SELECT count(*) AS n FROM meta WHERE key = 'rkv-imported'"
-      )
-    )[0].getResultByName("n"),
-    0
-  );
   await sql.execute("DROP TRIGGER fail_import");
   await sql.close();
   foo = await KeyValueService.getOrCreate(dir, "foo");
-  Assert.equal(await foo.get("bool-key"), true);
   Assert.equal(
-    await foo.get("double-key"),
-    1,
-    "The retry keeps a value written after the failed migration"
+    await foo.get("bool-key"),
+    null,
+    "A later open doesn't import the legacy data"
   );
+  Assert.equal(await foo.get("double-key"), 1);
   await foo.close();
-  Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
-  assertMigrations({ imported: 1 });
+  Assert.ok(!(await IOUtils.exists(failedFile)));
+  assertMigrations({});
 });
+
+add_task(
+  { skip_if: () => mozinfo.os == "win" },
+  async function failedMigrationMarksUnrenamedLegacyFileImported() {
+    const dir = await makeDir("discard-failure");
+    // The open connection keeps the WAL files, so the database stays writable
+    // in a directory where the legacy file can't be renamed.
+    const sql = await makeFailingImport(dir);
+    await IOUtils.setPermissions(dir, 0o500);
+    try {
+      const foo = await KeyValueService.getOrCreate(dir, "foo");
+      Assert.equal(await foo.get("bool-key"), null);
+      await foo.close();
+    } finally {
+      await IOUtils.setPermissions(dir, 0o700);
+    }
+    Assert.ok(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin")));
+    Assert.ok(
+      !(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin.failed")))
+    );
+    assertMigrations({ import_failed: 1 });
+    await sql.execute("DROP TRIGGER fail_import");
+    await sql.close();
+    const foo = await KeyValueService.getOrCreate(dir, "foo");
+    Assert.equal(
+      await foo.get("bool-key"),
+      null,
+      "A later open only deletes the legacy file"
+    );
+    await foo.close();
+    Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
+    assertMigrations({ already_imported: 1 });
+  }
+);
 
 add_task(async function incompleteCheckpointKeepsLegacyFileUntilNextOpen() {
   const dir = await makeDir("busy-checkpoint");

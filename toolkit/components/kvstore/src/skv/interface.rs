@@ -124,6 +124,14 @@ fn key_to_nscstring(key: Key) -> nsCString {
 
 const RKV_SAFE_MODE_FILENAME: &str = "data.safe.bin";
 const RKV_CORRUPT_EXTENSION: &str = "bin.corrupt";
+const RKV_FAILED_IMPORT_EXTENSION: &str = "bin.failed";
+
+/// The path that a legacy rkv file in `dir` is renamed to when its import
+/// fails.
+fn rkv_failed_import_path(dir: &Path) -> PathBuf {
+    dir.join(RKV_SAFE_MODE_FILENAME)
+        .with_extension(RKV_FAILED_IMPORT_EXTENSION)
+}
 
 /// Parses a legacy rkv `data.safe.bin` in `dir`, and returns its environment,
 /// or `None` if the file is missing or `strategy` removed it.
@@ -207,11 +215,34 @@ fn delete_imported_rkv(dir: &Path, store: &Store) -> Result<bool, InterfaceError
     Ok(true)
 }
 
+/// Renames the legacy rkv file in `dir` after its import into `store` failed,
+/// so that the next open deletes it. If the file can't be renamed, marks the
+/// store as imported, so that later opens only retry the delete.
+fn set_aside_unimported_rkv(dir: &Path, store: &Store) -> Result<(), InterfaceError> {
+    let Err(err) = fs::rename(dir.join(RKV_SAFE_MODE_FILENAME), rkv_failed_import_path(dir))
+    else {
+        return Ok(());
+    };
+    log::error!("kvstore: renaming the unimported rkv file failed: {err}");
+    store
+        .writer()?
+        .write(|tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO meta(key, value) VALUES('rkv-imported', 1)",
+                [],
+            )
+        })
+        .map_err(StoreError::from)?;
+    Ok(())
+}
+
 /// Applies `strategy` to the legacy rkv file in `dir`, then migrates it into
 /// the store at `path`.
 ///
-/// Only recovery errors reject. A failed migration is logged and leaves the
-/// rkv file in place, so the open succeeds and the next open retries it.
+/// Only recovery errors reject. If the import fails, the store opens without
+/// the legacy data, and its consumers write new data to it, so the legacy file
+/// is never imported into that data later: it is renamed, and the next open
+/// deletes it.
 fn recover_and_migrate_rkv(
     dir: &Path,
     strategy: RecoveryStrategy,
@@ -220,6 +251,11 @@ fn recover_and_migrate_rkv(
 ) -> Result<(), InterfaceError> {
     let lock = rkv_dir_lock(dir);
     let _legacy_files = lock.lock().unwrap();
+    if let Err(err) = fs::remove_file(rkv_failed_import_path(dir)) {
+        if err.kind() != io::ErrorKind::NotFound {
+            log::error!("kvstore: deleting the unimported rkv file failed: {err}");
+        }
+    }
     let Some(env) =
         apply_rkv_recovery_strategy(dir, strategy).map_err(InterfaceError::RkvRecovery)?
     else {
@@ -228,10 +264,10 @@ fn recover_and_migrate_rkv(
     let store = client.store_for_path(path.clone())?;
     let label = match import_rkv(&env, &store) {
         Err(err) => {
-            // A failed import rolls back without setting the marker, so the retry
-            // imports again. `ConflictPolicy::Ignore` keeps values written in the
-            // meantime, but keys deleted or cleared in this session come back.
             log::error!("kvstore: rkv import failed: {err}");
+            if let Err(err) = set_aside_unimported_rkv(dir, &store) {
+                log::error!("kvstore: setting aside the unimported rkv file failed: {err}");
+            }
             "import_failed"
         }
         Ok(imported) => match delete_imported_rkv(dir, &store) {
@@ -444,7 +480,9 @@ impl KeyValueService {
             if let StorePath::OnDisk(file) = &path {
                 let dir = file.parent().unwrap();
                 // Opens without legacy data skip the lock; the file is checked again under it.
-                if dir.join(RKV_SAFE_MODE_FILENAME).exists() {
+                if dir.join(RKV_SAFE_MODE_FILENAME).exists()
+                    || rkv_failed_import_path(dir).exists()
+                {
                     if let Err(err) =
                         recover_and_migrate_rkv(dir, strategy, &database_client, &path)
                     {
