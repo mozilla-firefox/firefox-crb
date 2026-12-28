@@ -44,10 +44,15 @@ BEGIN_TEST(testWasmRefType_LUB) {
 
   CHECK(types->endRecGroup());
 
-  RefType a1 = RefType::fromTypeDef(tA1, true);
-  RefType s1 = RefType::fromTypeDef(tS1, true);
-  RefType s2 = RefType::fromTypeDef(tS2, true);
-  RefType s3 = RefType::fromTypeDef(tS3, true);
+  RefType a1 = RefType::fromTypeDef(tA1, true, false);
+  RefType s1 = RefType::fromTypeDef(tS1, true, false);
+  RefType s2 = RefType::fromTypeDef(tS2, true, false);
+  RefType s3 = RefType::fromTypeDef(tS3, true, false);
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  RefType s1Exact = RefType::fromTypeDef(tS1, true, true);
+  RefType s2Exact = RefType::fromTypeDef(tS2, true, true);
+  RefType s3Exact = RefType::fromTypeDef(tS3, true, true);
+#endif
 
   TestCase testCases[] = {
       //
@@ -213,6 +218,22 @@ BEGIN_TEST(testWasmRefType_LUB) {
       {s1, a1.asNonNullable(), RefType::eq()},
       {s1.asNonNullable(), a1, RefType::eq()},
       {s1.asNonNullable(), a1.asNonNullable(), RefType::eq().asNonNullable()},
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+      //
+      // exact types
+      //
+
+      // (exact $s2) is its own LUB
+      {s2Exact, s2Exact, s2Exact},
+      // exactness is lost as soon as the two types differ
+      {s2Exact, s2, s2},
+      {s2Exact, s3Exact, s1},
+      {s2Exact, s3, s1},
+      // no version of $s2 is in a subtyping relation with (exact $s1)
+      {s2Exact, s1Exact, s1},
+      {s2, s1Exact, s1},
+#endif
   };
 
 #define CHECK_LUB(a, b, expected)                                          \
@@ -277,10 +298,10 @@ BEGIN_TEST(testWasmRefType_GLB) {
 
   CHECK(types->endRecGroup());
 
-  RefType a1 = RefType::fromTypeDef(tA1, true);
-  RefType s1 = RefType::fromTypeDef(tS1, true);
-  RefType s2 = RefType::fromTypeDef(tS2, true);
-  RefType s3 = RefType::fromTypeDef(tS3, true);
+  RefType a1 = RefType::fromTypeDef(tA1, true, false);
+  RefType s1 = RefType::fromTypeDef(tS1, true, false);
+  RefType s2 = RefType::fromTypeDef(tS2, true, false);
+  RefType s3 = RefType::fromTypeDef(tS3, true, false);
 
   TestCase testCases[] = {
       //
