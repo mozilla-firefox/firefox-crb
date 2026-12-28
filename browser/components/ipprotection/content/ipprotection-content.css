@@ -45,10 +45,22 @@ ipprotection-status-card {
   }
 }
 
-bandwidth-usage,
 .unlimited-bandwidth {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  /* Match the inset of icons inside the bordered moz-buttons below. */
+  padding-inline-start: var(--border-width);
   margin: var(--space-large) var(--space-small) var(--space-medium);
   color: var(--text-color-deemphasized);
+}
+
+.unlimited-bandwidth-icon {
+  flex-shrink: 0;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  -moz-context-properties: fill;
+  fill: currentColor;
 }
 
 .vpn-title {
