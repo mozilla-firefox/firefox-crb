@@ -28,6 +28,8 @@ async def test_original_opener_context_create(bidi_session, wait_for_event, wait
         has_planned_navigation=False,
     )
 
+    await bidi_session.browsing_context.close(context=top_level_context["context"])
+
 
 @pytest.mark.parametrize("type_hint", ["tab", "window"])
 @pytest.mark.parametrize("domain", ["", "alt"], ids=["same_origin", "cross_origin"])
@@ -74,3 +76,5 @@ async def test_original_opener_window_open(bidi_session, wait_for_event, wait_fo
         client_window=found_context["clientWindow"],
         has_planned_navigation=True,
     )
+
+    await bidi_session.browsing_context.close(context=top_level_context["context"])
