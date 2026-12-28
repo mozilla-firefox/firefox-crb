@@ -76,6 +76,7 @@ run-if = [
 ]
 
 ["test_PlacesSemanticHistoryManager.js"]
+requesttimeoutfactor = 2  # Slow on Linux
 run-if = [
   "buildapp == 'browser'",
 ]

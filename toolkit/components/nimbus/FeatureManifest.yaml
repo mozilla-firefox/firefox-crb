@@ -721,6 +721,36 @@ urlbar:
         `semanticHistoryDistanceThresholdMax`. The domain and path of URLs
         count, but their scheme, query and fragment don't, nor does extra
         whitespace. Defaulted at 0 (no ramp).
+    semanticHistoryRerankEnabled:
+      type: boolean
+      setPref:
+        branch: user
+        pref: places.semanticHistory.rerank.enabled
+      description: >-
+        Whether semantic history search fetches
+        `semanticHistoryRerankCandidates` nearest pages within the distance
+        threshold, scores them by a weighted sum of similarity and frecency
+        (normalized against a bookmarked page with 100 visits today), and
+        returns the top 2 by score. When false, the 2 nearest pages are
+        returned.
+    semanticHistoryRerankCandidates:
+      type: int
+      setPref:
+        branch: user
+        pref: places.semanticHistory.rerank.candidates
+      description: >-
+        Number of nearest pages considered when
+        `semanticHistoryRerankEnabled` is true. Defaulted at 10, clamped
+        between 2 and 100.
+    semanticHistoryRerankSimilarityWeight:
+      type: string
+      setPref:
+        branch: user
+        pref: places.semanticHistory.rerank.similarityWeight
+      description: >-
+        Weight (0.0 - 1.0) of similarity in the reranking score when
+        `semanticHistoryRerankEnabled` is true; frecency gets the remaining
+        weight. Defaulted at 0.5.
     semanticHistorySmartwindowDistanceThreshold:
       type: string
       setPref:
