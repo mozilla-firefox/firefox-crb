@@ -46,8 +46,6 @@ class TestMIDIPlatformService : public MIDIPlatformService {
   MIDIPortInfo mStateTestOutputPort;
   // Used for testing open() call failures
   MIDIPortInfo mAlwaysClosedTestOutputPort;
-  // IO Simulation thread. Runs all instances of ProcessMessages().
-  nsCOMPtr<nsIThread> mClientThread;
   // When true calling Refresh() will add new ports.
   bool mDoRefresh;
   // True if server has been brought up already.
