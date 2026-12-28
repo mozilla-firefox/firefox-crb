@@ -477,8 +477,10 @@ mozilla::ipc::IPCResult GPUParent::RecvInitVsyncBridge(
 }
 
 mozilla::ipc::IPCResult GPUParent::RecvInitImageBridge(
-    Endpoint<PImageBridgeParent>&& aEndpoint, uint32_t aNamespace) {
-  ImageBridgeParent::CreateForGPUProcess(std::move(aEndpoint), aNamespace);
+    Endpoint<PImageBridgeParent>&& aEndpoint, uint32_t aNamespace,
+    uint32_t aSharedSurfacesNamespace) {
+  ImageBridgeParent::CreateForGPUProcess(std::move(aEndpoint), aNamespace,
+                                         aSharedSurfacesNamespace);
   return IPC_OK();
 }
 
@@ -626,9 +628,10 @@ mozilla::ipc::IPCResult GPUParent::RecvNewContentCompositorManager(
 
 mozilla::ipc::IPCResult GPUParent::RecvNewContentImageBridge(
     Endpoint<PImageBridgeParent>&& aEndpoint, const ContentParentId& aChildId,
-    uint32_t aNamespace) {
+    uint32_t aNamespace, uint32_t aSharedSurfacesNamespace) {
   if (!ImageBridgeParent::CreateForContent(std::move(aEndpoint), aChildId,
-                                           aNamespace)) {
+                                           aNamespace,
+                                           aSharedSurfacesNamespace)) {
     return IPC_FAIL_NO_REASON(this);
   }
   return IPC_OK();

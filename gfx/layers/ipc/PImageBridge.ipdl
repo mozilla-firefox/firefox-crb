@@ -4,6 +4,7 @@
 
 include LayersSurfaces;
 include LayersMessages;
+include protocol PCanvasManager;
 include protocol PTexture;
 include ProtocolTypes;
 include protocol PMediaSystemResourceManager;
@@ -62,6 +63,8 @@ parent:
   // flush requested with PWebRenderBridge::SyncWithCompositor just before.
   // Replies once the flush has completed.
   async SyncWithCompositor(CompositableHandle? aHandle) returns (bool aOk);
+
+  async InitCanvasManager(Endpoint<PCanvasManagerParent> aEndpoint);
 };
 
 

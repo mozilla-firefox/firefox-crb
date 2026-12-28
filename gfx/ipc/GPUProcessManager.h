@@ -258,6 +258,7 @@ class GPUProcessManager final : public GPUProcessHost::Listener {
   bool CreateContentImageBridge(
       mozilla::ipc::EndpointProcInfo aOtherProcess,
       dom::ContentParentId aChildId, uint32_t aNamespace,
+      uint32_t aSharedSurfacesNamespace,
       mozilla::ipc::Endpoint<PImageBridgeChild>* aOutEndpoint);
   bool CreateContentVRManager(
       mozilla::ipc::EndpointProcInfo aOtherProcess,
@@ -391,6 +392,8 @@ class GPUProcessManager final : public GPUProcessHost::Listener {
   mozilla::ipc::TaskFactory<GPUProcessManager> mTaskFactory;
   RefPtr<VsyncIOThreadHolder> mVsyncIOThread;
   uint32_t mNextNamespace;
+  // Allocated with our PImageBridge, for the PCompositorManager to use.
+  uint32_t mCompositorManagerNamespace = 0;
 
   uint32_t mUnstableProcessAttempts;
   uint32_t mTotalProcessAttempts;

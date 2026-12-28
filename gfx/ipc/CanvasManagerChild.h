@@ -46,8 +46,6 @@ class CanvasManagerChild final : public PCanvasManagerChild {
   static CanvasManagerChild* Get();
   static CanvasManagerChild* MaybeGet();
   static void Shutdown();
-  static bool CreateParent(
-      mozilla::ipc::Endpoint<PCanvasManagerParent>&& aEndpoint);
 
   bool IsCanvasActive() { return mActive; }
   void EndCanvasTransaction();
