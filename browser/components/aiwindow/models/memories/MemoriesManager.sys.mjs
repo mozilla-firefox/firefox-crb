@@ -29,6 +29,9 @@ import {
   CONVERSATION as SOURCE_CONVERSATION,
   PREF_GENERATE_MEMORIES_FROM_HISTORY,
   PREF_GENERATE_MEMORIES_FROM_CONVERSATION,
+  PREF_MEMORIES_ON_DEVICE_ENABLED,
+  ON_DEVICE_GENERATION_OPTIONS,
+  ON_DEVICE_MAX_OUTPUT_TOKENS,
   MEMORY_FRECENCY_MAX_DAYS,
   MEMORY_MERGE_MIN_MEMORY_COUNT,
   MAX_SESSIONS_FIRST_RUN,
@@ -59,6 +62,7 @@ import {
 import { AIWindow } from "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs";
 import { EveryWindow } from "resource:///modules/EveryWindow.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 /** @typedef {import("./MemoriesConstants.sys.mjs").MemoriesGenerationRunStats} MemoriesGenerationRunStats */
 /** @typedef {import("./MemoriesConstants.sys.mjs").MemoriesMaintenanceRunStats} MemoriesMaintenanceRunStats */
@@ -162,37 +166,73 @@ export class MemoriesManager {
   // Cached Conversation for memory usage (classification, relevance).
   // Same serial-only contract.
   static #usageConversationPromise = null;
+
+  /**
+   * Whether memory generation should run on device: the user has opted in and
+   * this is a native Apple Silicon build.
+   *
+   * @returns {boolean}
+   */
+  static shouldGenerateOnDevice() {
+    return (
+      Services.prefs.getBoolPref(PREF_MEMORIES_ON_DEVICE_ENABLED, false) &&
+      AppConstants.platform === "macosx" &&
+      Services.appinfo.XPCOMABI.startsWith("aarch64")
+    );
+  }
+
   /**
    * Returns a Conversation wired to the memory-generation feature. Used for:
-   * initial generation, sensitivity filter.
+   * initial generation, sensitivity filter. Rebuilt when the cached one runs on
+   * the wrong backend, see {@link shouldGenerateOnDevice}.
    *
    * @returns {Promise<Conversation>}
    */
   static async ensureConversationForGeneration() {
     const buildFresh = async () => {
+      const onDevice = this.shouldGenerateOnDevice();
       this.#generationConversationPromise = buildConversation(
-        MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM
-      );
+        MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM,
+        onDevice ? { onDeviceOptions: ON_DEVICE_GENERATION_OPTIONS } : {}
+      ).then(conversation => {
+        if (onDevice) {
+          conversation.parameters = {
+            ...conversation.parameters,
+            max_completion_tokens: ON_DEVICE_MAX_OUTPUT_TOKENS,
+          };
+        }
+        return conversation;
+      });
       return this.#generationConversationPromise;
     };
 
-    if (!this.#generationConversationPromise) {
-      return await buildFresh();
+    const cached =
+      this.#generationConversationPromise &&
+      (await this.#generationConversationPromise.catch(() => null));
+    const isOnDevice = cached?.engine?.backend === "on_device";
+    if (cached?.isReady && isOnDevice === this.shouldGenerateOnDevice()) {
+      return cached;
     }
+    return buildFresh();
+  }
 
-    let conversation;
+  /**
+   * Unloads the on-device generation model, if one is loaded. A cloud
+   * conversation stays cached.
+   */
+  static async releaseGenerationEngine() {
+    const cached =
+      this.#generationConversationPromise &&
+      (await this.#generationConversationPromise.catch(() => null));
+    if (cached?.engine?.backend !== "on_device") {
+      return;
+    }
+    this.#generationConversationPromise = null;
     try {
-      conversation = await this.#generationConversationPromise;
+      await cached.engine.engineInstance.terminate();
     } catch (e) {
-      this.#generationConversationPromise = null;
-      return await buildFresh();
+      lazy.console.error("Failed to unload the on-device model", e);
     }
-
-    if (!conversation?.isReady) {
-      this.#generationConversationPromise = null;
-      return await buildFresh();
-    }
-    return conversation;
   }
 
   /**

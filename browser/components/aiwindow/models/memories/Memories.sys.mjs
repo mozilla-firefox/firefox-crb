@@ -125,6 +125,10 @@ export function setGenerationRunError(stats, stage, error) {
  * error loses its candidates and the watermark advances past it, since retrying
  * it would only wedge the pipeline.
  *
+ * On device, any failed chunk is retried on a newly loaded engine before it's
+ * skipped. Only one chunk is skipped per run: a later one that also fails ends
+ * generation, keeping the progress made so far.
+ *
  * @param {Conversation} conversation           Conversation reused across the pipeline (cleared between calls)
  * @param {Array<object>} sessions              Session bundles from `buildSessions` (gate-filtered by the caller)
  * @param {object} [opts]
@@ -153,6 +157,8 @@ export async function runSessionMemoryPipeline(
   const candidateMemories = [];
   let processedThroughMs = 0;
   let lastBatchError;
+  let skippedOnDevice = false;
+  let stoppedEarly = false;
   stats.generation_batches = 0;
   stats.generation_batches_skipped = 0;
 
@@ -177,15 +183,32 @@ export async function runSessionMemoryPipeline(
         batchHandled = true;
         break;
       } catch (e) {
-        if (openAIEngine.isRetryableError(e)) {
+        const onDevice = runsOnDevice(conversation);
+        const shouldRetry = onDevice
+          ? attempt < maxBatchRetries - 1
+          : openAIEngine.isRetryableError(e);
+        if (shouldRetry) {
           // Transient error: these may be simple rate limiting or budget errors
           // In the event it's just rate limiting, retrying the current batch after 2 minutes to salvage the run
           lastRetryableError = e;
           await new Promise(r =>
             lazy.setTimeout(r, initialMemoryGenerationRetryDelayMS)
           );
+          if (onDevice) {
+            await conversation.engine.reloadOnDeviceEngine();
+          }
           continue;
         }
+        if (skippedOnDevice) {
+          setGenerationRunError(
+            stats,
+            GENERATION_RUN_ERROR_STAGE.GENERATION,
+            e
+          );
+          stoppedEarly = true;
+          break;
+        }
+        skippedOnDevice = onDevice;
         // Deterministic failure: retrying won't help, so advance past this batch
         // (its candidates are lost) instead of wedging the pipeline on it.
         processedThroughMs = Math.max(processedThroughMs, batchMaxEndMs);
@@ -198,6 +221,9 @@ export async function runSessionMemoryPipeline(
         batchHandled = true;
         break;
       }
+    }
+    if (stoppedEarly) {
+      break;
     }
     if (!batchHandled) {
       // Retries exhausted on a transient error: propagate so the caller can
@@ -640,6 +666,10 @@ function normalizeMemoryList(parsed) {
   }
 
   return list.map(sanitizeMemory).filter(Boolean);
+}
+
+function runsOnDevice(conversation) {
+  return conversation.engine?.backend === "on_device";
 }
 
 /**
