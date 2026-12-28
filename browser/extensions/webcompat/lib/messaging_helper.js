@@ -11,7 +11,8 @@
 // receive the message, and all have a chance to return a response (with the
 // first non-undefined result being the one that is ultimately returned).
 // This way, about:compat and the shims library can both get a chance to
-// process a message, and just return undefined if they wish to ignore it.
+// process a message, and just return undefined if they wish to ignore it. If no
+// handler returns a result and one of them fails, the sender's promise rejects.
 
 const onMessageFromTab = (function () {
   const handlers = new Set();
@@ -19,12 +20,17 @@ const onMessageFromTab = (function () {
   browser.runtime.onMessage.addListener((msg, sender) => {
     const promises = [...handlers.values()].map(fn => fn(msg, sender));
     return Promise.allSettled(promises).then(results => {
-      for (const { reason, value } of results) {
-        if (reason) {
-          console.error(reason);
-        } else if (value !== undefined) {
-          return value;
+      let failure;
+      for (const result of results) {
+        if (result.status === "rejected") {
+          console.error(result.reason);
+          failure ??= result;
+        } else if (result.value !== undefined) {
+          return result.value;
         }
+      }
+      if (failure) {
+        throw failure.reason;
       }
       return undefined;
     });

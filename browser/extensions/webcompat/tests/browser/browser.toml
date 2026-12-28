@@ -49,6 +49,9 @@ https_first_disabled = true
 ["browser_shims_content_classifier.js"]
 https_first_disabled = true
 
+["browser_shims_storage_access.js"]
+https_first_disabled = true
+
 ["browser_smartblockembeds.js"]
 skip-if = [
   "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1945222

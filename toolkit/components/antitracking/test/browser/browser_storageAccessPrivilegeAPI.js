@@ -1,5 +1,6 @@
 //
-// Bug 1724376 - Tests for the privilege requestStorageAccessForOrigin API.
+// Bug 1724376 - Tests for the privileged storage access request made from
+// the parent process through WindowGlobalParent.requestStorageAccessForOrigin.
 //
 
 /* import-globals-from storageAccessAPIHelpers.js */
@@ -93,6 +94,14 @@ function triggerSecondaryCommand() {
   triggerCommand("secondaryButton");
 }
 
+// Makes the privileged request for the tab's top-level document, as the
+// webcompat extension does.
+function requestStorageAccessForOrigin(browser, ...args) {
+  return browser.browsingContext.currentWindowGlobal.requestStorageAccessForOrigin(
+    ...args
+  );
+}
+
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -117,26 +126,22 @@ add_setup(async function () {
   });
 });
 
-add_task(async function test_api_only_available_in_privilege_scope() {
+add_task(async function test_api_only_available_in_parent() {
   let tab = await BrowserTestUtils.openNewForegroundTab(
     gBrowser,
     TEST_TOP_PAGE
   );
   let browser = tab.linkedBrowser;
 
+  ok(
+    browser.browsingContext.currentWindowGlobal.requestStorageAccessForOrigin,
+    "The privileged API is available on the parent-side window global."
+  );
+
   await SpecialPowers.spawn(browser, [], async _ => {
     ok(
-      content.document.requestStorageAccessForOrigin,
-      "The privilege API is available in system privilege code."
-    );
-  });
-
-  // Open an iframe and check if the privilege is not available in content code.
-  await insertSubFrame(browser, TEST_3RD_PARTY_PAGE, "test");
-  await runScriptInSubFrame(browser, "test", async function check() {
-    ok(
-      !document.requestStorageAccessForOrigin,
-      "The privilege API is not available in content code."
+      !("requestStorageAccessForOrigin" in content.document),
+      "The privileged API is not available on documents."
     );
   });
 
@@ -185,29 +190,18 @@ add_task(async function test_privilege_api_with_reject_tracker() {
     "popupshown"
   );
 
-  // Call the privilege API.
-  let callAPIPromise = SpecialPowers.spawn(browser, [], async _ => {
-    // The privilege API requires user activation. So, we set the user
-    // activation flag before we call the API.
-    content.document.notifyUserGestureActivation();
-
-    try {
-      await content.document.requestStorageAccessForOrigin(
-        "https://tracking.example.org/"
-      );
-    } catch (e) {
-      ok(false, "The API shouldn't throw.");
-    }
-
-    content.document.clearUserGestureActivation();
-  });
+  let callAPIPromise = requestStorageAccessForOrigin(
+    browser,
+    "https://tracking.example.org/",
+    true
+  );
 
   await shownPromise;
 
   // Accept the prompt
   triggerMainCommand();
 
-  await callAPIPromise;
+  ok(await callAPIPromise, "The API grants access.");
 
   // Verify if the storage access permission is set correctly.
   await storagePermissionPromise;
@@ -292,29 +286,18 @@ add_task(async function test_privilege_api_with_dFPI() {
     "popupshown"
   );
 
-  // Call the privilege API.
-  let callAPIPromise = SpecialPowers.spawn(browser, [], async _ => {
-    // The privilege API requires a user gesture. So, we set the user handling
-    // flag before we call the API.
-    content.document.notifyUserGestureActivation();
-
-    try {
-      await content.document.requestStorageAccessForOrigin(
-        "https://not-tracking.example.com/"
-      );
-    } catch (e) {
-      ok(false, "The API shouldn't throw.");
-    }
-
-    content.document.clearUserGestureActivation();
-  });
+  let callAPIPromise = requestStorageAccessForOrigin(
+    browser,
+    "https://not-tracking.example.com/",
+    true
+  );
 
   await shownPromise;
 
   // Accept the prompt
   triggerMainCommand();
 
-  await callAPIPromise;
+  ok(await callAPIPromise, "The API grants access.");
 
   // Verify if the storage access permission is set correctly.
   await storagePermissionPromise;
@@ -397,25 +380,11 @@ add_task(async function test_prompt() {
       "popuphidden"
     );
 
-    // Call the privilege API.
-    let callAPIPromise = SpecialPowers.spawn(browser, [allow], async allow => {
-      // The privilege API requires a user gesture. So, we set the user handling
-      // flag before we call the API.
-      content.document.notifyUserGestureActivation();
-      let isThrown = false;
-
-      try {
-        await content.document.requestStorageAccessForOrigin(
-          "https://tracking.example.org"
-        );
-      } catch (e) {
-        isThrown = true;
-      }
-
-      is(isThrown, !allow, `The API ${allow ? "shouldn't" : "should"} throw.`);
-
-      content.document.clearUserGestureActivation();
-    });
+    let callAPIPromise = requestStorageAccessForOrigin(
+      browser,
+      "https://tracking.example.org",
+      true
+    );
 
     await shownPromise;
 
@@ -435,7 +404,11 @@ add_task(async function test_prompt() {
     await hiddenPromise;
 
     // Wait until the API finishes.
-    await callAPIPromise;
+    is(
+      await callAPIPromise,
+      allow,
+      `The API ${allow ? "grants" : "denies"} access.`
+    );
 
     await insertSubFrame(browser, TEST_3RD_PARTY_PAGE, "test");
 
@@ -464,9 +437,8 @@ add_task(async function test_prompt() {
   Services.cookies.removeAll();
 });
 
-// Tests that the priviledged rSA method should show a prompt when auto grants
-// are enabled, but we don't have user activation. When requiring user
-// activation, rSA should still reject.
+// Tests that the privileged request should show a prompt when auto grants
+// are enabled, but we don't have user activation.
 add_task(async function test_prompt_no_user_activation() {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -482,94 +454,55 @@ add_task(async function test_prompt_no_user_activation() {
     ],
   });
 
-  for (let requireUserActivation of [false, true]) {
-    let tab = await BrowserTestUtils.openNewForegroundTab(
-      gBrowser,
-      TEST_TOP_PAGE
-    );
-    let browser = tab.linkedBrowser;
+  let tab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    TEST_TOP_PAGE
+  );
+  let browser = tab.linkedBrowser;
 
-    let shownPromise, hiddenPromise;
+  let shownPromise = BrowserTestUtils.waitForEvent(
+    PopupNotifications.panel,
+    "popupshown"
+  );
+  let hiddenPromise = BrowserTestUtils.waitForEvent(
+    PopupNotifications.panel,
+    "popuphidden"
+  );
 
-    // Verify if the prompt has been shown.
-    if (!requireUserActivation) {
-      shownPromise = BrowserTestUtils.waitForEvent(
-        PopupNotifications.panel,
-        "popupshown"
-      );
+  let callAPIPromise = requestStorageAccessForOrigin(
+    browser,
+    "https://tracking.example.org",
+    false
+  );
 
-      hiddenPromise = BrowserTestUtils.waitForEvent(
-        PopupNotifications.panel,
-        "popuphidden"
-      );
-    }
+  await shownPromise;
 
-    // Call the privilege API.
-    let callAPIPromise = SpecialPowers.spawn(
-      browser,
-      [requireUserActivation],
-      async requireUserActivation => {
-        let isThrown = false;
+  let notification = await TestUtils.waitForCondition(_ =>
+    PopupNotifications.getNotification("storage-access", browser)
+  );
+  ok(notification, "Should have gotten the notification");
 
-        try {
-          await content.document.requestStorageAccessForOrigin(
-            "https://tracking.example.org",
-            requireUserActivation
-          );
-        } catch (e) {
-          isThrown = true;
-        }
+  // Click the popup button.
+  triggerMainCommand();
 
-        is(
-          isThrown,
-          requireUserActivation,
-          `The API ${requireUserActivation ? "shouldn't" : "should"} throw.`
-        );
-      }
-    );
+  // Wait until the popup disappears.
+  await hiddenPromise;
 
-    if (!requireUserActivation) {
-      await shownPromise;
+  // Wait until the API finishes.
+  ok(await callAPIPromise, "The API grants access.");
 
-      let notification = await TestUtils.waitForCondition(_ =>
-        PopupNotifications.getNotification("storage-access", browser)
-      );
-      ok(notification, "Should have gotten the notification");
+  await insertSubFrame(browser, TEST_3RD_PARTY_PAGE, "test");
+  await runScriptInSubFrame(browser, "test", async _ => {
+    await hasStorageAccessInitially();
 
-      // Click the popup button.
-      triggerMainCommand();
+    is(document.cookie, "", "Still no cookies for me");
+    document.cookie = "name=value";
+    is(document.cookie, "name=value", "Successfully set cookies.");
+  });
 
-      // Wait until the popup disappears.
-      await hiddenPromise;
-    }
-
-    // Wait until the API finishes.
-    await callAPIPromise;
-
-    await insertSubFrame(browser, TEST_3RD_PARTY_PAGE, "test");
-
-    if (!requireUserActivation) {
-      await runScriptInSubFrame(browser, "test", async _ => {
-        await hasStorageAccessInitially();
-
-        is(document.cookie, "", "Still no cookies for me");
-        document.cookie = "name=value";
-        is(document.cookie, "name=value", "Successfully set cookies.");
-      });
-    } else {
-      await runScriptInSubFrame(browser, "test", async _ => {
-        await noStorageAccessInitially();
-
-        is(document.cookie, "", "Still no cookies for me");
-        document.cookie = "name=value";
-        is(document.cookie, "", "No cookie after setting.");
-      });
-    }
-
-    BrowserTestUtils.removeTab(tab);
-    await clearStoragePermission("https://tracking.example.org");
-    Services.cookies.removeAll();
-  }
+  BrowserTestUtils.removeTab(tab);
+  await clearStoragePermission("https://tracking.example.org");
+  Services.cookies.removeAll();
 });
 
 add_task(async function test_invalid_input() {
@@ -579,48 +512,31 @@ add_task(async function test_invalid_input() {
   );
   let browser = tab.linkedBrowser;
 
-  await SpecialPowers.spawn(browser, [], async _ => {
-    let isThrown = false;
-    try {
-      await content.document.requestStorageAccessForOrigin(
-        "https://tracking.example.org"
-      );
-    } catch (e) {
-      isThrown = true;
-    }
-    ok(isThrown, "The API should throw without user gesture.");
+  await Assert.rejects(
+    requestStorageAccessForOrigin(browser),
+    /argument/,
+    "The API should throw with no input."
+  );
 
-    content.document.notifyUserGestureActivation();
-    isThrown = false;
-    try {
-      await content.document.requestStorageAccessForOrigin();
-    } catch (e) {
-      isThrown = true;
-    }
-    ok(isThrown, "The API should throw with no input.");
+  await Assert.rejects(
+    requestStorageAccessForOrigin(browser, ""),
+    e => e.name == "NS_ERROR_MALFORMED_URI",
+    "The API should throw with empty string."
+  );
 
-    content.document.notifyUserGestureActivation();
-    isThrown = false;
-    try {
-      await content.document.requestStorageAccessForOrigin("");
-    } catch (e) {
-      isThrown = true;
-      is(e.name, "NS_ERROR_MALFORMED_URI", "The input is not a valid url");
-    }
-    ok(isThrown, "The API should throw with empty string.");
+  await Assert.rejects(
+    requestStorageAccessForOrigin(browser, "invalid url"),
+    e => e.name == "NS_ERROR_MALFORMED_URI",
+    "The API should throw with invalid url."
+  );
 
-    content.document.notifyUserGestureActivation();
-    isThrown = false;
-    try {
-      await content.document.requestStorageAccessForOrigin("invalid url");
-    } catch (e) {
-      isThrown = true;
-      is(e.name, "NS_ERROR_MALFORMED_URI", "The input is not a valid url");
-    }
-    ok(isThrown, "The API should throw with invalid url.");
-
-    content.document.clearUserGestureActivation();
-  });
+  ok(
+    !(await requestStorageAccessForOrigin(
+      browser,
+      "ftp://tracking.example.org"
+    )),
+    "The API should deny an origin that isn't http(s)."
+  );
 
   BrowserTestUtils.removeTab(tab);
 });

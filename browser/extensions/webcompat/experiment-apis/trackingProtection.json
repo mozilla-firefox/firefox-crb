@@ -175,6 +175,35 @@
         "async": true
       },
       {
+        "name": "requestStorageAccessForOrigin",
+        "type": "function",
+        "description": "Requests storage access for the given origin under the top-level document of the given tab, the way requestStorageAccessForOrigin did, and resolves to whether it was granted",
+        "parameters": [
+          {
+            "name": "tabId",
+            "type": "integer",
+            "description": "the webcompat tab id of the tab whose top-level document requests access"
+          },
+          {
+            "name": "origin",
+            "type": "string",
+            "description": "the origin which gains first-party storage access"
+          },
+          {
+            "name": "hasUserActivation",
+            "type": "boolean",
+            "description": "whether the top-level document has transient user activation; without it the user is always prompted"
+          },
+          {
+            "name": "warning",
+            "type": "string",
+            "optional": true,
+            "description": "a warning logged to the web console of the top-level document"
+          }
+        ],
+        "async": true
+      },
+      {
         "name": "openProtectionsPanel",
         "type": "function",
         "description": "Sends an observer message to open the protections panel on the window specified by the tab id",

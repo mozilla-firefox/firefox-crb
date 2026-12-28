@@ -593,14 +593,6 @@ partial interface Document {
   Promise<undefined> requestStorageAccess();
 };
 
-// A privileged API to give chrome privileged code and the content script of the
-// webcompat extension the ability to request the storage access for a given
-// third party.
-partial interface Document {
-  [Func="Document::CallerIsSystemPrincipalOrWebCompatAddon", NewObject]
-  Promise<undefined> requestStorageAccessForOrigin(DOMString thirdPartyOrigin, optional boolean requireUserInteraction = true);
-};
-
 // Extension to give chrome JS the ability to simulate activate the document
 // by user gesture.
 partial interface Document {

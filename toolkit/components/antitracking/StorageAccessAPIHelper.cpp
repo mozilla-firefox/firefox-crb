@@ -734,7 +734,7 @@ StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
 
 /* static */ RefPtr<StorageAccessAPIHelper::StorageAccessRequestPromise>
 StorageAccessAPIHelper::SendStorageAccessRequest(
-    nsPIDOMWindowInner* aInnerWindow, nsIPrincipal* aTrackingPrincipal,
+    nsPIDOMWindowInner* aInnerWindow,
     ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
     bool aHasUserActivation, bool aRequireUserActivation, bool aFrameOnly,
     const Maybe<bool>& aHadPriorUserInteraction) {
@@ -746,9 +746,9 @@ StorageAccessAPIHelper::SendStorageAccessRequest(
                                                          __func__);
   }
   return wgc
-      ->SendRequestStorageAccess(aReason, aTrackingPrincipal,
-                                 aHasUserActivation, aRequireUserActivation,
-                                 aFrameOnly, aHadPriorUserInteraction)
+      ->SendRequestStorageAccess(aReason, aHasUserActivation,
+                                 aRequireUserActivation, aFrameOnly,
+                                 aHadPriorUserInteraction)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              [](const dom::WindowGlobalChild::RequestStorageAccessPromise::
                     ResolveOrRejectValue& aValue) {

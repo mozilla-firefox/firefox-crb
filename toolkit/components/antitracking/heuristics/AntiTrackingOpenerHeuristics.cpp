@@ -65,7 +65,7 @@ void MaybeAllowStorageForOpenerAfterUserInteraction(
           // The parent resolves the opener from this popup's browsing
           // context and grants storage access to it.
           (void)StorageAccessAPIHelper::SendStorageAccessRequest(
-              doc->GetInnerWindow(), nullptr,
+              doc->GetInnerWindow(),
               ContentBlockingNotifier::eOpenerAfterUserInteraction, false,
               false, false, Some(aHadPriorUserInteraction));
         }

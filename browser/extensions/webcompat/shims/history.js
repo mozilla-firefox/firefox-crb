@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/* globals browser */
+
 "use strict";
 
 /*
@@ -16,9 +18,6 @@
 console.warn(
   `When using oauth, Firefox calls the Storage Access API on behalf of the site. See https://bugzilla.mozilla.org/show_bug.cgi?id=1624853 for details.`
 );
-
-// Third-party origin we need to request storage access for.
-const STORAGE_ACCESS_ORIGIN = "https://sp.auth.adobe.com";
 
 document.documentElement.addEventListener(
   "click",
@@ -39,8 +38,8 @@ document.documentElement.addEventListener(
       button.style.opacity = 0.5;
       e.stopPropagation();
       e.preventDefault();
-      document
-        .requestStorageAccessForOrigin(STORAGE_ACCESS_ORIGIN)
+      browser.runtime
+        .sendMessage({ message: "requestStorageAccess", shimId: "History" })
         .then(() => {
           target.click();
         })

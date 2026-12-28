@@ -300,6 +300,37 @@ this.trackingProtection = class extends ExtensionAPI {
           }
           return dFPIStatus.nonPbMode;
         },
+        async requestStorageAccessForOrigin(
+          tabId,
+          origin,
+          hasUserActivation,
+          warning
+        ) {
+          const windowGlobal =
+            tabManager.get(tabId).browser.browsingContext?.currentWindowGlobal;
+          if (!windowGlobal) {
+            return false;
+          }
+          if (warning) {
+            const error = Cc["@mozilla.org/scripterror;1"].createInstance(
+              Ci.nsIScriptError
+            );
+            error.initWithWindowID(
+              warning,
+              windowGlobal.documentURI?.spec ?? "",
+              0,
+              0,
+              Ci.nsIScriptError.warningFlag,
+              "content javascript",
+              windowGlobal.innerWindowId
+            );
+            Services.console.logMessage(error);
+          }
+          return windowGlobal.requestStorageAccessForOrigin(
+            origin,
+            hasUserActivation
+          );
+        },
         openProtectionsPanel(tabId) {
           let tab = tabManager.get(tabId);
           if (!tab?.active) {

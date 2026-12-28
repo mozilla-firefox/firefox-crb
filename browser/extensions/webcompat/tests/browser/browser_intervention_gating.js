@@ -117,7 +117,7 @@ add_task(async function test_min_max_versions() {
     },
     {
       max_version: 130,
-      js: ["lib/requestStorageAccess_helper.js"],
+      js: ["lib/logging.js"],
     },
     {
       max_version: 130.1,
@@ -151,7 +151,7 @@ add_task(async function test_min_max_versions() {
       "lib/run.js",
       "lib/about_compat_broker.js",
       "lib/custom_functions.js",
-      "lib/requestStorageAccess_helper.js",
+      "lib/logging.js",
       "lib/shims.js",
       "lib/smartblock_embeds_helper.js",
       "lib/ua_helpers.js",

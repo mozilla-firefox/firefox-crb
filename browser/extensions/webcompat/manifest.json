@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Web Compatibility Interventions",
   "description": "Urgent post-release fixes for web compatibility.",
-  "version": "164.11.0",
+  "version": "164.12.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "webcompat@mozilla.org",
@@ -97,7 +97,6 @@
       "lib/messaging_helper.js",
       "lib/ua_helpers.js",
       "lib/intervention_helpers.js",
-      "lib/requestStorageAccess_helper.js",
       "data/shims.js",
       "lib/about_compat_broker.js",
       "lib/custom_functions.js",

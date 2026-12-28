@@ -1868,30 +1868,18 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvReloadWithHttpsOnlyException() {
 IPCResult WindowGlobalParent::RecvRequestStorageAccess(
     const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
         aReason,
-    Tainted<RefPtr<nsIPrincipal>>&& aTrackingPrincipal, bool aHasUserActivation,
-    bool aRequireUserActivation, bool aFrameOnly,
+    bool aHasUserActivation, bool aRequireUserActivation, bool aFrameOnly,
     const Maybe<bool>& aHadPriorUserInteraction,
     RequestStorageAccessResolver&& aResolve) {
-  // Only the privileged API names a grantee, and the child only sends one it
-  // built from the caller's origin with this document's origin attributes.
-  Maybe<RefPtr<nsIPrincipal>&> trackingPrincipal =
-      aTrackingPrincipal.ValidateRef([&](const RefPtr<nsIPrincipal>& p) {
-        if (aReason !=
-            ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI) {
-          return !p;
-        }
-        return p && p->GetIsContentPrincipal() &&
-               p->OriginAttributesRef() ==
-                   mDocumentPrincipal->OriginAttributesRef();
-      });
-  if (!trackingPrincipal) {
-    return IPC_FAIL(this,
-                    "Invalid tracking principal for a storage access request");
+  // The privileged request names a grantee, so it is only made in the parent
+  // through RequestStorageAccessForOrigin.
+  if (aReason == ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI) {
+    return IPC_FAIL(this, "Privileged storage access request from content");
   }
 
   StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
-      this, aReason, *trackingPrincipal, aHasUserActivation,
-      aRequireUserActivation, aFrameOnly, aHadPriorUserInteraction)
+      this, aReason, nullptr, aHasUserActivation, aRequireUserActivation,
+      aFrameOnly, aHadPriorUserInteraction)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              [aResolve = std::move(aResolve)](
                  const StorageAccessAPIHelper::StorageAccessRequestPromise::
@@ -1911,6 +1899,68 @@ IPCResult WindowGlobalParent::RecvHasStorageAccessPermission(
       TopWindowContext()->DocumentPrincipal(), DocumentPrincipal(), &action);
   aResolve(NS_SUCCEEDED(rv) && action == nsIPermissionManager::ALLOW_ACTION);
   return IPC_OK();
+}
+
+already_AddRefed<Promise> WindowGlobalParent::RequestStorageAccessForOrigin(
+    const nsACString& aOrigin, bool aHasUserActivation,
+    mozilla::ErrorResult& aRv) {
+  using Result = StorageAccessAPIHelper::StorageAccessRequestResult;
+  RefPtr<Promise> promise = Promise::Create(GetParentObject(), aRv);
+  if (NS_WARN_IF(aRv.Failed())) {
+    return nullptr;
+  }
+
+  nsCOMPtr<nsIURI> thirdPartyURI;
+  nsresult rv = NS_NewURI(getter_AddRefs(thirdPartyURI), aOrigin);
+  if (NS_FAILED(rv)) {
+    aRv.Throw(rv);
+    return nullptr;
+  }
+
+  // The caller has to be a live top-level document with a content principal,
+  // and only http(s) origins can be granted access.
+  if (!IsCurrentGlobal() || GetIsThirdPartyWindow() ||
+      !DocumentPrincipal()->GetIsContentPrincipal() ||
+      !net::SchemeIsHttpOrHttps(thirdPartyURI)) {
+    promise->MaybeResolve(false);
+    return promise.forget();
+  }
+
+  bool isThirdParty = false;
+  rv = DocumentPrincipal()->IsThirdPartyURI(thirdPartyURI, &isThirdParty);
+  if (NS_FAILED(rv)) {
+    aRv.Throw(rv);
+    return nullptr;
+  }
+  Maybe<bool> resultBecauseBrowserSettings =
+      StorageAccessAPIHelper::CheckBrowserSettingsDecidesStorageAccessAPI(
+          CookieJarSettings(), isThirdParty, false, true);
+  if (resultBecauseBrowserSettings.isSome()) {
+    promise->MaybeResolve(*resultBecauseBrowserSettings);
+    return promise.forget();
+  }
+
+  nsCOMPtr<nsIPrincipal> trackingPrincipal =
+      BasePrincipal::CreateContentPrincipal(
+          thirdPartyURI, DocumentPrincipal()->OriginAttributesRef());
+  if (!trackingPrincipal) {
+    promise->MaybeResolve(false);
+    return promise.forget();
+  }
+
+  StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
+      this, ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI,
+      trackingPrincipal, aHasUserActivation, false, false, Nothing())
+      ->Then(
+          GetCurrentSerialEventTarget(), __func__,
+          [promise](const StorageAccessAPIHelper::StorageAccessRequestPromise::
+                        ResolveOrRejectValue& aValue) {
+            promise->MaybeResolve(
+                aValue.IsResolve() &&
+                (aValue.ResolveValue() == Result::eAllowed ||
+                 aValue.ResolveValue() == Result::eAllowedAutoGrant));
+          });
+  return promise.forget();
 }
 
 void WindowGlobalParent::ActorDestroy(ActorDestroyReason aWhy) {

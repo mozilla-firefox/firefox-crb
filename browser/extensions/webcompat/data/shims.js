@@ -177,6 +177,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://accounts.google.com",
   },
   {
     id: "BmAuth",
@@ -331,6 +333,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://figshare.com",
   },
   {
     id: "GoogleAnalyticsAndTagManager",
@@ -596,13 +600,15 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://kinja.com",
   },
   {
     id: "MessengerLogin",
     platform: "desktop",
     name: "Messenger Login",
     bug: "1934814",
-    needsShimHelpers: ["checkFacebookLoginStatus"],
+    needsShimHelpers: ["checkFacebookLoginStatus", "requestStorageAccess"],
     contentScripts: [
       {
         js: "messengerLogin.js",
@@ -611,6 +617,7 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    storageAccessOrigin: "https://www.facebook.com",
   },
   {
     id: "MicrosoftIcon",
@@ -624,6 +631,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://storage.live.com",
   },
   {
     id: "MicrosoftLogin",
@@ -667,6 +676,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://accounts.eu1.gigya.com",
   },
   {
     id: "MicrosoftOfficeAuth",
@@ -712,6 +723,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://sp.auth.adobe.com",
   },
   {
     id: "Crave.ca",
@@ -726,6 +739,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://www.crave.ca",
   },
   {
     id: "Instagram.com",
@@ -740,6 +755,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://www.facebook.com",
   },
   {
     id: "MaxMindGeoIP",
@@ -846,6 +863,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://www.tsn.ca",
   },
   {
     id: "StackOverflowLogin",
@@ -860,6 +879,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://stackexchange.com",
   },
   {
     id: "JiraZendeskSupport",
@@ -874,6 +895,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://jiraplugin.zendesk.com",
   },
   {
     id: "ZendeskAsanaSupport",
@@ -888,6 +911,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://zendesk.integrations.asana.plus",
   },
   {
     id: "emeraude.my.salesforce.com",
@@ -1089,6 +1114,8 @@ const AVAILABLE_SHIMS = [
       },
     ],
     onlyIfDFPIActive: true,
+    needsShimHelpers: ["requestStorageAccess"],
+    storageAccessOrigin: "https://login.aliexpress.com",
   },
 ];
 

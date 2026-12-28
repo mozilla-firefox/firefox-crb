@@ -1375,14 +1375,9 @@ class Document : public nsINode,
 
   already_AddRefed<Promise> RequestStorageAccess(ErrorResult& aRv);
 
-  already_AddRefed<Promise> RequestStorageAccessForOrigin(
-      const nsAString& aThirdPartyOrigin, const bool aRequireUserInteraction,
-      ErrorResult& aRv);
-
  private:
   // Consumes transient user gesture activation and rejects aPromise with a
-  // NotAllowedError, as done whenever requestStorageAccess (or
-  // requestStorageAccessForOrigin) is denied.
+  // NotAllowedError, as done whenever requestStorageAccess is denied.
   void ConsumeUserGestureAndRejectRequestStorageAccessPromise(
       Promise* aPromise);
 

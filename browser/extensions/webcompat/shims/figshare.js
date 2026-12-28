@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/* globals browser */
+
 "use strict";
 
 /**
@@ -42,9 +44,11 @@ document.documentElement.addEventListener(
 
     e.stopPropagation();
     e.preventDefault();
-    document.requestStorageAccessForOrigin(STORAGE_ACCESS_ORIGIN).then(() => {
-      link.click();
-    });
+    browser.runtime
+      .sendMessage({ message: "requestStorageAccess", shimId: "figshare" })
+      .then(() => {
+        link.click();
+      });
   },
   true
 );

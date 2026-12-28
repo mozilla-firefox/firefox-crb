@@ -55,8 +55,11 @@ document.documentElement.addEventListener(
     button.disabled = true;
     e.stopPropagation();
     e.preventDefault();
-    document
-      .requestStorageAccessForOrigin(STORAGE_ACCESS_ORIGIN)
+    browser.runtime
+      .sendMessage({
+        message: "requestStorageAccess",
+        shimId: "MessengerLogin",
+      })
       .then(_ => {
         return browser.runtime.sendMessage({
           message: "checkFacebookLoginStatus",

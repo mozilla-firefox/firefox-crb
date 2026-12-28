@@ -151,6 +151,17 @@ interface WindowGlobalParent : WindowContext {
   Promise<boolean> permitUnload(optional PermitUnloadAction action = "prompt",
                                 optional unsigned long timeout = 0);
 
+  /**
+   * Requests storage access for the given origin under this top-level
+   * document on behalf of a privileged caller, such as the webcompat
+   * extension's shims. Resolves to whether access was granted. The caller
+   * says whether the document has transient user activation, without which the
+   * user is always prompted.
+   */
+  [NewObject]
+  Promise<boolean> requestStorageAccessForOrigin(
+      UTF8String origin, optional boolean hasUserActivation = false);
+
   // Information about the currently loaded document.
   readonly attribute Principal documentPrincipal;
   readonly attribute Principal documentPartitionedPrincipal;

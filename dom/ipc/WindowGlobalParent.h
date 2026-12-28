@@ -192,6 +192,10 @@ class WindowGlobalParent final : public WindowContext,
   void PermitUnload(
       std::function<void(nsIDocumentViewer::PermitUnloadResult)>&& aResolver);
 
+  already_AddRefed<mozilla::dom::Promise> RequestStorageAccessForOrigin(
+      const nsACString& aOrigin, bool aHasUserActivation,
+      mozilla::ErrorResult& aRv);
+
   void CheckIfUnloadingIsCanceledForTraversable(
       nsDocShellLoadState* aDocShellLoadState,
       nsIDocumentViewer::PermitUnloadAction aAction,
@@ -424,7 +428,6 @@ class WindowGlobalParent final : public WindowContext,
   mozilla::ipc::IPCResult RecvRequestStorageAccess(
       const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
           aReason,
-      Tainted<RefPtr<nsIPrincipal>>&& aTrackingPrincipal,
       bool aHasUserActivation, bool aRequireUserActivation, bool aFrameOnly,
       const Maybe<bool>& aHadPriorUserInteraction,
       RequestStorageAccessResolver&& aResolve);

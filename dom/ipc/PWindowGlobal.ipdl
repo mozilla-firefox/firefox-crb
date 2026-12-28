@@ -253,16 +253,14 @@ parent:
 
   /**
    * Ask the parent to resolve a storage access request made by this window:
-   * the Storage Access API (aTrackingPrincipal is null, the grantee is the
-   * window itself), the privileged requestStorageAccessForOrigin
-   * (aTrackingPrincipal is the third party) and the opener-after-interaction
-   * heuristic (this window is the popup; its principal is granted access
-   * under the top-level window of its opener). The parent runs every check,
+   * the Storage Access API (the grantee is the window itself) and the
+   * opener-after-interaction heuristic (this window is the popup; its
+   * principal is granted access under the top-level window of its opener).
+   * The grantee is never named by the child. The parent runs every check,
    * prompts if needed, stores the permission and notifies the affected
    * windows.
    */
   async RequestStorageAccess(StorageAccessPermissionGrantedReason aReason,
-                             nullable nsIPrincipal aTrackingPrincipal,
                              bool aHasUserActivation,
                              bool aRequireUserActivation,
                              bool aFrameOnly,

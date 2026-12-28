@@ -21192,7 +21192,7 @@ already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccess(
   // automatically, prompts the user, or denies, and stores the permission
   // before answering. If it resolves, the request was granted.
   StorageAccessAPIHelper::SendStorageAccessRequest(
-      inner, nullptr, ContentBlockingNotifier::eStorageAccessAPI,
+      inner, ContentBlockingNotifier::eStorageAccessAPI,
       self->HasValidTransientUserGestureActivation(), true, true)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
@@ -21223,121 +21223,6 @@ already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccess(
                 promise);
           });
 
-  return promise.forget();
-}
-
-already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccessForOrigin(
-    const nsAString& aThirdPartyOrigin, const bool aRequireUserActivation,
-    mozilla::ErrorResult& aRv) {
-  nsIGlobalObject* global = GetScopeObject();
-  if (!global) {
-    aRv.Throw(NS_ERROR_NOT_AVAILABLE);
-    return nullptr;
-  }
-  RefPtr<Promise> promise = Promise::Create(global, aRv);
-  if (aRv.Failed()) {
-    return nullptr;
-  }
-
-  // Step 0: Check that we have user activation before proceeding to prevent
-  // rapid calls to the API to leak information.
-  if (aRequireUserActivation && !HasValidTransientUserGestureActivation()) {
-    // Report an error to the console for this case
-    nsContentUtils::ReportToConsole(nsIScriptError::errorFlag,
-                                    nsLiteralCString("requestStorageAccess"),
-                                    this, PropertiesFile::DOM_PROPERTIES,
-                                    "RequestStorageAccessUserGesture");
-    ConsumeUserGestureAndRejectRequestStorageAccessPromise(promise);
-    return promise.forget();
-  }
-
-  // Step 1: Check if the provided URI is different-site to this Document
-  nsCOMPtr<nsIURI> thirdPartyURI;
-  nsresult rv = NS_NewURI(getter_AddRefs(thirdPartyURI), aThirdPartyOrigin);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    aRv.Throw(rv);
-    return nullptr;
-  }
-  bool isThirdPartyDocument;
-  rv = NodePrincipal()->IsThirdPartyURI(thirdPartyURI, &isThirdPartyDocument);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    aRv.Throw(rv);
-    return nullptr;
-  }
-  Maybe<bool> resultBecauseBrowserSettings =
-      StorageAccessAPIHelper::CheckBrowserSettingsDecidesStorageAccessAPI(
-          CookieJarSettings(), isThirdPartyDocument, false, true);
-  if (MaybeResolveOrRejectRequestStorageAccessPromise(
-          resultBecauseBrowserSettings, promise)) {
-    return promise.forget();
-  }
-
-  // Step 2: Check that this Document is same-site to the top, and check that
-  // we have user activation if we require it.
-  Maybe<bool> resultBecauseCallContext = StorageAccessAPIHelper::
-      CheckSameSiteCallingContextDecidesStorageAccessAPI(
-          this, aRequireUserActivation);
-  if (MaybeResolveOrRejectRequestStorageAccessPromise(resultBecauseCallContext,
-                                                      promise)) {
-    return promise.forget();
-  }
-
-  // Step 3: Get some useful variables that can be captured by the lambda for
-  // the asynchronous portion
-  nsCOMPtr<nsPIDOMWindowInner> inner = GetInnerWindow();
-  if (!inner) {
-    ConsumeUserGestureAndRejectRequestStorageAccessPromise(promise);
-    return promise.forget();
-  }
-  if (!inner->GetOuterWindow()) {
-    ConsumeUserGestureAndRejectRequestStorageAccessPromise(promise);
-    return promise.forget();
-  }
-  nsCOMPtr<nsIPrincipal> principal = BasePrincipal::CreateContentPrincipal(
-      thirdPartyURI, NodePrincipal()->OriginAttributesRef());
-  if (!principal) {
-    ConsumeUserGestureAndRejectRequestStorageAccessPromise(promise);
-    return promise.forget();
-  }
-
-  RefPtr<Document> self(this);
-  bool hasUserActivation = HasValidTransientUserGestureActivation();
-
-  // Consume user activation before entering the async part of this method.
-  // This prevents usage of other transient activation-gated APIs.
-  ConsumeTransientUserGestureActivation();
-
-  // Step 4: Ask the parent process to decide the request. It checks the
-  // cookie permission of the third party as if it were embedded here and any
-  // permission it already holds, and otherwise grants automatically, prompts,
-  // or denies. If it resolves, the request was granted.
-  StorageAccessAPIHelper::SendStorageAccessRequest(
-      inner, principal,
-      ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI,
-      hasUserActivation, aRequireUserActivation, false)
-      ->Then(GetCurrentSerialEventTarget(), __func__,
-             [self, inner, promise](
-                 const StorageAccessAPIHelper::StorageAccessRequestPromise::
-                     ResolveOrRejectValue& aValue) {
-               using Result =
-                   StorageAccessAPIHelper::StorageAccessRequestResult;
-               Result result =
-                   aValue.IsResolve() ? aValue.ResolveValue() : Result::eDenied;
-               if (result == Result::eAllowed ||
-                   result == Result::eAllowedAutoGrant) {
-                 // Reinstate the user activation consumed before the async
-                 // part and resolve the promise returned in Step 5.
-                 inner->SaveStorageAccessPermissionGranted();
-                 self->NotifyUserGestureActivation();
-                 promise->MaybeResolveWithUndefined();
-                 return;
-               }
-               promise->MaybeRejectWithNotAllowedError(
-                   "requestStorageAccess not allowed"_ns);
-             });
-
-  // Step 5: While the async stuff is happening, we should return the promise so
-  // our caller can continue executing.
   return promise.forget();
 }
 

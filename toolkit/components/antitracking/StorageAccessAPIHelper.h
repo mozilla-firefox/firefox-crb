@@ -47,12 +47,13 @@ class StorageAccessAPIHelper final {
   typedef MozPromise<StorageAccessRequestResult, nsresult, true>
       StorageAccessRequestPromise;
 
-  // Decides a storage access request sent by aRequester's window over
-  // PWindowGlobal::RequestStorageAccess. Runs in the parent process only. For
-  // eStorageAccessAPI the grantee is the window itself, for
-  // ePrivilegeStorageAccessForOriginAPI it is aTrackingPrincipal, and for
-  // eOpenerAfterUserInteraction the window is a popup and is granted access
-  // under its opener's top-level document.
+  // Decides a storage access request made by aRequester's window. Runs in
+  // the parent process only. For eStorageAccessAPI the grantee is the window
+  // itself, for eOpenerAfterUserInteraction the window is a popup and is
+  // granted access under its opener's top-level document, and for
+  // ePrivilegeStorageAccessForOriginAPI, which only
+  // WindowGlobalParent::RequestStorageAccessForOrigin makes, it is
+  // aTrackingPrincipal.
   [[nodiscard]] static RefPtr<StorageAccessRequestPromise>
   DecideStorageAccessRequestOnParentProcess(
       dom::WindowGlobalParent* aRequester,
@@ -65,7 +66,7 @@ class StorageAccessAPIHelper final {
   // always resolves; any failure to send the IPC is resolved as eDenied.
   [[nodiscard]] static RefPtr<StorageAccessRequestPromise>
   SendStorageAccessRequest(
-      nsPIDOMWindowInner* aInnerWindow, nsIPrincipal* aTrackingPrincipal,
+      nsPIDOMWindowInner* aInnerWindow,
       ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
       bool aHasUserActivation, bool aRequireUserActivation, bool aFrameOnly,
       const Maybe<bool>& aHadPriorUserInteraction = Nothing());

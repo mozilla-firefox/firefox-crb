@@ -183,6 +183,31 @@ const WebCompatExtension = new (class WebCompatExtension {
     );
   }
 
+  // Sends the message from a content script in the tab, the way shims do.
+  async sendMessageFromContentScript(nativeTab, _message) {
+    const _tabId = this.extension.tabManager.getWrapper(nativeTab).id;
+    const { result, error } = await this.#run(
+      async function (tabId, message) {
+        const code = `browser.runtime.sendMessage(${JSON.stringify(message)}).then(
+          result => ({ result }),
+          e => ({ error: e.message })
+        )`;
+        const [response] =
+          await content.wrappedJSObject.browser.tabs.executeScript(
+            tabId,
+            Cu.cloneInto({ code }, content)
+          );
+        return JSON.parse(JSON.stringify(response));
+      },
+      _tabId,
+      _message
+    );
+    if (error !== undefined) {
+      throw new Error(error);
+    }
+    return result;
+  }
+
   async shimsReady() {
     return this.#run(async function () {
       await content.wrappedJSObject.shims.ready();
@@ -623,6 +648,17 @@ async function generateTestShims() {
           types: ["xmlhttprequest"],
         },
       ],
+    },
+    {
+      id: "MochitestStorageAccessShim",
+      platform: "all",
+      name: "Test shim for requesting storage access",
+      bug: "mochitest",
+      contentScripts: [
+        { js: "empty-script.js", matches: ["*://example.com/*"] },
+      ],
+      storageAccessOrigin: "https://itisatracker.org",
+      needsShimHelpers: ["requestStorageAccess"],
     },
     {
       id: "MochitestFacebookLoginShim",

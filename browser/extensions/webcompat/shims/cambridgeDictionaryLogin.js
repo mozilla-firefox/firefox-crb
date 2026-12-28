@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/* globals browser */
+
 /**
  * Bug 1993727 - Cambridge Dictionary Google login
  *
@@ -40,9 +42,14 @@ document.documentElement.addEventListener(
     );
     e.stopPropagation();
     e.preventDefault();
-    document.requestStorageAccessForOrigin(STORAGE_ACCESS_ORIGIN).then(() => {
-      target.click();
-    });
+    browser.runtime
+      .sendMessage({
+        message: "requestStorageAccess",
+        shimId: "CambridgeDictionaryLogin",
+      })
+      .then(() => {
+        target.click();
+      });
   },
   true
 );

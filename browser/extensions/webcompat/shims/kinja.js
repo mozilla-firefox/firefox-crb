@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* globals exportFunction */
+/* globals browser, exportFunction */
 
 "use strict";
 
@@ -12,9 +12,6 @@
  * API to gain first party storage access. This shim calls requestStorageAccess
  * on behalf of the site when a user wants to log in via oauth.
  */
-
-// Third-party origin we need to request storage access for.
-const STORAGE_ACCESS_ORIGIN = "https://kinja.com";
 
 // Prefix of the path opened in a new window when users click the oauth login
 // buttons.
@@ -33,9 +30,11 @@ Object.defineProperty(window.wrappedJSObject, "open", {
       return origOpen(url, ...args);
     }
     // Request storage access for Kinja.
-    document.requestStorageAccessForOrigin(STORAGE_ACCESS_ORIGIN).then(() => {
-      origOpen(url, ...args);
-    });
+    browser.runtime
+      .sendMessage({ message: "requestStorageAccess", shimId: "Kinja" })
+      .then(() => {
+        origOpen(url, ...args);
+      });
     // We don't have the window object yet which window.open returns, since the
     // sign-in flow is dependent on the async storage access request. This isn't
     // a problem as long as the website does not consume it.

@@ -45,6 +45,7 @@ class Shim {
     this.runFirst = opts.runFirst;
     this.unblocksOnOptIn = unblocksOnOptIn;
     this.requestStorageAccessForRedirect = opts.requestStorageAccessForRedirect;
+    this.storageAccessOrigin = opts.storageAccessOrigin;
     this.isSmartblockEmbedShim = opts.isSmartblockEmbedShim || false;
 
     this._hostOptIns = new Set();
@@ -914,27 +915,27 @@ class Shims {
       return;
     }
 
-    // Inject the helper to call requestStorageAccessForOrigin on the document.
-    await browser.tabs.executeScript(tabId, {
-      file: "/lib/requestStorageAccess_helper.js",
-      runAt: "document_start",
-    });
-
     const bugUrls = Array.from(bugNumbers)
       .map(bugNo => `https://bugzilla.mozilla.org/show_bug.cgi?id=${bugNo}`)
       .join(", ");
     const warning = `Firefox calls the Storage Access API for ${dstUrl} on behalf of ${srcUrl}. See the following bugs for details: ${bugUrls}`;
 
     // Request storage access for the origin of the destination url of the
-    // redirect.
+    // redirect. This doesn't require user activation, but without it the user
+    // has to explicitly allow storage access in a prompt. Wait for the request
+    // to finish before resuming the redirect.
     const { origin: requestStorageAccessOrigin } = new URL(dstUrl);
-
-    // Wait for the requestStorageAccess request to finish before resuming the
-    // redirect.
-    const { success } = await browser.tabs.sendMessage(tabId, {
-      requestStorageAccessOrigin,
-      warning,
-    });
+    let success = false;
+    try {
+      success = await browser.trackingProtection.requestStorageAccessForOrigin(
+        tabId,
+        requestStorageAccessOrigin,
+        await this._hasUserActivation(tabId),
+        warning
+      );
+    } catch (err) {
+      console.error(err);
+    }
     debugLog("requestStorageAccess callback", {
       success,
       requestStorageAccessOrigin,
@@ -942,6 +943,21 @@ class Shims {
       dstUrl,
       bugNumbers,
     });
+  }
+
+  // Whether the tab's top-level document has transient user activation, which
+  // only its content process knows.
+  async _hasUserActivation(tabId) {
+    try {
+      const [isActive] = await browser.tabs.executeScript(tabId, {
+        code: "navigator.userActivation.isActive",
+        runAt: "document_start",
+      });
+      return isActive === true;
+    } catch (err) {
+      console.error(err);
+      return false;
+    }
   }
 
   async _onMessageFromShim(payload, sender) {
@@ -956,7 +972,8 @@ class Shims {
       message !== "embedClicked" &&
       message !== "smartblockGetFluentString" &&
       message !== "checkFacebookLoginStatus" &&
-      message !== "shouldShowEmbedContentInPlaceholders"
+      message !== "shouldShowEmbedContentInPlaceholders" &&
+      message !== "requestStorageAccess"
     ) {
       return undefined;
     }
@@ -1024,6 +1041,33 @@ class Shims {
       // Only show embed content in placeholders if the Sanitizer API is available.
       // setHTML is available in Firefox 148+.
       // TODO(Bug 2010092): Remove when `documentElement.setHTML` becomes available in esr.
+      return true;
+    } else if (message === "requestStorageAccess") {
+      // The shim's content script asks for first-party storage access for the
+      // origin declared for the shim. Only the tab's top-level url, which the
+      // sender cannot spoof, decides whether the shim runs there.
+      const patterns = shim.contentScripts.flatMap(
+        ({ matches }) => matches || []
+      );
+      if (
+        !shim.enabled ||
+        !shim.storageAccessOrigin ||
+        !browser.matchPatterns.getMatcher(patterns).matches(url)
+      ) {
+        throw new Error("not allowed");
+      }
+      if (!(await this._hasUserActivation(id))) {
+        throw new Error("denied");
+      }
+      const granted =
+        await browser.trackingProtection.requestStorageAccessForOrigin(
+          id,
+          shim.storageAccessOrigin,
+          true
+        );
+      if (!granted) {
+        throw new Error("denied");
+      }
       return true;
     }
 
