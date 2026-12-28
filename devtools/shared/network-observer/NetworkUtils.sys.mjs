@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+const ArrayBufferInputStream = Components.Constructor(
+  "@mozilla.org/io/arraybuffer-input-stream;1",
+  "nsIArrayBufferInputStream",
+  "setData"
+);
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(
@@ -858,11 +864,6 @@ async function decompressResponseChunks(chunks, options) {
     return bytes;
   }
 
-  const ArrayBufferInputStream = Components.Constructor(
-    "@mozilla.org/io/arraybuffer-input-stream;1",
-    "nsIArrayBufferInputStream",
-    "setData"
-  );
   const bodyStream = new ArrayBufferInputStream(
     bytes.buffer,
     0,
@@ -877,17 +878,16 @@ async function decompressResponseChunks(chunks, options) {
 }
 
 function bytesToBinaryString(bytes) {
-  // `bytes` might be a very large array, chunk calls to fromCharCode to avoid
-  // "RangeError: too many arguments provided for a function call".
-  const CHUNK_SIZE = 65536;
-  let result = "";
-  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-    result += String.fromCharCode.apply(
-      null,
-      bytes.subarray(i, i + CHUNK_SIZE)
-    );
-  }
-  return result;
+  const stream = new ArrayBufferInputStream(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength
+  );
+  const sis = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(
+    Ci.nsIScriptableInputStream
+  );
+  sis.init(stream);
+  return sis.readBytes(bytes.byteLength);
 }
 
 async function decodeCompressedStream(stream, length, encodings) {
