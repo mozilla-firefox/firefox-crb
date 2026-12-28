@@ -33,11 +33,17 @@ pub fn layer_mode(kind: CompositorKind) -> LayerMode {
     }
 }
 
-/// Only OS layer compositors are asked for their window properties. The window
-/// framebuffer is treated as opaque.
-pub fn window_properties(config: &CompositorConfig, kind: CompositorKind) -> WindowProperties {
+/// Only OS layer compositors are asked for their window properties, and native
+/// compositors if `query_native` is set. The window framebuffer is treated as
+/// opaque.
+pub fn window_properties(
+    config: &CompositorConfig,
+    kind: CompositorKind,
+    query_native: bool,
+) -> WindowProperties {
     match config {
         CompositorConfig::Layer { ref compositor } if kind.uses_os_layers() => compositor.get_window_properties(),
+        CompositorConfig::Native { ref compositor } if query_native => compositor.get_window_properties(),
         CompositorConfig::Layer { .. } | CompositorConfig::Draw { .. } | CompositorConfig::Native { .. } => {
             WindowProperties::default()
         }
