@@ -172,9 +172,6 @@ class WidgetRenderingContext;
   BOOL* mCancelSwipeAnimation;
 #endif
 
-  // Whether this uses off-main-thread compositing.
-  BOOL mUsingOMTCompositor;
-
   // Subviews of self, which act as container views for vibrancy views and
   // non-draggable views.
   NSView* mVibrancyViewsContainer;      // [STRONG]
