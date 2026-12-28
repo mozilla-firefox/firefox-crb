@@ -4,6 +4,7 @@ prefs = [
 ]
 support-files = [
   "captcha_frame.html",
+  "captcha_loader.js",
   "captcha_redirect.html",
   "cf_challenge.sjs",
   "client_redirect.sjs",
