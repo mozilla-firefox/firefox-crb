@@ -15,6 +15,7 @@
 #include "mozilla/Monitor.h"
 #include "mozilla/ProfilerLabels.h"
 #include "mozilla/ProfilerMarkers.h"
+#include "mozilla/gfx/CanvasManagerParent.h"
 #include "mozilla/gfx/Point.h"  // for IntSize
 #include "mozilla/ipc/Endpoint.h"
 #include "mozilla/ipc/MessageChannel.h"  // for MessageChannel, etc
@@ -25,6 +26,7 @@
 #include "mozilla/layers/LayersMessages.h"  // for EditReply
 #include "mozilla/layers/PImageBridgeParent.h"
 #include "mozilla/layers/RemoteTextureMap.h"
+#include "mozilla/layers/SharedSurfacesParent.h"
 #include "mozilla/layers/TextureHost.h"
 #include "mozilla/layers/TextureHostOGL.h"  // for TextureHostOGL
 #include "mozilla/layers/WebRenderImageHost.h"
@@ -66,12 +68,15 @@ void ImageBridgeParent::Setup() {
 ImageBridgeParent::ImageBridgeParent(nsISerialEventTarget* aThread,
                                      EndpointProcInfo aChildProcessInfo,
                                      dom::ContentParentId aContentId,
-                                     uint32_t aNamespace)
+                                     uint32_t aNamespace,
+                                     uint32_t aSharedSurfacesNamespace)
     : mThread(aThread),
       mContentId(aContentId),
       mNamespace(aNamespace),
       mClosed(false),
-      mCompositorThreadHolder(CompositorThreadHolder::GetSingleton()) {
+      mCompositorThreadHolder(CompositorThreadHolder::GetSingleton()),
+      mSharedSurfacesHolder(
+          MakeRefPtr<SharedSurfacesHolder>(aSharedSurfacesNamespace)) {
   MOZ_RELEASE_ASSERT(NS_IsMainThread());
   SetOtherEndpointProcInfo(aChildProcessInfo);
   mRemoteTextureTxnScheduler = RemoteTextureTxnScheduler::Create(this);
@@ -80,10 +85,12 @@ ImageBridgeParent::ImageBridgeParent(nsISerialEventTarget* aThread,
 ImageBridgeParent::~ImageBridgeParent() = default;
 
 /* static */
-ImageBridgeParent* ImageBridgeParent::CreateSameProcess(uint32_t aNamespace) {
+ImageBridgeParent* ImageBridgeParent::CreateSameProcess(
+    uint32_t aNamespace, uint32_t aSharedSurfacesNamespace) {
   EndpointProcInfo procInfo = EndpointProcInfo::Current();
   RefPtr<ImageBridgeParent> parent = new ImageBridgeParent(
-      CompositorThread(), procInfo, dom::ContentParentId(), aNamespace);
+      CompositorThread(), procInfo, dom::ContentParentId(), aNamespace,
+      aSharedSurfacesNamespace);
 
   {
     MonitorAutoLock lock(*sImageBridgesLock);
@@ -97,7 +104,8 @@ ImageBridgeParent* ImageBridgeParent::CreateSameProcess(uint32_t aNamespace) {
 
 /* static */
 bool ImageBridgeParent::CreateForGPUProcess(
-    Endpoint<PImageBridgeParent>&& aEndpoint, uint32_t aNamespace) {
+    Endpoint<PImageBridgeParent>&& aEndpoint, uint32_t aNamespace,
+    uint32_t aSharedSurfacesNamespace) {
   MOZ_RELEASE_ASSERT(XRE_GetProcessType() == GeckoProcessType_GPU);
 
   nsCOMPtr<nsISerialEventTarget> compositorThread = CompositorThread();
@@ -105,9 +113,9 @@ bool ImageBridgeParent::CreateForGPUProcess(
     return false;
   }
 
-  RefPtr<ImageBridgeParent> parent =
-      new ImageBridgeParent(compositorThread, aEndpoint.OtherEndpointProcInfo(),
-                            dom::ContentParentId(), aNamespace);
+  RefPtr<ImageBridgeParent> parent = new ImageBridgeParent(
+      compositorThread, aEndpoint.OtherEndpointProcInfo(),
+      dom::ContentParentId(), aNamespace, aSharedSurfacesNamespace);
 
   compositorThread->Dispatch(NewRunnableMethod<Endpoint<PImageBridgeParent>&&>(
       "layers::ImageBridgeParent::Bind", parent, &ImageBridgeParent::Bind,
@@ -240,7 +248,7 @@ mozilla::ipc::IPCResult ImageBridgeParent::RecvUpdate(
 /* static */
 bool ImageBridgeParent::CreateForContent(
     Endpoint<PImageBridgeParent>&& aEndpoint, dom::ContentParentId aContentId,
-    uint32_t aNamespace) {
+    uint32_t aNamespace, uint32_t aSharedSurfacesNamespace) {
   nsCOMPtr<nsISerialEventTarget> compositorThread = CompositorThread();
   if (!compositorThread) {
     return false;
@@ -248,7 +256,7 @@ bool ImageBridgeParent::CreateForContent(
 
   RefPtr<ImageBridgeParent> bridge =
       new ImageBridgeParent(compositorThread, aEndpoint.OtherEndpointProcInfo(),
-                            aContentId, aNamespace);
+                            aContentId, aNamespace, aSharedSurfacesNamespace);
   compositorThread->Dispatch(NewRunnableMethod<Endpoint<PImageBridgeParent>&&>(
       "layers::ImageBridgeParent::Bind", bridge, &ImageBridgeParent::Bind,
       std::move(aEndpoint)));
@@ -322,6 +330,13 @@ void ImageBridgeParent::SetWindowSync(
   } else {
     aPromise->ChainTo(mWindowSyncWaiter.Steal(), __func__);
   }
+}
+
+mozilla::ipc::IPCResult ImageBridgeParent::RecvInitCanvasManager(
+    Endpoint<PCanvasManagerParent>&& aEndpoint) {
+  gfx::CanvasManagerParent::Init(std::move(aEndpoint), mSharedSurfacesHolder,
+                                 mContentId, OtherChildID());
+  return IPC_OK();
 }
 
 mozilla::ipc::IPCResult ImageBridgeParent::RecvSyncWithCompositor(
@@ -466,6 +481,17 @@ already_AddRefed<ImageBridgeParent> ImageBridgeParent::GetInstance(
   }
   RefPtr<ImageBridgeParent> bridge = i->second;
   return bridge.forget();
+}
+
+/* static */
+already_AddRefed<SharedSurfacesHolder>
+ImageBridgeParent::GetSharedSurfacesHolder(GeckoChildID aId) {
+  MonitorAutoLock lock(*sImageBridgesLock);
+  const auto i = sImageBridges.find(aId);
+  if (NS_WARN_IF(i == sImageBridges.end())) {
+    return nullptr;
+  }
+  return do_AddRef(i->second->mSharedSurfacesHolder);
 }
 
 bool ImageBridgeParent::OwnsExternalImageId(

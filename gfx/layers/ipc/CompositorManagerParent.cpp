@@ -6,12 +6,12 @@
 
 #include "VsyncSource.h"
 #include "gfxPlatform.h"
-#include "mozilla/gfx/CanvasManagerParent.h"
 #include "mozilla/gfx/GPUParent.h"
 #include "mozilla/ipc/Endpoint.h"
 #include "mozilla/layers/CompositorBridgeParent.h"
 #include "mozilla/layers/CompositorThread.h"
 #include "mozilla/layers/ContentCompositorBridgeParent.h"
+#include "mozilla/layers/ImageBridgeParent.h"
 #include "mozilla/layers/LayerTreeLog.h"
 #include "mozilla/layers/RemoteTextureMap.h"
 #include "mozilla/layers/SharedSurfacesParent.h"
@@ -120,7 +120,6 @@ CompositorManagerParent::CompositorManagerParent(
     dom::ContentParentId aContentId, uint32_t aNamespace,
     uint32_t aContentBridgeNamespace)
     : mCompositorThreadHolder(CompositorThreadHolder::GetSingleton()),
-      mSharedSurfacesHolder(MakeRefPtr<SharedSurfacesHolder>(aNamespace)),
       mContentId(aContentId),
       mNamespace(aNamespace),
       mContentBridgeNamespace(aContentBridgeNamespace) {}
@@ -143,6 +142,11 @@ void CompositorManagerParent::BindComplete(bool aIsRoot) {
 
   LAYERTREE_LOG("Compositor manager bound, namespace {}, content {}, root {}",
                 mNamespace, mContentId, aIsRoot);
+
+  mRemoteTextureTxnScheduler = RemoteTextureTxnScheduler::Create(this);
+
+  mSharedSurfacesHolder =
+      ImageBridgeParent::GetSharedSurfacesHolder(OtherChildID());
 
   StaticMonitorAutoLock lock(sMonitor);
   if (aIsRoot) {
@@ -390,14 +394,6 @@ mozilla::ipc::IPCResult CompositorManagerParent::RecvReportMemory(
         MOZ_ASSERT_UNREACHABLE("MemoryReport promises are never rejected");
       });
 
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult CompositorManagerParent::RecvInitCanvasManager(
-    Endpoint<PCanvasManagerParent>&& aEndpoint) {
-  gfx::CanvasManagerParent::Init(std::move(aEndpoint), mSharedSurfacesHolder,
-                                 mContentId, OtherChildID());
-  mRemoteTextureTxnScheduler = RemoteTextureTxnScheduler::Create(this);
   return IPC_OK();
 }
 

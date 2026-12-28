@@ -126,7 +126,9 @@ class ImageBridgeChild final : public PImageBridgeChild,
    * If there is already an image bridge, e.g. for a GPU process we lost, it is
    * replaced, but the thread is reused.
    */
-  static void InitSameProcess(uint32_t aNamespace, uint64_t aProcessToken = 0);
+  static void InitSameProcess(uint32_t aNamespace,
+                              uint32_t aSharedSurfacesNamespace,
+                              uint64_t aProcessToken = 0);
 
   static void InitWithGPUProcess(Endpoint<PImageBridgeChild>&& aEndpoint,
                                  uint32_t aNamespace, uint64_t aProcessToken);
@@ -181,6 +183,12 @@ class ImageBridgeChild final : public PImageBridgeChild,
    * e.g. for a snapshot of an OffscreenCanvas, so this must not depend on it.
    */
   void SyncWithCompositor(const Maybe<CompositableHandle>& aHandle);
+
+  /**
+   * Can be called from any thread. Returns false if we know that we have lost
+   * the connection to the compositor process.
+   */
+  bool InitCanvasManager(Endpoint<gfx::PCanvasManagerParent>&& aEndpoint);
 
   already_AddRefed<PTextureChild> AllocPTextureChild(
       const SurfaceDescriptor& aSharedData, ReadLockDescriptor& aReadLock,

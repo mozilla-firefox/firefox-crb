@@ -599,6 +599,7 @@ void ImageBridgeChild::WillShutdown() {
 }
 
 void ImageBridgeChild::InitSameProcess(uint32_t aNamespace,
+                                       uint32_t aSharedSurfacesNamespace,
                                        uint64_t aProcessToken) {
   NS_ASSERTION(NS_IsMainThread(), "Should be on the main Thread!");
 
@@ -607,8 +608,8 @@ void ImageBridgeChild::InitSameProcess(uint32_t aNamespace,
 
   RefPtr<ImageBridgeChild> child =
       new ImageBridgeChild(aNamespace, aProcessToken);
-  RefPtr<ImageBridgeParent> parent =
-      ImageBridgeParent::CreateSameProcess(aNamespace);
+  RefPtr<ImageBridgeParent> parent = ImageBridgeParent::CreateSameProcess(
+      aNamespace, aSharedSurfacesNamespace);
 
   RefPtr<Runnable> runnable =
       WrapRunnable(child, &ImageBridgeChild::BindSameProcess, parent);
@@ -948,6 +949,23 @@ bool ImageBridgeChild::CanPostTask() const {
   // shutdown, it's still harmless to post the task, since the task must
   // check CanSend().
   return !mDestroyed;
+}
+
+bool ImageBridgeChild::InitCanvasManager(
+    Endpoint<gfx::PCanvasManagerParent>&& aEndpoint) {
+  if (!InImageBridgeChildThread()) {
+    if (!CanPostTask()) {
+      return false;
+    }
+
+    GetThread()->Dispatch(
+        NewRunnableMethod<Endpoint<gfx::PCanvasManagerParent>&&>(
+            "ImageBridgeChild::InitCanvasManager", this,
+            &ImageBridgeChild::InitCanvasManager, std::move(aEndpoint)));
+    return true;
+  }
+
+  return CanSend() && SendInitCanvasManager(std::move(aEndpoint));
 }
 
 void ImageBridgeChild::ReleaseCompositable(const CompositableHandle& aHandle) {

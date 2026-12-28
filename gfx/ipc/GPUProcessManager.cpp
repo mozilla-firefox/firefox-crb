@@ -482,7 +482,8 @@ bool GPUProcessManager::EnsureCompositorManagerChild() {
   }
 
   if (!mGPUChild) {
-    CompositorManagerChild::InitSameProcess(AllocateNamespace(), mProcessToken);
+    CompositorManagerChild::InitSameProcess(mCompositorManagerNamespace,
+                                            mProcessToken);
     return true;
   }
 
@@ -496,10 +497,10 @@ bool GPUProcessManager::EnsureCompositorManagerChild() {
     return true;
   }
 
-  uint32_t cmNamespace = AllocateNamespace();
-  mGPUChild->SendInitCompositorManager(std::move(parentPipe), cmNamespace);
-  CompositorManagerChild::Init(std::move(childPipe), cmNamespace,
-                               mProcessToken);
+  mGPUChild->SendInitCompositorManager(std::move(parentPipe),
+                                       mCompositorManagerNamespace);
+  CompositorManagerChild::Init(std::move(childPipe),
+                               mCompositorManagerNamespace, mProcessToken);
   return true;
 }
 
@@ -510,8 +511,11 @@ bool GPUProcessManager::EnsureImageBridgeChild() {
     return true;
   }
 
+  mCompositorManagerNamespace = AllocateNamespace();
+
   if (!mGPUChild) {
-    ImageBridgeChild::InitSameProcess(AllocateNamespace(), mProcessToken);
+    ImageBridgeChild::InitSameProcess(
+        AllocateNamespace(), mCompositorManagerNamespace, mProcessToken);
     return true;
   }
 
@@ -526,7 +530,8 @@ bool GPUProcessManager::EnsureImageBridgeChild() {
   }
 
   uint32_t ibNamespace = AllocateNamespace();
-  mGPUChild->SendInitImageBridge(std::move(parentPipe), ibNamespace);
+  mGPUChild->SendInitImageBridge(std::move(parentPipe), ibNamespace,
+                                 mCompositorManagerNamespace);
   ImageBridgeChild::InitWithGPUProcess(std::move(childPipe), ibNamespace,
                                        mProcessToken);
   return true;
@@ -1470,7 +1475,7 @@ bool GPUProcessManager::CreateContentBridges(
   const uint32_t vrManagerNamespace = AllocateNamespace();
   // PWebRenderBridgeParent depends on PImageBridgeParent, so bind it first.
   if (!CreateContentImageBridge(aOtherProcess, aChildId, imageBridgeNamespace,
-                                aOutImageBridge) ||
+                                compositorManagerNamespace, aOutImageBridge) ||
       !CreateContentCompositorManager(
           aOtherProcess, aChildId, compositorManagerNamespace,
           compositorBridgeNamespace, aOutCompositor) ||
@@ -1536,7 +1541,8 @@ bool GPUProcessManager::CreateContentCompositorManager(
 
 bool GPUProcessManager::CreateContentImageBridge(
     ipc::EndpointProcInfo aOtherProcess, dom::ContentParentId aChildId,
-    uint32_t aNamespace, ipc::Endpoint<PImageBridgeChild>* aOutEndpoint) {
+    uint32_t aNamespace, uint32_t aSharedSurfacesNamespace,
+    ipc::Endpoint<PImageBridgeChild>* aOutEndpoint) {
   MOZ_DIAGNOSTIC_ASSERT(IsGPUReady());
 
   if (!EnsureImageBridgeChild()) {
@@ -1559,10 +1565,11 @@ bool GPUProcessManager::CreateContentImageBridge(
 
   if (mGPUChild) {
     mGPUChild->SendNewContentImageBridge(std::move(parentPipe), aChildId,
-                                         aNamespace);
+                                         aNamespace, aSharedSurfacesNamespace);
   } else {
     if (!ImageBridgeParent::CreateForContent(std::move(parentPipe), aChildId,
-                                             aNamespace)) {
+                                             aNamespace,
+                                             aSharedSurfacesNamespace)) {
       return false;
     }
   }

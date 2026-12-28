@@ -59,7 +59,8 @@ class GPUParent final : public PGPUParent {
   mozilla::ipc::IPCResult RecvInitVsyncBridge(
       Endpoint<PVsyncBridgeParent>&& aVsyncEndpoint);
   mozilla::ipc::IPCResult RecvInitImageBridge(
-      Endpoint<PImageBridgeParent>&& aEndpoint, uint32_t aNamespace);
+      Endpoint<PImageBridgeParent>&& aEndpoint, uint32_t aNamespace,
+      uint32_t aSharedSurfacesNamespace);
   mozilla::ipc::IPCResult RecvInitVideoBridge(
       Endpoint<PVideoBridgeParent>&& aEndpoint,
       const layers::VideoBridgeSource& aSource);
@@ -82,7 +83,7 @@ class GPUParent final : public PGPUParent {
       uint32_t aContentBridgeNamespace);
   mozilla::ipc::IPCResult RecvNewContentImageBridge(
       Endpoint<PImageBridgeParent>&& aEndpoint, const ContentParentId& aChildId,
-      uint32_t aNamespace);
+      uint32_t aNamespace, uint32_t aSharedSurfacesNamespace);
   mozilla::ipc::IPCResult RecvNewContentVRManager(
       Endpoint<PVRManagerParent>&& aEndpoint, const ContentParentId& aChildId,
       uint32_t aNamespace);
