@@ -1035,7 +1035,6 @@ void wasm::GenerateMinimalEpilogue(MacroAssembler& masm, uint32_t* ret) {
 
 void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
                                     const CallIndirectId& callIndirectId,
-                                    const Maybe<uint32_t>& tier1FuncIndex,
                                     FuncOffsets* offsets,
                                     FaultingCodeRange* badSigTrap) {
   AutoCreatedBy acb(masm, "wasm::GenerateFunctionPrologue");
@@ -1052,24 +1051,6 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
   // signature.
   //
   // unchecked call entry - used for regular direct same-instance calls.
-  //
-  // A tier-1 function in a tiering mode instead has this layout:
-  // ---------------------------------------------
-  // checked call entry:    callable prologue
-  //                        check signature
-  //                        jump functionBody ──┐
-  // unchecked call entry:  jump via this       │
-  //                        function's tiering  │
-  //                        jump table slot     │
-  // tier entry:            callable prologue   │
-  //                        functionBody  <─────┘
-  // -----------------------------------------------
-  // Direct calls go via the tiering jump table and table calls via the
-  // checked-entry jump table.  Those point at the tier entry and the checked
-  // call entry of the best available tier, so neither executes the redirect.
-  // All other callers hold the unchecked call entry and so reach the best tier
-  // via the redirect.  In all other cases the tier entry is the unchecked call
-  // entry.
 
   // The checked call entry is a call target, so must have CodeAlignment.
   // Its offset is normally zero.
@@ -1213,21 +1194,10 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
     masm.nopAlign(CodeAlignment);
   }
 
-  if (tier1FuncIndex) {
-    offsets->uncheckedCallEntry =
-        masm.indirectTarget(TargetKind::Call).offset();
-    masm.wasmJumpViaJumpTable(*tier1FuncIndex);
-    masm.nopAlign(CodeAlignment);
-  }
-
-  // Generate the tier entry, which is also the unchecked call entry if there is
-  // no redirect:
+  // Generate unchecked call entry:
   DebugOnly<uint32_t> expectedEntry = masm.currentOffset();
-  GenerateCallablePrologue(masm, &offsets->tierEntry);
-  MOZ_ASSERT(expectedEntry == offsets->tierEntry);
-  if (!tier1FuncIndex) {
-    offsets->uncheckedCallEntry = offsets->tierEntry;
-  }
+  GenerateCallablePrologue(masm, &offsets->uncheckedCallEntry);
+  MOZ_ASSERT(expectedEntry == offsets->uncheckedCallEntry);
   masm.bind(&functionBody);
 #ifdef JS_CODEGEN_ARM64
   // GenerateCallablePrologue creates a prologue which operates on the raw
@@ -2017,11 +1987,8 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
   if (codeRange->isFunction()) {
     if (offsetInCode < codeRange->funcUncheckedCallEntry()) {
       offsetFromEntry = offsetInCode - codeRange->funcCheckedCallEntry();
-    } else if (offsetInCode < codeRange->funcTierEntry()) {
-      // In the pre-prologue redirect; nothing has been pushed.
-      offsetFromEntry = 0;
     } else {
-      offsetFromEntry = offsetInCode - codeRange->funcTierEntry();
+      offsetFromEntry = offsetInCode - codeRange->funcUncheckedCallEntry();
     }
   } else {
     offsetFromEntry = offsetInCode - codeRange->begin();

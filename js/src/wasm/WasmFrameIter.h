@@ -638,7 +638,6 @@ void GenerateJitEntryEpilogue(jit::MacroAssembler& masm,
 // location of the IndirectCallBadSig trap instruction is written there.
 void GenerateFunctionPrologue(jit::MacroAssembler& masm,
                               const CallIndirectId& callIndirectId,
-                              const mozilla::Maybe<uint32_t>& tier1FuncIndex,
                               FuncOffsets* offsets,
                               FaultingCodeRange* badSigTrap = nullptr);
 void GenerateFunctionEpilogue(jit::MacroAssembler& masm, unsigned framePushed,

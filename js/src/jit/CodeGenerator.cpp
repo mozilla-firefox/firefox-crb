@@ -11140,7 +11140,11 @@ void CodeGenerator::visitWasmCall(LWasmCall* lir) {
       if (isReturnCall) {
         ReturnCallAdjustmentInfo retCallInfo(
             callBase->stackArgAreaSizeUnaligned(), inboundStackArgBytes_);
-        masm.wasmReturnCall(desc, callee.funcIndex(), retCallInfo);
+        if (callee.funcViaJumpTable()) {
+          masm.wasmReturnCallViaJumpTable(callee.funcIndex(), retCallInfo);
+        } else {
+          masm.wasmReturnCall(desc, callee.funcIndex(), retCallInfo);
+        }
         // The rest of the method is unnecessary for a return call.
         return;
       }
@@ -17908,8 +17912,7 @@ bool CodeGenerator::generateWasm(wasm::CallIndirectId callIndirectId,
 
   perfSpewer().markStartOffset(masm.currentOffset());
   perfSpewer().recordOffset(masm, "Prologue");
-  wasm::GenerateFunctionPrologue(masm, callIndirectId, mozilla::Nothing(),
-                                 offsets);
+  wasm::GenerateFunctionPrologue(masm, callIndirectId, offsets);
 
 #ifdef DEBUG
   // If we are doing full debug checks, always load the instance pointer into

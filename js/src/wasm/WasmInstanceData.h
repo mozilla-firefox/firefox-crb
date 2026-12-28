@@ -131,9 +131,13 @@ struct FuncExportInstanceData {
 // optimized and deoptimized.
 
 struct FuncImportInstanceData {
-  // The code to call at an import site: a wasm callee, a thunk into C++, or a
-  // thunk into JIT code.
+  // The address of a slot holding the code to call at an import site: a jump
+  // table slot of a wasm callee, or exitCode below.
   void* code;
+
+  // For a callee that is not a wasm function: a thunk into C++ or into JIT
+  // code.
+  void* exitCode;
 
   // The callee's Instance pointer, which must be loaded to InstanceReg
   // (along with any pinned registers) before calling 'code'.

@@ -678,27 +678,22 @@ class CodeBlock {
 // Instance-agnostic, because of this sharing.
 //
 // The jump tables have a number of entries equal to the number of functions in
-// their Module, including imports.  In the tiering table, the elements
-// corresponding to the Module's imported functions are unused; in the jit-entry
-// table, the elements corresponding to the Module's non-exported functions are
-// unused; in the checked-entry table, the elements corresponding to functions
-// that cannot be referenced are null.  (Functions can be exported explicitly
-// via the exports section or implicitly via a mention of their indices outside
-// function bodies.)  See comments at JumpTables::init() and
+// their Module, including imports.  In the jit-entry table, the elements
+// corresponding to the Module's non-exported functions are unused; in the
+// checked-entry table, the elements corresponding to functions that cannot be
+// referenced are null.  (Functions can be exported explicitly via the exports
+// section or implicitly via a mention of their indices outside function
+// bodies.)  See comments at JumpTables::init() and
 // WasmInstanceObject::getExportedFunction().  The entries are void*.
 //
-// The tiering jump table.
+// The tiering and checked-entry jump tables.
 //
-// This table holds code pointers that are used by baseline functions to enter
-// optimized code.  See the large comment block in WasmCompile.cpp for
+// For each function, these hold the unchecked and checked call entries of the
+// function's best available tier.  All calls to wasm functions go through them,
+// and addresses of their entries, not code addresses, are handed out: tables
+// hold addresses of checked entries, and funcrefs and imports hold addresses of
+// tiering entries.  See the large comment block in WasmCompile.cpp for
 // information about how tiering works.
-//
-// The checked-entry jump table.
-//
-// This table holds the checked call entry of the best tier of each function
-// that can be referenced. FunctionTableElem points at these entries so that
-// table calls enter optimized code without going through the baseline tiering
-// jump.
 //
 // The jit-entry jump table.
 //
@@ -711,7 +706,6 @@ class CodeBlock {
 class JumpTables {
   using TablePointer = mozilla::UniquePtr<void*[], JS::FreePolicy>;
 
-  CompileMode mode_ = CompileMode::Once;
   TablePointer tiering_;
   TablePointer jit_;
   TablePointer checked_;
@@ -723,8 +717,8 @@ class JumpTables {
       "SelfHostedLazyScript");
 
  public:
-  bool initialize(CompileMode mode, const CodeMetadata& codeMeta,
-                  const CodeBlock& sharedStubs, const CodeBlock& tier1);
+  bool initialize(const CodeMetadata& codeMeta, const CodeBlock& sharedStubs,
+                  const CodeBlock& tier1);
 
   void setJitEntry(size_t i, void* target) const {
     // Make sure that write is atomic; see comment in wasm::Module::finishTier2
@@ -757,10 +751,11 @@ class JumpTables {
 
   void setTieringEntry(size_t i, void* target) const {
     MOZ_ASSERT(i < numFuncs_);
-    // See comment in wasm::Module::finishTier2.
-    if (mode_ != CompileMode::Once) {
-      tiering_.get()[i] = target;
-    }
+    __atomic_store_n(&tiering_.get()[i], target, __ATOMIC_RELAXED);
+  }
+  void** getAddressOfTieringEntry(size_t i) const {
+    MOZ_ASSERT(i < numFuncs_);
+    return &tiering_.get()[i];
   }
   void** tiering() const { return tiering_.get(); }
 
@@ -773,15 +768,15 @@ class JumpTables {
     return &checked_.get()[i];
   }
   uint32_t funcIndexFromCheckedEntry(void** entry) const {
-    MOZ_ASSERT(entry >= checked_.get());
-    MOZ_ASSERT(entry < checked_.get() + numFuncs_);
+    MOZ_RELEASE_ASSERT(entry >= checked_.get());
+    MOZ_RELEASE_ASSERT(entry < checked_.get() + numFuncs_);
     return uint32_t(entry - checked_.get());
   }
 
   size_t sizeOfMiscExcludingThis() const {
-    // One word per function for each of the jit-entry and checked-entry tables,
-    // plus one for the tiering table if present.
-    return sizeof(void*) * (2 + (tiering_ ? 1 : 0)) * numFuncs_;
+    // One word per function for each of the tiering, checked-entry and
+    // jit-entry tables.
+    return sizeof(void*) * 3 * numFuncs_;
   }
 };
 
@@ -968,6 +963,9 @@ class Code : public ShareableBase<Code> {
   CompileMode mode() const { return mode_; }
 
   void** tieringJumpTable() const { return jumpTables_.tiering(); }
+  void** getAddressOfTieringEntry(size_t i) const {
+    return jumpTables_.getAddressOfTieringEntry(i);
+  }
 
   void setJitEntryIfNull(size_t i, void* target) const {
     jumpTables_.setJitEntryIfNull(i, target);
