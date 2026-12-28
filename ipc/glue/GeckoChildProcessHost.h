@@ -229,7 +229,6 @@ class GeckoChildProcessHost
   GeckoChildID mChildID;
   bool mIsFileContent;
   mutable Monitor mMonitor;
-  FilePath mProcessPath;
 #ifdef ALLOW_GECKO_CHILD_PROCESS_ARCH
   // Used on platforms where we may launch a child process with a different
   // architecture than the parent process.

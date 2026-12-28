@@ -374,8 +374,6 @@ class IosProcessLauncher : public PosixProcessLauncher {
  protected:
   virtual Result<Ok, LaunchError> DoSetup() override;
   virtual RefPtr<ProcessLaunchPromise> DoLaunch() override;
-
-  DarwinObjectPtr<xpc_object_t> mBootstrapMessage;
 };
 typedef IosProcessLauncher ProcessLauncher;
 #  else
