@@ -25,6 +25,23 @@
     --trustpanel-card-border-color: var(--border-color);
     --trustpanel-card-divider-color: var(--border-color);
   }
+
+  @media (prefers-contrast) {
+    --trustpanel-inner-border: var(--border-width) solid currentColor;
+    --trustpanel-inner-warning-border: var(--border-width) solid currentColor;
+  }
+
+  @media (forced-colors) {
+    --trustpanel-graphic-bg: var(--background-color-canvas);
+    --trustpanel-highlight-bg: var(--background-color-canvas);
+    --trustpanel-warning-bg: var(--background-color-canvas);
+    --trustpanel-inner-border: var(--border-width) solid var(--border-color-interactive);
+    --trustpanel-inner-warning-border: var(--border-width) solid var(--border-color-interactive);
+    --trustpanel-redesign-overlay: transparent;
+    --trustpanel-redesign-gradient-start: transparent;
+    --trustpanel-redesign-gradient-end: transparent;
+    --trustpanel-redesign-bg-disabled: var(--background-color-canvas);
+  }
 }
 
 /* On the tinted cards (violet for enabled, box-info for disabled) the border
@@ -33,6 +50,11 @@
   @media -moz-pref("browser.nova.enabled") {
     --trustpanel-card-border-color: light-dark(color-mix(in srgb, black 6%, transparent), color-mix(in srgb, white 12%, transparent));
     --trustpanel-card-divider-color: light-dark(color-mix(in srgb, black 12%, transparent), color-mix(in srgb, white 12%, transparent));
+
+    @media (forced-colors) {
+      --trustpanel-card-border-color: var(--border-color-interactive);
+      --trustpanel-card-divider-color: var(--border-color-interactive);
+    }
   }
 }
 
@@ -45,7 +67,7 @@
 #permission-popup,
 #trustpanel-popup,
 #protections-popup {
-  --controlcenter-popup-content-width: 30.81em;
+  --controlcenter-popup-content-width: 31.5em;
   /* Set default fill for icons in the identity popup.
      Individual icons can override this. */
   fill: currentColor;
@@ -749,6 +771,13 @@
 }
 /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
+@media (prefers-contrast) {
+  #protections-popup[milestone] #protections-popup-milestones-illustration {
+    fill: var(--icon-color);
+    stroke: var(--icon-color);
+  }
+}
+
 .permission-popup-section {
   padding-bottom: 12px;
 }
@@ -1146,6 +1175,11 @@
     border-radius: 0;
     background: none;
   }
+
+  @media (prefers-contrast) {
+    background: var(--background-color-canvas);
+    border: var(--border-width) solid var(--border-color);
+  }
 }
 
 #trustpanel-blocker-section {
@@ -1284,6 +1318,11 @@
   #trustpanel-popup[tracking-protection="disabled"] & {
     background: var(--trustpanel-redesign-bg-disabled);
   }
+
+  @media (prefers-contrast) {
+    background: var(--background-color-canvas);
+    border-color: var(--border-color);
+  }
 }
 
 #trustpanel-graphic-section-inner-redesign {
@@ -1312,6 +1351,10 @@
   background-position: center;
   background-size: contain;
   fill: var(--icon-color-information);
+
+  @media (forced-colors) {
+    display: none;
+  }
 }
 
 #trustpanel-graphic-section-text-redesign {
@@ -1369,6 +1412,10 @@
     -moz-context-properties: stroke;
     stroke: var(--icon-color);
     opacity: var(--opacity-deemphasized-strong);
+  }
+
+  @media (forced-colors) {
+    display: none;
   }
 }
 
@@ -1553,4 +1600,50 @@
 
 .trustpanel-report-broken-site-description {
   color: var(--text-color-deemphasized);
+}
+
+/* Tracker count promo section */
+#trustpanel-tracker-count-promo-redesign {
+  background: linear-gradient(var(--trustpanel-redesign-gradient-end), var(--trustpanel-redesign-gradient-end));
+  border-radius: var(--border-radius-medium);
+  padding: var(--space-medium);
+  margin-inline: var(--space-medium);
+  margin-block: var(--space-small);
+  align-items: flex-start;
+  gap: var(--space-medium);
+
+  @media (prefers-contrast) {
+    background: var(--background-color-canvas);
+    border: var(--border-width) solid var(--border-color);
+  }
+}
+
+#trustpanel-tracker-count-promo-icon {
+  list-style-image: url("chrome://global/skin/icons/info.svg");
+  -moz-context-properties: fill;
+  fill: var(--icon-color);
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  flex-shrink: 0;
+}
+
+#trustpanel-tracker-count-promo-text {
+  flex: 1;
+  color: var(--text-color);
+}
+
+#trustpanel-tracker-count-promo-close {
+  list-style-image: url("chrome://global/skin/icons/close.svg");
+  -moz-context-properties: fill;
+  fill: currentColor;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+#trustpanel-tracker-count-promo-close:hover {
+  background-color: var(--button-background-color-hover);
+  border-radius: var(--border-radius-small);
 }

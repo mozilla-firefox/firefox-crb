@@ -1958,6 +1958,8 @@ trustpanel-siteinformation-morelink = More site information
 trustpanel-blocker-see-all = See All
 trustpanel-blocker-see-trackers-button = See trackers
 
+trustpanel-tracker-count-promo = Prefer a simpler address bar? Show or hide the blocked tracker count in <a data-l10n-name="promo-link">settings</a>.
+
 # Variables
 #  $host (String): the hostname of the site that is being displayed.
 trustpanel-blocker-header =
