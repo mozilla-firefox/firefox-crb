@@ -231,6 +231,21 @@ const BROKEN = `{ "@type": "Recipe", "name": `;
 
 function handleRequest(request, response) {
   const params = new URLSearchParams(request.queryString);
+  // Like a site's check for bots, which the page takes the place of.
+  const check = params.get("check");
+  if (check && !getState(check)) {
+    setState(check, "passed");
+    response.setStatusLine(request.httpVersion, 403, "Forbidden");
+    response.setHeader("Content-Type", "text/html; charset=utf-8", false);
+    response.write(`<!DOCTYPE html><title>Just a moment...</title>
+<script>
+  onload = () =>
+    setTimeout(() =>
+      history.replaceState(null, "", location.href + "&checking")
+    );
+</script>`);
+    return;
+  }
   const kind = params.get("kind");
   const item = { "@context": "https://schema.org", ...ITEMS[kind] };
   // With out-of-date, it first declares another page, as a site that changes

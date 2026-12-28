@@ -26,20 +26,27 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @typedef {object} SuggestionRequest
  * @property {?string} [answer] - The model's answer as it came, with any
  *   suggestions that were dropped.
+ * @property {number} [answered] - How many suggestions that had, if it could
+ *   be read.
  * @property {number} [durationMs] - How long reading the page and asking
  *   took.
  * @property {string} [error] - Why the request failed.
+ * @property {string} [flowId] - Joins the request to its
+ *   firefox_ai_runtime engine_run telemetry.
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
  * @property {?string} [pageKind] - The page's kind when asked, if known.
  * @property {SentPrompt} [sent] - What the model was sent, page content
  *   included.
- * @property {?("rate_limited"|"sensitive")} [skipped] - Why the model wasn't
- *   asked.
+ * @property {?("error_page"|"rate_limited"|"sensitive")} [skipped] - Why the
+ *   model wasn't asked.
+ * @property {"page_info"|"prompt"|"engine"|"token"|"model"} [step] - The last
+ *   step it got to.
  * @property {Suggestion[]} [suggestions] - The answer.
  * @property {string[]} [types] - The action types the model could suggest
  *   when asked.
+ * @property {number} [windowId] - The document it's about.
  */
 
 /**
@@ -250,7 +257,14 @@ const PROMPT_VALUES = {
         anchors.add(url.hash);
       }
     }
-    return [...anchors].slice(0, limit).join("\n");
+    if (!anchors.size) {
+      return "";
+    }
+    // Fails when the page was left, so the rest isn't read from the next one.
+    const found = await tab.linkedBrowser.browsingContext.currentWindowGlobal
+      .getActor("SmartActionsPage")
+      .keepFound([...anchors]);
+    return found.slice(0, limit).join("\n");
   },
   page_metadata: async (tab, limit, _readPage, read, info) => {
     const metadata = read ?? (await readStructuredMetadata(tab.linkedBrowser));
@@ -307,20 +321,29 @@ const PROMPT_VALUES = {
 /**
  * @param {MozBrowser} browser
  * @param {boolean} automatic - Whether it would ask without a click.
- * @returns {?("rate_limited"|"sensitive")} Why the model can't be asked about
- *   the browser's page: MLPA asked to wait, or it would ask on its own and the
- *   title or URL looks sensitive, as history does for memories.
+ * @returns {Promise<?("error_page"|"rate_limited"|"sensitive")>} Why the model
+ *   can't be asked about the browser's page: MLPA asked to wait, or it would ask
+ *   on its own and the title or URL looks sensitive, as history does for
+ *   memories, or it's an error page, like a site's check for bots.
  */
-export function skipReason(browser, automatic) {
+export async function skipReason(browser, automatic) {
   if (lazy.isGenerationRateLimited()) {
     return "rate_limited";
   }
   if (!automatic) {
     return null;
   }
-  return isSensitive(browser.contentTitle, browser.currentURI.spec)
-    ? "sensitive"
-    : null;
+  if (isSensitive(browser.contentTitle, browser.currentURI.spec)) {
+    return "sensitive";
+  }
+  try {
+    const status = await browser.browsingContext.currentWindowGlobal
+      .getActor("SmartActionsPage")
+      .status();
+    return status >= 400 ? "error_page" : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -372,6 +395,7 @@ export async function generateFromPrompt(
     types,
   }
 ) {
+  request.step = "prompt";
   // Limit of each placeholder the prompt uses, if it has one.
   const used = new Map();
   const template = prompt.replace(
@@ -416,14 +440,17 @@ export async function generateFromPrompt(
     values[`can_${type}`] = true;
   }
   signal.throwIfAborted();
+  const message = lazy.renderPrompt(template, values);
   // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
+  request.step = "engine";
+  request.flowId = crypto.randomUUID();
   const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT, {
+    flowId: request.flowId,
     maxRetries: 0,
   });
   request.model = conversation.engine.model;
   conversation.securityProperties.setPrivateData();
   conversation.securityProperties.setUntrustedInput();
-  const message = lazy.renderPrompt(template, values);
   conversation.addUserMessage(message);
   const inferenceParams = {
     response_format: lazy.makeJSONSchemaBlob("SmartActions", {
@@ -448,32 +475,33 @@ export async function generateFromPrompt(
     template,
     values,
   };
+  request.step = "token";
+  const token = await lazy.AuthProvider.getToken();
+  request.step = "model";
   const result = await conversation
-    .run({
-      inferenceParams,
-      signal,
-      token: await lazy.AuthProvider.getToken(),
-    })
+    .run({ inferenceParams, signal, token })
     .catch(error => {
       lazy.waitAfterRateLimit(error, conversation.engine);
       throw error;
     });
   request.answer = result?.finalOutput ?? null;
   const actions = lazy.parseAndExtractJSON(result, {})?.actions;
-  return Array.isArray(actions)
-    ? actions
-        .filter(
-          action =>
-            lazy.suggestionValidator.validate(action).valid &&
-            allowed.includes(action.type) &&
-            action.label.trim()
-        )
-        .map(action => ({
-          ...action,
-          // By character, so it can't end in half an emoji.
-          label: [...action.label].slice(0, lazy.maxLabelLength).join(""),
-        }))
-    : [];
+  if (!Array.isArray(actions)) {
+    return [];
+  }
+  request.answered = actions.length;
+  return actions
+    .filter(
+      action =>
+        lazy.suggestionValidator.validate(action).valid &&
+        allowed.includes(action.type) &&
+        action.label.trim()
+    )
+    .map(action => ({
+      ...action,
+      // By character, so it can't end in half an emoji.
+      label: [...action.label].slice(0, lazy.maxLabelLength).join(""),
+    }));
 }
 
 /**
