@@ -203,6 +203,21 @@ export function suggestionTypes(win, disabled) {
 }
 
 /**
+ * @param {Document} doc
+ * @param {Pick<ToolbarAction, "l10nArgs" | "l10nId" | "label">} action
+ * @returns {Promise<string>} The button's label, even when the bar is hidden.
+ */
+export async function actionLabel(doc, action) {
+  if (action.label != null) {
+    return action.label;
+  }
+  const [message] = await doc.l10n.formatMessages([
+    { args: action.l10nArgs, id: action.l10nId },
+  ]);
+  return message.attributes.find(attribute => attribute.name == "label").value;
+}
+
+/**
  * @param {ChromeWindow} win
  * @param {object} options
  * @param {string} [options.condition] - The model's suggested condition.
@@ -227,6 +242,8 @@ export function watchSuggestion(
         condition:
           condition ??
           (await win.document.l10n.formatValue(conditionId, l10nArgs)),
+        name: label ?? (await actionLabel(win.document, { l10nArgs, l10nId })),
+        source: "suggestions_bar",
       }),
     type: "watch",
   };
