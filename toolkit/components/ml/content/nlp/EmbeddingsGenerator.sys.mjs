@@ -39,6 +39,7 @@ XPCOMUtils.defineLazyServiceGetter(
 
 ChromeUtils.defineESModuleGetters(lazy, {
   createEngine: "chrome://global/content/ml/EngineProcess.sys.mjs",
+  MLEngine: "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "console", () => {
@@ -482,6 +483,20 @@ export class EmbeddingsGenerator {
       throw e;
     }
     return this.#engine;
+  }
+
+  /**
+   * Whether the model is loaded, so that a run doesn't have to wait for it. This
+   * looks up the live engine, because once an engine shuts down for being idle
+   * it stays "suspended", even after its runs reopened a new one.
+   *
+   * @returns {boolean}
+   */
+  get isEngineReady() {
+    return (
+      !!this.#engine &&
+      lazy.MLEngine.getInstance(this.#engine.engineId)?.engineStatus == "ready"
+    );
   }
 
   /** @param {{ purpose?: string }} [options] */

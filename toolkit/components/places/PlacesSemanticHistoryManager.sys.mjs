@@ -24,6 +24,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   Region: "resource://gre/modules/Region.sys.mjs",
   RegionLocaleMap: "moz-src:///toolkit/modules/RegionLocaleMap.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
 /**
@@ -174,6 +176,13 @@ XPCOMUtils.defineLazyPreferenceGetter(
       ? Math.min(1, Math.max(0, weight))
       : DEFAULT_RERANK_SIMILARITY_WEIGHT;
   }
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "maxQueryEmbedMs",
+  "places.semanticHistory.maxQueryEmbedMs",
+  500
 );
 
 // Time between deferred task executions.
@@ -1073,10 +1082,12 @@ class PlacesSemanticHistoryManager {
    *   The search string used for the request.
    * @param {number} distanceThreshold
    *   Maximum cosine distance of the returned pages from the search string.
+   * @param {() => void} [onSlowEmbedding]
+   *   See `#inferWith`.
    * @returns {Promise<object>}
    *   The result of the engine's inference pipeline.
    */
-  async infer(queryContext, distanceThreshold) {
+  async infer(queryContext, distanceThreshold, onSlowEmbedding) {
     return this.#inferWith(
       queryContext.searchString,
       async (conn, vector, limit) => {
@@ -1117,7 +1128,8 @@ class PlacesSemanticHistoryManager {
           `,
           { vector, distanceThreshold }
         );
-      }
+      },
+      onSlowEmbedding
     );
   }
 
@@ -1130,11 +1142,13 @@ class PlacesSemanticHistoryManager {
    *   The domain to search in, like "example.com".
    * @param {number} distanceThreshold
    *   Maximum cosine distance of the returned pages from the search text.
+   * @param {() => void} [onSlowEmbedding]
+   *   See `#inferWith`.
    * @returns {Promise<?object>}
    *   The result of the engine's inference pipeline, or null if no page in the
    *   domain has been indexed, so the caller can fall back to `infer`.
    */
-  async inferWithDomain(searchText, host, distanceThreshold) {
+  async inferWithDomain(searchText, host, distanceThreshold, onSlowEmbedding) {
     // Find if domain is used at all. Selects every page whose host is the
     // domain itself or one of its subdomains.
     let reversedHost = host.split("").reverse().join("");
@@ -1157,9 +1171,11 @@ class PlacesSemanticHistoryManager {
     // The domain's entries are scored directly instead of going through the
     // KNN index, since the nearest neighbors across all of history may not
     // include any page from the domain.
-    return this.#inferWith(searchText, (queryConn, vector, limit) =>
-      queryConn.executeCached(
-        `
+    return this.#inferWith(
+      searchText,
+      (queryConn, vector, limit) =>
+        queryConn.executeCached(
+          `
         SELECT * FROM (
           SELECT id,
                  title,
@@ -1177,8 +1193,9 @@ class PlacesSemanticHistoryManager {
         ORDER BY distance
         LIMIT ${limit}
         `,
-        { vector, reversedHost, distanceThreshold }
-      )
+          { vector, reversedHost, distanceThreshold }
+        ),
+      onSlowEmbedding
     );
   }
 
@@ -1191,14 +1208,25 @@ class PlacesSemanticHistoryManager {
    * @param {(conn: object, vector: any, limit: number) => Promise<mozIStorageRow[]>} query
    *   Runs the query, binding `vector` to the embedding of `searchText`, and
    *   returning at most `limit` rows sorted by ascending distance.
+   * @param {() => void} [onSlowEmbedding]
+   *   Called as soon as embedding `searchText` has taken
+   *   `places.semanticHistory.maxQueryEmbedMs`, while it is still running. Not
+   *   called if the engine has to load the model first.
    * @returns {Promise<object>}
    */
-  async #inferWith(searchText, query) {
+  async #inferWith(searchText, query, onSlowEmbedding) {
     const inferStartTime = ChromeUtils.now();
     let results = [];
+    // Queries waiting for the model to load are all embedded at once when it's
+    // ready, so they could be slow just because they wait for each other.
+    let wasEngineReady = this.embedder.isEngineReady;
     await this.embedder.ensureEngine();
 
     let tensor;
+    let slowEmbeddingTimer =
+      onSlowEmbedding && lazy.maxQueryEmbedMs > 0 && wasEngineReady
+        ? lazy.setTimeout(onSlowEmbedding, lazy.maxQueryEmbedMs)
+        : null;
     try {
       tensor = await this.embedder.embed(searchText, {
         purpose: "semantic-history:embed-query",
@@ -1207,6 +1235,8 @@ class PlacesSemanticHistoryManager {
     } catch (ex) {
       lazy.logger.error(`Error processing tensor: ${ex}`);
       return results;
+    } finally {
+      lazy.clearTimeout(slowEmbeddingTimer);
     }
 
     let metrics = tensor.metrics;
