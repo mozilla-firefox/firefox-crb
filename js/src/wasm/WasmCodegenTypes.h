@@ -967,10 +967,9 @@ struct FuncOffsets : CallableOffsets {
   // functions require them. See GenerateFunctionPrologue.
   uint32_t uncheckedCallEntry;
 
-  // The tierEntry is the point within a function to which the patching code
-  // within a Tier-1 function jumps.  It could be the instruction following
-  // the jump in the Tier-1 function, or the point following the standard
-  // prologue within a Tier-2 function.
+  // The tierEntry is the point within a function to which the tiering jump
+  // table slot for the function points: the start of the callable prologue
+  // that builds the function's frame; see GenerateFunctionPrologue.
   uint32_t tierEntry;
 
   WASM_CHECK_CACHEABLE_POD_WITH_PARENT(CallableOffsets, uncheckedCallEntry,
@@ -1530,6 +1529,8 @@ class CallSiteTarget {
   {
   }
 
+  bool isNone() const { return packed_ == UINT32_MAX; }
+
   uint32_t funcIndex() const {
     MOZ_ASSERT(kind_ == FuncIndex);
     return packed_;
@@ -1813,10 +1814,11 @@ class CalleeDesc {
     } table;
     SymbolicAddress builtin_;
   } u;
+  bool funcViaJumpTable_ = false;
 
  public:
   CalleeDesc() = default;
-  static CalleeDesc function(uint32_t funcIndex);
+  static CalleeDesc function(uint32_t funcIndex, bool viaJumpTable = false);
   static CalleeDesc import(uint32_t instanceDataOffset);
   static CalleeDesc wasmTable(const CodeMetadata& codeMeta,
                               const TableDesc& desc, uint32_t tableIndex,
@@ -1828,6 +1830,10 @@ class CalleeDesc {
   uint32_t funcIndex() const {
     MOZ_ASSERT(which_ == Func);
     return u.funcIndex_;
+  }
+  bool funcViaJumpTable() const {
+    MOZ_ASSERT(which_ == Func);
+    return funcViaJumpTable_;
   }
   uint32_t importInstanceDataOffset() const {
     MOZ_ASSERT(which_ == Import);
