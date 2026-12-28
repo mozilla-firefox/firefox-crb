@@ -144,6 +144,7 @@ function journeyAction(browser, onChange) {
     label: journey.content.headline,
     previewIcons: entry.previewIcons,
     run: () => lazy.AIWindowUI.resumeJourneyInSidebar(win, journey),
+    telemetry: { tab_count: journey.content.previewTabs.length },
     type: "resume",
   };
 }
@@ -230,7 +231,7 @@ function groupAction(browser, info, pages, onChange) {
         !win.closed &&
         relatedTabs(browser, sameKindPages(win, info.kind, onChange));
       if (!current) {
-        return;
+        return null;
       }
       // Unnamed until the model names it for what the tabs share.
       const created = await lazy.tabManagementService.createTabGroup({
@@ -238,21 +239,33 @@ function groupAction(browser, info, pages, onChange) {
         tabs: current,
         window: win,
       });
-      const group =
-        created.group && win.gBrowser.getTabGroupById(created.group.id);
-      const label =
-        (group &&
-          (await lazy.AutoTabGroupingSuggestions.nameGroup(group).catch(
-            () => ""
-          ))) ||
-        name ||
-        (await win.document.l10n.formatValue("smart-actions-group-name"));
-      // Unless the user named it first.
-      if (group?.isConnected && !group.label) {
-        group.label = label;
+      if (!created.success) {
+        throw created.cause ?? new Error(created.error);
       }
+      const { id, tabCount } = created.group;
+      // The model can take a while, and the click doesn't wait for its name.
+      nameNewGroup(win.gBrowser.getTabGroupById(id), name).catch(error =>
+        lazy.console.error("Failed to name a tab group:", error)
+      );
+      return { group_id: id, tab_count: tabCount };
     },
+    telemetry: { tab_count: tabs.length },
   };
+}
+
+/**
+ * @param {MozTabbrowserTabGroup} group
+ * @param {string} [name] - What its tabs share, for when the model has no name.
+ */
+async function nameNewGroup(group, name) {
+  const label =
+    (await lazy.AutoTabGroupingSuggestions.nameGroup(group).catch(() => "")) ||
+    name ||
+    (await group.ownerDocument.l10n.formatValue("smart-actions-group-name"));
+  // Unless the user named it first.
+  if (group.isConnected && !group.label) {
+    group.label = label;
+  }
 }
 
 /**
@@ -309,11 +322,17 @@ function compareAction(browser, info, pages, onChange) {
     run: () =>
       lazy.AIWindow.createAITab(
         win,
-        [...sameKindPages(win, info.kind, onChange).keys()].map(
-          ({ currentURI }) => currentURI.specIgnoringRef
-        ),
+        // Once for each page, at its tab's exact address.
+        [
+          ...new Map(
+            [...sameKindPages(win, info.kind, onChange).keys()].map(
+              ({ currentURI }) => [currentURI.specIgnoringRef, currentURI.spec]
+            )
+          ).values(),
+        ],
         "toolbar"
       ),
+    telemetry: { tab_count: count },
   };
 }
 
@@ -365,6 +384,7 @@ function backToResultsAction(browser) {
       browser.gotoIndex(index);
       browser.focus();
     },
+    telemetry: { pages_back: pages.indexOf(index) },
     type: "back_to_results",
   };
 }
