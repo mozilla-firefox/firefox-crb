@@ -163,8 +163,14 @@ class ImageBridgeChild final : public PImageBridgeChild,
    */
   nsISerialEventTarget* GetThread() const override;
 
-  void SyncWithCompositor(
-      const Maybe<uint64_t>& aWindowID = Nothing()) override;
+  void SyncWithCompositor(ImageContainer* aContainer = nullptr) override;
+
+  /**
+   * Blocks until the compositor has flushed the windows displaying aHandle.
+   * If we are on a DOM worker, the main thread may be blocked waiting for us,
+   * e.g. for a snapshot of an OffscreenCanvas, so this must not depend on it.
+   */
+  void SyncWithCompositor(const Maybe<CompositableHandle>& aHandle);
 
   already_AddRefed<PTextureChild> AllocPTextureChild(
       const SurfaceDescriptor& aSharedData, ReadLockDescriptor& aReadLock,
