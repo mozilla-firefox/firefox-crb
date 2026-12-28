@@ -889,6 +889,281 @@ add_task(async function test_infer_domain_scoped_search() {
   await manager.shutdown();
 });
 
+/**
+ * Adds visits for the given entries, indexes them into a fresh semantic
+ * database and returns a manager whose engine embeds the entries' titles and
+ * the given extra entries.
+ *
+ * @param {object[]} entries
+ * @param {object[]} queries
+ *   Extra `{ title, vector }` entries used to embed search strings.
+ */
+async function setupIndexedManager(entries, queries) {
+  await PlacesUtils.history.clear();
+  Services.prefs.setBoolPref("places.semanticHistory.featureGate", true);
+  await PlacesTestUtils.addVisits(entries);
+  let manager = createPlacesSemanticHistoryManager({
+    changeThresholdCount: 1,
+    deferredTaskInterval: 100,
+  });
+  await manager.semanticDB.removeDatabaseFiles();
+  await manager.getConnection();
+  manager.embedder.setEngine(
+    new MockMLEngine(manager.embedder, [...entries, ...queries])
+  );
+  await TestUtils.topicObserved(
+    "places-semantichistorymanager-update-complete"
+  );
+  return manager;
+}
+
+add_task(async function test_infer_similarity_frecency_reranking() {
+  const embeddingSize =
+    createPlacesSemanticHistoryManager().embedder.embeddingSize;
+  const searchString = "rerank query string";
+  const queryVector = makeVector(embeddingSize, { 0: 1 });
+  // Sorted by ascending distance from the query, with the nearest pages having
+  // the lowest frecency. Frecency is the day, since the epoch, on which the
+  // page's decaying score would drop to 1.
+  const today = Math.round(Date.now() / 86400000);
+  const entries = [
+    {
+      url: "https://a.moz.com/",
+      title: "page a nearest",
+      t: 0,
+      frecency: today - 30,
+    },
+    {
+      url: "https://b.moz.com/",
+      title: "page b near",
+      t: 0.1,
+      frecency: today - 30,
+    },
+    {
+      url: "https://c.moz.com/",
+      title: "page c far",
+      t: 0.3,
+      frecency: today + 400,
+    },
+    {
+      url: "https://d.moz.com/",
+      title: "page d farthest",
+      t: 0.5,
+      frecency: today + 300,
+    },
+  ].map(e => ({ ...e, vector: makeVector(embeddingSize, { 0: 1, 1: e.t }) }));
+
+  let manager = await setupIndexedManager(entries, [
+    { title: searchString, vector: queryVector },
+  ]);
+  let setFrecency = (url, frecency) =>
+    PlacesUtils.withConnectionWrapper("setFrecency", db =>
+      db.execute(
+        `UPDATE moz_places
+         SET frecency = :frecency, alt_frecency = :frecency
+         WHERE url = :url`,
+        { url, frecency }
+      )
+    );
+  for (let { url, frecency } of entries) {
+    await setFrecency(url, frecency);
+  }
+
+  let inferUrls = async () =>
+    (await manager.infer({ searchString }, 0.5)).results.map(r => r.url);
+  let inferDomainUrls = async () =>
+    (await manager.inferWithDomain(searchString, "moz.com", 0.5)).results.map(
+      r => r.url
+    );
+  const NEAREST = ["https://a.moz.com/", "https://b.moz.com/"];
+  const MOST_FRECENT = ["https://c.moz.com/", "https://d.moz.com/"];
+
+  Assert.deepEqual(
+    await inferUrls(),
+    NEAREST,
+    "Reranking disabled: the 2 nearest pages are returned"
+  );
+  Assert.deepEqual(
+    await inferDomainUrls(),
+    NEAREST,
+    "Reranking disabled: domain search returns the 2 nearest pages"
+  );
+
+  Services.prefs.setBoolPref("places.semanticHistory.rerank.enabled", true);
+  let { results } = await manager.infer({ searchString }, 0.5);
+  Assert.deepEqual(
+    results.map(r => r.url),
+    MOST_FRECENT,
+    "Reranking with a 50/50 split favors frecent pages among close candidates"
+  );
+  Assert.equal(results.length, 2, "Only the top 2 are returned");
+  for (let r of results) {
+    Assert.ok(r.score > 0 && r.score <= 1, "Results have a 0-1 score");
+  }
+  Assert.greater(results[0].score, results[1].score, "Sorted by score");
+  Assert.deepEqual(
+    await inferDomainUrls(),
+    MOST_FRECENT,
+    "Domain search is reranked too"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.rerank.similarityWeight",
+    "1"
+  );
+  Assert.deepEqual(
+    await inferUrls(),
+    NEAREST,
+    "With only similarity weighted the nearest pages win"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.rerank.similarityWeight",
+    "0"
+  );
+  Assert.deepEqual(
+    await inferUrls(),
+    MOST_FRECENT,
+    "With only frecency weighted the most frecent pages win"
+  );
+
+  for (let [weight, expected, message] of [
+    ["5", NEAREST, "A weight above 1 is clamped to 1"],
+    ["-5", MOST_FRECENT, "A weight below 0 is clamped to 0"],
+    ["invalid", MOST_FRECENT, "An invalid weight falls back to the default"],
+  ]) {
+    Services.prefs.setCharPref(
+      "places.semanticHistory.rerank.similarityWeight",
+      weight
+    );
+    Assert.deepEqual(await inferUrls(), expected, message);
+  }
+  Services.prefs.setCharPref(
+    "places.semanticHistory.rerank.similarityWeight",
+    "0"
+  );
+
+  Services.prefs.setIntPref("places.semanticHistory.rerank.candidates", 3);
+  Assert.deepEqual(
+    await inferUrls(),
+    ["https://c.moz.com/", "https://a.moz.com/"],
+    "Only the configured number of nearest candidates is considered"
+  );
+
+  Services.prefs.setIntPref("places.semanticHistory.rerank.candidates", 1);
+  ({ results } = await manager.infer({ searchString }, 0.5));
+  Assert.deepEqual(
+    results.map(r => r.url),
+    NEAREST,
+    "Candidates are never fewer than the number of returned results"
+  );
+  Assert.ok(
+    results.every(r => Number.isFinite(r.score)),
+    "Results are scored even when there are no extra candidates"
+  );
+
+  Services.prefs.clearUserPref("places.semanticHistory.rerank.candidates");
+  let scoreOf = async url =>
+    (await manager.infer({ searchString }, 0.5)).results.find(r => r.url == url)
+      ?.score;
+  // Today is rounded in the test, so allow for up to half a day of drift.
+  let assertScore = async (url, expected, message) =>
+    Assert.ok(
+      approxEqual(await scoreOf(url), expected, 0.005),
+      `${message}: ${await scoreOf(url)} ~= ${expected}`
+    );
+  // Frecency is normalized against a bookmarked page with 100 visits today.
+  let referenceDays =
+    PlacesUtils.history.pageFrecencyThreshold(0, 100, true) - today;
+  await assertScore(
+    "https://c.moz.com/",
+    1,
+    "A page more frecent than the reference scores 1"
+  );
+  await assertScore(
+    "https://d.moz.com/",
+    300 / referenceDays,
+    "A page less frecent than the reference scores proportionally"
+  );
+  await setFrecency("https://c.moz.com/", today + 1000000);
+  await assertScore(
+    "https://c.moz.com/",
+    1,
+    "The score of a page dated far in the future is capped"
+  );
+  await assertScore(
+    "https://d.moz.com/",
+    300 / referenceDays,
+    "A page dated far in the future doesn't change the score of other pages"
+  );
+  await setFrecency("https://c.moz.com/", today + 400);
+
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.rerank.similarityWeight"
+  );
+  Assert.deepEqual(
+    (await manager.infer({ searchString }, 0.02)).results.map(r => r.url),
+    NEAREST,
+    "Candidates beyond the distance threshold are not reranked"
+  );
+
+  Services.prefs.clearUserPref("places.semanticHistory.rerank.enabled");
+  await manager.shutdown();
+});
+
+// In a light profile, where every page was visited once, frecency should only
+// decide between pages with a similar distance.
+add_task(async function test_infer_reranking_light_profile() {
+  const embeddingSize =
+    createPlacesSemanticHistoryManager().embedder.embeddingSize;
+  const searchString = "light profile query";
+  const VISITED_TODAY = "https://today.moz.com/";
+  const NEAREST_OLD = "https://old.moz.com/";
+  const FAR_VISITED_TODAY = "https://far.moz.com/";
+  const entries = [
+    { url: NEAREST_OLD, similarity: 1, visitDaysAgo: 60 },
+    { url: VISITED_TODAY, similarity: 0.98, visitDaysAgo: 0 },
+    { url: FAR_VISITED_TODAY, similarity: 0.75, visitDaysAgo: 0 },
+  ].map(({ url, similarity, visitDaysAgo }) => ({
+    url,
+    title: `page at ${url}`,
+    visitDate: PlacesUtils.toPRTime(Date.now() - visitDaysAgo * 86400000),
+    vector: makeVector(embeddingSize, {
+      0: similarity,
+      1: Math.sqrt(1 - similarity ** 2),
+    }),
+  }));
+  let manager = await setupIndexedManager(entries, [
+    { title: searchString, vector: makeVector(embeddingSize, { 0: 1 }) },
+  ]);
+  Services.prefs.setBoolPref("places.semanticHistory.rerank.enabled", true);
+
+  let { results } = await manager.infer({ searchString }, 0.5);
+  Assert.deepEqual(
+    results.map(r => r.url),
+    [VISITED_TODAY, NEAREST_OLD],
+    "A recent visit wins between close pages, but doesn't promote a far page"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.rerank.similarityWeight",
+    "0"
+  );
+  ({ results } = await manager.infer({ searchString }, 0.5));
+  Assert.less(
+    results[0].score,
+    0.5,
+    "A single visit today is far from the maximum frecency score"
+  );
+  Assert.greater(results[0].score, 0.3, "A single visit today still counts");
+
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.rerank.similarityWeight"
+  );
+  Services.prefs.clearUserPref("places.semanticHistory.rerank.enabled");
+  await manager.shutdown();
+});
+
 // Adds enough history to require several indexing chunks. The throttle only
 // evaluates once it has a full window (CHUNK_LATENCY_MONITORING_WINDOW, 9) of
 // recent chunk samples, so with the default chunk size of 25 we need clearly
