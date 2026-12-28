@@ -144,6 +144,7 @@ function journeyAction(browser, onChange) {
     label: journey.content.headline,
     previewIcons: entry.previewIcons,
     run: () => lazy.AIWindowUI.resumeJourneyInSidebar(win, journey),
+    telemetry: { tab_count: journey.content.previewTabs.length },
     type: "resume",
   };
 }
@@ -238,8 +239,10 @@ function groupAction(browser, info, pages, onChange) {
         tabs: current,
         window: win,
       });
-      const group =
-        created.group && win.gBrowser.getTabGroupById(created.group.id);
+      if (!created.success) {
+        throw created.cause ?? new Error(created.error);
+      }
+      const group = win.gBrowser.getTabGroupById(created.group.id);
       const label =
         (group &&
           (await lazy.AutoTabGroupingSuggestions.nameGroup(group).catch(
@@ -252,6 +255,7 @@ function groupAction(browser, info, pages, onChange) {
         group.label = label;
       }
     },
+    telemetry: { tab_count: tabs.length },
   };
 }
 
@@ -309,11 +313,17 @@ function compareAction(browser, info, pages, onChange) {
     run: () =>
       lazy.AIWindow.createAITab(
         win,
-        [...sameKindPages(win, info.kind, onChange).keys()].map(
-          ({ currentURI }) => currentURI.specIgnoringRef
-        ),
+        // Once for each page, at its tab's exact address.
+        [
+          ...new Map(
+            [...sameKindPages(win, info.kind, onChange).keys()].map(
+              ({ currentURI }) => [currentURI.specIgnoringRef, currentURI.spec]
+            )
+          ).values(),
+        ],
         "toolbar"
       ),
+    telemetry: { tab_count: count },
   };
 }
 
@@ -365,6 +375,7 @@ function backToResultsAction(browser) {
       browser.gotoIndex(index);
       browser.focus();
     },
+    telemetry: { pages_back: pages.indexOf(index) },
     type: "back_to_results",
   };
 }
