@@ -767,6 +767,8 @@ class DesktopInstance(GeckoInstance):
         "browser.startup.homepage_override.mstone": "ignore",
         # Start with a blank page by default
         "browser.startup.page": 0,
+        # Do not register the browser to launch on login
+        "browser.startup.windowsLaunchOnLogin.alreadyApplied": True,
         # Unload the previously selected tab immediately
         "browser.tabs.remote.unloadDelayMs": 0,
         # Don't unload tabs when available memory is running low
