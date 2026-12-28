@@ -1201,9 +1201,6 @@ toolbar[inactive="true"] .urlbar,
 
 #translations-button-icon {
   list-style-image: url(chrome://browser/skin/translations.svg);
-  /* The translation icon's right letter is 1px too long, so account for that here.
-     Don't use margin-inline-end as this is adjusting the art of the icon. */
-  margin-right: -1px;
 
   [translationsactive] > & {
     fill: var(--toolbarbutton-icon-fill-attention);
