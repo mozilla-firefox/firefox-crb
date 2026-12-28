@@ -559,6 +559,14 @@ export class PageExtractorParent extends JSWindowActorParent {
         if (isShortPage && captchaWatcher) {
           await captchaWatcher.waitForRequestedWidget(event.traceId);
           captcha = captchaWatcher.captchaInsteadOfPage();
+        } else if (
+          isShortPage &&
+          options.detectCaptcha &&
+          lazy.useCaptchaDetection
+        ) {
+          // CaptchaDetection reports nothing from an open tab, so only its
+          // frames' URLs can tell.
+          captcha = lazy.findCaptchaFrame(this.browsingContext.top);
         }
         if (captcha) {
           event.addData({ textLength: result.text.length });
