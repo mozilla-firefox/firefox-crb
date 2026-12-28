@@ -47,12 +47,15 @@ import androidx.glance.preview.ExperimentalGlancePreviewApi
 import androidx.glance.preview.Preview
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import mozilla.components.compose.base.theme.layout.AcornSpace
 import mozilla.components.support.locale.LocaleManager
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.iconpicker.DefaultAppIconRepository
 import org.mozilla.fenix.iconpicker.DefaultPackageManagerWrapper
 import org.mozilla.fenix.widget.SearchWidgetIntents
@@ -132,6 +135,9 @@ abstract class BaseSearchBarWidgetReceiver(style: SearchBarWidgetStyle) : Glance
         super.onUpdate(context, appWidgetManager, appWidgetIds)
         SearchBarWidget.refresh()
         SearchWidgets.syncInstalledState(context)
+        context.components.applicationScope.launch(Dispatchers.IO) {
+            SearchBarWidgetPreviews.publishIfNeeded(context.applicationContext)
+        }
     }
 }
 
