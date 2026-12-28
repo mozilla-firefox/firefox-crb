@@ -4770,16 +4770,17 @@ smart_window:
       error_type:
         type: string
         description: >
-          Why it failed, for an error result: rate_limited, transient (a
-          network error, timeout or server error worth retrying),
-          server_rejected (another HTTP error) or firefox_internal
+          Why it failed, for an error result: prompt_unavailable (Remote
+          Settings has no prompt or model config for it yet), rate_limited,
+          transient (a network error, timeout or server error worth
+          retrying), server_rejected (another HTTP error) or firefox_internal
       failed_step:
         type: string
         description: >
           The step it failed at, for an error result: page_info (reading what
-          the page declares), prompt (filling it in with the page's data),
-          engine (creating it), token (getting the account's) or model (asking
-          it)
+          the page declares), prompt (loading it and filling it in with the
+          page's data), engine (creating it), token (getting the account's) or
+          model (asking it)
       filename:
         type: string
         description: >
@@ -4801,7 +4802,7 @@ smart_window:
         type: string
         description: >
           The Remote Settings version of the prompt. Empty for a custom prompt
-          or when the model wasn't asked.
+          or when the request ended before loading one.
       result:
         type: string
         description: >
