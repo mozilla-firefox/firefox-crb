@@ -107,7 +107,7 @@ class MOZ_STACK_CLASS InitExprInterpreter {
       return false;
     }
     const TypeDef& t = instance().codeMeta().getFuncTypeDef(funcIndex);
-    return pushFuncRef(RefType::fromTypeDef(&t, false),
+    return pushFuncRef(RefType::fromTypeDef(&t, false, false),
                        FuncRef::fromJSFunction(func.get()));
   }
   bool evalRefNull(RefType type) { return pushRef(type, AnyRef::null()); }
@@ -159,7 +159,7 @@ class MOZ_STACK_CLASS InitExprInterpreter {
       stack.popBack();
     }
 
-    return pushRef(RefType::fromTypeDef(&typeDef, false),
+    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
                    AnyRef::fromJSObject(*structObj));
   }
 
@@ -171,7 +171,7 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     }
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false),
+    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
                    AnyRef::fromJSObject(*structObj));
   }
 
@@ -188,7 +188,7 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     stack.popBack();
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false),
+    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
                    AnyRef::fromJSObject(*arrayObj));
   }
 
@@ -201,7 +201,7 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     }
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false),
+    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
                    AnyRef::fromJSObject(*arrayObj));
   }
 
@@ -222,7 +222,7 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     }
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false),
+    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
                    AnyRef::fromJSObject(*arrayObj));
   }
 
