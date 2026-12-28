@@ -510,7 +510,8 @@ export function readStructuredMetadata(browser) {
  * from, since a page like a bot check can be replaced at the same URL. Its
  * actions can wait for the first read of a page, until wait resolves, and
  * read resolves to what the read found once it finishes, when it's settled. A
- * page of no kind that it rechecks is read again on its own.
+ * page of no kind that it rechecks is read again on its own, and reads counts
+ * every time.
  *
  * @type {WeakMap<MozBrowser, {
  *   info: PageInfo,
@@ -687,6 +688,18 @@ async function declaresMore(browser, ms) {
 
 /**
  * @param {MozBrowser} browser
+ * @param {PageInfo} info - What the page declares.
+ * @returns {PageInfo} The kind known from the URL takes precedence.
+ */
+function withUrlKind(browser, info) {
+  return lazy.AgentPageDetector.isProductURL(browser.currentURI) &&
+    info.kind != "product"
+    ? { kind: "product" }
+    : info;
+}
+
+/**
+ * @param {MozBrowser} browser
  * @returns {boolean} Whether the page pageInfo is reading hasn't been read
  *   before, so more of its actions can still arrive.
  */
@@ -732,8 +745,5 @@ export function pageInfo(browser, onDeclared) {
   if (declaredInfos.get(browser)?.key != pageDocumentKey(browser)) {
     readDeclaredInfo(browser, onDeclared);
   }
-  const { info } = declaredInfos.get(browser);
-  return lazy.AgentPageDetector.isProductURL(uri) && info.kind != "product"
-    ? { kind: "product" }
-    : info;
+  return withUrlKind(browser, declaredInfos.get(browser).info);
 }

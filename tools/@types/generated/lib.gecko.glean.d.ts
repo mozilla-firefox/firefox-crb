@@ -254,6 +254,18 @@ interface GleanImpl {
 
   smartWindow: {
     accumulatedTimeToFirstChunk: GleanEventWithExtras<{ chat_id?: string, context_length?: string|number, context_message_count?: string|number, duration?: string|number, location?: string, message_seq?: string|number, model?: string, model_request_count?: string|number, output_tokens?: string|number, request_id?: string, tool_call_count?: string|number, turn_index?: string|number }>;
+    actionsToolbarBlockedActions: GleanStringList;
+    actionsToolbarBlockedKinds: GleanStringList;
+    actionsToolbarClick: GleanEventWithExtras<{ chat_id?: string, count?: string|number, flow_id?: string, group_id?: string, input?: string, length?: string|number, pages_back?: string|number, position?: string|number, repeated?: string|boolean, scroll_percent?: string|number, scroll_px?: string|number, shown_ms?: string|number, source?: string, surface?: string, tab_count?: string|number, type?: string, where?: string }>;
+    actionsToolbarClickFailed: GleanEventWithExtras<{ error?: string, filename?: string, lineno?: string|number, source?: string, surface?: string, type?: string }>;
+    actionsToolbarDisabledActions: GleanStringList;
+    actionsToolbarMenuCommand: GleanEventWithExtras<{ checked?: string|boolean, id?: string, menu?: string }>;
+    actionsToolbarMenuShown: GleanEventWithExtras<{ button?: string, experimental?: string|boolean, menu?: string }>;
+    actionsToolbarModelTypes: GleanStringList;
+    actionsToolbarRequest: GleanEventWithExtras<{ answered?: string|number, automatic?: string|boolean, duration_ms?: string|number, error?: string, error_type?: string, failed_step?: string, filename?: string, flow_id?: string, lineno?: string|number, prompt_version?: string, result?: string, skip_reason?: string, suggestions?: string|number }>;
+    actionsToolbarSettings: Record<"auto_suggest"|"continue_chat"|"enabled"|"experimental"|"experimental_menu"|"local_actions"|"move_chats_to_sidebar"|"open_search_in_tab"|"sidebar_menu"|"visible", GleanBoolean>;
+    actionsToolbarShown: GleanEventWithExtras<{ cached?: string|boolean, count?: string|number, cut_off?: string|number, flow_id?: string, lengths?: string, same_page?: string|boolean, sources?: string, surface?: string, types?: string }>;
+    actionsToolbarVisibility: GleanEventWithExtras<{ source?: string, visible?: string|boolean }>;
     addTabsClick: GleanEventWithExtras<{ chat_id?: string, location?: string, message_seq?: string|number, tabs_available?: string|number, tabs_preselected?: string|number }>;
     addTabsSelection: GleanEventWithExtras<{ chat_id?: string, location?: string, mention_type?: string, message_seq?: string|number, tabs_available?: string|number, tabs_preselected?: string|number, tabs_selected?: string|number }>;
     agentActiveActions: Record<"monitor", GleanQuantity>;
@@ -348,7 +360,7 @@ interface GleanImpl {
     mentionStart: GleanEventWithExtras<{ chat_id?: string, location?: string, mentions_available?: string|number, message_seq?: string|number }>;
     model: GleanString;
     modelRequest: GleanEventWithExtras<{ chat_id?: string, detected_intent?: string, intent?: string, location?: string, memories?: string|number, message_seq?: string|number, request_id?: string, tokens?: string|number }>;
-    modelResponse: GleanEventWithExtras<{ auth_provider?: string, chat_id?: string, duration?: string|number, error?: string, http_status?: string|number, intent?: string, is_retry?: string|boolean, latency?: string|number, location?: string, memories?: string|number, message_seq?: string|number, model?: string, request_id?: string, tokens?: string|number }>;
+    modelResponse: GleanEventWithExtras<{ auth_provider?: string, chat_id?: string, duration?: string|number, error?: string, error_code?: string|number, http_status?: string|number, intent?: string, is_retry?: string|boolean, latency?: string|number, location?: string, memories?: string|number, message_seq?: string|number, model?: string, request_id?: string, tokens?: string|number }>;
     navigateSubmit: GleanEventWithExtras<{ chat_id?: string, detected_intent?: string, length?: string|number, location?: string, message_seq?: string|number, model?: string, submit_type?: string }>;
     onboardingBackNavigate: GleanEventWithExtras<{ message_id?: string }>;
     onboardingComplete: GleanEventWithExtras<{ memory_source?: string, model?: string, setdefault_source?: string }>;
