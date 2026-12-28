@@ -547,12 +547,13 @@ bool BytecodeBuffer::fromSharedMemory(SharedMem<uint8_t*> begin, size_t length,
  * All calls to wasm functions go via jump tables (see JumpTables in
  * WasmCode.h), which hold the unchecked and checked call entries of each
  * function's best available tier.  A direct call loads the callee's unchecked
- * entry from the tiering table and calls it; baseline code does this in a
- * small per-callee stub (see BaseCompiler::callDefinition).  Table elements,
- * funcref JSFunctions and imports of wasm functions hold the address of a jump
- * table slot rather than a code address, and calls through them load the entry
- * from that slot.  Hence tier-1 and tier-2 functions have identical prologues,
- * and no code needs to be patched to tier up.
+ * entry from the tiering table and calls it; for callees called more than once,
+ * baseline code does this in a small per-callee stub (see
+ * BaseCompiler::callDefinition).  Table elements, funcref
+ * JSFunctions and imports of wasm functions hold the address of a jump table
+ * slot rather than a code address, and calls through them load the entry from
+ * that slot.  Hence tier-1 and tier-2 functions have identical prologues, and
+ * no code needs to be patched to tier up.
  *
  * When tier-2 code is ready, the jump table entries for its functions are
  * overwritten racily with pointers into the tier-2 code (see the loop near the
