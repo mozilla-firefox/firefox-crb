@@ -2108,6 +2108,10 @@ impl TileCacheInstance {
         let external_image_id = if flags.contains(PrimitiveFlags::SUPPORTS_EXTERNAL_COMPOSITOR_SURFACE)
             && image_rendering == ImageRendering::Auto {
             resource_cache.get_image_properties(api_keys[0])
+                .filter(|properties| {
+                    frame_context.config.enable_external_compositing ||
+                    properties.descriptor.is_drm_source()
+                })
                 .and_then(|properties| properties.external_image)
                 .and_then(|image| Some(image.id))
         } else {
