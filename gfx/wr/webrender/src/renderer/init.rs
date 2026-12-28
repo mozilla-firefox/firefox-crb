@@ -604,6 +604,7 @@ pub fn create_webrender_instance(
         max_shared_surface_size: options.max_shared_surface_size,
         enable_dithering: options.enable_dithering,
         enable_yuv_overlay_stability: options.enable_yuv_overlay_stability,
+        enable_compositor_surfaces: true,
     };
     info!("WR {:?}", config);
 
