@@ -136,7 +136,7 @@ describe("Monitor panel create view", () => {
     );
   });
 
-  it("creates the task in one click with the name showCreateForm is given", async () => {
+  it("creates the task in one click with the name and source showCreateForm is given", async () => {
     const createMonitor = sandbox
       .stub(MonitorAgent, "createMonitor")
       .resolves("id-1");
@@ -147,6 +147,7 @@ describe("Monitor panel create view", () => {
     MonitorPanel.showCreateForm(win, {
       condition: "The price drops",
       name: "Watch the price",
+      source: "suggestions_bar",
     });
     const contents = (await shown).target.querySelector("agent-monitor-panel");
     const create = await TestUtils.waitForCondition(
@@ -165,10 +166,16 @@ describe("Monitor panel create view", () => {
       () => createMonitor.calledOnce,
       "Waiting for the task to be created"
     );
+    const { pageTitle, source } = createMonitor.firstCall.args[0];
     Assert.equal(
-      createMonitor.firstCall.args[0].pageTitle,
+      pageTitle,
       "Watch the price",
       "The task has the name it was given"
+    );
+    Assert.equal(
+      source,
+      "suggestions_bar",
+      "It's recorded as created from where the form was opened"
     );
   });
 
