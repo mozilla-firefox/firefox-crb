@@ -6787,6 +6787,21 @@ smartWindowAgentWatch:
         button, until the user opens the panel or the rollout ends. Independent
         of the dot that marks a task whose condition was met.
 
+smartWindowOnDeviceMemories:
+  description: >-
+    Firefox Labs opt-in that allows Firefox to download and manage large
+    on-device AI models for Smart Window memories.
+  owner: cdipersio@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      description: >-
+        Allows large on-device models to be downloaded for memories.
+      setPref:
+        branch: user
+        pref: browser.smartwindow.memories.onDevice.enabled
+
 autoTabGrouping:
   description: >-
     Tuning and rollout controls for Smart Window Auto Tab Grouping (the

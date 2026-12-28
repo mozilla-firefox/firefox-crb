@@ -25,6 +25,8 @@ experimental-features-group-newtab-widgets =
   .label = Widgets on { -firefox-home-brand-name }
 experimental-features-group-privacy =
   .label = Privacy
+experimental-features-group-ai-features =
+  .label = AI features
 
 # New Tab Custom Wallpapers
 experimental-features-custom-wallpaper =
@@ -124,3 +126,8 @@ experimental-features-copy-clean-link-description = Automatically scrub clutter 
 experimental-features-custom-widgets =
     .label = Custom widgets
 experimental-features-custom-widgets-description = Build widgets for your homepage or sidebar by simply describing what you want, like a habit tracker or word counter. For your privacy, Mozilla can’t access your widgets.<br/><a data-l10n-name="learn-more">Learn more</a><br/><a data-l10n-name="connect">Share feedback</a>
+
+# On-device memories for Smart Window
+experimental-features-smart-window-on-device-memories =
+    .label = Allow { -brand-short-name } to download and manage large on-device AI models for { -smart-window-brand-name }
+experimental-features-smart-window-on-device-memories-description = Small, on-device AI models power various features in { -brand-short-name }. Enabling this experiment allows { -brand-short-name } to download and manage larger AI models that may consume more disk space, use more system memory, and drain battery faster than existing models. These features are currently limited to the { -smart-window-brand-name } and specific hardware configurations. This experiment will not change browser behavior for users outside of this group.
