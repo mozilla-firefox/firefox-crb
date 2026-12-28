@@ -101,9 +101,9 @@ conversion must be explicit.
 The following XPCOM components are written in Rust.
 
 - [kvstore](https://searchfox.org/firefox-main/source/toolkit/components/kvstore),
-  which exposes the LMDB key-value store (via the [Rkv
-  library](https://docs.rs/rkv)) The API is asynchronous, using `moz_task` to
-  schedule all I/O on a background thread, and supports getting, setting, and
+  which exposes a key-value store backed by SQLite. The API is asynchronous,
+  using `moz_task` to schedule all I/O on a background thread, and supports
+  getting, setting, and
   iterating over keys.
 - [cert_storage](https://searchfox.org/firefox-main/source/security/manager/ssl/cert_storage),
   which stores lists of [revoked intermediate certificates](https://blog.mozilla.org/security/2015/03/03/revoking-intermediate-certificates-introducing-onecrl/).
