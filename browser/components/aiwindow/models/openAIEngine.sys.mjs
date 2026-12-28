@@ -216,7 +216,12 @@ export class openAIEngine {
     maxRetries = null,
   }) {
     const engine = new openAIEngine();
-    const engineId = `${DEFAULT_ENGINE_ID}-${feature}-${onDeviceOptions?.modelId ?? model}`;
+    let engineId = `${DEFAULT_ENGINE_ID}-${feature}-${onDeviceOptions?.modelId ?? model}`;
+    if (maxRetries !== null) {
+      // Asking for an id with other options replaces its engine, which fails
+      // the requests it's running.
+      engineId += `-retries-${maxRetries}`;
+    }
     engine.#engineId = engineId;
     engine.feature = feature;
     engine.model = model;
@@ -308,7 +313,7 @@ export class openAIEngine {
     // Network-layer failures expose no HTTP status; in Gecko they surface as
     // NS_ERROR_* names or generic network/timeout messages.
     const text = `${error.name ?? ""} ${error.message ?? ""}`;
-    return /NS_ERROR_(NET_|CONNECTION|PROXY)|NetworkError|connection (refused|reset)|timed? ?out/i.test(
+    return /NS_ERROR_(NET_|CONNECTION|PROXY)|NetworkError|connection (error|refused|reset)|timed? ?out/i.test(
       text
     );
   }

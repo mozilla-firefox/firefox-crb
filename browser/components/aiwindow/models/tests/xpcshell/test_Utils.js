@@ -438,6 +438,7 @@ add_task(function test_isRetryableError() {
     "NS_ERROR_NET_RESET",
     "NetworkError when attempting to fetch resource",
     "connection refused",
+    "Connection error.",
     "request timed out",
   ]) {
     Assert.equal(
