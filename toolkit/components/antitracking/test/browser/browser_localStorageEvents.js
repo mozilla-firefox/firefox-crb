@@ -56,10 +56,10 @@ add_task(async function testLocalStorageEventPropagation() {
         content.document.body.appendChild(ifr);
       });
 
-      function waitForMessage(type) {
+      function waitForMessage(type, predicate = () => true) {
         return new content.Promise(resolve => {
           content.addEventListener("message", function listener(e) {
-            if (e.data.type != type) {
+            if (e.data.type != type || !predicate(e.data)) {
               return;
             }
             content.removeEventListener("message", listener);
@@ -84,7 +84,9 @@ add_task(async function testLocalStorageEventPropagation() {
       }, "LocalStorage should be unblocked");
 
       info("Let's open the popup again to receive its storage event");
-      let storageEvent = waitForMessage("storage");
+      // A storage event from the first popup, seen before this frame could
+      // write, may still be in flight; wait for one received with access.
+      let storageEvent = waitForMessage("storage", message => message.status);
       ifr.contentWindow.postMessage("open", "*");
       ok((await storageEvent).status, "Storage event received from the opener");
     }
