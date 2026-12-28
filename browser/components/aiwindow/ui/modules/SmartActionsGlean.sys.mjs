@@ -36,7 +36,10 @@ const SWITCHES = {
  */
 
 const lazy = XPCOMUtils.declareLazy({
+  CryptoUtils: "moz-src:///services/crypto/modules/utils.sys.mjs",
   errorPlace: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
+  knownPageKind:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs",
   openAIEngine:
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
   parsePrefList:
@@ -103,18 +106,22 @@ function actionName({ l10nId, label }) {
  */
 function describeAction(action) {
   if (action.source == "model") {
+    const label = action.suggestion.label.trim().toLowerCase();
     return {
+      id: lazy.CryptoUtils.sha256(label).slice(0, 4),
       source: "model",
       type: action.suggestion.type,
     };
   }
   if (!action.source) {
     return {
+      id: action.l10nId,
       source: "suggest",
       type: "suggest",
     };
   }
   return {
+    id: action.l10nId,
     source: "local",
     type: action.type,
   };
@@ -205,6 +212,7 @@ export const SmartActionsGlean = {
       filename,
       flow_id: request.flowId,
       lineno,
+      page_kind: request.pageKind ?? "none",
       prompt_version: request.promptVersion ?? "",
       result,
       skip_reason: request.skipped,
@@ -258,9 +266,11 @@ export const SmartActionsGlean = {
       cached: cached && described.some(({ source }) => source == "model"),
       count: actions.length,
       flow_id: flowId,
+      ids: described.map(({ id }) => id).join(","),
       lengths:
         flowId &&
         actions.map(({ suggestion }) => suggestion?.label.length).join(","),
+      page_kind: lazy.knownPageKind(win.gBrowser.selectedBrowser),
       same_page: samePage,
       sources: described.map(({ source }) => source).join(","),
       surface,
@@ -296,6 +306,7 @@ export const SmartActionsGlean = {
       count: count ?? shown?.names.length,
       input,
       length: action.suggestion?.label.length,
+      page_kind: lazy.knownPageKind(win.gBrowser.selectedBrowser),
       position:
         position ?? (shown && shown.names.indexOf(actionName(action)) + 1),
       shown_ms: shown && Math.round(ChromeUtils.now() - shown.at),
