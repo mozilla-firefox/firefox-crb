@@ -30,6 +30,7 @@
 #include "mozilla/ServoStyleSet.h"
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/StorageAccessAPIHelper.h"
 #include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/dom/BrowserBridgeParent.h"
 #include "mozilla/dom/BrowserHost.h"
@@ -1861,6 +1862,54 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvReloadWithHttpsOnlyException() {
   RefPtr<CanonicalBrowsingContext> topBC = BrowsingContext()->Top();
   topBC->LoadURI(loadState, /* setNavigating */ true);
 
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvRequestStorageAccess(
+    const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
+        aReason,
+    Tainted<RefPtr<nsIPrincipal>>&& aTrackingPrincipal, bool aHasUserActivation,
+    bool aRequireUserActivation, bool aFrameOnly,
+    const Maybe<bool>& aHadPriorUserInteraction,
+    RequestStorageAccessResolver&& aResolve) {
+  // Only the privileged API names a grantee, and the child only sends one it
+  // built from the caller's origin with this document's origin attributes.
+  Maybe<RefPtr<nsIPrincipal>&> trackingPrincipal =
+      aTrackingPrincipal.ValidateRef([&](const RefPtr<nsIPrincipal>& p) {
+        if (aReason !=
+            ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI) {
+          return !p;
+        }
+        return p && p->GetIsContentPrincipal() &&
+               p->OriginAttributesRef() ==
+                   mDocumentPrincipal->OriginAttributesRef();
+      });
+  if (!trackingPrincipal) {
+    return IPC_FAIL(this,
+                    "Invalid tracking principal for a storage access request");
+  }
+
+  StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
+      this, aReason, *trackingPrincipal, aHasUserActivation,
+      aRequireUserActivation, aFrameOnly, aHadPriorUserInteraction)
+      ->Then(GetCurrentSerialEventTarget(), __func__,
+             [aResolve = std::move(aResolve)](
+                 const StorageAccessAPIHelper::StorageAccessRequestPromise::
+                     ResolveOrRejectValue& aValue) {
+               aResolve(aValue.IsResolve()
+                            ? aValue.ResolveValue()
+                            : StorageAccessAPIHelper::
+                                  StorageAccessRequestResult::eDenied);
+             });
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvHasStorageAccessPermission(
+    HasStorageAccessPermissionResolver&& aResolve) {
+  uint32_t action = nsIPermissionManager::UNKNOWN_ACTION;
+  nsresult rv = AntiTrackingUtils::TestStoragePermissionInParent(
+      TopWindowContext()->DocumentPrincipal(), DocumentPrincipal(), &action);
+  aResolve(NS_SUCCEEDED(rv) && action == nsIPermissionManager::ALLOW_ACTION);
   return IPC_OK();
 }
 
