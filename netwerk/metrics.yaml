@@ -2582,13 +2582,14 @@ networking:
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1973500
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2072834
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103726
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1973500
     data_sensitivity:
       - technical
     notification_emails:
       - necko@mozilla.com
-    expires: 166
+    expires: 179
 
   local_network_access_connection:
     type: event
