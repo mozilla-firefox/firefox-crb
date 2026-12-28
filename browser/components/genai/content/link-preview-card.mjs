@@ -38,6 +38,9 @@ ChromeUtils.importESModule(
 
 window.MozXULElement.insertFTLIfNeeded("browser/genai.ftl");
 
+// Matches the link preview panel width set in LinkPreview.sys.mjs.
+const LINK_PREVIEW_PANEL_WIDTH = 362;
+
 /**
  * Class representing a link preview element.
  *
@@ -481,6 +484,8 @@ class LinkPreviewCard extends MozLitElement {
     const colorScheme = inDarkMode ? "dark" : "light";
     const ogImageUrl = lazy.FaviconUtils.getMozRemoteImageURL(imageUrl, {
       colorScheme,
+      size: Math.ceil(LINK_PREVIEW_PANEL_WIDTH * window.devicePixelRatio),
+      stretch: false,
     });
 
     const readingTimeMinsFast = articleData.readingTimeMinsFast || "";

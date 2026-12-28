@@ -62,6 +62,7 @@ skip-if = [
 
 ["browser_link_preview.js"]
 support-files = [
+  "data/og-image.png",
   "data/readableFr.html",
   "data/readableEn.html",
   "data/encodingWithShiftJIS.html"

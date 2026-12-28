@@ -423,7 +423,7 @@ add_task(async function test_fetch_page_data() {
   is(result.meta.title, "Article title", "title should be correct");
   is(
     result.meta.imageUrl,
-    "https://example.com/article-image.jpg",
+    "https://example.com/browser/browser/components/genai/tests/browser/data/og-image.png",
     "imageUrl should be correct"
   );
   is(
@@ -531,6 +531,16 @@ add_task(async function test_link_preview_panel_shown() {
   is(events[0].extra.tab, "blank", "tab context is blank");
 
   await BrowserTestUtils.waitForEvent(panel, "popupshown");
+
+  const shownCard = panel.querySelector("link-preview-card");
+  await shownCard.updateComplete;
+  const img = shownCard.shadowRoot.querySelector(".og-card-img");
+  ok(img, "og:image element rendered");
+  await TestUtils.waitForCondition(
+    () => img.complete,
+    "Waiting for og:image to load"
+  );
+  Assert.greater(img.naturalWidth, 0, "og:image loaded");
 
   if (!LinkPreview.canRunOnDevice) {
     const previewCard = panel.querySelector("link-preview-card");
