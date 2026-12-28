@@ -63,7 +63,6 @@
 #include "mozilla/dom/SerialManagerParent.h"
 #include "mozilla/dom/UseCounterMetrics.h"
 #include "mozilla/dom/WebAuthnTransactionParent.h"
-#include "mozilla/dom/WebIdentityParent.h"
 #include "mozilla/dom/WindowGlobalChild.h"
 #include "mozilla/dom/ipc/IdType.h"
 #include "mozilla/dom/ipc/StructuredCloneData.h"
@@ -1866,7 +1865,6 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvReloadWithHttpsOnlyException() {
 }
 
 IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
-    bool aIncludeIdentityCredential,
     GetStorageAccessPermissionResolver&& aResolve) {
   WindowGlobalParent* top = TopWindowContext();
   if (!top) {
@@ -1881,24 +1879,6 @@ IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
     aResolve(nsIPermissionManager::UNKNOWN_ACTION);
     return IPC_OK();
   }
-  if (result == nsIPermissionManager::ALLOW_ACTION) {
-    aResolve(nsIPermissionManager::ALLOW_ACTION);
-    return IPC_OK();
-  }
-
-  if (aIncludeIdentityCredential) {
-    bool canCollect;
-    rv = identity::CanSilentlyCollect(topPrincipal, principal, &canCollect);
-    if (NS_WARN_IF(NS_FAILED(rv))) {
-      aResolve(nsIPermissionManager::UNKNOWN_ACTION);
-      return IPC_OK();
-    }
-    if (canCollect) {
-      aResolve(nsIPermissionManager::ALLOW_ACTION);
-      return IPC_OK();
-    }
-  }
-
   aResolve(result);
   return IPC_OK();
 }
