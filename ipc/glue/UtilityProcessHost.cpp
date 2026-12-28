@@ -365,8 +365,6 @@ void UtilityProcessHost::ResolvePromise() {
     mLaunchTimeoutTimer->Cancel();
     mLaunchTimeoutTimer = nullptr;
   }
-
-  mLaunchCompleted = true;
 }
 
 void UtilityProcessHost::RejectPromise(LaunchError err) {
@@ -383,8 +381,6 @@ void UtilityProcessHost::RejectPromise(LaunchError err) {
     mLaunchTimeoutTimer->Cancel();
     mLaunchTimeoutTimer = nullptr;
   }
-
-  mLaunchCompleted = true;
 }
 
 #if defined(XP_MACOSX) && defined(MOZ_SANDBOX)
