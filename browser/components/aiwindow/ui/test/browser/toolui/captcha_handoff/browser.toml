@@ -32,3 +32,6 @@ support-files = [
   "!/toolkit/components/pageextractor/tests/browser/captcha_loader.js",
   "captcha_gate.sjs",
 ]
+
+["browser_captcha_handoff_telemetry.js"]
+support-files = ["captcha_gate.sjs"]

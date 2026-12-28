@@ -26,6 +26,7 @@ describe("Captcha hand-off continuation", () => {
   });
 
   it("continues from the page the user got past, not the one they skipped", async () => {
+    Services.fog.testResetFOG();
     await readCaptchaPage(
       mockEngineManager,
       sidebarBrowser,
@@ -79,6 +80,11 @@ describe("Captcha hand-off continuation", () => {
     respond("The page is an article.");
     await closed;
     await waitForHandoffCardGone(sidebarBrowser);
+    is(
+      Glean.smartWindow.captchaHandoffSkip.testGetValue()?.length,
+      1,
+      "Only the skipped page is recorded as skipped."
+    );
   });
 
   it("continues the chat from the page once the user gets past the captcha", async () => {
@@ -251,6 +257,7 @@ describe("Captcha hand-off continuation", () => {
   });
 
   it("does not continue a turn the user has moved on from", async () => {
+    Services.fog.testResetFOG();
     const popup = await openGatePageFromCard(mockEngineManager, sidebarBrowser);
 
     await SimpleTest.promiseFocus(win);
@@ -287,6 +294,18 @@ describe("Captcha hand-off continuation", () => {
     );
     respond("I can't tell yet.");
     ok(!popup.closed, "The popup stays open for the user.");
+
+    await BrowserTestUtils.closeWindow(popup);
+    is(
+      Glean.smartWindow.captchaHandoffSolved.testGetValue()?.length,
+      1,
+      "Getting past the captcha counts as solved though the chat moved on."
+    );
+    Assert.strictEqual(
+      Glean.smartWindow.captchaHandoffAbandoned.testGetValue(),
+      null,
+      "It is not recorded as abandoned."
+    );
   });
 
   it("does not continue a newer turn from an earlier turn's card", async () => {

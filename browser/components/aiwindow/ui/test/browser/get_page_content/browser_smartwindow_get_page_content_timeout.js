@@ -172,10 +172,21 @@ describe("get_page_content read failures", () => {
         { url_list: [url] },
         sidebarBrowser.contentDocument.querySelector("ai-window").conversation
       );
+      const { flowId, traceId, ...blocked } = result.blocked;
       Assert.deepEqual(
-        result.blocked,
+        blocked,
         { reason: "captcha", provider: "cf-turnstile" },
         "The result says a Cloudflare Turnstile captcha blocked the read."
+      );
+      Assert.equal(
+        typeof flowId,
+        "string",
+        "The result names the read's flow."
+      );
+      Assert.equal(
+        traceId.flowId,
+        flowId,
+        "And the read's trace in that flow."
       );
     });
   });

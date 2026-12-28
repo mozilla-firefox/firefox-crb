@@ -4,6 +4,7 @@
 
 /**
  * @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+ * @import { TraceId } from "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs"
  */
 
 import {
@@ -91,7 +92,7 @@ export function getTabList(amount = MAX_TABS) {
  * are read like an AI Window's, but only by the conversation that opened the
  * popup. A page loaded in the popup afterwards is not the chat's to read.
  *
- * @type {WeakMap<WindowContext, ChatConversation>}
+ * @type {WeakMap<WindowContext, {conversation: ChatConversation, traceId: TraceId}>}
  */
 export const captchaHandoffPages = new WeakMap();
 
@@ -118,7 +119,8 @@ export function getTabWithURL(url, conversation) {
       const page = browser.browsingContext?.currentWindowContext;
       if (
         isAIWindow ||
-        (conversation && captchaHandoffPages.get(page) === conversation)
+        (conversation &&
+          captchaHandoffPages.get(page)?.conversation === conversation)
       ) {
         return tab;
       }

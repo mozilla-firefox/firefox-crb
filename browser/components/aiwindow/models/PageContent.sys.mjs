@@ -10,11 +10,29 @@
  * @import { StructuredMetadata } from "moz-src:///toolkit/components/pageextractor/PageExtractor.d.ts"
  */
 
+/**
+ * @typedef {object} PageContentResult
+ * @property {?string} url - null when the request was malformed.
+ * @property {boolean} ok - Whether `content` is page text.
+ * @property {string} content - Page text, or why it couldn't be read.
+ * @property {true} [accessDenied] - The conversation's security properties
+ *   refused the read.
+ * @property {true} [timedOut] - Loading the page or extracting its content
+ *   timed out.
+ * @property {StructuredMetadata} [metadata] - What the page declares about
+ *   itself, when `includeMetadata` was set and the read succeeded.
+ * @property {{reason: "off-site"|"captcha", provider?: string, flowId?: string, traceId?: TraceId}} [blocked]
+ *   The site kept the page from being read.
+ */
+
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import { isAllowedURLProtocol } from "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs";
-import { getTabWithURL } from "moz-src:///browser/components/aiwindow/models/TabUtils.sys.mjs";
+import {
+  captchaHandoffPages,
+  getTabWithURL,
+} from "moz-src:///browser/components/aiwindow/models/TabUtils.sys.mjs";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -106,7 +124,6 @@ export class GetPageContent {
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
    * `timedOut` is set when loading the page or extracting its content times out.
-   * `blocked` is set when the site kept the page from being read.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
@@ -120,9 +137,7 @@ export class GetPageContent {
    *   and format. It is bounded for safety, not sized for a prompt, and is
    *   missing when the read failed.
    * @param {ChatConversation} conversation
-   * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata,
-   *   blocked?: {reason: "off-site"|"captcha", provider?: string}}>>}
+   * @returns {Promise<PageContentResult[]>}
    */
   static async getPageContent(
     { url_list, signal, settleDelayMs, loadTimeoutMs, includeMetadata = false },
@@ -211,6 +226,8 @@ export class GetPageContent {
               blocked: {
                 reason: error.blockReason,
                 provider: error.captchaType,
+                flowId: error.flowId,
+                traceId: error.traceId,
               },
               content:
                 error.blockReason === "captcha"
@@ -328,7 +345,8 @@ export class GetPageContent {
         `${sanitizeUntrustedContent(tab.label)} (${url})`,
         url,
         signal,
-        includeMetadata
+        includeMetadata,
+        captchaHandoffPages.get(currentWindowContext)?.traceId
       );
     }
 

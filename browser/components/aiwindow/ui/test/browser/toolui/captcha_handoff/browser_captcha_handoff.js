@@ -22,6 +22,7 @@ describe("Captcha hand-off", () => {
   });
 
   it("offers a blocked page once and opens it in a popup only when asked", async () => {
+    Services.fog.testResetFOG();
     const windowCount = BrowserWindowTracker.orderedWindows.length;
     await readCaptchaPage(mockEngineManager, sidebarBrowser, [
       CAPTCHA_URL,
@@ -30,6 +31,11 @@ describe("Captcha hand-off", () => {
 
     const pages = await waitForHandoffCard(sidebarBrowser);
     is(pages.length, 1, "A page blocked twice is offered once.");
+    is(
+      Glean.smartWindow.captchaHandoffShown.testGetValue().length,
+      1,
+      "A page blocked twice is recorded as shown once."
+    );
     Assert.stringContains(
       pages[0],
       "example.com",
@@ -71,6 +77,7 @@ describe("Captcha hand-off", () => {
   });
 
   it("brings an open popup to the front rather than opening another", async () => {
+    Services.fog.testResetFOG();
     const popup = await openGatePageFromCard(mockEngineManager, sidebarBrowser);
     const windowCount = BrowserWindowTracker.orderedWindows.length;
     await SimpleTest.promiseFocus(win);
@@ -84,6 +91,11 @@ describe("Captcha hand-off", () => {
       BrowserWindowTracker.orderedWindows.length,
       windowCount,
       "No second popup opens for the page."
+    );
+    is(
+      Glean.smartWindow.captchaHandoffOpen.testGetValue().length,
+      1,
+      "Bringing the popup back is not recorded as opening the page."
     );
   });
 
@@ -179,6 +191,7 @@ describe("Captcha hand-off", () => {
   });
 
   it("lets the user skip a page they can't get past", async () => {
+    Services.fog.testResetFOG();
     const popup = await openGatePageFromCard(mockEngineManager, sidebarBrowser);
     await waitForHandoffCardButtons(
       sidebarBrowser,
@@ -194,6 +207,29 @@ describe("Captcha hand-off", () => {
     await closed;
     await waitForHandoffCardGone(sidebarBrowser);
     ok(popup.closed, "Skipping the page closes its popup.");
+    const flowId = blockedReadFlowId();
+    Assert.deepEqual(
+      Glean.smartWindow.captchaHandoffSkip.testGetValue().map(e => e.extra),
+      [{ flow_id: flowId }],
+      "Skipping the page is recorded against the blocked read."
+    );
+    Assert.deepEqual(
+      Glean.smartWindow.captchaHandoffAbandoned
+        .testGetValue()
+        .map(e => e.extra),
+      [{ flow_id: flowId }],
+      "Its popup closing unread is recorded as abandoned."
+    );
+    Assert.deepEqual(
+      Glean.pageExtractor.phase
+        .testGetValue("page-extractor")
+        .filter(
+          e => e.extra.phase === "captcha-handoff" && e.extra.flow_id === flowId
+        )
+        .map(e => e.extra.status),
+      ["skipped"],
+      "PageExtractor records the hand-off as skipped, not abandoned."
+    );
   });
 
   it("opens the page in the container of the chat's tab", async () => {

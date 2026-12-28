@@ -300,6 +300,11 @@ interface GleanImpl {
     browserActionPromptToggleAll: GleanEventWithExtras<{ action?: string, candidates?: string|number, chat_id?: string, entrypoint?: string, location?: string, message_seq?: string|number, prompt_type?: string, toggle?: string }>;
     browserActionSubmit: GleanEventWithExtras<{ action?: string, chat_id?: string, location?: string, mentions?: string|number, message_seq?: string|number, model?: string, prompt_version?: string, submit_type?: string, tabs_open?: string|number, trigger?: string }>;
     browserActionUndo: GleanEventWithExtras<{ action?: string, chat_id?: string, error?: string, location?: string, message_seq?: string|number, result?: string, tabs_restored?: string|number, time_delta?: string|number }>;
+    captchaHandoffAbandoned: GleanEventWithExtras<{ flow_id?: string }>;
+    captchaHandoffOpen: GleanEventWithExtras<{ flow_id?: string }>;
+    captchaHandoffShown: GleanEventWithExtras<{ captcha_type?: string, flow_id?: string }>;
+    captchaHandoffSkip: GleanEventWithExtras<{ flow_id?: string }>;
+    captchaHandoffSolved: GleanEventWithExtras<{ flow_id?: string }>;
     chatPreviousSession: GleanEventWithExtras<{ tabs?: string|number }>;
     chatRetrieved: GleanEventWithExtras<{ chat_id?: string, location?: string, message_seq?: string|number, time_delta?: string|number }>;
     chatStorage: GleanQuantity;
