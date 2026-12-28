@@ -122,15 +122,24 @@ class ImageBridgeChild final : public PImageBridgeChild,
    *
    * We may want to use a specifi thread in the future. In this case, use
    * CreateWithThread instead.
+   *
+   * If there is already an image bridge, e.g. for a GPU process we lost, it is
+   * replaced, but the thread is reused.
    */
-  static void InitSameProcess(uint32_t aNamespace);
+  static void InitSameProcess(uint32_t aNamespace, uint64_t aProcessToken = 0);
 
   static void InitWithGPUProcess(Endpoint<PImageBridgeChild>&& aEndpoint,
-                                 uint32_t aNamespace);
+                                 uint32_t aNamespace, uint64_t aProcessToken);
   static bool InitForContent(Endpoint<PImageBridgeChild>&& aEndpoint,
                              uint32_t aNamespace);
   static bool ReinitForContent(Endpoint<PImageBridgeChild>&& aEndpoint,
                                uint32_t aNamespace);
+
+  /**
+   * Returns true if there is an image bridge for the given GPU process, or for
+   * the current process if the token is 0.
+   */
+  static bool IsInitialized(uint64_t aProcessToken);
 
   /**
    * Destroys the image bridge by calling DestroyBridge, and destroys the
@@ -326,7 +335,7 @@ class ImageBridgeChild final : public PImageBridgeChild,
   wr::MaybeExternalImageId GetNextExternalImageId() override;
 
  protected:
-  explicit ImageBridgeChild(uint32_t aNamespace);
+  explicit ImageBridgeChild(uint32_t aNamespace, uint64_t aProcessToken = 0);
   bool DispatchAllocShmemInternal(size_t aSize, Shmem* aShmem, bool aUnsafe);
 
   void Bind(Endpoint<PImageBridgeChild>&& aEndpoint);
@@ -347,6 +356,7 @@ class ImageBridgeChild final : public PImageBridgeChild,
   static void ShutdownSingleton();
 
  private:
+  const uint64_t mProcessToken;
   uint32_t mNamespace;
 
   CompositableTransaction* mTxn;
