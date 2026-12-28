@@ -106,6 +106,7 @@ export class GetPageContent {
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
    * `timedOut` is set when loading the page or extracting its content times out.
+   * `errorType` is the kind of failure, for telemetry. Unset when unknown.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
@@ -120,7 +121,9 @@ export class GetPageContent {
    *   missing when the read failed.
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata}>>}
+   *   accessDenied?: true, timedOut?: true,
+   *   errorType?: "timeout"|"blocked"|"not_allowed",
+   *   metadata?: StructuredMetadata}>>}
    */
   static async getPageContent(
     { url_list, signal, settleDelayMs, loadTimeoutMs, includeMetadata = false },
@@ -158,7 +161,12 @@ export class GetPageContent {
     const results = await Promise.all(
       url_list.map(async (url, index) => {
         if (!isAllowedURLProtocol(url) && !isSmartPageURL(URL.parse(url))) {
-          return { url, ok: false, content: "This URL is not allowed: " + url };
+          return {
+            url,
+            ok: false,
+            errorType: "not_allowed",
+            content: "This URL is not allowed: " + url,
+          };
         }
         const startTime = ChromeUtils.now();
         try {
@@ -181,7 +189,7 @@ export class GetPageContent {
             url,
             ok,
             content,
-            ...(accessDenied && { accessDenied }),
+            ...(accessDenied && { accessDenied, errorType: "not_allowed" }),
             ...(metadata && { metadata }),
           };
         } catch (error) {
@@ -198,6 +206,7 @@ export class GetPageContent {
               url,
               ok: false,
               timedOut: true,
+              errorType: "timeout",
               content: `The page at ${url_list[index]} did not finish loading in time, so its content is unavailable. Do not retry it.`,
             };
           }
@@ -206,6 +215,7 @@ export class GetPageContent {
             return {
               url,
               ok: false,
+              errorType: "blocked",
               content: `The page at ${url_list[index]} appears to block automated access (e.g. a bot-detection challenge), so its content is unavailable. Do not retry it.`,
             };
           }

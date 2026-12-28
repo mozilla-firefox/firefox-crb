@@ -94,10 +94,11 @@ class GetPageContentToolImpl extends Tool {
    * @param {object} params
    * @param {string[]} params.url_list
    * @param {ToolInvocation} invocation
-   * @returns {Promise<{ result: Array<string> }>} One text per requested URL:
-   *   the page content, or the sentence explaining why it could not be read.
+   * @returns {Promise<ToolOutcome>} One text per requested URL: the page
+   *   content, or the sentence explaining why it could not be read. Has an
+   *   `error` only when no page could be read.
    */
-  async run(params, { conversation, mode }) {
+  async run(params, { conversation, mode, signal }) {
     const startTime = new Date();
     const pages = await lazy.GetPageContent.getPageContent(
       {
@@ -113,14 +114,25 @@ class GetPageContentToolImpl extends Tool {
       const described = metadata && describePageMetadata(metadata);
       return described ? `${content}\n\n${described}` : content;
     });
-    Glean.smartWindow.getPageContent.record({
-      location: mode,
-      chat_id: conversation.id,
-      message_seq: conversation.messageCount,
-      length: result.reduce((acc, curr) => acc + (curr?.length || 0), 0),
-      time: new Date() - startTime,
-    });
-    return { result };
+    const time = new Date() - startTime;
+    // A failure after the user pressed Stop is not the page's fault.
+    const failedOutcome = signal?.aborted ? "aborted" : "error";
+    for (const [index, { ok, errorType = "other" }] of pages.entries()) {
+      const outcome = ok ? "success" : failedOutcome;
+      Glean.smartWindow.getPageContent.record({
+        location: mode,
+        chat_id: conversation.id,
+        message_seq: conversation.messageCount,
+        length: ok ? result[index].length : 0,
+        time,
+        outcome,
+        error_type: outcome === "error" ? errorType : undefined,
+      });
+    }
+    if (pages.some(({ ok }) => ok)) {
+      return { result };
+    }
+    return { result, error: signal?.aborted ? "aborted" : "execution_failed" };
   }
 
   actionLog = {
