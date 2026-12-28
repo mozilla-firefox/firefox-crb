@@ -65,6 +65,15 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
   static #exposureRecorded;
 
   /**
+   * The current search session of each controller. `stopped` is whether
+   * semantic search stopped for the rest of the session, because embedding a
+   * query took longer than `places.semanticHistory.maxQueryEmbedMs`.
+   *
+   * @type {WeakMap<UrlbarParentController, {stopped: boolean}>}
+   */
+  #sessions = new WeakMap();
+
+  /**
    * Provides a shared instance of the semantic manager, so that other consumers
    * won't wrongly initialize it with different parameters.
    *
@@ -193,8 +202,12 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
    *
    * @param {object} queryContext
    *   The context of the query, including the search string.
+   * @param {UrlbarParentController} [controller]
    */
-  async isActive(queryContext) {
+  async isActive(queryContext, controller) {
+    if (this.#sessions.get(controller)?.stopped) {
+      return false;
+    }
     const minSearchStringLength = lazy.UrlbarPrefs.get(
       "suggest.semanticHistory.minLength"
     );
@@ -228,9 +241,19 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
    * @param {UrlbarQueryContext} queryContext
    * @param {(provider: UrlbarProvider, result: UrlbarResult) => void} addCallback
    *   Callback invoked by the provider to add a new result.
+   * @param {UrlbarParentController} [controller]
    */
-  async startQuery(queryContext, addCallback) {
+  async startQuery(queryContext, addCallback, controller) {
     let instance = this.queryInstance;
+    let onSlowEmbedding;
+    if (controller) {
+      let session = this.#sessions.get(controller);
+      if (!session) {
+        session = { stopped: false };
+        this.#sessions.set(controller, session);
+      }
+      onSlowEmbedding = () => this.#stopSession(controller, session);
+    }
     this.#maybeRecordExposure();
     let domainScope =
       UrlbarProviderSemanticHistorySearch.getDomainScope(queryContext);
@@ -241,7 +264,8 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
         domainScope.host,
         UrlbarProviderSemanticHistorySearch.getDistanceThreshold(
           domainScope.searchText.length
-        )
+        ),
+        onSlowEmbedding
       );
     }
     if (instance != this.queryInstance) {
@@ -253,7 +277,8 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
         queryContext,
         UrlbarProviderSemanticHistorySearch.getDistanceThreshold(
           UrlbarProviderSemanticHistorySearch.getMeaningfulLength(queryContext)
-        )
+        ),
+        onSlowEmbedding
       );
     }
     let results = resultObject.results;
@@ -408,6 +433,32 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
    */
   getPriority() {
     return 0;
+  }
+
+  /**
+   * Stops semantic search for the rest of a search session, so slow embeddings
+   * don't pile up as the user keeps typing. This has no effect on the
+   * controller's next session, if the given one has ended since.
+   *
+   * @param {UrlbarParentController} controller
+   * @param {{stopped: boolean}} session
+   */
+  #stopSession(controller, session) {
+    if (session.stopped) {
+      return;
+    }
+    session.stopped = true;
+    if (this.#sessions.get(controller) == session) {
+      Glean.places.semanticHistorySearchStopped.add(1);
+    }
+  }
+
+  /**
+   * @param {UrlbarQueryContext} _queryContext
+   * @param {UrlbarParentController} controller
+   */
+  onSearchSessionEnd(_queryContext, controller) {
+    this.#sessions.delete(controller);
   }
 
   /**

@@ -521,6 +521,10 @@ add_task(async function test_contextual_engine_shuts_down_when_idle() {
     ...embeddingsGenerator.options,
     modelId: "test-echo",
   };
+  Assert.ok(
+    !embeddingsGenerator.isEngineReady,
+    "The engine is not ready before it is created"
+  );
 
   Assert.deepEqual(
     (await embeddingsGenerator.embed("before going idle", { purpose: "test" }))
@@ -528,15 +532,27 @@ add_task(async function test_contextual_engine_shuts_down_when_idle() {
     ["before going idle"],
     "The contextual engine embeds text"
   );
+  Assert.ok(
+    embeddingsGenerator.isEngineReady,
+    "The engine is ready once it is created"
+  );
   await TestUtils.waitForCondition(
     () => EngineProcess.areAllEnginesTerminated(),
     "The contextual engine shuts down after browser.ml.modelCacheTimeout of idle"
+  );
+  Assert.ok(
+    !embeddingsGenerator.isEngineReady,
+    "The engine is not ready after shutting down for being idle"
   );
   Assert.deepEqual(
     (await embeddingsGenerator.embed("after going idle", { purpose: "test" }))
       .output,
     ["after going idle"],
     "The generator still embeds text after its engine shut down for being idle"
+  );
+  Assert.ok(
+    embeddingsGenerator.isEngineReady,
+    "The engine is ready again once it is reopened"
   );
 
   await EngineProcess.destroyMLEngine();

@@ -631,6 +631,89 @@ add_task(async function test_startQuery_distance_threshold() {
   inferWithDomainStub.restore();
 });
 
+add_task(async function test_slow_embedding_stops_session() {
+  const provider = new UrlbarProviderSemanticHistorySearch();
+  const canUseStub = sinon
+    .stub(semanticManager, "canUseSemanticSearch")
+    .get(() => true);
+  let pending = [];
+  let inferStub = sinon
+    .stub(semanticManager, "infer")
+    .callsFake((_context, _threshold, onSlowEmbedding) => {
+      let { promise, resolve } = Promise.withResolvers();
+      pending.push({
+        onSlowEmbedding,
+        finish: () =>
+          resolve({
+            results: [{ id: 1, title: "Slow", url: "https://slow.moz.com/" }],
+          }),
+      });
+      return promise;
+    });
+  let assertStops = (expected, message) =>
+    Assert.equal(
+      Glean.places.semanticHistorySearchStopped.testGetValue(),
+      expected,
+      message
+    );
+  Services.fog.testResetFOG();
+  let controller = {};
+  let otherController = {};
+  let context = createContext("hello world");
+
+  Assert.ok(
+    await provider.isActive(context, controller),
+    "Active before any slow embedding"
+  );
+  let added = [];
+  let queries = [
+    provider.startQuery(context, (_p, r) => added.push(r), controller),
+    provider.startQuery(context, (_p, r) => added.push(r), controller),
+  ];
+  Assert.ok(
+    await provider.isActive(context, controller),
+    "Active while the embeddings are within the time limit"
+  );
+  pending[0].onSlowEmbedding();
+  Assert.ok(
+    !(await provider.isActive(context, controller)),
+    "Inactive as soon as the limit is reached, before the embedding is done"
+  );
+  assertStops(1, "The stop is counted");
+  Assert.ok(
+    await provider.isActive(context, otherController),
+    "Other search sessions are not affected"
+  );
+  pending[1].onSlowEmbedding();
+  assertStops(1, "The stop is counted once per session");
+  pending.forEach(p => p.finish());
+  await Promise.all(queries);
+  Assert.equal(added.length, 2, "Results of the slow queries are still shown");
+
+  provider.onSearchSessionEnd(context, controller);
+  Assert.ok(
+    await provider.isActive(context, controller),
+    "Active again in the next search session"
+  );
+
+  info("The session ends before its embedding reaches the limit.");
+  pending = [];
+  queries = [provider.startQuery(context, () => {}, controller)];
+  provider.onSearchSessionEnd(context, controller);
+  queries.push(provider.startQuery(context, () => {}, controller));
+  pending[0].onSlowEmbedding();
+  Assert.ok(
+    await provider.isActive(context, controller),
+    "The next search session is not stopped"
+  );
+  assertStops(1, "A stop is not counted for an ended session");
+  pending.forEach(p => p.finish());
+  await Promise.all(queries);
+
+  inferStub.restore();
+  canUseStub.restore();
+});
+
 add_task(async function test_semantic_distance_telemetry() {
   const provider = new UrlbarProviderSemanticHistorySearch();
   const queryContext = createContext("distance test", { isPrivate: false });
