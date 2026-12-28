@@ -2,7 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { BackupResource } from "moz-src:///browser/components/backup/resources/BackupResource.sys.mjs";
+import {
+  BackupResource,
+  bytesToFuzzyKilobytes,
+} from "moz-src:///browser/components/backup/resources/BackupResource.sys.mjs";
 
 /**
  * Backup for addons and extensions files and data.
@@ -28,9 +31,37 @@ export class AddonsBackupResource extends BackupResource {
       "extension-preferences.json",
       "addonStartup.json.lz4",
       "browser-extension-data",
-      "extension-store-permissions",
     ];
     await BackupResource.copyFiles(profilePath, stagingPath, toCopy);
+
+    // The permissions store is a live SQLite database, so back it up through
+    // copySqliteDatabases rather than copying its files. A leftover rkv
+    // data.safe.bin is a plain file; it is migrated on first open after restore.
+    let permissionsPath = PathUtils.join(
+      profilePath,
+      "extension-store-permissions"
+    );
+    let stagingPermissionsPath = PathUtils.join(
+      stagingPath,
+      "extension-store-permissions"
+    );
+    await IOUtils.makeDirectory(stagingPermissionsPath);
+    // The migration can delete data.safe.bin at any time.
+    try {
+      await IOUtils.copy(
+        PathUtils.join(permissionsPath, "data.safe.bin"),
+        PathUtils.join(stagingPermissionsPath, "data.safe.bin")
+      );
+    } catch (e) {
+      if (e.name != "NotFoundError") {
+        throw e;
+      }
+    }
+    await BackupResource.copySqliteDatabases(
+      permissionsPath,
+      stagingPermissionsPath,
+      ["kvstore.sqlite"]
+    );
 
     // Backup only the XPIs in the extensions directory.
     let xpiFiles = [];
@@ -105,18 +136,30 @@ export class AddonsBackupResource extends BackupResource {
     }
     Glean.browserBackup.extensionsJsonSize.set(extensionsJsonSize);
 
-    // Report the size of permissions store data, if present.
-    let extensionStorePermissionsDataPath = PathUtils.join(
+    // Report the size of permissions store data, if present: the database, and
+    // a legacy file that hasn't been migrated yet.
+    let extensionStorePermissionsPath = PathUtils.join(
       profilePath,
-      "extension-store-permissions",
-      "data.safe.bin"
+      "extension-store-permissions"
     );
-    let extensionStorePermissionsDataSize = await BackupResource.getFileSize(
-      extensionStorePermissionsDataPath
-    );
-    if (Number.isInteger(extensionStorePermissionsDataSize)) {
+    let extensionStorePermissionsBytes = null;
+    for (let fileName of ["kvstore.sqlite", "data.safe.bin"]) {
+      try {
+        let { size } = await IOUtils.stat(
+          PathUtils.join(extensionStorePermissionsPath, fileName)
+        );
+        extensionStorePermissionsBytes =
+          (extensionStorePermissionsBytes ?? 0) + size;
+      } catch (e) {
+        // The migration can delete data.safe.bin at any time.
+        if (e.name != "NotFoundError") {
+          throw e;
+        }
+      }
+    }
+    if (extensionStorePermissionsBytes !== null) {
       Glean.browserBackup.extensionStorePermissionsDataSize.set(
-        extensionStorePermissionsDataSize
+        bytesToFuzzyKilobytes(extensionStorePermissionsBytes)
       );
     }
 
