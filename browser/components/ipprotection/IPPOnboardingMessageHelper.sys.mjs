@@ -17,6 +17,8 @@ const ONBOARDING_MESSAGE_MASK_PREF =
   "browser.ipProtection.onboardingMessageMask";
 const AUTOSTART_PREF = "browser.ipProtection.autoStartEnabled";
 const PERM_NAME = "ipp-vpn";
+const HAS_USED_SITE_INCLUSIONS_PREF =
+  "browser.ipProtection.hasUsedSiteInclusions";
 
 /**
  * This class handles in-panel continuous onboarding messages, including setting
@@ -34,7 +36,18 @@ class IPPOnboardingMessageHelper {
     let savedSites = Services.perms.getAllByTypes([PERM_NAME]);
     if (savedSites.length) {
       this.setOnboardingFlag(ONBOARDING_PREF_FLAGS.EVER_USED_SITE_EXCEPTIONS);
-    } else {
+    }
+    if (
+      savedSites.some(
+        perm => perm.capability === Ci.nsIPermissionManager.ALLOW_ACTION
+      )
+    ) {
+      Services.prefs.setBoolPref(HAS_USED_SITE_INCLUSIONS_PREF, true);
+    }
+    if (
+      !savedSites.length ||
+      !Services.prefs.getBoolPref(HAS_USED_SITE_INCLUSIONS_PREF, false)
+    ) {
       Services.obs.addObserver(this, "perm-changed");
       this.#observingPermChanges = true;
     }
@@ -83,12 +96,17 @@ class IPPOnboardingMessageHelper {
       return;
     }
     let permission = subject.QueryInterface(Ci.nsIPermission);
-    if (
-      topic === "perm-changed" &&
-      permission.type === PERM_NAME &&
-      data === "added"
-    ) {
+    if (topic !== "perm-changed" || permission.type !== PERM_NAME) {
+      return;
+    }
+    if (data === "added") {
       this.setOnboardingFlag(ONBOARDING_PREF_FLAGS.EVER_USED_SITE_EXCEPTIONS);
+    }
+    if (
+      (data === "added" || data === "changed") &&
+      permission.capability === Ci.nsIPermissionManager.ALLOW_ACTION
+    ) {
+      Services.prefs.setBoolPref(HAS_USED_SITE_INCLUSIONS_PREF, true);
     }
   }
 

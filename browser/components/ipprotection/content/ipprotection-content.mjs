@@ -45,6 +45,11 @@ const PROMO_END_DATE = new Date(2027, 0, 31);
 
 /**
  * Custom element that implements a message bar and status card for IP protection.
+ *
+ * ASRouter menu messages are appended as children and placed with the "top",
+ * "above-bandwidth" or "below-bandwidth" slots. The
+ * "IPProtection:MessageSlotsAvailable" event is dispatched whenever these
+ * slots start being rendered.
  */
 export default class IPProtectionContentElement extends MozLitElement {
   static queries = {
@@ -75,6 +80,7 @@ export default class IPProtectionContentElement extends MozLitElement {
   };
 
   #prevBandwidthWarning = false;
+  #hadMessageSlots = false;
 
   constructor() {
     super();
@@ -306,6 +312,17 @@ export default class IPProtectionContentElement extends MozLitElement {
       this._messageDismissed = false;
     }
     this.#prevBandwidthWarning = !!this.state.bandwidthWarning;
+
+    const hasMessageSlots = !!this.shadowRoot.querySelector("slot");
+    if (hasMessageSlots && !this.#hadMessageSlots) {
+      this.dispatchEvent(
+        new CustomEvent("IPProtection:MessageSlotsAvailable", {
+          bubbles: true,
+          composed: true,
+        })
+      );
+    }
+    this.#hadMessageSlots = hasMessageSlots;
   }
 
   handleLocationButtonClick(e) {
@@ -826,20 +843,27 @@ export default class IPProtectionContentElement extends MozLitElement {
 
     if (this.state.isSiteInclusionsEnabled) {
       return html`
+        <slot name="top"></slot>
         ${topMessageBar} ${this.statusCardTemplate()}
         ${this.locationSelectionButtonTemplate()}
         <div class="vpn-bottom-content">
-          ${bottomMessageBar} ${this.autoStartPromptTemplate()}
-          ${this.bandwidthUsageTemplate()} ${this.siteInclusionPromptTemplate()}
+          ${bottomMessageBar}
+          <slot name="above-bandwidth"></slot>
+          ${this.autoStartPromptTemplate()} ${this.bandwidthUsageTemplate()}
+          <slot name="below-bandwidth"></slot>
+          ${this.siteInclusionPromptTemplate()}
           ${this.siteRulesSettingsLinkTemplate()} ${this.footerTemplate()}
         </div>
       `;
     }
 
     return html`
+      <slot name="top"></slot>
       ${topMessageBar} ${this.statusCardTemplate()}
       ${this.locationSelectionButtonTemplate()} ${bottomMessageBar}
+      <slot name="above-bandwidth"></slot>
       ${this.autoStartPromptTemplate()} ${this.bandwidthUsageTemplate()}
+      <slot name="below-bandwidth"></slot>
       ${this.exclusionToggleTemplate()}
       <div class="vpn-bottom-content">${this.footerTemplate()}</div>
     `;

@@ -94,6 +94,13 @@
         "string_id": {
           "description": "Id of localized string to be rendered.",
           "type": "string"
+        },
+        "args": {
+          "description": "Optional Fluent variables passed when formatting the string.",
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number"]
+          }
         }
       },
       "required": ["string_id"]

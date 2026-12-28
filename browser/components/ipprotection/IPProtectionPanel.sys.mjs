@@ -26,6 +26,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///toolkit/components/ipprotection/IPPProxyManager.sys.mjs",
   IPPProxyStates:
     "moz-src:///toolkit/components/ipprotection/IPPProxyManager.sys.mjs",
+  MenuMessage: "resource:///modules/asrouter/MenuMessage.sys.mjs",
   IPPUsageHelper:
     "moz-src:///browser/components/ipprotection/IPPUsageHelper.sys.mjs",
   UsageStates:
@@ -1135,6 +1136,10 @@ export class IPProtectionPanel {
       "IPProtection:DismissLocationMessageBar",
       this.handleEvent
     );
+    doc.addEventListener(
+      "IPProtection:MessageSlotsAvailable",
+      this.handleEvent
+    );
   }
 
   #removePanelListeners(doc) {
@@ -1174,6 +1179,10 @@ export class IPProtectionPanel {
     );
     doc.removeEventListener(
       "IPProtection:DismissLocationMessageBar",
+      this.handleEvent
+    );
+    doc.removeEventListener(
+      "IPProtection:MessageSlotsAvailable",
       this.handleEvent
     );
   }
@@ -1635,6 +1644,11 @@ export class IPProtectionPanel {
       this.setState({ autoStartPrompt: null });
     } else if (event.type == "IPProtection:DismissLocationMessageBar") {
       this.#hideLocationMessageBar();
+    } else if (event.type == "IPProtection:MessageSlotsAvailable") {
+      lazy.MenuMessage.sendMenuOpenedTrigger(
+        this.gBrowser.selectedBrowser,
+        lazy.MenuMessage.SOURCES.IPPROTECTION_PANEL
+      );
     } else if (event.type == "IPProtection:ClickUpgrade") {
       // Let the service know that we tried upgrading at least once
       this.initiatedUpgrade = true;

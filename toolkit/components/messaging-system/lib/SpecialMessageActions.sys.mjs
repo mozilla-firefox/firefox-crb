@@ -431,6 +431,8 @@ export const SpecialMessageActions = {
       "browser.smartwindow.memories.generateFromHistory",
       "browser.crashReports.unsubmittedCheck.autoSubmit2",
       "browser.dataFeatureRecommendations.enabled",
+      "browser.ipProtection.autoStartEnabled",
+      "browser.ipProtection.autoStartPromptAccepted",
       "browser.ipProtection.bandwidth.enabled",
       "browser.ipProtection.blockIPProtectionCallouts",
       "browser.ipProtection.enabled",

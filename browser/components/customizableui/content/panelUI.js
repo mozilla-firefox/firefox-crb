@@ -351,13 +351,10 @@ const PanelUI = {
         return;
       }
 
-      if (ASRouter.initialized) {
-        await ASRouter.sendTriggerMessage({
-          browser: gBrowser.selectedBrowser,
-          id: "menuOpened",
-          context: { source: MenuMessage.SOURCES.APP_MENU },
-        });
-      }
+      await MenuMessage.sendMenuOpenedTrigger(
+        gBrowser.selectedBrowser,
+        MenuMessage.SOURCES.APP_MENU
+      );
 
       let domEvent = null;
       if (aEvent && aEvent.type != "command") {
@@ -804,13 +801,7 @@ const PanelUI = {
         MenuMessage.SHOWING_SET_TO_DEFAULT_MENU_MESSAGE_ATTR
       );
     if (messageId) {
-      MenuMessage.recordMenuMessageTelemetry(
-        "IMPRESSION",
-        MenuMessage.SOURCES.APP_MENU,
-        messageId
-      );
-      let message = ASRouter.getMessageById(messageId);
-      ASRouter.addImpression(message);
+      MenuMessage.recordImpression(document, MenuMessage.SOURCES.APP_MENU);
     }
     updateZoomUI(gBrowser.selectedBrowser);
   },

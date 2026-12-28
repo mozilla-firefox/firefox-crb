@@ -55,6 +55,8 @@ prefs = [
 # bucket this test reads is undefined.
 skip-if = ["enterprise"]
 
+["browser_ipprotection_menu_message.js"]
+
 ["browser_ipprotection_message_bar.js"]
 
 ["browser_ipprotection_network_error.js"]

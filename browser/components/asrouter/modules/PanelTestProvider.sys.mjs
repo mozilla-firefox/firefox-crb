@@ -1853,6 +1853,183 @@ const MESSAGES = () => [
     },
   },
   {
+    weight: 100,
+    priority: 1,
+    id: "MENU_MESSAGE_IPPROTECTION_DEFAULT_SUCCESS",
+    testingTriggerContext: "ipprotection_panel",
+    template: "menu_message",
+    content: {
+      layout: "message-bar",
+      messageBarType: "success",
+      messageType: "ipprotection_panel",
+      panelSlot: "above-bandwidth",
+      expiresAfterSeconds: 300,
+      keepUntilHigherPriority: true,
+      reshowUntilDismissed: true,
+      countFirstImpressionOnly: true,
+      primaryText: {
+        string_id: "ipprotection-message-default-browser-confirmation-heading",
+        args: { additionalLocationsCount: 20 },
+      },
+      secondaryText: {
+        string_id: "ipprotection-message-default-browser-confirmation-message",
+      },
+      closeAction: {
+        type: "BLOCK_MESSAGE",
+        data: {
+          id: "MENU_MESSAGE_IPPROTECTION_DEFAULT_SUCCESS",
+        },
+      },
+    },
+    targeting:
+      "'browser.ipProtection.enabled'|preferenceValue == true && 'browser.ipProtection.hasUpgraded'|preferenceValue == false && source == 'ipprotection_panel' && isDefaultBrowser && hasAttemptedSetDefault && !hasActiveEnterprisePolicies",
+    trigger: {
+      id: "menuOpened",
+    },
+    groups: ["ipprotection-panel"],
+    skip_in_tests: "it's covered by browser_asrouter_menu_messages.js",
+    provider: "onboarding",
+  },
+  {
+    weight: 100,
+    id: "MENU_MESSAGE_IPPROTECTION_AUTOSTART_PROMO",
+    testingTriggerContext: "ipprotection_panel",
+    template: "menu_message",
+    content: {
+      layout: "column",
+      messageType: "ipprotection_panel",
+      panelSlot: "above-bandwidth",
+      keepPanelOpenOnPrimaryAction: true,
+      keepUntilHigherPriority: true,
+      reshowUntilDismissed: true,
+      countFirstImpressionOnly: true,
+      primaryText: {
+        string_id: "ip-protection-auto-on-promo-heading",
+      },
+      secondaryText: {
+        string_id: "ip-protection-auto-on-promo-message",
+      },
+      primaryActionText: {
+        string_id: "ip-protection-auto-on-promo-button",
+      },
+      primaryButtonType: "default",
+      primaryButtonSize: "small",
+      primaryAction: {
+        type: "MULTI_ACTION",
+        data: {
+          actions: [
+            {
+              type: "SET_PREF",
+              data: {
+                pref: {
+                  name: "browser.ipProtection.autoStartEnabled",
+                  value: true,
+                },
+              },
+            },
+            {
+              type: "SET_PREF",
+              data: {
+                pref: {
+                  name: "browser.ipProtection.autoStartPromptAccepted",
+                  value: true,
+                },
+              },
+            },
+          ],
+        },
+      },
+      closeAction: {
+        type: "BLOCK_MESSAGE",
+        data: {
+          id: "MENU_MESSAGE_IPPROTECTION_AUTOSTART_PROMO",
+        },
+      },
+    },
+    targeting:
+      "'browser.ipProtection.enabled'|preferenceValue == true && 'browser.ipProtection.features.autoStart'|preferenceValue == true && 'browser.ipProtection.autoStartEnabled'|preferenceValue == false && source == 'ipprotection_panel' && !hasActiveEnterprisePolicies",
+    trigger: {
+      id: "menuOpened",
+    },
+    groups: ["ipprotection-panel"],
+    skip_in_tests: "it's covered by browser_asrouter_menu_messages.js",
+    provider: "onboarding",
+  },
+  {
+    weight: 100,
+    priority: 1,
+    id: "MENU_MESSAGE_IPPROTECTION_AUTOSTART_SUCCESS",
+    testingTriggerContext: "ipprotection_panel",
+    template: "menu_message",
+    content: {
+      layout: "column",
+      messageType: "ipprotection_panel",
+      panelSlot: "above-bandwidth",
+      keepUntilHigherPriority: true,
+      countFirstImpressionOnly: true,
+      primaryText: {
+        string_id: "ip-protection-auto-on-promo-success-heading",
+      },
+      secondaryText: {
+        string_id: "ip-protection-auto-on-promo-success-message",
+      },
+      closeAction: {
+        type: "BLOCK_MESSAGE",
+        data: {
+          id: "MENU_MESSAGE_IPPROTECTION_AUTOSTART_SUCCESS",
+        },
+      },
+    },
+    targeting:
+      "'browser.ipProtection.enabled'|preferenceValue == true && 'browser.ipProtection.features.autoStart'|preferenceValue == true && 'browser.ipProtection.autoStartPromptAccepted'|preferenceValue == true && (source == 'ipprotection_panel' || !source) && !hasActiveEnterprisePolicies",
+    triggers: [
+      {
+        id: "menuOpened",
+      },
+      {
+        id: "preferenceObserver",
+        params: ["browser.ipProtection.autoStartPromptAccepted"],
+      },
+    ],
+    groups: ["ipprotection-panel"],
+    skip_in_tests: "it's covered by browser_asrouter_menu_messages.js",
+    provider: "onboarding",
+  },
+  {
+    weight: 100,
+    id: "MENU_MESSAGE_IPPROTECTION_SITE_INCLUSION_PROMO",
+    testingTriggerContext: "ipprotection_panel",
+    template: "menu_message",
+    content: {
+      layout: "column",
+      messageType: "ipprotection_panel",
+      panelSlot: "below-bandwidth",
+      keepUntilHigherPriority: true,
+      reshowUntilDismissed: true,
+      countFirstImpressionOnly: true,
+      primaryText: {
+        string_id: "ip-protection-site-inclusion-promo-heading",
+      },
+      secondaryText: {
+        string_id: "ip-protection-site-inclusion-promo-message",
+      },
+      closeAction: {
+        type: "BLOCK_MESSAGE",
+        data: {
+          id: "MENU_MESSAGE_IPPROTECTION_SITE_INCLUSION_PROMO",
+        },
+      },
+    },
+    targeting:
+      "'browser.ipProtection.enabled'|preferenceValue == true && 'browser.ipProtection.hasUsedSiteInclusions'|preferenceValue == false && source == 'ipprotection_panel' && !hasActiveEnterprisePolicies",
+    trigger: {
+      id: "menuOpened",
+    },
+    groups: ["ipprotection-panel"],
+    skip_in_tests: "it's covered by browser_asrouter_menu_messages.js",
+    provider: "onboarding",
+  },
+  {
     id: "FXA_ACCOUNTS_PXIMENU_ROW_LAYOUT",
     template: "menu_message",
     content: {
