@@ -167,7 +167,8 @@ export var XPCOMUtils = {
    *        This is the default value of the pref, before applying aTransform.
    * @param {Function} aOnUpdate
    *        A function to call upon update. Receives as arguments
-   *         `(aPreference, previousValue, newValue)`
+   *         `(aPreference, previousValue, newValue)`.
+   *        Not called until the property has been accessed.
    * @param {Function} aTransform
    *        An optional function to transform the value.  If provided,
    *        this function receives the new preference value as an argument
@@ -327,7 +328,8 @@ export var XPCOMUtils = {
    * a `{ service: "contract", iid?: nsIID }` object
    * (see XPCOMUtils.defineLazyServiceGetter), or
    * a `{ pref: "name", default?, onUpdate?, transform? }` object
-   * (see XPCOMUtils.defineLazyPreferenceGetter).
+   * (see XPCOMUtils.defineLazyPreferenceGetter), whose onUpdate is not called
+   * until the pref has been read.
    *
    * @param {ImportESModuleOptionsDictionary} [options]
    * When importing ESModules in devtools and worker contexts,

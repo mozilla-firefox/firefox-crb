@@ -13,7 +13,9 @@ structure to ensure consistency across all guides.
 ```{toctree}
 :maxdepth: 1
 
+add_live_prefs
 add_preview_strings
+change_pref_default
 upgrading_profile_data
 ```
 
