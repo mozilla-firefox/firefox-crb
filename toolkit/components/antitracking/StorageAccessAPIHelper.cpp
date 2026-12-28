@@ -675,16 +675,6 @@ StorageAccessAPIHelper::CompleteAllowAccessForOnChildProcess(
     ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason) {
   MOZ_ASSERT(aParentContext->IsInProcess());
 
-  // Let's inform the parent window and the other windows having the
-  // same tracking origin about the storage permission is granted
-  // if it is not a frame-only permission grant which does not propogate.
-  if (aReason != ContentBlockingNotifier::StorageAccessPermissionGrantedReason::
-                     eStorageAccessAPI ||
-      !StaticPrefs::dom_storage_access_frame_only()) {
-    StorageAccessAPIHelper::UpdateAllowAccessOnCurrentProcess(aParentContext,
-                                                              aTrackingOrigin);
-  }
-
   // Let's inform the parent window.
   nsCOMPtr<nsPIDOMWindowInner> parentInner =
       AntiTrackingUtils::GetInnerWindow(aParentContext);
@@ -1145,59 +1135,6 @@ StorageAccessAPIHelper::RequestStorageAccessAsyncHelper(
       principal, aBrowsingContext, aNotifier, performPermissionGrant);
 }
 
-// There are two methods to handle permission update:
-// 1. UpdateAllowAccessOnCurrentProcess
-// 2. UpdateAllowAccessOnParentProcess
-//
-// In general, UpdateAllowAccessOnCurrentProcess is used to propagate storage
-// permission to same-origin frames in the same tab.
-// UpdateAllowAccessOnParentProcess is used to propagate storage permission to
-// same-origin frames in the same agent cluster.
-//
-// However, there is an exception in fission mode. When the heuristic is
-// triggered by a first-party window, for instance, a first-party script calls
-// window.open(tracker), we can't update 3rd-party frames's storage permission
-// in the child process that triggers the permission update because the
-// first-party and the 3rd-party are not in the same process. In this case, we
-// should update the storage permission in UpdateAllowAccessOnParentProcess.
-
-// This function is used to update permission to all in-process windows, so it
-// can be called either from the parent or the child.
-/* static */
-void StorageAccessAPIHelper::UpdateAllowAccessOnCurrentProcess(
-    BrowsingContext* aParentContext, const nsACString& aTrackingOrigin) {
-  MOZ_ASSERT(aParentContext && aParentContext->IsInProcess());
-
-  bool useRemoteSubframes;
-  aParentContext->GetUseRemoteSubframes(&useRemoteSubframes);
-
-  if (useRemoteSubframes && aParentContext->IsTopContent()) {
-    // If we are a first-party and we are in fission mode, bail out early
-    // because we can't do anything here.
-    return;
-  }
-
-  BrowsingContext* top = aParentContext->Top();
-
-  // Propagate the storage permission to same-origin frames in the same tab.
-  top->PreOrderWalk([&](BrowsingContext* aContext) {
-    // Only check browsing contexts that are in-process.
-    if (aContext->IsInProcess()) {
-      nsAutoCString origin;
-      (void)AntiTrackingUtils::GetPrincipalAndTrackingOrigin(aContext, nullptr,
-                                                             origin);
-
-      if (aTrackingOrigin == origin) {
-        nsCOMPtr<nsPIDOMWindowInner> inner =
-            AntiTrackingUtils::GetInnerWindow(aContext);
-        if (inner) {
-          inner->SaveStorageAccessPermissionGranted();
-        }
-      }
-    }
-  });
-}
-
 /* static */
 void StorageAccessAPIHelper::UpdateAllowAccessOnParentProcess(
     BrowsingContext* aParentContext, const nsACString& aTrackingOrigin) {
@@ -1211,22 +1148,7 @@ void StorageAccessAPIHelper::UpdateAllowAccessOnParentProcess(
   // Propagate the storage permission to same-origin frames in the same
   // agent-cluster.
   for (const auto& topContext : aParentContext->Group()->Toplevels()) {
-    if (topContext == aParentContext->Top()) {
-      // In non-fission mode, storage permission is stored in the top-level,
-      // don't need to propagate it to tracker frames.
-      bool useRemoteSubframes;
-      aParentContext->GetUseRemoteSubframes(&useRemoteSubframes);
-      if (!useRemoteSubframes) {
-        continue;
-      }
-      // If parent context is third-party, we already propagate permission
-      // in the child process, skip propagating here.
-      RefPtr<dom::WindowContext> ctx =
-          aParentContext->GetCurrentWindowContext();
-      if (ctx && ctx->GetIsThirdPartyWindow()) {
-        continue;
-      }
-    } else {
+    if (topContext != aParentContext->Top()) {
       nsCOMPtr<nsIPrincipal> principal =
           AntiTrackingUtils::GetPrincipal(topContext);
       if (!principal) {
