@@ -209,7 +209,8 @@ StorageAccessAPIHelper::AllowAccessForHelper(
 
   // Make sure storage access isn't disabled
   if (!aParentContext->IsTopContent() &&
-      Document::StorageAccessSandboxed(aParentContext->GetSandboxFlags())) {
+      AntiTrackingUtils::StorageAccessSandboxed(
+          aParentContext->GetSandboxFlags())) {
     LOG(("Our document is sandboxed"));
     return StorageAccessPermissionGrantPromise::CreateAndReject(false,
                                                                 __func__);
@@ -1042,7 +1043,8 @@ Maybe<bool> StorageAccessAPIHelper::CheckCallingContextDecidesStorageAccessAPI(
   }
 
   if (aRequestingStorageAccess) {
-    if (aDocument->StorageAccessSandboxed()) {
+    if (AntiTrackingUtils::StorageAccessSandboxed(
+            aDocument->GetSandboxFlags())) {
       nsContentUtils::ReportToConsole(nsIScriptError::errorFlag,
                                       nsLiteralCString("requestStorageAccess"),
                                       aDocument, PropertiesFile::DOM_PROPERTIES,
@@ -1090,7 +1092,7 @@ Maybe<bool>
 StorageAccessAPIHelper::CheckExistingPermissionDecidesStorageAccessAPI(
     dom::Document* aDocument, bool aRequestingStorageAccess) {
   MOZ_ASSERT(aDocument);
-  if (aDocument->StorageAccessSandboxed()) {
+  if (AntiTrackingUtils::StorageAccessSandboxed(aDocument->GetSandboxFlags())) {
     if (aRequestingStorageAccess) {
       nsContentUtils::ReportToConsole(nsIScriptError::errorFlag,
                                       nsLiteralCString("requestStorageAccess"),
