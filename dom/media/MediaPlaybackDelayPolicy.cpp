@@ -127,12 +127,6 @@ ResumeDelayedPlaybackAgent::ResumePlayDelegate::WindowVolumeChanged(
 }
 
 NS_IMETHODIMP
-ResumeDelayedPlaybackAgent::ResumePlayDelegate::WindowAudioCaptureChanged(
-    bool aCapture) {
-  return NS_OK;
-}
-
-NS_IMETHODIMP
 ResumeDelayedPlaybackAgent::ResumePlayDelegate::WindowSuspendChanged(
     SuspendTypes aSuspend) {
   if (aSuspend == nsISuspendedTypes::NONE_SUSPENDED) {

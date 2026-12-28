@@ -543,7 +543,6 @@ void AudioDestinationNode::CreateAndStartAudioChannelAgent() {
 AudioDestinationNode::~AudioDestinationNode() {
   MOZ_ASSERT(!mAudioChannelAgent);
   MOZ_ASSERT(!mWakeLock);
-  MOZ_ASSERT(!mCaptureTrackPort);
 }
 
 size_t AudioDestinationNode::SizeOfExcludingThis(
@@ -589,9 +588,6 @@ void AudioDestinationNode::DestroyAudioChannelAgentIfExists() {
   if (mAudioChannelAgent) {
     mAudioChannelAgent->NotifyStoppedPlaying();
     mAudioChannelAgent = nullptr;
-    if (IsCapturingAudio()) {
-      StopAudioCapturingTrack();
-    }
   }
 }
 
@@ -744,47 +740,6 @@ AudioDestinationNode::WindowSuspendChanged(nsSuspendedTypes aSuspend) {
   mTrack->SetDisabledTrackMode(disabledMode);
   UpdateFinalAudibleStateIfNeeded(AudibleChangedReasons::ePauseStateChanged);
   return NS_OK;
-}
-
-NS_IMETHODIMP
-AudioDestinationNode::WindowAudioCaptureChanged(bool aCapture) {
-  MOZ_ASSERT(mAudioChannelAgent);
-  if (!mTrack) {
-    return NS_OK;
-  }
-
-  if (!GetOwnerWindow()) {
-    return NS_OK;
-  }
-
-  if (aCapture == IsCapturingAudio()) {
-    return NS_OK;
-  }
-
-  if (aCapture) {
-    StartAudioCapturingTrack();
-  } else {
-    StopAudioCapturingTrack();
-  }
-
-  return NS_OK;
-}
-
-bool AudioDestinationNode::IsCapturingAudio() const {
-  return mCaptureTrackPort != nullptr;
-}
-
-void AudioDestinationNode::StartAudioCapturingTrack() {
-  MOZ_ASSERT(!IsCapturingAudio());
-  nsGlobalWindowInner* window = Context()->GetOwnerWindow();
-  uint64_t id = window->WindowID();
-  mCaptureTrackPort = mTrack->Graph()->ConnectToCaptureTrack(id, mTrack);
-}
-
-void AudioDestinationNode::StopAudioCapturingTrack() {
-  MOZ_ASSERT(IsCapturingAudio());
-  mCaptureTrackPort->Destroy();
-  mCaptureTrackPort = nullptr;
 }
 
 void AudioDestinationNode::CreateAudioWakeLockIfNeeded() {

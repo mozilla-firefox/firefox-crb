@@ -61,7 +61,6 @@ class MediaDecoder;
 class MediaInputPort;
 class MediaTrack;
 class MediaTrackGraph;
-class MediaStreamWindowCapturer;
 struct SharedDummyTrack;
 class VideoFrameContainer;
 class VideoOutput;
@@ -1386,9 +1385,6 @@ class HTMLMediaElement : public nsGenericHTMLElement,
   // state.
   void UpdateReadyStateInternal();
 
-  // Create or destroy the captured stream.
-  void AudioCaptureTrackChange(bool aCapture);
-
   // If the network state is empty and then we would trigger DoLoad().
   void MaybeDoLoad();
 
@@ -1543,10 +1539,6 @@ class HTMLMediaElement : public nsGenericHTMLElement,
   // ends playback synchronously by manipulating mSrcStream or its tracks,
   // e.g., through MediaStream.removeTrack(), or MediaStreamTrack.stop().
   bool mSrcStreamReportPlaybackEnded = false;
-
-  // Holds a reference to the stream connecting this stream to the window
-  // capture sink.
-  RefPtr<MediaStreamWindowCapturer> mStreamWindowCapturer;
 
   // Holds references to the DOM wrappers for the MediaStreams that we're
   // writing to.

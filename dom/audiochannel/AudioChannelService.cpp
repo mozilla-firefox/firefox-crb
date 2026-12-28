@@ -217,7 +217,6 @@ AudioPlaybackConfig AudioChannelService::GetMediaConfig(
     if (winData) {
       config.mVolume *= winData->mConfig.mVolume;
       config.mMuted = config.mMuted || winData->mConfig.mMuted;
-      config.mCapturedAudio = winData->mIsAudioCaptured;
     }
 
     config.mMuted = config.mMuted || window->GetAudioMuted();
@@ -324,41 +323,6 @@ void AudioChannelService::RefreshAgentsSuspend(nsPIDOMWindowOuter* aWindow,
   RefreshAgents(aWindow, [aSuspend](AudioChannelAgent* agent) {
     agent->WindowSuspendChanged(aSuspend);
   });
-}
-
-void AudioChannelService::SetWindowAudioCaptured(nsPIDOMWindowOuter* aWindow,
-                                                 uint64_t aInnerWindowID,
-                                                 bool aCapture) {
-  MOZ_ASSERT(NS_IsMainThread());
-  MOZ_ASSERT(aWindow);
-
-  MOZ_LOG(GetAudioChannelLog(), LogLevel::Debug,
-          ("AudioChannelService, SetWindowAudioCaptured, window = %p, "
-           "aCapture = %d\n",
-           aWindow, aCapture));
-
-  nsCOMPtr<nsPIDOMWindowOuter> topWindow = aWindow->GetInProcessScriptableTop();
-  if (!topWindow) {
-    return;
-  }
-
-  AudioChannelWindow* winData = GetWindowData(topWindow->WindowID());
-
-  // This can happen, but only during shutdown, because the the outer window
-  // changes ScriptableTop, so that its ID is different.
-  // In this case either we are capturing, and it's too late because the window
-  // has been closed anyways, or we are un-capturing, and everything has already
-  // been cleaned up by the HTMLMediaElements or the AudioContexts.
-  if (!winData) {
-    return;
-  }
-
-  if (aCapture != winData->mIsAudioCaptured) {
-    winData->mIsAudioCaptured = aCapture;
-    for (AudioChannelAgent* agent : winData->mAgents.ForwardRange()) {
-      agent->WindowAudioCaptureChanged(aInnerWindowID, aCapture);
-    }
-  }
 }
 
 AudioChannelService::AudioChannelWindow*

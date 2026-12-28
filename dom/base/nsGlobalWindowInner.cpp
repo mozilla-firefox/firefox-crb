@@ -3222,13 +3222,6 @@ bool nsPIDOMWindowInner::IsFullyActive() const {
   return GetBrowsingContext()->AncestorsAreCurrent();
 }
 
-void nsPIDOMWindowInner::SetAudioCapture(bool aCapture) {
-  RefPtr<AudioChannelService> service = AudioChannelService::GetOrCreate();
-  if (service) {
-    service->SetWindowAudioCaptured(GetOuterWindow(), mWindowID, aCapture);
-  }
-}
-
 void nsGlobalWindowInner::SetActiveLoadingState(bool aIsLoading) {
   MOZ_LOG(
       gTimeoutLog, mozilla::LogLevel::Debug,

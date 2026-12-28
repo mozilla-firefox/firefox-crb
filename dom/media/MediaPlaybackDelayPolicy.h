@@ -57,7 +57,6 @@ class ResumeDelayedPlaybackAgent {
     void Clear();
 
     NS_IMETHODIMP WindowVolumeChanged(float aVolume, bool aMuted) override;
-    NS_IMETHODIMP WindowAudioCaptureChanged(bool aCapture) override;
     NS_IMETHODIMP WindowSuspendChanged(SuspendTypes aSuspend) override;
 
    private:
