@@ -11,6 +11,31 @@ $tags:
   - 'Firefox :: Migration'
 
 browser.migration:
+  default_search_engine:
+    type: event
+    description: >
+      Recorded when an import from a Chromium-based browser starts, with the
+      default search engine of the imported profile.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=TODO
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=TODO
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - nbaumgardner@mozilla.com
+    expires: never
+    extra_keys:
+      migrator_key:
+        description: The key of the migrator, e.g. "chrome".
+        type: string
+      name:
+        description: >
+          The name of the engine if it's one that the browser ships with,
+          "other" if it was added by the user or a site, or "unknown" if the
+          profile doesn't store one or it can't be read.
+        type: string
+
   matched_extensions:
     type: string_list
     description: >

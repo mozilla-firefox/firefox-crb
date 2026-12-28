@@ -51,6 +51,8 @@ run-if = [
   "os == 'win'",
 ]
 
+["test_Chrome_default_search_engine.js"]
+
 ["test_Chrome_extensions.js"]
 
 ["test_Chrome_formdata.js"]

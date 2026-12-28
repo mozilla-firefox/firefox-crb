@@ -351,6 +351,72 @@ export class ChromeProfileMigrator extends MigratorBase {
     return [];
   }
 
+  /**
+   * Returns the name of a profile's default search engine.
+   *
+   * @param {object} [aProfile]
+   *   The profile, whose `id` is its directory name. Leave out for browsers
+   *   without profiles.
+   * @returns {Promise<string|null>}
+   *   The name, or null if it can't be read or the profile doesn't store one,
+   *   e.g. because the user never changed the default.
+   */
+  async getDefaultSearchEngineName(aProfile) {
+    let engine = await this.#getDefaultSearchEngine(aProfile);
+    return engine?.short_name ?? null;
+  }
+
+  async migrate(aItems, aStartup, aProfile, aProgressCallback) {
+    await this.#recordDefaultSearchEngine(aProfile).catch(console.error);
+    return super.migrate(aItems, aStartup, aProfile, aProgressCallback);
+  }
+
+  async #recordDefaultSearchEngine(aProfile) {
+    let engine = await this.#getDefaultSearchEngine(aProfile);
+    let name = "unknown";
+    if (engine) {
+      // Engines the user added have no prepopulate_id. Their names are free
+      // text that may identify the user, so they aren't recorded.
+      name = engine.prepopulate_id > 0 ? engine.short_name : "other";
+    }
+    Glean.browserMigration.defaultSearchEngine.record({
+      migrator_key: this.constructor.key,
+      name,
+    });
+  }
+
+  async #getDefaultSearchEngine(aProfile) {
+    if (!(await this.hasPermissions())) {
+      return null;
+    }
+
+    let profileFolder = await this._getChromeUserDataPathIfExists();
+    if (!profileFolder) {
+      return null;
+    }
+    if (aProfile) {
+      profileFolder = PathUtils.join(profileFolder, aProfile.id);
+    }
+
+    // Chrome keeps this in "Secure Preferences" on Windows and macOS, and in
+    // "Preferences" on Linux.
+    for (let leafName of ["Secure Preferences", "Preferences"]) {
+      let path = PathUtils.join(profileFolder, leafName);
+      try {
+        let prefs = await IOUtils.readJSON(path);
+        let engine = prefs.default_search_provider_data?.template_url_data;
+        if (engine?.short_name) {
+          return engine;
+        }
+      } catch (ex) {
+        if (ex.name != "NotFoundError") {
+          console.error("Could not read", path, ex);
+        }
+      }
+    }
+    return null;
+  }
+
   async getLastUsedDate() {
     let chromeUserDataPath = await this._getChromeUserDataPathIfExists();
     if (!chromeUserDataPath) {
