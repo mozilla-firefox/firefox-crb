@@ -58,6 +58,8 @@ bitflags! {
         /// with the texture by a device pixel, the texture is drawn 1:1 from
         /// the snapped origin instead of being stretched to fit.
         const RASTERIZED_FOR_RECT = 1 << 6;
+        /// A non-protected P010 video with BT.2020 primaries and ST 2084 transfer.
+        const HDR10_VIDEO = 1 << 7;
     }
 }
 

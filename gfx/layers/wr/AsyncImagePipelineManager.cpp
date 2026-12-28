@@ -17,6 +17,9 @@
 #include "mozilla/layers/SharedSurfacesParent.h"
 #include "mozilla/layers/WebRenderImageHost.h"
 #include "mozilla/layers/WebRenderTextureHost.h"
+#ifdef XP_WIN
+#  include "mozilla/layers/TextureD3D11.h"
+#endif
 #include "mozilla/webrender/RenderTextureHost.h"
 #include "mozilla/webrender/RenderThread.h"
 #include "mozilla/webrender/WebRenderAPI.h"
@@ -269,6 +272,64 @@ void AsyncImagePipelineManager::UpdateAsyncImagePipeline(
   pipeline->Update(aScBounds, aRotation, aFilter, aMixBlendMode);
 }
 
+#ifdef XP_WIN
+static bool IsUnprotectedHDR10(TextureHost* aTexture) {
+  if (!aTexture || aTexture->GetFormat() != gfx::SurfaceFormat::P010) {
+    return false;
+  }
+  auto* dxgi = aTexture->AsDXGITextureHostD3D11();
+  return dxgi && !(dxgi->GetFlags() & TextureFlags::DRM_SOURCE) &&
+         dxgi->mDescriptor.colorSpace() == gfx::ColorSpace2::BT2020 &&
+         dxgi->mDescriptor.transferFunction() == gfx::TransferFunction::PQ;
+}
+
+static bool HasHDR10OverlayFailure(TextureHost* aTexture) {
+  if (gfx::gfxVars::WebRenderHdrCompositingFailed()) {
+    return true;
+  }
+  auto* wrTexture = aTexture->AsWebRenderTextureHost();
+  return wrTexture && wr::RenderThread::Get()->HasHDR10OverlayFailure(
+                          wrTexture->GetExternalImageKey());
+}
+#endif
+
+static bool IsSameVideoColor(TextureHost* aPrevious, TextureHost* aTexture) {
+#ifdef XP_WIN
+  if (aPrevious && aTexture->GetFormat() == gfx::SurfaceFormat::P010) {
+    auto* current = aTexture->AsDXGITextureHostD3D11();
+    auto* previous = aPrevious->AsDXGITextureHostD3D11();
+    if (current && previous) {
+      const auto& oldColor = previous->mDescriptor;
+      const auto& newColor = current->mDescriptor;
+      return oldColor.colorSpace() == newColor.colorSpace() &&
+             oldColor.colorRange() == newColor.colorRange() &&
+             oldColor.transferFunction() == newColor.transferFunction() &&
+             (previous->GetFlags() & TextureFlags::DRM_SOURCE) ==
+                 (current->GetFlags() & TextureFlags::DRM_SOURCE);
+    }
+  }
+#endif
+  return true;
+}
+
+// Once the overlay has failed, keep compositing in WebRender for the following
+// frames of the same video. Returns whether aFallback changed.
+static bool UpdateHDR10OverlayFallback(bool& aFallback, TextureHost* aPrevious,
+                                       TextureHost* aTexture) {
+#ifdef XP_WIN
+  const bool fallback = IsUnprotectedHDR10(aTexture) &&
+                        (HasHDR10OverlayFailure(aTexture) ||
+                         (IsSameVideoColor(aPrevious, aTexture) &&
+                          IsUnprotectedHDR10(aPrevious) &&
+                          (aFallback || HasHDR10OverlayFailure(aPrevious))));
+  const bool changed = aFallback != fallback;
+  aFallback = fallback;
+  return changed;
+#else
+  return false;
+#endif
+}
+
 Maybe<TextureHost::ResourceUpdateOp> AsyncImagePipelineManager::UpdateImageKeys(
     const wr::Epoch& aEpoch, const wr::PipelineId& aPipelineId,
     AsyncImagePipeline* aPipeline, TextureHost* aTexture,
@@ -278,6 +339,11 @@ Maybe<TextureHost::ResourceUpdateOp> AsyncImagePipelineManager::UpdateImageKeys(
   MOZ_ASSERT(aPipeline);
 
   if (aTexture == aPipeline->mCurrentTexture.get()) {
+    if (UpdateHDR10OverlayFallback(aPipeline->mHDR10OverlayFallback, aTexture,
+                                   aTexture)) {
+      aPipeline->mIsChanged = true;
+      SetWillGenerateFrame();
+    }
     // The texture has not changed, just reuse previous ImageKeys.
     aKeys = aPipeline->mKeys.Clone();
     return Nothing();
@@ -333,8 +399,11 @@ Maybe<TextureHost::ResourceUpdateOp> AsyncImagePipelineManager::UpdateImageKeys(
   }
   MOZ_ASSERT_IF(aPipeline->mVideoOverlayDisabled, videoOverlayDisabled);
 
+  aPipeline->mIsChanged |= UpdateHDR10OverlayFallback(
+      aPipeline->mHDR10OverlayFallback, previousTexture, aTexture);
+
   bool canUpdate =
-      !!previousTexture &&
+      !!previousTexture && IsSameVideoColor(previousTexture, aTexture) &&
       previousTexture->GetTextureHostType() == aTexture->GetTextureHostType() &&
       previousTexture->GetSize() == aTexture->GetSize() &&
       previousTexture->GetFormat() == aTexture->GetFormat() &&
@@ -556,7 +625,8 @@ void AsyncImagePipelineManager::ApplyAsyncImageForPipeline(
       Range<wr::ImageKey> range_keys(&keys[0], keys.Length());
       TextureHost::PushDisplayItemFlagSet flags;
       flags += TextureHost::PushDisplayItemFlag::PREFER_COMPOSITOR_SURFACE;
-      if (aPipeline->mVideoOverlayDisabled &&
+      if ((aPipeline->mVideoOverlayDisabled ||
+           aPipeline->mHDR10OverlayFallback) &&
           aPipeline->mDLBuilder.GetBackendType() !=
               WebRenderBackend::SOFTWARE) {
         flags +=

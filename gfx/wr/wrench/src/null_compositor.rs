@@ -72,7 +72,10 @@ impl Compositor for NullLayerCompositor {
         _size: DeviceIntSize,
         _is_opaque: bool,
         _needs_sync_commit: bool,
-    ) {}
+        _use_scrgb: bool,
+    ) -> webrender::SwapchainSurfaceCreationResult {
+        webrender::SwapchainSurfaceCreationResult::Sdr
+    }
 
     fn resize_swapchain(&mut self, _id: NativeSurfaceId, _size: DeviceIntSize) {}
 
@@ -84,6 +87,7 @@ impl Compositor for NullLayerCompositor {
         WindowProperties {
             is_opaque: true,
             enable_screenshot: false,
+            ..Default::default()
         }
     }
 }

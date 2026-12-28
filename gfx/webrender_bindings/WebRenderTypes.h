@@ -775,6 +775,10 @@ WrSpatialId RootScrollNode();
 WrSpaceAndClipChain RootScrollNodeWithChain();
 WrSpaceAndClipChain InvalidScrollNodeWithChain();
 
+// A frame the compositor needs after the current one. A later value takes
+// precedence.
+enum class CompositorFrameRequest : uint8_t { None, Retry, HDR10Fallback };
+
 enum class WebRenderError : int8_t {
   INITIALIZE = 0,
   MAKE_CURRENT,
@@ -787,6 +791,7 @@ enum class WebRenderError : int8_t {
   DCOMP_TEXTURE_OVERLAY,
   EXCESSIVE_RESETS,
   SOFTWARE_D3D11,
+  HDR_COMPOSITING,
 
   Sentinel /* this must be last for serialization purposes. */
 };
