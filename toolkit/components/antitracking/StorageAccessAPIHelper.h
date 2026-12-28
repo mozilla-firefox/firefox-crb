@@ -214,9 +214,9 @@ class StorageAccessAPIHelper final {
       const PerformPermissionGrant& aPerformFinalChecks = nullptr,
       const Maybe<bool>& aHadPriorUserInteraction = Nothing());
 
-  static void UpdateAllowAccessOnCurrentProcess(
-      dom::BrowsingContext* aParentContext, const nsACString& aTrackingOrigin);
-
+  // Flips the storage access flag of every window in aParentContext's
+  // browsing context group that shares its top-level site and is same-origin
+  // with aTrackingOrigin, including aParentContext's own window.
   static void UpdateAllowAccessOnParentProcess(
       dom::BrowsingContext* aParentContext, const nsACString& aTrackingOrigin);
 };
