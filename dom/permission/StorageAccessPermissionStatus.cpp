@@ -110,14 +110,13 @@ class StorageAccessPermissionStatusSink final : public PermissionStatusSink {
             nsIPermissionManager::PROMPT_ACTION, __func__);
       }
 
-      return wgc->SendGetStorageAccessPermission()->Then(
+      return wgc->SendHasStorageAccessPermission()->Then(
           GetMainThreadSerialEventTarget(), __func__,
-          [self = RefPtr(this)](uint32_t aAction) {
+          [self = RefPtr(this)](bool aGranted) {
             // We never reveal PermissionState::Denied here
             return PermissionStatePromise::CreateAndResolve(
-                aAction == nsIPermissionManager::ALLOW_ACTION
-                    ? aAction
-                    : nsIPermissionManager::PROMPT_ACTION,
+                aGranted ? nsIPermissionManager::ALLOW_ACTION
+                         : nsIPermissionManager::PROMPT_ACTION,
                 __func__);
           },
           [](mozilla::ipc::ResponseRejectReason aError) {
