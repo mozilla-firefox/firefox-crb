@@ -4128,7 +4128,6 @@ BrowserChild::DoesWindowSupportProtectedMedia() {
 void BrowserChild::NotifyContentBlockingEvent(
     uint32_t aEvent, nsIChannel* aChannel, bool aBlocked,
     const nsACString& aTrackingOrigin,
-    const nsTArray<nsCString>& aTrackingFullHashes,
     const Maybe<
         mozilla::ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
         aReason,
@@ -4139,9 +4138,9 @@ void BrowserChild::NotifyContentBlockingEvent(
 
   RequestData requestData;
   if (NS_SUCCEEDED(PrepareRequestData(aChannel, requestData))) {
-    (void)SendNotifyContentBlockingEvent(
-        aEvent, requestData, aBlocked, PromiseFlatCString(aTrackingOrigin),
-        aTrackingFullHashes, aReason, aCanvasFingerprintingEvent);
+    (void)SendNotifyContentBlockingEvent(aEvent, requestData, aBlocked,
+                                         PromiseFlatCString(aTrackingOrigin),
+                                         aReason, aCanvasFingerprintingEvent);
   }
 }
 

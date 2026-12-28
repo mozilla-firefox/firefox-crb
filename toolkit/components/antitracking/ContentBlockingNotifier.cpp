@@ -351,17 +351,9 @@ void NotifyEventInChild(
   RefPtr<dom::BrowserChild> browserChild = dom::BrowserChild::GetFrom(window);
   NS_ENSURE_TRUE_VOID(browserChild);
 
-  nsTArray<nsCString> trackingFullHashes;
-  nsCOMPtr<nsIClassifiedChannel> classifiedChannel =
-      do_QueryInterface(aTrackingChannel);
-
-  if (classifiedChannel) {
-    (void)classifiedChannel->GetMatchedTrackingFullHashes(trackingFullHashes);
-  }
-
-  browserChild->NotifyContentBlockingEvent(
-      aRejectedReason, aTrackingChannel, aBlocked, aTrackingOrigin,
-      trackingFullHashes, aReason, aCanvasFingerprintingEvent);
+  browserChild->NotifyContentBlockingEvent(aRejectedReason, aTrackingChannel,
+                                           aBlocked, aTrackingOrigin, aReason,
+                                           aCanvasFingerprintingEvent);
 }
 
 // Update the ContentBlockingLog of the top-level WindowGlobalParent of
@@ -387,16 +379,8 @@ void NotifyEventInParent(
       bc->Canonical()->GetCurrentWindowGlobal();
   NS_ENSURE_TRUE_VOID(wgp);
 
-  nsTArray<nsCString> trackingFullHashes;
-  nsCOMPtr<nsIClassifiedChannel> classifiedChannel =
-      do_QueryInterface(aTrackingChannel);
-
-  if (classifiedChannel) {
-    (void)classifiedChannel->GetMatchedTrackingFullHashes(trackingFullHashes);
-  }
-
   wgp->NotifyContentBlockingEvent(aRejectedReason, aTrackingChannel, aBlocked,
-                                  aTrackingOrigin, trackingFullHashes, aReason,
+                                  aTrackingOrigin, aReason,
                                   aCanvasFingerprintingEvent);
 }
 
