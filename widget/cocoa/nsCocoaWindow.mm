@@ -80,6 +80,7 @@
 #include "qcms.h"
 
 #include <algorithm>
+#include <cmath>
 #include "mozilla/AutoRestore.h"
 #include "mozilla/BasicEvents.h"
 #include "mozilla/Maybe.h"
@@ -1192,9 +1193,10 @@ void nsCocoaWindow::GetCompositorWidgetInitData(
   }
 
   auto deviceIntRect = GetClientBounds();
-  mIsScreenHDR = ComputeScreenHDR();
+  mScreenHDRHeadroom = ComputeScreenHDRHeadroom();
   *aInitData = mozilla::widget::CocoaCompositorWidgetInitData(
-      deviceIntRect.Size(), std::move(childEndpoint), bool(mIsScreenHDR));
+      deviceIntRect.Size(), std::move(childEndpoint),
+      float(mScreenHDRHeadroom));
 
   mNativeLayerRootRemoteMacParent = std::move(nativeLayerRemoteParent);
 }
@@ -7748,25 +7750,37 @@ void nsCocoaWindow::BackingScaleFactorChanged() {
   }
 }
 
-bool nsCocoaWindow::ComputeScreenHDR() const {
+float nsCocoaWindow::ComputeScreenHDRHeadroom() const {
   if (!gfxPlatform::UseHDR()) {
-    return false;
+    return 0.0f;
   }
   if (StaticPrefs::gfx_color_management_hdr_force_enabled()) {
-    return true;
+    // High enough to show any PQ content unchanged.
+    return 64.0f;
   }
   NSScreen* screen = mWindow.screen ?: NSScreen.mainScreen;
-  return screen && ScreenHelperCocoa::IsHDRScreen(screen);
+  if (!screen || !ScreenHelperCocoa::IsHDRScreen(screen)) {
+    return 0.0f;
+  }
+  // The current value stays at 1 until EDR content is on screen, so don't
+  // compress before that.
+  CGFloat headroom = screen.maximumExtendedDynamicRangeColorComponentValue;
+  if (headroom <= 1.0) {
+    headroom = screen.maximumPotentialExtendedDynamicRangeColorComponentValue;
+  }
+  // The value changes continuously while the brightness does, and every change
+  // redraws the window, so round down to quarter stops.
+  return std::exp2(std::floor(std::log2(float(headroom)) * 4.0f) / 4.0f);
 }
 
-void nsCocoaWindow::UpdateScreenHDR() {
-  bool isHDR = ComputeScreenHDR();
-  if (mIsScreenHDR.exchange(isHDR) == isHDR) {
+void nsCocoaWindow::UpdateScreenHDRHeadroom() {
+  float headroom = ComputeScreenHDRHeadroom();
+  if (mScreenHDRHeadroom.exchange(headroom) == headroom) {
     return;
   }
 
   if (mCompositorWidgetDelegate) {
-    mCompositorWidgetDelegate->NotifyScreenHDRChanged(isHDR);
+    mCompositorWidgetDelegate->NotifyScreenHDRHeadroomChanged(headroom);
   }
   if (mCompositorBridgeChild) {
     mCompositorBridgeChild->SendForcePresent(wr::RenderReasons::WIDGET);
@@ -8697,13 +8711,13 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
   // if the scale factor did in fact not change.
   mGeckoWindow->BackingScaleFactorChanged();
   mGeckoWindow->ReportMoveEvent();
-  mGeckoWindow->UpdateScreenHDR();
+  mGeckoWindow->UpdateScreenHDRHeadroom();
 }
 
 - (void)screenParametersDidChange:(NSNotification*)aNotification {
   if (!mGeckoWindow) return;
 
-  mGeckoWindow->UpdateScreenHDR();
+  mGeckoWindow->UpdateScreenHDRHeadroom();
 }
 
 - (void)windowWillEnterFullScreen:(NSNotification*)notification {

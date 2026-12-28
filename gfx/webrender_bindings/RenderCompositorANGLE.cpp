@@ -992,6 +992,11 @@ void RenderCompositorANGLE::GetWindowProperties(WindowProperties* aProperties) {
       monitor && gfx::DeviceManagerDx::Get()->MonitorHDREnabled(monitor);
   aProperties->supports_hdr_output = monitorHDR;
   aProperties->sdr_white_nits = monitorHDR ? GetSdrWhiteNits(monitor) : 80.0f;
+  const auto hdrMetadata =
+      monitorHDR ? gfx::DeviceManagerDx::Get()->MonitorHDRMetadata(monitor)
+                 : Nothing();
+  aProperties->max_output_nits =
+      hdrMetadata ? float(hdrMetadata->MaxMasteringLuminance) : 0.0f;
 }
 
 bool RenderCompositorANGLE::EnableAsyncScreenshot() {

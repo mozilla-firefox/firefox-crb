@@ -10,7 +10,7 @@ use crate::composite::{
     CompositorInputLayer, CompositorSurfaceUsage, CompositorSurfaceTransform,
     CompositeRoundedCorner, NativeTileId, ResolvedExternalSurface,
     ResolvedExternalSurfaceColorData, ClipRadius, CompositeFeatures, CompositorKind, SwapchainMode, TileKind,
-    SCRGB_WHITE_NITS, TileColorMode, WindowProperties,
+    SCRGB_WHITE_NITS, TileColorMode, WindowProperties, pq_peak_headroom,
 };
 use crate::frame_builder::Frame;
 use crate::render_api::ApiMsg;
@@ -213,7 +213,7 @@ impl Renderer {
                         color_space,
                         format,
                         channel_bit_depth,
-                        0.0,
+                        [0.0; 3],
                         uv_rects,
                         (false, false),
                         None,
@@ -368,7 +368,7 @@ impl Renderer {
 
                     match surface.color_data {
                         ResolvedExternalSurfaceColorData::Yuv {
-                            ref planes, color_space, format, channel_bit_depth, is_hdr10, ..
+                            ref planes, color_space, format, channel_bit_depth, is_hdr10, hdr_peak_nits, ..
                         } => {
                             let textures = BatchTextures::composite_yuv(
                                 planes[0].texture,
@@ -394,9 +394,11 @@ impl Renderer {
                                 format,
                                 channel_bit_depth,
                                 if is_hdr10 {
-                                    composite_state.output_color.pq_shader_param()
+                                    let (white, headroom) =
+                                        composite_state.output_color.pq_shader_params();
+                                    [white, headroom, pq_peak_headroom(hdr_peak_nits)]
                                 } else {
-                                    0.0
+                                    [0.0; 3]
                                 },
                                 uv_rects,
                                 flip,

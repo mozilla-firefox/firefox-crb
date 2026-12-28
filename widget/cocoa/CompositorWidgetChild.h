@@ -28,7 +28,7 @@ class CompositorWidgetChild final : public PCompositorWidgetChild,
   mozilla::ipc::IPCResult RecvUnobserveVsync() override;
 
   void NotifyClientSizeChanged(const LayoutDeviceIntSize& aClientSize) override;
-  void NotifyScreenHDRChanged(bool aIsHDR) override;
+  void NotifyScreenHDRHeadroomChanged(float aHeadroom) override;
 
  private:
   ~CompositorWidgetChild() override;

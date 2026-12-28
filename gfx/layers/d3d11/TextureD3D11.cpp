@@ -1283,7 +1283,10 @@ void DXGITextureHostD3D11::PushDisplayItems(
           wr::ColorDepth::Color16,
           wr::ToWrYuvColorSpace(ToYUVColorSpace(mDescriptor.colorSpace())),
           wr::ToWrColorRange(mDescriptor.colorRange()), aFilter,
-          preferCompositorSurface, preferExternalCompositing, isHDR10);
+          preferCompositorSurface, preferExternalCompositing, isHDR10,
+          mDescriptor.hdrMetadata()
+              ? mDescriptor.hdrMetadata()->PeakLuminance()
+              : 0);
       break;
     }
     case gfx::SurfaceFormat::NV12: {
