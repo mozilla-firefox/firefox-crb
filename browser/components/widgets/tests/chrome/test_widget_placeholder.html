@@ -59,11 +59,39 @@
       add_task(async function test_creating() {
         let placeholder = await createPlaceholder({ prompt: "weather" });
         let root = placeholder.shadowRoot;
-        is(root.querySelector(".prompt").textContent, "weather", "Prompt text");
         ok(
           !root.querySelector("widget-error-message, .actions"),
           "No error parts"
         );
+
+        let progress = root.querySelector("progress.progress");
+        ok(progress, "Progress bar");
+        is(progress?.position, -1, "Progress bar is indeterminate");
+        is(
+          progress && getComputedStyle(progress).appearance,
+          "none",
+          "Custom-styled progress bar"
+        );
+        let title = root.getElementById(progress?.getAttribute("aria-labelledby"));
+        is(title?.dataset.l10nId, "widget-placeholder-title", "Progress bar named by the title");
+        is(
+          title?.getAttribute("aria-hidden"),
+          "true",
+          "Title hidden, the group label says it"
+        );
+        let subtitle = root.querySelector(
+          '.heading > [data-l10n-id="widget-placeholder-subtitle"]'
+        );
+        ok(subtitle, "Subtitle under the title");
+        isDeeply(
+          [...root.querySelector(".content").children].map(el => el.className),
+          ["sparkles", "progress", "heading"],
+          "Creating parts in order, no prompt or status steps"
+        );
+        await document.l10n.translateFragment(root);
+        ok(title?.textContent.trim(), "Title translated");
+        ok(subtitle?.textContent.trim(), "Subtitle translated");
+        ok(!root.textContent.includes("weather"), "Prompt not shown");
 
         let content = root.querySelector(".content");
         is(
@@ -71,12 +99,9 @@
           "widget-placeholder-building",
           "Placeholder label"
         );
+        ok(!root.querySelector("moz-button"), "No buttons while creating");
         placeholder.focus();
         is(root.activeElement, content, "Placeholder focused");
-        synthesizeKey("KEY_Tab");
-        let cancel = root.querySelector(".cancel");
-        is(root.activeElement, cancel, "Cancel focused");
-        await assertClickFires(cancel, "WidgetPlaceholder:Edit");
         is(placeholder.announcements.length, 0, "No announcements");
         placeholder.remove();
       });
@@ -112,7 +137,10 @@
         is(root.querySelector(".content"), content, "Same container");
         is(content.dataset.l10nId, "widget-placeholder-failed", "Failed label");
         is(root.activeElement, content, "Placeholder stays focused");
-        ok(!root.querySelector(".prompt, .cancel"), "No creating parts");
+        ok(
+          !root.querySelector("progress, .heading"),
+          "No creating parts"
+        );
 
         await document.l10n.translateFragment(root);
         is(
@@ -142,6 +170,25 @@
           root.querySelector(".dismiss"),
           "WidgetPlaceholder:Edit"
         );
+        placeholder.remove();
+      });
+
+      add_task(async function test_retry_moves_focus_to_card() {
+        let placeholder = await createPlaceholder({
+          prompt: "weather",
+          error: "service",
+        });
+        let root = placeholder.shadowRoot;
+        placeholder.focus();
+        synthesizeKey("KEY_Tab");
+        is(root.activeElement, root.querySelector(".retry"), "Retry focused");
+        placeholder.error = null;
+        await placeholder.updateComplete;
+        await TestUtils.waitForCondition(
+          () => root.activeElement == root.querySelector(".content"),
+          "Focus back on the card"
+        );
+        is(placeholder.announcements.length, 0, "No announcements");
         placeholder.remove();
       });
 

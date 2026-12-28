@@ -122,6 +122,9 @@ widget-composer-example-word =
 widget-placeholder-building =
   .aria-label = Creating your widget
 
+widget-placeholder-title = Creating your widget
+widget-placeholder-subtitle = This may take a few minutes…
+
 # Labels the placeholder of a widget that couldn’t be made.
 widget-placeholder-failed =
   .aria-label = Your widget couldn’t be created
