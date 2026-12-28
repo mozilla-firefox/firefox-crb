@@ -152,7 +152,8 @@ const lazy = XPCOMUtils.declareLazy({
  *
  * @typedef {{
  *   text: string,
- *   mentions: PersistedMention[]
+ *   mentions: PersistedMention[],
+ *   paletteSelectedAgentCommand?: ?string
  * }} SmartbarInputState
  *
  * @typedef {{
@@ -1389,12 +1390,13 @@ export class AIWindow extends MozLitElement {
    *
    * @param {SmartbarInputState} state
    */
-  updateInput({ text, mentions }) {
+  updateInput({ text, mentions, paletteSelectedAgentCommand = null }) {
     if (!this.#smartbar) {
       return;
     }
 
     this.#smartbar.value = text;
+    this.#smartbar.paletteSelectedAgentCommand = paletteSelectedAgentCommand;
 
     if (!mentions.length) {
       return;
@@ -1444,7 +1446,11 @@ export class AIWindow extends MozLitElement {
       return mention;
     });
 
-    return { text: editor.plainText, mentions };
+    return {
+      text: editor.plainText,
+      mentions,
+      paletteSelectedAgentCommand: this.#smartbar.paletteSelectedAgentCommand,
+    };
   }
 
   /**

@@ -363,6 +363,14 @@ ${
   _resultForCurrentValue = null;
   _untrimmedValue = "";
   _wwwIsTrimmed = false;
+
+  /**
+   * The agent command picked from the command palette whose select event was
+   * already recorded, so submitting it doesn't record it again
+   *
+   * @type {?string}
+   */
+  #paletteSelectedCommandId = null;
   _enableAutofillPlaceholder = true;
 
   /**
@@ -2107,6 +2115,21 @@ ${
   }
 
   /**
+   * The agent command in the input that was picked from the command palette,
+   * which already recorded its select event. Saved and restored with each
+   * tab's input in the sidebar, where tabs share one smartbar.
+   *
+   * @type {?string}
+   */
+  get paletteSelectedAgentCommand() {
+    return this.#paletteSelectedCommandId;
+  }
+
+  set paletteSelectedAgentCommand(commandId) {
+    this.#paletteSelectedCommandId = commandId;
+  }
+
+  /**
    * Handles an event which would cause a URL or text to be opened.
    *
    * @param {object} options
@@ -2127,7 +2150,9 @@ ${
     // than loading it as a file path (e.g. "file:///monitor")
     if (this.#isAgentCommand) {
       const commandId = getAgentCommandId(this.untrimmedValue);
-      if (commandId) {
+      const wasPickedFromPalette = commandId === this.#paletteSelectedCommandId;
+      this.#paletteSelectedCommandId = null;
+      if (commandId && !wasPickedFromPalette) {
         const { chat_id, message_seq } = this.conversationTelemetryInfo;
         Glean.smartWindow.agentCommandSelect.record({
           agent: commandId,
@@ -6516,6 +6541,13 @@ ${
         state.persist.shouldPersist = false;
         this.removeAttribute("persistsearchterms");
       }
+    }
+
+    if (
+      this.#paletteSelectedCommandId &&
+      getAgentCommandId(this.untrimmedValue) !== this.#paletteSelectedCommandId
+    ) {
+      this.#paletteSelectedCommandId = null;
     }
 
     if (previousCommandId && event.inputType && !this.#isAgentCommand) {
