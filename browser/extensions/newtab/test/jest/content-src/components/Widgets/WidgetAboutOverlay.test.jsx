@@ -3,9 +3,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { fireEvent, render } from "@testing-library/react";
-import { WidgetAboutDialog } from "content-src/components/Widgets/WidgetAboutDialog";
+import { WidgetAboutOverlay } from "content-src/components/Widgets/WidgetAboutOverlay";
 
-describe("<WidgetAboutDialog>", () => {
+describe("<WidgetAboutOverlay>", () => {
   let originalShowModal;
   let originalClose;
   const props = {
@@ -28,25 +28,26 @@ describe("<WidgetAboutDialog>", () => {
 
   it("opens as a modal", () => {
     const { container } = render(
-      <WidgetAboutDialog {...props} onClose={jest.fn()} />
+      <WidgetAboutOverlay {...props} onClose={jest.fn()} />
     );
-    const dialog = container.querySelector("dialog");
+    const overlay = container.querySelector("dialog");
     const title = container.querySelector(
       '[data-l10n-id="newtab-widget-about-title"]'
     );
 
-    expect(dialog.showModal).toHaveBeenCalledTimes(1);
-    expect(dialog).toHaveAttribute("closedby", "any");
+    expect(overlay.showModal).toHaveBeenCalledTimes(1);
+    expect(overlay).toHaveAttribute("closedby", "any");
     expect(title.id).toBeTruthy();
-    expect(dialog).toHaveAttribute("aria-labelledby", title.id);
+    expect(overlay).toHaveAttribute("aria-labelledby", title.id);
   });
 
   it("shows the description as text and passes dates as Fluent args", () => {
     const { container } = render(
-      <WidgetAboutDialog {...props} onClose={jest.fn()} />
+      <WidgetAboutOverlay {...props} onClose={jest.fn()} />
     );
 
     expect(container.querySelector("q")).toHaveTextContent(props.description);
+    expect(container.querySelector("q")).toHaveAttribute("dir", "auto");
     expect(
       container.querySelector(
         '[data-l10n-id="newtab-widget-about-created-date"]'
@@ -65,13 +66,64 @@ describe("<WidgetAboutDialog>", () => {
     );
   });
 
+  it("lists Created, Updated, then the description", () => {
+    const { container } = render(
+      <WidgetAboutOverlay {...props} onClose={jest.fn()} />
+    );
+    const dl = container.querySelector("dl");
+
+    expect(
+      [...dl.children].map(row =>
+        row.querySelector("dt").getAttribute("data-l10n-id")
+      )
+    ).toEqual([
+      "newtab-widget-about-created-label",
+      "newtab-widget-about-updated-label",
+      "newtab-widget-about-description-label",
+    ]);
+  });
+
+  it("focuses Close when it opens", () => {
+    const focus = jest.spyOn(HTMLElement.prototype, "focus");
+    const { container } = render(
+      <WidgetAboutOverlay {...props} onClose={jest.fn()} />
+    );
+
+    expect(focus.mock.contexts).toContain(
+      container.querySelector(
+        'moz-button[data-l10n-id="newtab-widget-about-close-button"]'
+      )
+    );
+    focus.mockRestore();
+  });
+
+  it("keeps the AI note and Close outside the scrolling body", () => {
+    const { container } = render(
+      <WidgetAboutOverlay {...props} onClose={jest.fn()} />
+    );
+    const footer = container.querySelector(
+      "footer.widget-about-overlay-footer"
+    );
+    const body = container.querySelector(".widget-about-overlay-body");
+
+    for (const el of [
+      container.querySelector('[data-l10n-id="newtab-widget-about-ai-note"]'),
+      container.querySelector(
+        'moz-button[data-l10n-id="newtab-widget-about-close-button"]'
+      ),
+    ]) {
+      expect(footer).toContainElement(el);
+      expect(body).not.toContainElement(el);
+    }
+  });
+
   it.each([
     [null, null],
     [undefined, undefined],
     ["", NaN],
   ])("hides rows with no value (%s, %s)", (description, date) => {
     const { container } = render(
-      <WidgetAboutDialog
+      <WidgetAboutOverlay
         description={description}
         installDate={date}
         updateDate={date}
@@ -96,7 +148,7 @@ describe("<WidgetAboutDialog>", () => {
   it("shows markup in the description as literal text", () => {
     const description = 'Show <canvas> and <b>bold</b> &amp; "quotes"';
     const { container } = render(
-      <WidgetAboutDialog description={description} onClose={jest.fn()} />
+      <WidgetAboutOverlay description={description} onClose={jest.fn()} />
     );
     const quote = container.querySelector("q");
 
@@ -106,7 +158,7 @@ describe("<WidgetAboutDialog>", () => {
 
   it("shows a date of zero", () => {
     const { container } = render(
-      <WidgetAboutDialog installDate={0} onClose={jest.fn()} />
+      <WidgetAboutOverlay installDate={0} onClose={jest.fn()} />
     );
 
     expect(
@@ -119,19 +171,19 @@ describe("<WidgetAboutDialog>", () => {
   it("Close button", () => {
     const onClose = jest.fn();
     const { container } = render(
-      <WidgetAboutDialog {...props} onClose={onClose} />
+      <WidgetAboutOverlay {...props} onClose={onClose} />
     );
-    const dialog = container.querySelector("dialog");
+    const overlay = container.querySelector("dialog");
 
     fireEvent.click(
       container.querySelector(
         'moz-button[data-l10n-id="newtab-widget-about-close-button"]'
       )
     );
-    expect(dialog.close).toHaveBeenCalledTimes(1);
+    expect(overlay.close).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
 
-    fireEvent(dialog, new Event("close"));
+    fireEvent(overlay, new Event("close"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
