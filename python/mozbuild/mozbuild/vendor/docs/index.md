@@ -112,6 +112,11 @@ Vendor a specific revision:
 ./mach vendor /path/to/moz.yaml -r $REVISION --force
 ```
 
+`mach vendor` retries a request or `git` command that fails because the upstream
+host briefly failed or couldn't be reached. If the host is still unavailable, it
+exits with status 253, so that a script can try again later rather than treat it
+as a problem with the library.
+
 ## Vendoring Stages
 
 An update is an ordered list of stages, and each stage becomes one commit. Most

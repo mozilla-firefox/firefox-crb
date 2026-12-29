@@ -20,11 +20,52 @@ import urllib3
 
 
 class HttpError(Exception):
-    pass
+    def __init__(self, status_code, url):
+        super().__init__(status_code, url)
+        self.status_code = status_code
 
 
 class TagNotFound(Exception):
     """No matching tag was found in the upstream repository."""
+
+
+class UpstreamUnavailableError(Exception):
+    """The upstream host failed or couldn't be reached, even after retrying, so
+    trying again later may work."""
+
+
+def _is_unavailable_status(status_code):
+    """Whether an HTTP status means the host failed or is busy, rather than that what
+    was asked for is wrong. Includes those requests doesn't retry, such as
+    Cloudflare's 520."""
+    return status_code == 429 or status_code >= 500
+
+
+def is_upstream_unavailable(error):
+    """Whether error, or an error it was raised from, means the upstream host failed or
+    couldn't be reached."""
+    while error is not None:
+        if isinstance(
+            error,
+            (
+                UpstreamUnavailableError,
+                requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout,
+                requests.exceptions.RetryError,
+                requests.exceptions.ChunkedEncodingError,
+            ),
+        ):
+            return True
+        if (
+            isinstance(error, requests.exceptions.HTTPError)
+            and error.response is not None
+            and _is_unavailable_status(error.response.status_code)
+        ):
+            return True
+        if isinstance(error, HttpError) and _is_unavailable_status(error.status_code):
+            return True
+        error = error.__cause__
+    return False
 
 
 # git's errors for an upstream host that failed or couldn't be reached, rather than
@@ -104,26 +145,35 @@ def run_git_with_retries(args, cwd=None, before_retry=None, timeout=None):
     it when it fails because the host briefly failed or couldn't be reached, or when
     it takes longer than timeout seconds. That is only retried once, as a host that
     takes so long is probably down. before_retry, if given, is called before each
-    retry. Raises CalledProcessError, with git's output, if it still fails."""
+    retry. Raises CalledProcessError, with git's output, if it fails for another
+    reason, or UpstreamUnavailableError if the host is still unavailable."""
     timeouts = 0
     for delay in NETWORK_RETRY_DELAYS + (None,):
         result, timed_out = _run_git(args, cwd, timeout)
         if result.returncode == 0:
             return result
         timeouts += timed_out
-        if (
-            delay is None
-            or timeouts > 1
-            or not (timed_out or GIT_TRANSIENT_ERROR.search(result.stderr))
-        ):
+        transient = timed_out or GIT_TRANSIENT_ERROR.search(result.stderr)
+        if delay is None or timeouts > 1 or not transient:
             break
         print(f"Retrying `{' '.join(args)}` in {delay} seconds.", file=sys.stderr)
         time.sleep(delay)
         if before_retry:
             before_retry()
-    raise subprocess.CalledProcessError(
+    error = subprocess.CalledProcessError(
         result.returncode, args, result.stdout, result.stderr
     )
+    if transient:
+        # The last line saying why, which for a timeout is _run_git's
+        reason = [
+            line
+            for line in result.stderr.splitlines()
+            if GIT_TRANSIENT_ERROR.search(line)
+        ][-1]
+        raise UpstreamUnavailableError(
+            f"`{' '.join(args)}` failed: {reason.strip()}"
+        ) from error
+    raise error
 
 
 class BaseHost:
@@ -157,7 +207,7 @@ class BaseHost:
                 file=sys.stderr,
             )
             time.sleep(delay)
-        raise ValueError(
+        raise UpstreamUnavailableError(
             f"{url} didn't return JSON: {response.text[:200]!r}"
         ) from error
 

@@ -34,7 +34,9 @@ def git_results(*stderrs):
     def run(args, cwd=None, timeout=None):
         stderr = next(results)
         if stderr is TIMED_OUT:
-            return subprocess.CompletedProcess(args, 1, None, "timed out\n"), True
+            # What _run_git adds when it stops git
+            stderr = f"`{' '.join(args)}` timed out after {timeout} seconds\n"
+            return subprocess.CompletedProcess(args, 1, None, stderr), True
         return subprocess.CompletedProcess(
             args, 128 if stderr else 0, None, stderr
         ), False
@@ -72,11 +74,10 @@ def test_git_retries_while_the_host_is_unavailable(sleeps):
 def test_git_gives_up_when_the_host_stays_unavailable(sleeps):
     run = git_results(*[UNAVAILABLE] * 5)
     with mock.patch.object(host_base, "_run_git", run):
-        with pytest.raises(subprocess.CalledProcessError) as error:
+        with pytest.raises(host_base.UpstreamUnavailableError, match="error: 503"):
             host_base.run_git_with_retries(["git", "fetch", "https://gitlab.example/"])
 
     assert run.call_count == 5
-    assert "returned error: 503" in error.value.stderr
 
 
 @pytest.mark.parametrize(
@@ -104,13 +105,19 @@ def test_git_that_takes_too_long_is_stopped_and_retried_once(sleeps):
 
     assert [c.args[2] for c in run.call_args_list] == [120, 120]
 
+
+def test_git_that_keeps_taking_too_long_means_the_host_is_unavailable(sleeps):
     # A host that takes that long twice is probably down
     run = git_results(TIMED_OUT, TIMED_OUT, "")
     with mock.patch.object(host_base, "_run_git", run):
-        with pytest.raises(subprocess.CalledProcessError):
+        with pytest.raises(
+            host_base.UpstreamUnavailableError,
+            match=r"`git fetch https://github.com/lz4/lz4` timed out after 120 seconds",
+        ):
             host_base.run_git_with_retries(
                 ["git", "fetch", "https://github.com/lz4/lz4"], timeout=120
             )
+
     assert run.call_count == 2
 
 
@@ -245,7 +252,10 @@ def test_json_gives_up_when_the_response_stays_wrong(sleeps):
     gitlab = host(GitLabHost)
     gitlab.session.get = http_responses(*[(200, ERROR_PAGE)] * 5)
 
-    with pytest.raises(ValueError, match="didn't return JSON: .*Service briefly"):
+    with pytest.raises(
+        host_base.UpstreamUnavailableError,
+        match="didn't return JSON: .*Service briefly",
+    ):
         gitlab.upstream_commit("abc123")
     assert gitlab.session.get.call_count == 5
 
@@ -268,6 +278,45 @@ def test_googlesource_json_with_its_prefix(sleeps):
 
     assert googlesource.upstream_commit("abc123") == ("abc123", "Tue Dec 08")
     sleeps.assert_not_called()
+
+
+def http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize(
+    "error,unavailable",
+    [
+        (host_base.UpstreamUnavailableError("gone"), True),
+        (requests.exceptions.ConnectionError(), True),
+        (requests.exceptions.Timeout(), True),
+        (requests.exceptions.RetryError(), True),
+        (requests.exceptions.ChunkedEncodingError(), True),
+        (http_error(503), True),
+        (http_error(429), True),
+        (http_error(520), True),
+        (http_error(404), False),
+        # From download_single_file
+        (host_base.HttpError(520, "https://code.example/a.c"), True),
+        (host_base.HttpError(429, "https://code.example/a.c"), True),
+        (host_base.HttpError(403, "https://code.example/a.c"), False),
+        (subprocess.CalledProcessError(128, ["git"]), False),
+        (ValueError("not JSON"), False),
+    ],
+)
+def test_is_upstream_unavailable(error, unavailable):
+    assert host_base.is_upstream_unavailable(error) == unavailable
+
+    # Also when a network error caused it
+    try:
+        try:
+            raise error
+        except Exception as e:
+            raise RuntimeError("Could not fetch the source") from e
+    except RuntimeError as wrapped:
+        assert host_base.is_upstream_unavailable(wrapped) == unavailable
 
 
 if __name__ == "__main__":
