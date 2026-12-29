@@ -33,6 +33,7 @@ def test_registry_contains_expected_scenario_names():
     assert sorted(scenarii) == [
         "full",
         "qm_init",
+        "qm_use",
         "settled",
         "settled-youtube",
         "settled2",
@@ -164,6 +165,11 @@ def test_builder_sync_returns_script_result_or_success_defaults(script_res, expe
         data["args"] for url, _, data in session.requests if url == "/execute/async"
     ]
     assert args == ["bob", "s3cret", "https://accounts.stage.mozaws.net"]
+
+
+def test_qm_use_rejects_unknown_storage_types():
+    with pytest.raises(ValueError, match="idb"):
+        asyncio.run(scenarii["qm_use"](FakeSession(), {"storage_types": ["idb"]}))
 
 
 if __name__ == "__main__":
