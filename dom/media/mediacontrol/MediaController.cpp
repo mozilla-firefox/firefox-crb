@@ -82,9 +82,13 @@ static const MediaControlKey sDefaultSupportedKeys[] = {
     MediaControlKey::Mute,        MediaControlKey::Unmute,
     MediaControlKey::Setvolume};
 
-static void GetDefaultSupportedKeys(nsTArray<MediaControlKey>& aKeys) {
+void MediaController::GetDefaultSupportedKeys(
+    nsTArray<MediaControlKey>& aKeys) const {
   for (const auto& key : sDefaultSupportedKeys) {
     aKeys.AppendElement(key);
+  }
+  if (!mPictureInPictureCapableMedia.IsEmpty()) {
+    aKeys.AppendElement(MediaControlKey::Enterpictureinpicture);
   }
 }
 
@@ -495,6 +499,7 @@ void MediaController::NotifyBrowsingContextDiscarded(
   if (IsAudible() != oldAudible) {
     DispatchAsyncEvent(u"audiblechange"_ns);
   }
+  ClearPictureInPictureCapabilityFor(aBrowsingContextId);
   // A discarded context takes its media session with it. For controllable
   // media this is already covered by the stop notification that accompanies
   // teardown, but an uncontrollable source sends no such notification.
@@ -583,6 +588,47 @@ void MediaController::Deactivate() {
       MOZ_ASSERT(!mIsActive, "Fail to unregister controller!");
       DispatchAsyncEvent(u"deactivated"_ns);
     }
+  }
+}
+
+void MediaController::NotifyPictureInPictureCapabilityChanged(
+    uint64_t aBrowsingContextId, const nsID& aMediaId, bool aCanEnter) {
+  if (mShutdown) {
+    return;
+  }
+  const PictureInPictureCapableMedia media{aBrowsingContextId, aMediaId};
+  if (aCanEnter) {
+    if (mPictureInPictureCapableMedia.Contains(media)) {
+      LOG("Media {} in BC {} is already able to enter Picture-in-Picture",
+          aMediaId.ToString().get(), aBrowsingContextId);
+      return;
+    }
+    mPictureInPictureCapableMedia.AppendElement(media);
+    LOG("Add media {} in BC {} that can enter Picture-in-Picture",
+        aMediaId.ToString().get(), aBrowsingContextId);
+  } else if (mPictureInPictureCapableMedia.RemoveElement(media)) {
+    LOG("Remove media {} in BC {} that cannot enter Picture-in-Picture",
+        aMediaId.ToString().get(), aBrowsingContextId);
+  } else {
+    LOG("Media {} in BC {} was not able to enter Picture-in-Picture",
+        aMediaId.ToString().get(), aBrowsingContextId);
+    return;
+  }
+  HandleSupportedMediaSessionActionsChanged(GetSupportedActions());
+}
+
+void MediaController::ClearPictureInPictureCapabilityFor(
+    uint64_t aBrowsingContextId) {
+  if (mShutdown) {
+    return;
+  }
+  if (mPictureInPictureCapableMedia.RemoveElementsBy(
+          [aBrowsingContextId](const PictureInPictureCapableMedia& aMedia) {
+            return aMedia.mBrowsingContextId == aBrowsingContextId;
+          })) {
+    LOG("Remove media of BC {} that can enter Picture-in-Picture",
+        aBrowsingContextId);
+    HandleSupportedMediaSessionActionsChanged(GetSupportedActions());
   }
 }
 

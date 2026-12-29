@@ -30,6 +30,10 @@ function setEnterPictureInPictureHandler(videoId) {
   });
 }
 
+function clearEnterPictureInPictureHandler() {
+  navigator.mediaSession.setActionHandler("enterpictureinpicture", null);
+}
+
 function waitForEnterPictureInPictureHandler() {
   return handlerCalled;
 }

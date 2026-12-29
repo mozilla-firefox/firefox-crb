@@ -1275,6 +1275,10 @@ class ContentParent final : public PContentParent,
   mozilla::ipc::IPCResult RecvNotifyPictureInPictureModeChanged(
       const MaybeDiscarded<BrowsingContext>& aContext, bool aEnabled);
 
+  mozilla::ipc::IPCResult RecvNotifyPictureInPictureCapabilityChanged(
+      const MaybeDiscarded<BrowsingContext>& aContext, const nsID& aMediaId,
+      bool aCanEnter);
+
   mozilla::ipc::IPCResult RecvNotifyMediaSessionUpdated(
       const MaybeDiscarded<BrowsingContext>& aContext, bool aIsCreated);
 

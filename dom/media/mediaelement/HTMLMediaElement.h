@@ -1502,6 +1502,10 @@ class HTMLMediaElement : public nsGenericHTMLElement,
   // changes its status of being used in the Picture-in-Picture mode.
   void UpdateMediaControlAfterPictureInPictureModeChanged();
 
+  // Call this when anything changes whether the default enterpictureinpicture
+  // action handler can make this element enter Picture-in-Picture.
+  void UpdateMediaControlPictureInPictureCapability();
+
   // Return true if the element has pending callbacks that should prevent the
   // suspension of video playback.
   virtual bool HasPendingCallbacks() const { return false; }
