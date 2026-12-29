@@ -685,7 +685,7 @@ export const AIWindow = {
     const notification = new lazy.AITabCreationNotification(win);
     await notification.showCreating({
       onStop: stop,
-      title: title ?? lazy.getTabWithURL(pageUrls[0])?.label,
+      title: title ?? lazy.getTabWithURL(pageUrls[0])?.label ?? pageUrls[0],
     });
 
     // A conversation of its own, so the page is built from these tabs alone
