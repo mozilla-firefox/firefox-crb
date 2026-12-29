@@ -97,6 +97,80 @@ describe("When the window switcher button exists", () => {
       );
     });
 
+    it("keeps a web page loaded in its tab across a switch to smart mode and back", async () => {
+      const url = "https://example.com/";
+      const win = closeAfterTest(await BrowserTestUtils.openNewBrowserWindow());
+      const tab = win.gBrowser.selectedTab;
+      const browser = tab.linkedBrowser;
+      await promiseNavigateAndLoad(browser, url);
+      const title = tab.label;
+      const newTabBrowser = BrowserTestUtils.addTab(
+        win.gBrowser,
+        "about:newtab"
+      ).linkedBrowser;
+      await BrowserTestUtils.browserLoaded(
+        newTabBrowser,
+        false,
+        "about:newtab"
+      );
+
+      // Each switch replaces the New Tab page. Waiting for that load gives a
+      // wrong replacement of the web page time to show.
+      let newTabReplaced = BrowserTestUtils.browserLoaded(
+        newTabBrowser,
+        false,
+        loadedUrl =>
+          AIWindow.isAIWindowContentPage(Services.io.newURI(loadedUrl))
+      );
+      await switchWindowFromPanel(win, true);
+      await newTabReplaced;
+
+      Assert.equal(
+        browser.currentURI.spec,
+        url,
+        "The web page stays in its tab after switching to smart mode"
+      );
+      Assert.equal(
+        tab.label,
+        title,
+        "The tab keeps the page's title after switching to smart mode"
+      );
+      Assert.equal(
+        win.gBrowser.selectedTab,
+        tab,
+        "The web page's tab stays selected after switching to smart mode"
+      );
+
+      newTabReplaced = BrowserTestUtils.browserLoaded(
+        newTabBrowser,
+        false,
+        "about:newtab"
+      );
+      await switchWindowFromPanel(win, false);
+      await newTabReplaced;
+
+      Assert.equal(
+        browser.currentURI.spec,
+        url,
+        "The web page stays in its tab after switching back to classic mode"
+      );
+      Assert.equal(
+        tab.label,
+        title,
+        "The tab keeps the page's title after switching back to classic mode"
+      );
+      Assert.equal(
+        win.gBrowser.selectedTab,
+        tab,
+        "The web page's tab stays selected after switching back to classic mode"
+      );
+      Assert.equal(
+        win.gBrowser.tabs.length,
+        2,
+        "Switching modes opens no other tab"
+      );
+    });
+
     it("switches to classic mode on account logout", async () => {
       const win = closeAfterTest(await openAIWindow());
 
