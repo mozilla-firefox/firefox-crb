@@ -23,10 +23,6 @@
 #include "rtc_base/thread_annotations.h"
 #include <set>
 
-#if defined(ANDROID)
-#include <jni.h>
-#endif
-
 namespace webrtc {
 
 class VideoInputFeedBack
