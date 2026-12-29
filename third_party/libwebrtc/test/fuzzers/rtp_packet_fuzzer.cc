@@ -89,13 +89,11 @@ void FuzzOneInput(FuzzDataHelper fuzz_data) {
         packet.GetExtension<AudioLevelExtension>(&audio_level);
         break;
       }
-#if !defined(WEBRTC_MOZILLA_BUILD)
       case kRtpExtensionCsrcAudioLevel: {
         std::vector<uint8_t> audio_levels;
         packet.GetExtension<CsrcAudioLevel>(&audio_levels);
         break;
       }
-#endif
       case kRtpExtensionAbsoluteSendTime:
         uint32_t sendtime;
         packet.GetExtension<AbsoluteSendTime>(&sendtime);
@@ -185,13 +183,7 @@ void FuzzOneInput(FuzzDataHelper fuzz_data) {
         CorruptionDetectionMessage message;
         packet.GetExtension<CorruptionDetectionExtension>(&message);
         break;
-#if defined(WEBRTC_MOZILLA_BUILD)
-      case kRtpExtensionCsrcAudioLevel: {
-        CsrcAudioLevelList levels;
-        packet.GetExtension<CsrcAudioLevel>(&levels);
-        break;
       }
-#endif
     }
   }
 

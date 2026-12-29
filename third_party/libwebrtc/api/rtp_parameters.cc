@@ -260,8 +260,7 @@ bool RtpExtension::IsSupportedForAudio(absl::string_view uri) {
          uri == RtpExtension::kTransportSequenceNumberUri ||
          uri == RtpExtension::kTransportSequenceNumberV2Uri ||
          uri == RtpExtension::kMidUri || uri == RtpExtension::kRidUri ||
-         uri == RtpExtension::kRepairedRidUri ||
-         uri == RtpExtension::kCsrcAudioLevelsUri;
+         uri == RtpExtension::kRepairedRidUri;
 }
 
 bool RtpExtension::IsSupportedForVideo(absl::string_view uri) {
