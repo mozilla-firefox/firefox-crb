@@ -10,10 +10,6 @@
 
 "use strict";
 
-add_setup(async function () {
-  stubKeywordIntentEngine();
-});
-
 describe("Smartbar in the Smart Window", () => {
   const page = useSharedAIWindow();
   let aiWindow;
@@ -202,11 +198,7 @@ describe("Smartbar in the Smart Window", () => {
   it("clears after a search submit", async () => {
     const searchQuery = "Search for tickets to the botanical garden";
     await stubLoadURL(browser);
-    // UrlbarProviderAiChat reuses the last intent for a related string within
-    // its debounce window, so typing can keep a prefix's intent; search() runs
-    // a single query.
-    smartbar.search(searchQuery);
-    await smartbar.lastQueryContextPromise;
+    await typeInSmartbar(browser, searchQuery);
     await waitForSmartbarAction(browser, "search");
     await assertSmartbarValue(
       browser,
