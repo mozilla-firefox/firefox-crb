@@ -385,8 +385,12 @@ add_task(async function test_full_run() {
       sessions_processed_events_max: 12,
       generation_batches: 1, // Number of generation batches
       generation_batches_skipped: 0,
+      generation_unparseable: 0,
+      generation_wrong_shape: 0,
+      generation_invalid_items: 0,
       generation_candidates: 8, // Number of initial memories generated
       filter_dropped: 1, // Number of memories filtered by sensitivity/uality
+      filter_invalid_items: 0,
       save_new: 6, // Number of new memories saved before merge
       save_updated: 1, // Number of new memories that actually updated old ones
       merge_status: "ran", // Flag that the merge step ran
@@ -443,6 +447,9 @@ add_task(async function test_session_sizes() {
         sessions_processed_events_max: 5, // 2nd session is the biggest: 4 visits + 1 chat
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 0,
         merge_status: "not_run",
         memories_after: 0,
@@ -484,8 +491,12 @@ add_task(async function test_merge_below_threshold() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 1,
         filter_dropped: 0,
+        filter_invalid_items: 0,
         save_new: 1,
         save_updated: 0,
         merge_status: "below_threshold", // Total memories under the merge threshold
@@ -527,8 +538,12 @@ add_task(async function test_all_filtered() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 2,
         filter_dropped: 2, // Filtered is the same as candidates, meaning everything is filtered out
+        filter_invalid_items: 0,
         merge_status: "not_run", // Merge isn't run because nothing gets through generation
         memories_after: 0,
         outcome: "all_filtered",
@@ -565,12 +580,206 @@ add_task(async function test_no_candidates() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0, // No memories generated; everything below should reflect that state
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 0,
         merge_status: "not_run",
         memories_after: 0,
         outcome: "no_candidates",
         inference_backend: "mlpa",
       });
+    }
+  );
+});
+
+/**
+ * Run a delta run over one session and check the event recorded for it.
+ *
+ * @param {Function} answerRequests  Answers every model request of the run,
+ *                                   given the seeded memory summaries
+ * @param {object} expected          Extras expected from generation onwards
+ * @param {object} [options]
+ * @param {number} [options.seedCount]  Memories to store before the run
+ */
+async function assertOneSessionRun(
+  answerRequests,
+  expected,
+  { seedCount = 0 } = {}
+) {
+  await withGenerationRun(
+    { watermarkMs: deltaWatermarkMs(), conversationEnabled: false },
+    async ({ startScheduler }) => {
+      const seeded = await seedMemories(seedCount);
+      await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
+      const scheduler = startScheduler();
+      await visitPage("https://example.com/model-response");
+
+      await runTick(scheduler, () => answerRequests(seeded));
+
+      assertGenerationRunEvent(Glean.smartWindow.memoriesGenerationRun, {
+        generation_triggered: true,
+        memories_before: seedCount,
+        is_first_run: false,
+        history_rows_pulled: 3,
+        history_rows_kept: 3,
+        sessions_built: 1,
+        sessions_skipped: 0,
+        sessions_processed: 1,
+        sessions_processed_events: 3,
+        sessions_processed_events_min: 3,
+        sessions_processed_events_max: 3,
+        generation_batches: 1,
+        generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
+        inference_backend: "mlpa",
+        ...expected,
+      });
+    }
+  );
+}
+
+/**
+ * Test stats record a generation response that is not valid JSON.
+ */
+add_task(async function test_generation_unparseable() {
+  await assertOneSessionRun(
+    async () => {
+      (await nextMemoriesRequest()).respond('[{"reasoning": "Cut off');
+    },
+    {
+      generation_unparseable: 1, // 1 unparseable recorded
+      generation_candidates: 0,
+      merge_status: "not_run",
+      memories_after: 0,
+      outcome: "no_candidates",
+    }
+  );
+});
+
+/**
+ * Test stats record a generation response that is not a list of memories.
+ */
+add_task(async function test_generation_wrong_shape() {
+  await assertOneSessionRun(
+    async () => {
+      (await nextMemoriesRequest()).respond(
+        JSON.stringify({ note: "No memories found" })
+      );
+    },
+    {
+      generation_wrong_shape: 1, // 1 wrong shape recorded
+      generation_candidates: 0,
+      merge_status: "not_run",
+      memories_after: 0,
+      outcome: "no_candidates",
+    }
+  );
+});
+
+/**
+ * Test stats record memories dropped from a generation response.
+ */
+add_task(async function test_generation_dropped_items() {
+  const memory = {
+    reasoning: "Repeatedly read about this topic",
+    category: "Internet & Telecom",
+    intent: "Entertain / Relax",
+    memory_summary: "Plans beginner hikes near Denver",
+    score: 4,
+    evidence: [],
+  };
+  await assertOneSessionRun(
+    async () => {
+      (await nextMemoriesRequest()).respond(
+        JSON.stringify([
+          memory,
+          // JSON.stringify leaves out an undefined field.
+          { ...memory, category: undefined },
+        ])
+      );
+      await answerFilter([memory.memory_summary]);
+    },
+    {
+      generation_invalid_items: 1, // Record the undefined category as invalid
+      generation_candidates: 1, // Recorded the single valid memory
+      filter_dropped: 0,
+      filter_invalid_items: 0,
+      save_new: 1,
+      save_updated: 0,
+      merge_status: "below_threshold",
+      memories_after: 1,
+      outcome: "success",
+    }
+  );
+});
+
+/**
+ * Test stats record a filter response that is not valid JSON.
+ */
+add_task(async function test_filter_unparseable() {
+  await assertOneSessionRun(
+    async () => {
+      await answerGeneration(["Plans beginner hikes near Denver"]);
+      (await nextMemoriesRequest()).respond("I could not filter these.");
+    },
+    {
+      generation_candidates: 1, // Record the successful initial generation
+      filter_dropped: 1, // Record the filter failure
+      filter_format_failure: "unparseable",
+      merge_status: "not_run",
+      memories_after: 0,
+      outcome: "all_filtered",
+    }
+  );
+});
+
+/**
+ * Test stats record a filter response without a list of kept memories.
+ */
+add_task(async function test_filter_wrong_shape() {
+  await assertOneSessionRun(
+    async () => {
+      await answerGeneration(["Plans beginner hikes near Denver"]);
+      await answerFilter("Plans beginner hikes near Denver");
+    },
+    {
+      generation_candidates: 1, // Record the successful initial generation
+      filter_dropped: 1, // Record the filter failure
+      filter_format_failure: "wrong_shape",
+      merge_status: "not_run",
+      memories_after: 0,
+      outcome: "all_filtered",
+    }
+  );
+});
+
+/**
+ * Test stats record kept memories that were never sent to the filter.
+ */
+add_task(async function test_filter_invalid_items() {
+  await assertOneSessionRun(
+    async () => {
+      await answerGeneration([
+        "Plans beginner hikes near Denver",
+        "Prefers trails under five miles",
+      ]);
+      await answerFilter([
+        "Plans beginner hikes near Denver",
+        "Likes short trails",
+      ]);
+    },
+    {
+      generation_candidates: 2, // Record the successful initial generation
+      filter_dropped: 1,
+      filter_invalid_items: 1, // Record the filter failure (incorrect summary text)
+      save_new: 1,
+      save_updated: 0,
+      merge_status: "below_threshold",
+      memories_after: 1,
+      outcome: "success",
     }
   );
 });
@@ -634,6 +843,9 @@ add_task(async function test_filter_server_rejected() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 1,
         merge_status: "not_reached",
         memories_after: 0,
@@ -678,6 +890,9 @@ add_task(async function test_filter_rate_limited() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 1,
         merge_status: "not_reached",
         memories_after: 0,
@@ -719,6 +934,9 @@ add_task(async function test_every_batch_failed() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 1,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 0,
         merge_status: "not_reached",
         memories_after: 0,
@@ -763,8 +981,12 @@ add_task(async function test_merge_failed() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 2,
         filter_dropped: 0,
+        filter_invalid_items: 0,
         save_new: 1,
         save_updated: 1,
         merge_status: "ran", // Mark merge was attempted
@@ -775,6 +997,96 @@ add_task(async function test_merge_failed() {
         inference_backend: "mlpa",
       });
     }
+  );
+});
+
+/**
+ * Test stats record a merge response that is not valid JSON.
+ */
+add_task(async function test_merge_unparseable() {
+  await assertOneSessionRun(
+    async seeded => {
+      // Repeating a stored memory makes one of the two saves an update.
+      const summaries = ["Plans beginner hikes near Denver", seeded[5]];
+      await answerGeneration(summaries);
+      await answerFilter(summaries);
+      (await nextMemoriesRequest()).respond("I could not group these.");
+    },
+    {
+      generation_candidates: 2,
+      filter_dropped: 0,
+      filter_invalid_items: 0,
+      save_new: 1,
+      save_updated: 1,
+      merge_status: "ran",
+      merge_format_failure: "unparseable",
+      merge_groups_saved: 0,
+      merge_components_removed: 0,
+      memories_after: 7,
+      outcome: "success",
+    },
+    // Enough stored memories for the merge step to run.
+    { seedCount: 6 }
+  );
+});
+
+/**
+ * Test stats record a merge response that is not a list of groups.
+ */
+add_task(async function test_merge_wrong_shape() {
+  await assertOneSessionRun(
+    async seeded => {
+      // Repeating a stored memory makes one of the two saves an update.
+      const summaries = ["Plans beginner hikes near Denver", seeded[5]];
+      await answerGeneration(summaries);
+      await answerFilter(summaries);
+      (await nextMemoriesRequest()).respond(JSON.stringify({ groups: [] }));
+    },
+    {
+      generation_candidates: 2,
+      filter_dropped: 0,
+      filter_invalid_items: 0,
+      save_new: 1,
+      save_updated: 1,
+      merge_status: "ran",
+      merge_format_failure: "wrong_shape",
+      merge_groups_saved: 0,
+      merge_components_removed: 0,
+      memories_after: 7,
+      outcome: "success",
+    },
+    // Enough stored memories for the merge step to run.
+    { seedCount: 6 }
+  );
+});
+
+/**
+ * Test stats record a merge group that is null as proposed but not saved.
+ */
+add_task(async function test_merge_null_group() {
+  await assertOneSessionRun(
+    async seeded => {
+      // Repeating a stored memory makes one of the two saves an update.
+      const summaries = ["Plans beginner hikes near Denver", seeded[5]];
+      await answerGeneration(summaries);
+      await answerFilter(summaries);
+      (await nextMemoriesRequest()).respond("[null]");
+    },
+    {
+      generation_candidates: 2,
+      filter_dropped: 0,
+      filter_invalid_items: 0,
+      save_new: 1,
+      save_updated: 1,
+      merge_status: "ran",
+      merge_groups_proposed: 1,
+      merge_groups_saved: 0,
+      merge_components_removed: 0,
+      memories_after: 7,
+      outcome: "success",
+    },
+    // Enough stored memories for the merge step to run.
+    { seedCount: 6 }
   );
 });
 
@@ -811,8 +1123,12 @@ add_task(async function test_one_batch_failed() {
         sessions_processed_events_max: 3,
         generation_batches: 2, // 2 batches attempted
         generation_batches_skipped: 1, // 1 batch failed
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 1, // 1 Memory saved from the single successful batch
         filter_dropped: 0,
+        filter_invalid_items: 0,
         save_new: 1,
         save_updated: 0,
         inference_backend: "mlpa",
@@ -853,6 +1169,9 @@ add_task(async function test_batch_rate_limited() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0, // No batches failed because this would trigger a cooldown
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         outcome: "error",
         error_stage: "generation", // Generation stage recorded
         error_type: "rate_limited", // Flagged as rate limiting
@@ -974,8 +1293,12 @@ add_task(async function test_save_failed() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 1,
         filter_dropped: 0,
+        filter_invalid_items: 0,
         merge_status: "not_reached",
         memories_after: 0, // Save caused the error, so nothing's in the store
         outcome: "error",
@@ -1026,8 +1349,12 @@ add_task(async function test_other_failed() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 1,
         filter_dropped: 0,
+        filter_invalid_items: 0,
         save_new: 1,
         save_updated: 0,
         merge_status: "not_reached",
@@ -1077,6 +1404,9 @@ add_task(async function test_other_failed_after_early_outcome() {
         sessions_processed_events_max: 3,
         generation_batches: 1,
         generation_batches_skipped: 0,
+        generation_unparseable: 0,
+        generation_wrong_shape: 0,
+        generation_invalid_items: 0,
         generation_candidates: 0,
         merge_status: "not_reached",
         memories_after: 0,

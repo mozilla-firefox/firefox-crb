@@ -557,11 +557,12 @@ export class MemoriesManager {
       stats.inference_backend ??= conversation.engine?.backend;
       const mergeMemoryCandidates = await getMergeMemoryCandidates(
         conversation,
-        mergeableMemories
+        mergeableMemories,
+        stats
       );
-      stats.merge_groups_proposed = Array.isArray(mergeMemoryCandidates)
-        ? mergeMemoryCandidates.length
-        : 0;
+      if (!stats.merge_format_failure) {
+        stats.merge_groups_proposed = mergeMemoryCandidates.length;
+      }
       const { finalMergedMemories, componentMemoryIdsToDelete } =
         createMergedMemories(mergeMemoryCandidates, mergeableMemories);
 

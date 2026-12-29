@@ -97,6 +97,10 @@ export const GENERATION_RUN_ERROR_TYPE = Object.freeze({
   FIREFOX_INTERNAL: "firefox_internal",
   PROMPT_UNAVAILABLE: "prompt_unavailable",
 });
+export const GENERATION_RUN_FORMAT_FAILURE = Object.freeze({
+  UNPARSEABLE: "unparseable",
+  WRONG_SHAPE: "wrong_shape",
+});
 export const GENERATION_RUN_MERGE_STATUS = Object.freeze({
   NOT_REACHED: "not_reached",
   NOT_RUN: "not_run",
@@ -123,11 +127,17 @@ export const GENERATION_RUN_MERGE_STATUS = Object.freeze({
  * @property {number} [sessions_processed_events_max] Count of events in the largest processed session
  * @property {number} [generation_batches] Generation batches attempted
  * @property {number} [generation_batches_skipped] Batches skipped after a non-retryable error
+ * @property {number} [generation_unparseable] Batches whose response was not valid JSON
+ * @property {number} [generation_wrong_shape] Batches whose response was valid JSON but not a list of memories
+ * @property {number} [generation_invalid_items] Memories in responses dropped for a missing, mistyped or too long field
  * @property {number} [generation_candidates] Candidate memories generated
  * @property {number} [filter_dropped] Candidates dropped by the quality and sensitivity filter
+ * @property {string} [filter_format_failure] One of {@link GENERATION_RUN_FORMAT_FAILURE}
+ * @property {number} [filter_invalid_items] Kept memories in the filter response that were not candidates
  * @property {number} [save_new] Candidates saved as new memories
  * @property {number} [save_updated] Candidates saved as updates to stored memories
  * @property {string} [merge_status] One of {@link GENERATION_RUN_MERGE_STATUS}
+ * @property {string} [merge_format_failure] One of {@link GENERATION_RUN_FORMAT_FAILURE}
  * @property {number} [merge_groups_proposed] Merge groups the model proposed
  * @property {number} [merge_groups_saved] Valid merge groups saved as merged memories
  * @property {number} [merge_components_removed] Memories deleted because they were merged
