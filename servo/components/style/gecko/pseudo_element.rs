@@ -13,12 +13,15 @@ use crate::pref;
 use crate::properties::longhands::display::computed_value::T as Display;
 use crate::properties::{ComputedValues, PropertyFlags};
 use crate::selector_parser::PseudoElementCascadeType;
+use crate::selector_parser::SelectorImpl;
 use crate::str::{starts_with_ignore_ascii_case, string_as_ascii_lowercase};
 use crate::string_cache::Atom;
 use crate::values::AtomIdent;
 use crate::values::serialize_atom_identifier;
 use cssparser::{Parser, ToCss};
-use selectors::parser::PseudoElement as PseudoElementTrait;
+use malloc_size_of::{MallocSizeOf, MallocSizeOfOps, MallocUnconditionalSizeOf};
+use selectors::matching::MatchingContext;
+use selectors::parser::{PseudoElement as PseudoElementTrait, SelectorList};
 use std::fmt;
 use style_traits::ParseError;
 
@@ -257,6 +260,25 @@ impl ToCss for HighlightNameSelector {
             Self::Universal => dest.write_char('*'),
             Self::Name(ref name) => name.to_css(dest),
         }
+    }
+}
+
+/// The argument of `::cue()`, which the WebVTT cue nodes match, or none for
+/// plain `::cue`, which matches only the cue root.
+///
+/// Selector visitors do not see the argument, so no invalidation dependencies
+/// are recorded for it. This works because vtt.sys.mjs rebuilds the cue nodes
+/// on every change instead of changing them in place.
+///
+/// https://w3c.github.io/webvtt/#the-cue-pseudo-element
+#[derive(Clone, Debug, Eq, PartialEq, ToShmem)]
+pub struct CueSelector(pub Option<SelectorList<SelectorImpl>>);
+
+impl MallocSizeOf for CueSelector {
+    fn size_of(&self, ops: &mut MallocSizeOfOps) -> usize {
+        self.0
+            .as_ref()
+            .map_or(0, |list| list.unconditional_size_of(ops))
     }
 }
 
@@ -625,6 +647,7 @@ impl PseudoElement {
                         &name,
                         input,
                         Target::Cssom,
+                        None,
                     )
                 })
             },
