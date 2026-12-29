@@ -12,9 +12,9 @@ Differential Revision: https://phabricator.services.mozilla.com/D242101
 Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/506d4efaf2dc29472623beff64cc2bd0d5555afd
 ---
  modules/desktop_capture/BUILD.gn | 4 ++++
- modules/portal/BUILD.gn          | 4 +---
+ modules/portal/BUILD.gn          | 1 +
  modules/video_capture/BUILD.gn   | 2 +-
- 3 files changed, 6 insertions(+), 4 deletions(-)
+ 3 files changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/modules/desktop_capture/BUILD.gn b/modules/desktop_capture/BUILD.gn
 index f27a6bfc70..94143912c2 100644
@@ -35,13 +35,8 @@ diff --git a/modules/portal/BUILD.gn b/modules/portal/BUILD.gn
 index eb5f817c03..eadaf3fb2c 100644
 --- a/modules/portal/BUILD.gn
 +++ b/modules/portal/BUILD.gn
-@@ -150,11 +150,9 @@ if (!build_with_mozilla) {
-       deps -= [ ":pipewire_stubs" ]
-       defines -= [ "WEBRTC_DLOPEN_PIPEWIRE" ]
+@@ -152,6 +152,7 @@ if (!build_with_mozilla) {
        public_deps = [
--        "//third_party/pipewire",
--        "//third_party/drm",
--        "//third_party/gbm",
          "../../third_party/libepoxy"
        ]
 +      defines += [ "WEBRTC_USE_PIPEWIRE" ]
