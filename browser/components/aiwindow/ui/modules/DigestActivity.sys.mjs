@@ -7,6 +7,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  DIGEST_REPORT_GENERATION_TOPIC:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_SCHEDULE_TYPE:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DigestManager:
@@ -29,25 +31,36 @@ const _clearedHighlightDigestIds = new Set();
 const _enabledAtByDigestId = new Map();
 
 /**
- * @param {object} digest - A stored digest
- * @returns {boolean} Whether the digest has a finished report.
+ * @returns {object} The observer topic for each listener addListeners takes.
  */
-function hasReport(digest) {
-  return digest.ai_tab_slug.some(({ ran_at }) => ran_at !== null);
+function listenerTopics() {
+  return {
+    onEnabled: DIGEST_ENABLED,
+    onDismissed: DIGEST_DISMISSED,
+    onHighlightCleared: DIGEST_HIGHLIGHT_CLEARED,
+    onReportFinished: lazy.DIGEST_REPORT_GENERATION_TOPIC.FINISHED,
+  };
 }
 
 /**
- * Whether opening a digest should start a new report: always for an on-demand
- * digest, and for a scheduled one only if it has no finished report yet or an
- * edit no finished report has used.
+ * Whether opening a digest should start a new report, when none is running:
+ * always for an on-demand digest, and for a scheduled one only if it has no
+ * finished report yet or an edit no finished report has used.
  *
  * @param {object} digest - A stored digest
  * @returns {boolean}
  */
 function needsNewReport(digest) {
+  if (lazy.DigestManager.isGeneratingReport(digest.id)) {
+    return false;
+  }
   const onDemand =
     digest.schedule?.type === lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND;
-  return onDemand || digest.edited_at !== null || !hasReport(digest);
+  return (
+    onDemand ||
+    digest.edited_at !== null ||
+    !lazy.DigestManager.hasReport(digest)
+  );
 }
 
 /**
@@ -61,7 +74,7 @@ function needsNewReport(digest) {
 function showNewReport(before, after) {
   const shownURL = DigestActivity.getReportURL(before);
   const newURL = DigestActivity.getReportURL(after);
-  const firstReport = !hasReport(before);
+  const firstReport = !lazy.DigestManager.hasReport(before);
   if (newURL === shownURL && !firstReport) {
     return;
   }
@@ -153,16 +166,23 @@ export const DigestActivity = {
   },
 
   /**
-   * Observes digest changes made in any window. Each listener is called as an
-   * observer, with the digest's ID as its data.
+   * Observes digest changes made in any window, for each listener given. Each
+   * listener is called as an observer, with the digest's ID as its data.
    *
    * @param {object} listeners
-   * @param {Function} listeners.onEnabled - A digest was enabled.
-   * @param {Function} listeners.onDismissed - A digest was dismissed.
+   * @param {Function} [listeners.onEnabled] - A digest was enabled.
+   * @param {Function} [listeners.onDismissed] - A digest was dismissed.
+   * @param {Function} [listeners.onHighlightCleared] - A digest's highlight
+   *   ended.
+   * @param {Function} [listeners.onReportFinished] - A digest's report
+   *   finished, whether or not it made a new report.
    */
-  addListeners({ onEnabled, onDismissed }) {
-    Services.obs.addObserver(onEnabled, DIGEST_ENABLED);
-    Services.obs.addObserver(onDismissed, DIGEST_DISMISSED);
+  addListeners(listeners) {
+    for (const [name, topic] of Object.entries(listenerTopics())) {
+      if (listeners[name]) {
+        Services.obs.addObserver(listeners[name], topic);
+      }
+    }
   },
 
   /**
@@ -171,8 +191,11 @@ export const DigestActivity = {
    * @param {object} listeners - The same listeners given to addListeners.
    */
   removeListeners(listeners) {
-    Services.obs.removeObserver(listeners.onEnabled, DIGEST_ENABLED);
-    Services.obs.removeObserver(listeners.onDismissed, DIGEST_DISMISSED);
+    for (const [name, topic] of Object.entries(listenerTopics())) {
+      if (listeners[name]) {
+        Services.obs.removeObserver(listeners[name], topic);
+      }
+    }
   },
 
   /**
@@ -285,7 +308,7 @@ async function followReport(digest, report) {
     console.error("Could not make a digest report", error);
   }
   const updated = await lazy.DigestManager.getDigestById(digest.id);
-  if (updated && hasReport(updated)) {
+  if (updated && lazy.DigestManager.hasReport(updated)) {
     showNewReport(digest, updated);
   }
 }
