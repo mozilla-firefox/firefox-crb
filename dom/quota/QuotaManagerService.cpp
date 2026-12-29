@@ -1686,6 +1686,14 @@ QuotaManagerService::SetThumbnailPrivateIdentityId(
 }
 
 NS_IMETHODIMP
+QuotaManagerService::GetLoadQuotaDurationMs(double* aResult) {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  *aResult = QuotaManager::LoadQuotaDurationMs();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
 QuotaManagerService::Observe(nsISupports* aSubject, const char* aTopic,
                              const char16_t* aData) {
   MOZ_ASSERT(XRE_IsParentProcess());
