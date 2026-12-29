@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>Reference for WebVTT rendering, default style, nested bold objects</title>
+<style>
+@font-face {
+    font-family: nested-bold;
+    src: url(/fonts/Ahem.ttf);
+    font-weight: 700;
+}
+html { overflow:hidden }
+body { margin:0 }
+.video {
+    display: inline-block;
+    width: 320px;
+    height: 180px;
+    position: relative;
+    font-size: 9px;
+}
+.cue {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    font-family: nested-bold;
+    font-weight: bold;
+    text-align: center
+}
+.cue > span {
+    background: rgba(0,0,0,1);
+    color: white;
+}
+</style>
+<script src="/common/reftest-wait.js"></script>
+<div class="video"><span class="cue"><span>XXXX</span></span></div>
+<script>
+document.fonts.load("700 9px nested-bold").then(takeScreenshot);
+</script>
+</html>

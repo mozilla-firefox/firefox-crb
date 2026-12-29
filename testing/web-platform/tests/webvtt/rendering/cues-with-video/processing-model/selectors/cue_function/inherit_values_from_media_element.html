@@ -29,7 +29,9 @@ video {
     <track src="../../support/white-spaces_long.vtt">
     <script>
     document.getElementsByTagName('track')[0].track.mode = 'showing';
-    waitForActiveCueAndTakeScreenshot();
+    const image = new Image();
+    image.src = '../../media/background.gif';
+    image.decode().then(waitForActiveCueAndTakeScreenshot);
     </script>
 </video>
 </html>

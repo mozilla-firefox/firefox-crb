@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, ::cue(:lang())</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="match" href="lang_pseudo_class-ref.html">
+<meta name="assert" content="::cue(:lang(ja)) matches a WebVTT Language Object with the language ja. A node outside language objects has the language of the track.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue(:lang(ja)) { color: lime; }
+::cue(b:lang(en)) { color: lime; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../../support/test_lang_pseudo_class.vtt" srclang="en">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, ::cue with opacity and outline</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="match" href="plain_cue_matches_only_root-ref.html">
+<meta name="assert" content="::cue with no argument matches only the list of WebVTT Node Objects, so a bold node inside it does not take the opacity and the outline again.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue { opacity: 0.5; outline: 2px solid lime; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_bold_with_id.vtt">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>
