@@ -1222,6 +1222,29 @@ def wasm_components(value, no_experimental):
 set_define("ENABLE_WASM_COMPONENTS", wasm_components)
 
 
+# Support for WebAssembly custom descriptors.
+# ===========================
+
+
+option(
+    "--enable-wasm-custom-descriptors",
+    default=milestone.is_nightly,
+    help="{Enable|Disable} WebAssembly custom descriptors",
+)
+
+
+@depends("--enable-wasm-custom-descriptors", "--wasm-no-experimental")
+def wasm_custom_descriptors(value, no_experimental):
+    if no_experimental or not value:
+        return
+
+    return True
+
+
+set_config("ENABLE_WASM_CUSTOM_DESCRIPTORS", wasm_custom_descriptors)
+set_define("ENABLE_WASM_CUSTOM_DESCRIPTORS", wasm_custom_descriptors)
+
+
 # Support for readline
 # =====================================================
 

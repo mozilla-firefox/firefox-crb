@@ -595,7 +595,11 @@ static_assert(gc::CellAlignBytes >= WasmArrayObject::ArrayDataAlignment);
 // Note that MIR alias analysis assumes the OOL-pointer field, if any, is
 // readonly for the life of the object; do not change it once the object is
 // created.  See MWasmLoadField::congruentTo.
-
+//
+// If the structure describes the other object, TypeDef::describesTypeDef_ is
+// specified, the structure will have one header field with size of a pointer.
+// The header field is allocated in the inline area and is a pointer to the
+// shape of the described object.
 class WasmStructObject : public WasmGcObject,
                          public TrailingArray<WasmStructObject> {
  public:
