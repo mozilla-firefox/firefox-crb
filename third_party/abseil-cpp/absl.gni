@@ -113,17 +113,6 @@ template("absl_source_set") {
         deps = modified_deps
       }
 
-      # Same for public_deps
-      if (defined(public_deps)) {
-        modified_deps = []
-        foreach (dep, public_deps) {
-          newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-          modified_deps += [ newdep ]
-        }
-        public_deps = []
-        public_deps = modified_deps
-      }
-
       # Same for visibility
       if (defined(visibility)) {
         modified_deps = []
@@ -148,36 +137,21 @@ template("absl_test") {
       configs -= [ "//build/config/compiler:chromium_code" ]
       configs += [
         "//build/config/compiler:no_chromium_code",
-        "//abseil-cpp:absl_default_cflags_cc",
-        "//abseil-cpp:absl_define_config",
-        "//abseil-cpp:absl_test_config",
+        "//third_party/abseil-cpp:absl_default_cflags_cc",
+        "//third_party/abseil-cpp:absl_define_config",
+        "//third_party/abseil-cpp:absl_test_config",
       ]
 
       if (!defined(public_configs)) {
         public_configs = []
       }
-      public_configs += [ "//abseil-cpp:absl_include_config" ]
+      public_configs += [ "//third_party/abseil-cpp:absl_include_config" ]
 
       visibility = [ "//third_party/abseil-cpp/:*" ]
       deps += [
         "//third_party/googletest:gmock",
         "//third_party/googletest:gtest",
       ]
-    }
-
-    # Now that abseil-cpp lives under Mozilla's third_party instead
-    # of under libwebrtc's third_party and is built as a stand-alone
-    # library, we need to "re-root" the dependency paths.  We can
-    # modify the dependencies here to avoid modifying most, if not
-    # all, of the BUILD.gn files.
-    if (defined(deps)) {
-      modified_deps = []
-      foreach (dep, deps) {
-        newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-        modified_deps += [ newdep ]
-      }
-      deps = []
-      deps = modified_deps
     }
   }
 }
