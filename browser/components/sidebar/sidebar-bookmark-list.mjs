@@ -241,7 +241,7 @@ export class SidebarBookmarkList extends SidebarTabList {
           tabindex=${tabIndex}
           draggable="true"
           data-guid=${tabItem.guid}
-          @auxclick=${e => this.#onFolderAuxClick(e, tabItem.guid)}
+          @auxclick=${e => this.#onFolderAuxClick(e, tabItem)}
           @mouseenter=${e => this.#updateFolderTooltip(e, title)}
           .guid=${tabItem.guid}
           .targetFolderGuid=${tabItem.targetFolderGuid}
@@ -273,7 +273,7 @@ export class SidebarBookmarkList extends SidebarTabList {
             aria-setsize=${this.tabItems.length}
             tabindex=${tabIndex}
             data-guid=${tabItem.guid}
-            @auxclick=${e => this.#onFolderAuxClick(e, tabItem.guid)}
+            @auxclick=${e => this.#onFolderAuxClick(e, tabItem)}
             @mouseenter=${e => this.#updateFolderTooltip(e, title)}
           >
             <span
@@ -396,7 +396,7 @@ export class SidebarBookmarkList extends SidebarTabList {
     );
   }
 
-  #onFolderAuxClick(e, guid) {
+  #onFolderAuxClick(e, tabItem) {
     if (e.button !== 1) {
       return;
     }
@@ -405,7 +405,7 @@ export class SidebarBookmarkList extends SidebarTabList {
       new CustomEvent("bookmark-folder-middleclick", {
         bubbles: true,
         composed: true,
-        detail: { guid, isFolder: true },
+        detail: { originalEvent: e, item: { ...tabItem, isFolder: true } },
       })
     );
   }
