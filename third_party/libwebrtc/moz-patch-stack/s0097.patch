@@ -28,4 +28,4 @@ index 4189496087..040154b199 100644
 +  visibility = [ "//:default", "//libwebrtc:webrtc" ]
    sources = []
    complete_static_lib = true
-   suppressed_configs += [ "//chromium/build/config/compiler:thin_archive" ]
+   suppressed_configs += [ "//build/config/compiler:thin_archive" ]
