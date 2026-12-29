@@ -10,40 +10,6 @@
 
 "use strict";
 
-add_setup(async function () {
-  gIntentEngineStub.resolves({
-    run({ args: [[query]] }) {
-      const searchKeywords = ["search", "find", "look up"];
-      const navigateKeywords = ["https://", "www.", ".com"];
-      const formattedPrompt = query.toLowerCase();
-
-      const isSearch = searchKeywords.some(keyword =>
-        formattedPrompt.includes(keyword)
-      );
-      const isNavigate = navigateKeywords.some(keyword =>
-        formattedPrompt.includes(keyword)
-      );
-
-      if (isNavigate) {
-        return [
-          { label: "navigate", score: 0.95 },
-          { label: "chat", score: 0.05 },
-        ];
-      }
-      if (isSearch) {
-        return [
-          { label: "search", score: 0.95 },
-          { label: "chat", score: 0.05 },
-        ];
-      }
-      return [
-        { label: "chat", score: 0.95 },
-        { label: "search", score: 0.05 },
-      ];
-    },
-  });
-});
-
 describe("Smartbar suggestions view", () => {
   const page = useSharedAIWindow();
   let browser;
@@ -67,23 +33,12 @@ describe("Smartbar suggestions view", () => {
       ({ sidebarBrowser } = await page.openSidebar());
     });
 
-    it("stays hidden but still classifies the intent", async () => {
-      await typeInSmartbar(sidebarBrowser, "test");
+    it("stays hidden and defaults to chat, even for a short query", async () => {
+      await waitForSmartbarAction(sidebarBrowser, "chat");
+      await typeInSmartbar(sidebarBrowser, "hi");
 
       await assertSmartbarSuggestionsVisible(sidebarBrowser, false, "top");
-      const detectedAction = await SpecialPowers.spawn(
-        sidebarBrowser,
-        [],
-        async () => {
-          const aiWindowElement = content.document.querySelector("ai-window");
-          const smartbar = aiWindowElement.smartbar;
-          return smartbar.smartbarAction;
-        }
-      );
-      Assert.ok(
-        detectedAction,
-        `Intent classifier should still run in sidebar (got "${detectedAction}")`
-      );
+      await waitForSmartbarAction(sidebarBrowser, "chat");
     });
   });
 
@@ -160,12 +115,12 @@ describe("Smartbar suggestions view", () => {
     });
 
     it("commits a picked URL suggestion as a navigation, not chat", async () => {
-      // Typing a plain question makes the smartbar default to "chat" mode, with
-      // an "Ask" suggestion on top. The history visit added above puts a
-      // clickable URL suggestion below it, which is the one we click.
+      // Lock "chat", then click the URL suggestion that the history visit added
+      // above puts below the heuristic.
       await promiseSmartbarSuggestionsOpen(browser, () =>
         typeInSmartbar(browser, "aiwindow-nav-suggestion")
       );
+      await selectExplicitSmartbarAction(browser, "chat");
       await waitForSmartbarAction(browser, "chat");
       await stubLoadURL(browser, { captureURL: true });
 
