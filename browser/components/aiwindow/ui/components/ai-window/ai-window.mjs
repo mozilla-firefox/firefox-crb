@@ -364,6 +364,14 @@ export class AIWindow extends MozLitElement {
 
   #starters = [];
   #starterPromptsAbortController = null;
+
+  /**
+   * The URL each conversation's transientStarters were shown for, without its
+   * fragment. transientStarterUrl is ahead of it while the next page's load.
+   *
+   * @type {WeakMap<ChatConversation, string>}
+   */
+  #starterPages = new WeakMap();
   #resumeCardsAbortController = null;
   #smartbarReadyPromise;
   #resolveSmartbarReady;
@@ -1689,6 +1697,9 @@ export class AIWindow extends MozLitElement {
     }
     if (!abortController.signal.aborted) {
       this.#renderStarterSlots(layout, sources, digestStarters);
+      if (suggestionsMode) {
+        lazy.SmartActionsToolbar.recordSidebarShown(toolbarWin, this.#starters);
+      }
     }
   }
 
@@ -1801,6 +1812,10 @@ export class AIWindow extends MozLitElement {
     ];
     if (settled) {
       this.#conversation.transientStarters = shown;
+      this.#starterPages.set(
+        this.#conversation,
+        this.#getCurrentTab()?.linkedBrowser.currentURI.specIgnoringRef
+      );
     }
     this.#renderStarterPrompts(shown, true, settled);
   }
@@ -2932,6 +2947,10 @@ export class AIWindow extends MozLitElement {
           );
           this.#conversation.transientStarters = remaining;
           this.#renderStarterPrompts(remaining, true, false);
+          lazy.SmartActionsToolbar.recordSidebarShown(
+            this.#topChromeWindow,
+            remaining
+          );
           return;
         }
         resumePrompt = { ...journey, text: journey.content.headline };
@@ -2939,6 +2958,11 @@ export class AIWindow extends MozLitElement {
       // The suggestions toolbar records its own clicks.
       if (!fromToolbar) {
         this.#recordQuickPromptClicked("resume");
+        if (pageTab) {
+          lazy.SmartActionsToolbar.recordSidebarJourneyClick(
+            this.#topChromeWindow
+          );
+        }
       }
       if (this.#resumeActivityMemoriesEnabled) {
         try {
@@ -4113,6 +4137,19 @@ export class AIWindow extends MozLitElement {
           this.#getCurrentTab()
         );
       this.#renderStarterPrompts(conversation.transientStarters);
+    }
+    if (
+      this.mode === MODE.SIDEBAR &&
+      lazy.SmartActionsToolbar.suggestionsMode(this.#topChromeWindow)
+    ) {
+      const isForPage =
+        !conversation?.messageCount &&
+        this.#starterPages.get(conversation) ===
+          this.#getCurrentTab()?.linkedBrowser.currentURI.specIgnoringRef;
+      lazy.SmartActionsToolbar.recordSidebarShown(
+        this.#topChromeWindow,
+        (isForPage && conversation?.transientStarters) || []
+      );
     }
 
     this.#dispatchChromeEvent(
