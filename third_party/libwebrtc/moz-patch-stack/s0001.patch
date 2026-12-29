@@ -49,9 +49,6 @@ Bug 1535584 - Restore UpdateCodecFrameSize to vp9_impl.cc; r=bwc
 Differential Revision: https://phabricator.services.mozilla.com/D23713
 Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/0898f9cfe09273e1d86c38abdd576cdf273009f0
 ---
- api/rtp_headers.cc                            |   3 +-
- api/rtp_headers.h                             |  17 +-
- api/rtp_parameters.cc                         |   3 +-
  call/BUILD.gn                                 |   4 +-
  call/video_receive_stream.h                   |   2 +
  modules/desktop_capture/desktop_capturer.h    |   1 +
@@ -62,12 +59,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/0898f9cfe09273e1d
  .../linux/x11/window_capturer_x11.h           |   4 +
  .../win/screen_capture_utils.cc               |   2 +-
  modules/rtp_rtcp/source/rtcp_sender.cc        |   2 +-
- .../rtp_rtcp/source/rtp_header_extensions.cc  |  39 +++++
- .../rtp_rtcp/source/rtp_header_extensions.h   |  16 ++
- modules/rtp_rtcp/source/rtp_packet.cc         |   4 +
- .../rtp_rtcp/source/rtp_packet_unittest.cc    |  30 ++++
  modules/rtp_rtcp/source/rtp_rtcp_config.h     |   4 +
- modules/rtp_rtcp/source/rtp_sender.cc         |   4 +
  modules/video_capture/device_info_impl.cc     |   2 +-
  modules/video_capture/device_info_impl.h      |   1 +
  .../video_capture/linux/device_info_v4l2.cc   | 157 +++++++++++++++++-
@@ -80,77 +72,9 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/0898f9cfe09273e1d
  rtc_base/BUILD.gn                             |   6 +
  rtc_base/logging.cc                           |  19 +++
  rtc_base/logging.h                            |  11 +-
- test/fuzzers/rtp_packet_fuzzer.cc             |   4 +
  test/vcm_capturer.cc                          |   2 +-
- 33 files changed, 451 insertions(+), 33 deletions(-)
+ 24 files changed, 335 insertions(+), 29 deletions(-)
 
-diff --git a/api/rtp_headers.cc b/api/rtp_headers.cc
-index c272ccae06..0271714c44 100644
---- a/api/rtp_headers.cc
-+++ b/api/rtp_headers.cc
-@@ -35,7 +35,8 @@ RTPHeaderExtension::RTPHeaderExtension()
-       videoRotation(kVideoRotation_0),
-       hasVideoContentType(false),
-       videoContentType(VideoContentType::UNSPECIFIED),
--      has_video_timing(false) {}
-+      has_video_timing(false),
-+      csrcAudioLevels() {}
- 
- RTPHeaderExtension::RTPHeaderExtension(const RTPHeaderExtension& other) =
-     default;
-diff --git a/api/rtp_headers.h b/api/rtp_headers.h
-index 6ba3292fca..5d3a731864 100644
---- a/api/rtp_headers.h
-+++ b/api/rtp_headers.h
-@@ -113,6 +113,19 @@ inline bool operator!=(const AbsoluteCaptureTime& lhs,
-   return !(lhs == rhs);
- }
- 
-+enum { kRtpCsrcSize = 15 };  // RFC 3550 page 13
-+
-+// Audio level of CSRCs See:
-+// https://tools.ietf.org/html/rfc6465
-+struct CsrcAudioLevelList {
-+  CsrcAudioLevelList() : numAudioLevels(0) { }
-+  CsrcAudioLevelList(const CsrcAudioLevelList&) = default;
-+  CsrcAudioLevelList& operator=(const CsrcAudioLevelList&) = default;
-+  uint8_t numAudioLevels;
-+  // arrOfAudioLevels has the same ordering as RTPHeader.arrOfCSRCs
-+  uint8_t arrOfAudioLevels[kRtpCsrcSize];
-+};
-+
- struct RTPHeaderExtension {
-   RTPHeaderExtension();
-   RTPHeaderExtension(const RTPHeaderExtension& other);
-@@ -171,12 +184,12 @@ struct RTPHeaderExtension {
- 
-   std::optional<ColorSpace> color_space;
- 
-+  CsrcAudioLevelList csrcAudioLevels;
-+
-  private:
-   std::optional<AudioLevel> audio_level_;
- };
- 
--enum { kRtpCsrcSize = 15 };  // RFC 3550 page 13
--
- struct RTC_EXPORT RTPHeader {
-   RTPHeader();
-   RTPHeader(const RTPHeader& other);
-diff --git a/api/rtp_parameters.cc b/api/rtp_parameters.cc
-index 10be276737..3727b93b7d 100644
---- a/api/rtp_parameters.cc
-+++ b/api/rtp_parameters.cc
-@@ -260,7 +260,8 @@ bool RtpExtension::IsSupportedForAudio(absl::string_view uri) {
-          uri == RtpExtension::kTransportSequenceNumberUri ||
-          uri == RtpExtension::kTransportSequenceNumberV2Uri ||
-          uri == RtpExtension::kMidUri || uri == RtpExtension::kRidUri ||
--         uri == RtpExtension::kRepairedRidUri;
-+         uri == RtpExtension::kRepairedRidUri ||
-+         uri == RtpExtension::kCsrcAudioLevelsUri;
- }
- 
- bool RtpExtension::IsSupportedForVideo(absl::string_view uri) {
 diff --git a/call/BUILD.gn b/call/BUILD.gn
 index 2e0e94ac1b..f42823a10f 100644
 --- a/call/BUILD.gn
@@ -330,146 +254,6 @@ index f8ece80ef1..d088ce0401 100644
    }
    method_ = new_method;
  }
-diff --git a/modules/rtp_rtcp/source/rtp_header_extensions.cc b/modules/rtp_rtcp/source/rtp_header_extensions.cc
-index 15884c814a..4dd236f58d 100644
---- a/modules/rtp_rtcp/source/rtp_header_extensions.cc
-+++ b/modules/rtp_rtcp/source/rtp_header_extensions.cc
-@@ -422,6 +422,45 @@ bool PlayoutDelayLimits::Write(std::span<uint8_t> data,
-   return true;
- }
- 
-+// CSRCAudioLevel
-+//  Sample Audio Level Encoding Using the One-Byte Header Format
-+//  Note that the range of len is 1 to 15 which is encoded as 0 to 14
-+//  0                   1                   2                   3
-+//  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-+// |  ID   | len=2 |0|   level 1   |0|   level 2   |0|   level 3   |
-+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-+
-+
-+constexpr RTPExtensionType CsrcAudioLevel::kId;
-+constexpr const char* CsrcAudioLevel::kUri;
-+
-+bool CsrcAudioLevel::Parse(std::span<const uint8_t> data,
-+                           CsrcAudioLevelList* csrcAudioLevels) {
-+  if (data.size() < 1 || data.size() > kRtpCsrcSize)
-+    return false;
-+  csrcAudioLevels->numAudioLevels = data.size();
-+  for(uint8_t i = 0; i < csrcAudioLevels->numAudioLevels; i++) {
-+    // Ensure range is 0 to 127 inclusive
-+    csrcAudioLevels->arrOfAudioLevels[i] = 0x7f & data[i];
-+  }
-+  return true;
-+}
-+
-+size_t CsrcAudioLevel::ValueSize(const CsrcAudioLevelList& csrcAudioLevels) {
-+  return csrcAudioLevels.numAudioLevels;
-+}
-+
-+bool CsrcAudioLevel::Write(std::span<uint8_t> data,
-+                           const CsrcAudioLevelList& csrcAudioLevels) {
-+  RTC_DCHECK_GE(csrcAudioLevels.numAudioLevels, 0);
-+  for(uint8_t i = 0; i < csrcAudioLevels.numAudioLevels; i++) {
-+    data[i] = csrcAudioLevels.arrOfAudioLevels[i] & 0x7f;
-+  }
-+  // This extension if used must have at least one audio level
-+  return csrcAudioLevels.numAudioLevels;
-+}
-+
- // Video Content Type.
- //
- // E.g. default video or screenshare.
-diff --git a/modules/rtp_rtcp/source/rtp_header_extensions.h b/modules/rtp_rtcp/source/rtp_header_extensions.h
-index 03f846a905..12405e1646 100644
---- a/modules/rtp_rtcp/source/rtp_header_extensions.h
-+++ b/modules/rtp_rtcp/source/rtp_header_extensions.h
-@@ -309,6 +309,22 @@ class ColorSpaceExtension {
-   static size_t WriteLuminance(uint8_t* data, float f, int denominator);
- };
- 
-+class CsrcAudioLevel {
-+ public:
-+  static constexpr RTPExtensionType kId = kRtpExtensionCsrcAudioLevel;
-+  static constexpr absl::string_view Uri() {
-+    return RtpExtension::kCsrcAudioLevelsUri;
-+  }
-+  static constexpr const char* kUri =
-+      "urn:ietf:params:rtp-hdrext:csrc-audio-level";
-+
-+  static bool Parse(std::span<const uint8_t> data,
-+                    CsrcAudioLevelList* csrcAudioLevels);
-+  static size_t ValueSize(const CsrcAudioLevelList& csrcAudioLevels);
-+  static bool Write(std::span<uint8_t> data,
-+                    const CsrcAudioLevelList& csrcAudioLevels);
-+};
-+
- // Base extension class for RTP header extensions which are strings.
- // Subclasses must defined kId and kUri static constexpr members.
- class BaseRtpStringExtension {
-diff --git a/modules/rtp_rtcp/source/rtp_packet.cc b/modules/rtp_rtcp/source/rtp_packet.cc
-index a003a9df74..3fc8044d55 100644
---- a/modules/rtp_rtcp/source/rtp_packet.cc
-+++ b/modules/rtp_rtcp/source/rtp_packet.cc
-@@ -213,6 +213,10 @@ void RtpPacket::ZeroMutableExtensions() {
-         // Non-mutable extension. Don't change it.
-         break;
-       }
-+      case RTPExtensionType::kRtpExtensionCsrcAudioLevel: {
-+        // TODO: This is a Mozilla addition, we need to add a handler for this.
-+        RTC_CHECK(false);
-+      }
-     }
-   }
- }
-diff --git a/modules/rtp_rtcp/source/rtp_packet_unittest.cc b/modules/rtp_rtcp/source/rtp_packet_unittest.cc
-index 91406572e8..74a2decc4b 100644
---- a/modules/rtp_rtcp/source/rtp_packet_unittest.cc
-+++ b/modules/rtp_rtcp/source/rtp_packet_unittest.cc
-@@ -143,6 +143,18 @@ constexpr uint8_t kPacketWithMid[] = {
-     0xbe, 0xde, 0x00, 0x01,
-     0xb2, 'm', 'i', 'd'};
- 
-+constexpr uint8_t kCsrcAudioLevelExtensionId = 0xc;
-+constexpr uint8_t kCsrcAudioLevelsSize = 4;
-+constexpr uint8_t kCsrcAudioLevels[] = {0x7f, 0x00, 0x10, 0x08};
-+constexpr uint8_t kPacketWithCsrcAudioLevels[] = {
-+    0x90, kPayloadType, kSeqNumFirstByte, kSeqNumSecondByte,
-+    0x65, 0x43, 0x12, 0x78,
-+    0x12, 0x34, 0x56, 0x78,
-+    0xbe, 0xde, 0x00, 0x02,
-+    (kCsrcAudioLevelExtensionId << 4) | (kCsrcAudioLevelsSize - 1),
-+          0x7f, 0x00, 0x10,
-+    0x08, 0x00, 0x00, 0x00};
-+
- constexpr uint32_t kCsrcs[] = {0x34567890, 0x32435465};
- constexpr uint8_t kPayload[] = {'p', 'a', 'y', 'l', 'o', 'a', 'd'};
- constexpr uint8_t kPacketPaddingSize = 8;
-@@ -423,6 +435,24 @@ TEST(RtpPacketTest, FailsToSetUnregisteredExtension) {
-   EXPECT_EQ(packet.GetExtension<TransportSequenceNumber>(), std::nullopt);
- }
- 
-+TEST(RtpPacketTest, CreateWithDynamicSizedExtensionCsrcAudioLevel) {
-+  RtpPacketToSend::ExtensionManager extensions;
-+  extensions.Register<CsrcAudioLevel>(kCsrcAudioLevelExtensionId);
-+  RtpPacketToSend packet(&extensions);
-+  packet.SetPayloadType(kPayloadType);
-+  packet.SetSequenceNumber(kSeqNum);
-+  packet.SetTimestamp(kTimestamp);
-+  packet.SetSsrc(kSsrc);
-+  CsrcAudioLevelList levels;
-+  levels.numAudioLevels = kCsrcAudioLevelsSize;
-+  for (uint8_t i = 0; i < kCsrcAudioLevelsSize; i++) {
-+    levels.arrOfAudioLevels[i] = kCsrcAudioLevels[i];
-+  }
-+  packet.SetExtension<CsrcAudioLevel>(levels);
-+  EXPECT_THAT(kPacketWithCsrcAudioLevels,
-+    ElementsAreArray(packet.data(), packet.size()));
-+}
-+
- TEST(RtpPacketTest, SetReservedExtensionsAfterPayload) {
-   const size_t kPayloadSize = 4;
-   RtpPacketToSend::ExtensionManager extensions;
 diff --git a/modules/rtp_rtcp/source/rtp_rtcp_config.h b/modules/rtp_rtcp/source/rtp_rtcp_config.h
 index 0b87d6d065..d69ae9420b 100644
 --- a/modules/rtp_rtcp/source/rtp_rtcp_config.h
@@ -490,21 +274,6 @@ index 0b87d6d065..d69ae9420b 100644
  constexpr int RTCP_MAX_REPORT_BLOCKS = 31;  // RFC 3550 page 37
  }  // namespace webrtc
  
-diff --git a/modules/rtp_rtcp/source/rtp_sender.cc b/modules/rtp_rtcp/source/rtp_sender.cc
-index 447016f423..930dc75ec0 100644
---- a/modules/rtp_rtcp/source/rtp_sender.cc
-+++ b/modules/rtp_rtcp/source/rtp_sender.cc
-@@ -143,6 +143,10 @@ bool IsNonVolatile(RTPExtensionType type) {
-     case kRtpExtensionNumberOfExtensions:
-       RTC_DCHECK_NOTREACHED();
-       return false;
-+    case kRtpExtensionCsrcAudioLevel:
-+      // TODO: Mozilla implement for CsrcAudioLevel
-+      RTC_CHECK(false);
-+      return false;
-   }
-   RTC_CHECK_NOTREACHED();
- }
 diff --git a/modules/video_capture/device_info_impl.cc b/modules/video_capture/device_info_impl.cc
 index 5df4cb6a45..f159daf9d8 100644
 --- a/modules/video_capture/device_info_impl.cc
@@ -1087,21 +856,6 @@ index d1b784b4a6..9095e8f843 100644
  };
  
  //////////////////////////////////////////////////////////////////////
-diff --git a/test/fuzzers/rtp_packet_fuzzer.cc b/test/fuzzers/rtp_packet_fuzzer.cc
-index 166376659c..21479a54ae 100644
---- a/test/fuzzers/rtp_packet_fuzzer.cc
-+++ b/test/fuzzers/rtp_packet_fuzzer.cc
-@@ -183,6 +183,10 @@ void FuzzOneInput(FuzzDataHelper fuzz_data) {
-         CorruptionDetectionMessage message;
-         packet.GetExtension<CorruptionDetectionExtension>(&message);
-         break;
-+      case kRtpExtensionCsrcAudioLevel: {
-+        CsrcAudioLevelList levels;
-+        packet.GetExtension<CsrcAudioLevel>(&levels);
-+        break;
-       }
-     }
-   }
 diff --git a/test/vcm_capturer.cc b/test/vcm_capturer.cc
 index b7933130bd..428fc9615d 100644
 --- a/test/vcm_capturer.cc
