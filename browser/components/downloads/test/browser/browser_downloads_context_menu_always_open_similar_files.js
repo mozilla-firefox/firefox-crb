@@ -235,3 +235,51 @@ add_task(async function test_preferences_disable_alwaysOpenSimilarFiles() {
   contextMenu.hidePopup();
   DownloadsPanel.hidePanel();
 });
+
+add_task(async function test_new_type_is_listed_in_settings() {
+  const dir = await setDownloadDir();
+
+  for (const [type, extension] of [
+    ["application/msword", "doc"],
+    ["application/zip", "zip"],
+  ]) {
+    await task_resetState();
+    const mimeInfo = gMimeSvc.getFromTypeAndExtension(type, extension);
+    gHandlerSvc.remove(mimeInfo);
+    registerCleanupFunction(() => gHandlerSvc.remove(mimeInfo));
+
+    const target = new FileUtils.File(
+      PathUtils.join(dir, `sample.${extension}`)
+    );
+    await createDownloadedFile(target.path, "Test file");
+    await task_addDownloads([
+      { state: DownloadsCommon.DOWNLOAD_FINISHED, contentType: type, target },
+    ]);
+    await task_openPanel();
+
+    const contextMenu = await openContextMenu(
+      document.querySelector("#downloadsListBox richlistitem .downloadMainArea")
+    );
+    ok(!gHandlerSvc.exists(mimeInfo), `${type} is not stored yet`);
+    const hidden = BrowserTestUtils.waitForEvent(contextMenu, "popuphidden");
+    contextMenu.activateItem(
+      contextMenu.querySelector(".downloadAlwaysOpenSimilarFilesMenuItem")
+    );
+    await hidden;
+    DownloadsPanel.hidePanel();
+
+    await BrowserTestUtils.withNewTab(
+      "about:preferences#downloads",
+      async browser => {
+        await TestUtils.waitForCondition(
+          () =>
+            browser.contentDocument.querySelector(
+              `#applicationsHandlersView moz-box-item[type="${type}"]`
+            ),
+          `${type} is listed in Settings`
+        );
+        ok(true, `${type} is listed in Settings`);
+      }
+    );
+  }
+});
