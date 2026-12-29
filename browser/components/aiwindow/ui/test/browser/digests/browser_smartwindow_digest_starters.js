@@ -129,6 +129,152 @@ describe("Digest starters on the Smart Window page", () => {
     );
   });
 
+  describe("best suggestion", () => {
+    const digestPrompts = () => [
+      ...prompts().shadowRoot.querySelectorAll("smartwindow-digest-prompt"),
+    ];
+
+    /**
+     * Stores the suggestion generation picked as best, with a report.
+     *
+     * @param {string} title
+     * @returns {Promise<object>} The stored digest.
+     */
+    async function storeTryDigest(title) {
+      const digest = await DigestManager.createDigest(digestFields(title));
+      return DigestStore.updateDigest(digest.id, {
+        best_suggestion: true,
+        ai_tab_slug: [{ slug: "best-report", ran_at: 1000 }],
+      });
+    }
+
+    it("starts the row with the best suggestion that has a report", async () => {
+      const best = await storeTryDigest("Tennis");
+      const other = await DigestManager.createDigest(
+        digestFields("Zero-waste cooking")
+      );
+      await DigestManager.createDigest(digestFields("Chess"), {
+        enableNow: true,
+      });
+
+      await openPage();
+
+      Assert.deepEqual(
+        starterTypes().slice(0, 3),
+        ["digest", "digest", "digest-create"],
+        "The best suggestion's prompt and the enabled digest come before the menu"
+      );
+      const [first] = prompts().prompts;
+      ok(first.bestSuggestion, "The first prompt is the best suggestion's");
+      is(first.id, best.id, "It is for the best suggestion");
+      const menu = prompts().prompts.find(
+        ({ type }) => type === "digest-create"
+      );
+      Assert.deepEqual(
+        menu.suggestions.map(({ id }) => id),
+        [other.id],
+        "The create menu lists only the other suggestions"
+      );
+
+      const [pill] = await TestUtils.waitForCondition(
+        () => digestPrompts().length && digestPrompts(),
+        "The digest prompts render"
+      );
+      const label = pill.querySelector(".sw-digest-prompt-title");
+      is(
+        label.dataset.l10nId,
+        "smartwindow-digest-prompt-try",
+        "It is labeled as a digest to try"
+      );
+      Assert.deepEqual(
+        JSON.parse(label.dataset.l10nArgs),
+        { title: "Tennis" },
+        "The label names the digest"
+      );
+      is(
+        pill.querySelector(".sw-prompt-link").getAttribute("href"),
+        AITab.buildViewerURL("best-report"),
+        "It links to the suggestion's report"
+      );
+    });
+
+    it("leaves a best suggestion without a report in the create menu", async () => {
+      const digest = await DigestManager.createDigest(digestFields("Tennis"));
+      await DigestStore.updateDigest(digest.id, { best_suggestion: true });
+
+      await openPage();
+
+      ok(
+        !prompts().prompts.some(({ bestSuggestion }) => bestSuggestion),
+        "There is no best suggestion prompt"
+      );
+      const menu = prompts().prompts.find(
+        ({ type }) => type === "digest-create"
+      );
+      Assert.deepEqual(
+        menu.suggestions.map(({ id }) => id),
+        [digest.id],
+        "The suggestion is in the create menu"
+      );
+    });
+
+    it("turns the digest on without a highlight when opened", async () => {
+      const best = await storeTryDigest("Tennis");
+      await openPage();
+      const link = await TestUtils.waitForCondition(
+        () => digestPrompts()[0]?.querySelector(".sw-prompt-link[href]"),
+        "The best suggestion's prompt renders"
+      );
+      await TestUtils.waitForCondition(
+        () => link.getBoundingClientRect().width,
+        "The prompt has rendered"
+      );
+
+      const opened = BrowserTestUtils.waitForNewTab(
+        win.gBrowser,
+        AITab.buildViewerURL("best-report"),
+        false,
+        true
+      );
+      EventUtils.synthesizeMouseAtCenter(
+        link,
+        { accelKey: true },
+        link.documentGlobal
+      );
+      BrowserTestUtils.removeTab(await opened);
+
+      await TestUtils.waitForCondition(
+        async () =>
+          (await DigestManager.getDigestById(best.id)).status ===
+          DIGEST_STATUS.ENABLED,
+        "The digest is turned on"
+      );
+      await TestUtils.waitForCondition(
+        () =>
+          prompts().prompts.some(
+            ({ id, bestSuggestion }) => id === best.id && !bestSuggestion
+          ),
+        "The row shows it as an enabled digest"
+      );
+      const pill = await TestUtils.waitForCondition(
+        () => digestPrompts().find(el => el.prompt.id === best.id),
+        "The digest's prompt renders"
+      );
+      await pill.updateComplete;
+      ok(
+        !pill
+          .querySelector(".sw-prompt-link")
+          .classList.contains("sw-digest-highlighted"),
+        "It isn't highlighted"
+      );
+      is(
+        pill.querySelector(".sw-digest-prompt-title").textContent,
+        "Tennis",
+        "It is labeled with the title alone"
+      );
+    });
+  });
+
   describe("with a report", () => {
     let reportURL;
 

@@ -2,7 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html, classMap } from "chrome://global/content/vendor/lit.all.mjs";
+import {
+  html,
+  classMap,
+  nothing,
+} from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/smartwindow-panel-list.mjs";
@@ -44,10 +48,13 @@ const MENU_ITEM = Object.freeze({
  * - For a suggested digest, Dismiss sets the status to "disabled", like the
  *   delete button.
  *
- * @property {{id: string, title: string, status: string, url: string}} prompt -
- *   The digest's ID, title (the prompt's label), status from DIGEST_STATUS and
- *   the URL of its latest report. The status picks the delete button's
- *   accessible name.
+ * The best suggestion's prompt already has a report. Opening it turns the
+ * digest on, without a highlight.
+ *
+ * @property {{id: string, title: string, status: string, url: string, bestSuggestion: ?boolean}} prompt -
+ *   The digest's ID, title (the prompt's label), status from DIGEST_STATUS,
+ *   the URL of its latest report, and whether it is the best suggestion's
+ *   prompt. The status picks the delete button's accessible name.
  * @property {number} highlightExpiresAt - Epoch milliseconds when the
  *   highlight ends, or 0 for no highlight.
  */
@@ -158,12 +165,17 @@ export class SmartWindowDigestPrompt extends MozLitElement {
   }
 
   #onClick(event) {
-    lazy.DigestActivity?.clearHighlight(this.prompt.id);
-    lazy.DigestActivity?.runDigestGeneration(event, this.prompt.id);
+    const { id, bestSuggestion } = this.prompt;
+    if (bestSuggestion) {
+      lazy.DigestActivity?.openBestSuggestion(event, id);
+      return;
+    }
+    lazy.DigestActivity?.clearHighlight(id);
+    lazy.DigestActivity?.runDigestGeneration(event, id);
   }
 
   #onAuxClick(event) {
-    if (event.button == 1) {
+    if (event.button === 1) {
       this.#onClick(event);
     }
   }
@@ -291,7 +303,7 @@ export class SmartWindowDigestPrompt extends MozLitElement {
     if (!this.prompt) {
       return html``;
     }
-    const { title, url } = this.prompt;
+    const { title, url, bestSuggestion } = this.prompt;
     const enabled = this.#isEnabled(this.prompt);
     return html`
       <span class="sw-prompt">
@@ -307,12 +319,20 @@ export class SmartWindowDigestPrompt extends MozLitElement {
           @mouseenter=${this.#hasInteracted}
           @focusin=${this.#hasInteracted}
         >
-          <img
-            class="sw-digest-prompt-icon"
-            src="chrome://browser/content/aiwindow/assets/smart-page-16.svg"
-            role="presentation"
-          />
-          <span class="sw-digest-prompt-title">${title}</span>
+          ${enabled
+            ? html`<img
+                class="sw-digest-prompt-icon"
+                src="chrome://browser/content/aiwindow/assets/smart-page-16.svg"
+                role="presentation"
+              />`
+            : nothing}
+          ${bestSuggestion
+            ? html`<span
+                class="sw-digest-prompt-title"
+                data-l10n-id="smartwindow-digest-prompt-try"
+                data-l10n-args=${JSON.stringify({ title })}
+              ></span>`
+            : html`<span class="sw-digest-prompt-title">${title}</span>`}
         </a>
         <button
           class="sw-prompt-dismiss"

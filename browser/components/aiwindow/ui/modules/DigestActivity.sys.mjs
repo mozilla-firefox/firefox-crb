@@ -43,6 +43,25 @@ function listenerTopics() {
 }
 
 /**
+ * Takes over a click on a digest link, to open its page once ready.
+ *
+ * @param {MouseEvent} event - The click or middle click on the link
+ * @returns {Function} Opens the link's page in the current tab, a new tab or
+ *   a new window, based on the click.
+ */
+function takeLinkClick(event) {
+  event.preventDefault();
+  const link = event.currentTarget;
+  const where = lazy.BrowserUtils.whereToOpenLink(event);
+  return () =>
+    lazy.URILoadingHelper.openTrustedLinkIn(
+      link.documentGlobal.browsingContext.topChromeWindow,
+      link.href,
+      where
+    );
+}
+
+/**
  * Whether opening a digest should start a new report, when none is running:
  * always for an on-demand digest, and for a scheduled one only if it has no
  * finished report yet or an edit no finished report has used.
@@ -120,14 +139,16 @@ export const DigestActivity = {
    * Builds the digest prompts and the "Create a digest" menu that start the
    * full-page starter row.
    *
-   * @returns {Promise<object[]>} Starters for each enabled digest, newest
-   *   first, then the menu when there are suggestions to list.
+   * @returns {Promise<object[]>} In order: the prompt for the best suggestion
+   *   with a report, the enabled digests from newest to oldest, then the menu
+   *   when there are other suggestions to list.
    */
   async getStarters() {
-    const digests = (await lazy.DigestManager.getEnabledDigests()).toSorted(
-      (a, b) => b.enabled_at - a.enabled_at
-    );
-    const starters = digests.map(digest => ({
+    const [enabled, { best, other }] = await Promise.all([
+      lazy.DigestManager.getEnabledDigests(),
+      lazy.DigestManager.getSuggestedDigests(),
+    ]);
+    const toStarter = digest => ({
       type: "digest",
       id: digest.id,
       title: digest.title,
@@ -135,10 +156,13 @@ export const DigestActivity = {
       status: digest.status,
       url: this.getReportURL(digest),
       highlightExpiresAt: this.getHighlightExpiresAt(digest),
-    }));
-    const suggestions = await this.getCreateMenuSuggestions();
-    if (suggestions.length) {
-      starters.push({ type: "digest-create", suggestions });
+    });
+    const starters = [
+      ...best.map(digest => ({ ...toStarter(digest), bestSuggestion: true })),
+      ...enabled.toSorted((a, b) => b.enabled_at - a.enabled_at).map(toStarter),
+    ];
+    if (other.length) {
+      starters.push({ type: "digest-create", suggestions: other });
     }
     return starters;
   },
@@ -156,7 +180,7 @@ export const DigestActivity = {
   /**
    * Loads the suggestions the "Create a digest" menu lists: every suggested
    * digest except the best one with a pregenerated report, which gets its own
-   * "Try this" prompt.
+   * prompt.
    *
    * @returns {Promise<object[]>} Suggested digests, in stored order.
    */
@@ -207,9 +231,7 @@ export const DigestActivity = {
    * @param {string} digestId
    */
   async runDigestGeneration(event, digestId) {
-    event.preventDefault();
-    const link = event.currentTarget;
-    const where = lazy.BrowserUtils.whereToOpenLink(event);
+    const open = takeLinkClick(event);
     try {
       const digest = await lazy.DigestManager.getDigestById(digestId);
       if (digest && needsNewReport(digest)) {
@@ -221,11 +243,28 @@ export const DigestActivity = {
     } catch (error) {
       console.error("Could not start a digest report", error);
     }
-    lazy.URILoadingHelper.openTrustedLinkIn(
-      link.documentGlobal.browsingContext.topChromeWindow,
-      link.href,
-      where
-    );
+    open();
+  },
+
+  /**
+   * Turns on the best suggestion, tells every window it is enabled, then
+   * opens its pregenerated report like runDigestGeneration. Unlike
+   * markEnabled, it isn't highlighted.
+   *
+   * @param {MouseEvent} event - The click or middle click on the link
+   * @param {string} digestId
+   */
+  async openBestSuggestion(event, digestId) {
+    const open = takeLinkClick(event);
+    try {
+      const enabled = await lazy.DigestManager.enableDigest(digestId);
+      if (enabled) {
+        Services.obs.notifyObservers(null, DIGEST_ENABLED, digestId);
+      }
+    } catch (error) {
+      console.error("Could not turn on a digest", error);
+    }
+    open();
   },
 
   /**

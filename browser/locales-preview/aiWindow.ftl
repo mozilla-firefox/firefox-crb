@@ -771,6 +771,14 @@ aiwindow-digest-dismiss =
 aiwindow-digest-delete =
     .aria-label = Delete { $text }
 
+## Smart Window "Try a digest" prompt
+## The first prompt in the starter row: a suggested digest whose report is
+## ready. Opening it turns the digest on.
+## Variables:
+##   $title (String) - The digest's title, for example "Morning News"
+
+smartwindow-digest-prompt-try = Try a digest: { $title }
+
 ## Smart Window digest prompt menu
 ## Opened by right-clicking a digest's prompt. An enabled digest offers
 ## Edit and Delete; a suggested digest offers Dismiss, which turns it off.
