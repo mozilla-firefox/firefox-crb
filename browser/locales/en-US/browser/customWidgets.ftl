@@ -41,6 +41,7 @@ widget-studio-card-menu-change-size = Change Size
 widget-studio-card-menu-size-medium = Medium
 widget-studio-card-menu-size-large = Large
 widget-studio-card-menu-delete = Delete
+custom-widgets-card-menu-about = About This Widget
 
 ## Confirmation dialog shown before deleting a widget.
 
