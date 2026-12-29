@@ -32,16 +32,16 @@ template("absl_source_set") {
       not_needed(invoker, "*")
     } else {
       forward_variables_from(invoker, "*")
-      configs -= [ "//chromium/build/config/compiler:chromium_code" ]
+      configs -= [ "//build/config/compiler:chromium_code" ]
       configs += [
-        "//chromium/build/config/compiler:no_chromium_code",
-        "//chromium/build/config/compiler:prevent_unsafe_narrowing",
+        "//build/config/compiler:no_chromium_code",
+        "//build/config/compiler:prevent_unsafe_narrowing",
         "//abseil-cpp:absl_default_cflags_cc",
         "//abseil-cpp:absl_define_config",
       ]
 
       if (moz_webrtc_build) {
-        configs -= [ "//chromium/build/config/compiler:prevent_unsafe_narrowing" ]
+        configs -= [ "//build/config/compiler:prevent_unsafe_narrowing" ]
 
         # Silence -Wcomma / -Wtautological-type-limit-compare spam from
         # third-party abseil sources. See bug 1965053.
@@ -60,8 +60,8 @@ template("absl_source_set") {
       if (is_component_build) {
         defines += [ "ABSL_BUILD_DLL" ]
         if (!is_win && current_os != "aix") {
-          configs -= [ "//chromium/build/config/gcc:symbol_visibility_hidden" ]
-          configs += [ "//chromium/build/config/gcc:symbol_visibility_default" ]
+          configs -= [ "//build/config/gcc:symbol_visibility_hidden" ]
+          configs += [ "//build/config/gcc:symbol_visibility_default" ]
         }
       }
 
@@ -107,7 +107,6 @@ template("absl_source_set") {
         modified_deps = []
         foreach (dep, deps) {
           newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-          newdep = string_replace(newdep, "//build", "//chromium/build")
           modified_deps += [ newdep ]
         }
         deps = []
@@ -146,9 +145,9 @@ template("absl_test") {
     } else {
       forward_variables_from(invoker, "*")
       testonly = true
-      configs -= [ "//chromium/build/config/compiler:chromium_code" ]
+      configs -= [ "//build/config/compiler:chromium_code" ]
       configs += [
-        "//chromium/build/config/compiler:no_chromium_code",
+        "//build/config/compiler:no_chromium_code",
         "//abseil-cpp:absl_default_cflags_cc",
         "//abseil-cpp:absl_define_config",
         "//abseil-cpp:absl_test_config",
