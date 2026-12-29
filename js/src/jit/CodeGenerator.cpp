@@ -21997,7 +21997,8 @@ void CodeGenerator::visitWasmNewStructObject(LWasmNewStructObject* lir) {
         wasmCodeMeta()->offsetOfTypeDefInstanceData(typeDefIndex));
     masm.wasmNewStructObject(instance, output, allocSite, temp,
                              offsetOfTypeDefData, ool->entry(),
-                             mir->allocKind(), mir->zeroFields());
+                             mir->allocKind(), mir->zeroFields(),
+                             /* defaultShape= */ true);
 
     masm.bind(ool->rejoin());
   }
