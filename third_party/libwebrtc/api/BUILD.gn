@@ -325,7 +325,6 @@ if (!build_with_mozilla) {
     ":ref_count",
     ":rtc_error",
     ":rtp_parameters",
-    ":rtp_sender_setparameters_callback",
     ":scoped_refptr",
     ":sframe_encryptor_interface",
     "../rtc_base:checks",
@@ -335,19 +334,6 @@ if (!build_with_mozilla) {
     "//third_party/abseil-cpp/absl/functional:any_invocable",
   ]
 }
-}
-
-rtc_library("rtp_sender_setparameters_callback") {
-  visibility = [ "*" ]
-
-  sources = [
-    "rtp_sender_setparameters_callback.cc",
-    "rtp_sender_setparameters_callback.h",
-  ]
-  deps = [
-    ":rtc_error",
-    "//third_party/abseil-cpp/absl/functional:any_invocable",
-  ]
 }
 
 rtc_library("sctp_transport_interface") {
