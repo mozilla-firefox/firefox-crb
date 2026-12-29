@@ -18547,6 +18547,8 @@ interface nsIClearDataService extends nsISupports {
   readonly CLEAR_NETWORK_CACHE?: 2;
   /** <!-- binding_to(idl, const, XPIDL_nsIClearDataService_CLEAR_BFCACHE) --> */
   readonly CLEAR_BFCACHE?: 2;
+  /** <!-- binding_to(idl, const, XPIDL_nsIClearDataService_CLEAR_PREFETCH_CACHE) --> */
+  readonly CLEAR_PREFETCH_CACHE?: 2;
   /** <!-- binding_to(idl, const, XPIDL_nsIClearDataService_CLEAR_IMAGE_CACHE) --> */
   readonly CLEAR_IMAGE_CACHE?: 4;
   /** <!-- binding_to(idl, const, XPIDL_nsIClearDataService_CLEAR_JS_CACHE) --> */

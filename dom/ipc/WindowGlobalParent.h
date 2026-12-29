@@ -488,6 +488,9 @@ class WindowGlobalParent final : public WindowContext,
   // dom.speculation_rules.max_total_bytes_per_document.
   bool PrefetchBytesBudgetExceeded() const;
 
+  // Implements "clear prefetch cache". Clears the prefetch records of documents
+  // whose partitioned principal equals aPartitionedPrincipal, or of every
+  // document if it is null.
   static void ClearPrefetchCache(nsIPrincipal* aPartitionedPrincipal);
 
   // "Find a matching complete prefetch record": synchronous lookup of a

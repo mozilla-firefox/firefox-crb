@@ -43024,6 +43024,8 @@ declare namespace ChromeUtils {
     function clearMessagingLayerSecurityStateByPrincipal(principal: Principal): void;
     /** <!-- binding_to(idl, method, WEBIDL_ChromeUtils_clearMessagingLayerSecurityStateBySite) --> */
     function clearMessagingLayerSecurityStateBySite(schemelessSite: string, pattern?: OriginAttributesPatternDictionary): void;
+    /** <!-- binding_to(idl, method, WEBIDL_ChromeUtils_clearPrefetchCache) --> */
+    function clearPrefetchCache(): void;
     /** <!-- binding_to(idl, method, WEBIDL_ChromeUtils_clearRecentJSDevError) --> */
     function clearRecentJSDevError(): void;
     /** <!-- binding_to(idl, method, WEBIDL_ChromeUtils_clearResourceCache) --> */
