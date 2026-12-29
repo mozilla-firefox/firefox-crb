@@ -97,6 +97,7 @@ template("absl_source_set") {
         }
       }
       visibility += [ "//abseil-cpp/*" ]
+      visibility += [ "//absl/*" ]
 
       # Now that abseil-cpp lives under Mozilla's third_party instead
       # of under libwebrtc's third_party and is built as a stand-alone
@@ -111,17 +112,6 @@ template("absl_source_set") {
         }
         deps = []
         deps = modified_deps
-      }
-
-      # Same for visibility
-      if (defined(visibility)) {
-        modified_deps = []
-        foreach (dep, visibility) {
-          newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-          modified_deps += [ newdep ]
-        }
-        visibility = []
-        visibility = modified_deps
       }
     }
   }
