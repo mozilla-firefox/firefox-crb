@@ -19,7 +19,9 @@ body { margin:0 }
     <track src="../../../support/test_class.vtt">
     <script>
     document.getElementsByTagName('track')[0].track.mode = 'showing';
-    waitForActiveCueAndTakeScreenshot();
+    const image = new Image();
+    image.src = '../../../media/background.gif';
+    image.decode().then(waitForActiveCueAndTakeScreenshot);
     </script>
 </video>
 </html>

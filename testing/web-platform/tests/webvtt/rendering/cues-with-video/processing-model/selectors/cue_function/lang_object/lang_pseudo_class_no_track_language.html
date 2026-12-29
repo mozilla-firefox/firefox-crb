@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" class="reftest-wait">
+<title>WebVTT rendering, ::cue(:lang()) for a track with no language</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="match" href="lang_pseudo_class_no_track_language-ref.html">
+<meta name="assert" content="The cue nodes of a track with no language do not take the language of the document, so ::cue(:lang(en)) does not match them.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue(:lang(en)) { color: red; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../../support/test_bold.vtt">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>

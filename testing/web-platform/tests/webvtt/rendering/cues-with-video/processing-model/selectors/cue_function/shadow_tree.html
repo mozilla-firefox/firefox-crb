@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, ::cue and ::cue(b) for a video in a shadow tree</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="help" href="https://drafts.csswg.org/css-scoping/#shadow-cascading">
+<link rel="match" href="shadow_tree-ref.html">
+<meta name="assert" content="The ::cue and ::cue() rules of a shadow tree apply to the cues of a video in that tree, and the rules of the document do not.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue { color: red; }
+::cue(b) { color: red; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<div id="host"></div>
+<script>
+const shadow = document.getElementById("host").attachShadow({ mode: "open" });
+shadow.innerHTML = `
+  <style>
+  ::cue { background-color: black; }
+  ::cue(b) { color: lime; }
+  </style>
+  <video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_bold.vtt">
+  </video>`;
+const video = shadow.querySelector("video");
+const track = shadow.querySelector("track").track;
+track.mode = "showing";
+track.oncuechange = () => {
+  if (!track.activeCues.length) {
+    return;
+  }
+  track.oncuechange = null;
+  if (video.paused) {
+    requestAnimationFrame(takeScreenshot);
+    return;
+  }
+  video.addEventListener("pause", () => requestAnimationFrame(takeScreenshot));
+  video.pause();
+};
+</script>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, ::cue() with child-indexed pseudo-classes</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="match" href="child_indexed_selectors-ref.html">
+<meta name="assert" content="The list of WebVTT Node Objects of each cue is the root of its own tree, so it matches :only-child. Child-indexed pseudo-classes match the WebVTT Internal Node Objects among their siblings.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue(:only-child) { color: lime; }
+::cue(i:last-child) { text-decoration: underline; }
+::cue(b:last-child) { color: red; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_two_cues.vtt">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>

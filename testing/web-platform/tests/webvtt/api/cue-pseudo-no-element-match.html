@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>WebVTT: ::cue() does not match elements of the document</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+#container { color: rgb(0, 0, 0); }
+</style>
+<style id="cue-rules">
+::cue(b) { color: rgb(0, 255, 0); }
+::cue(|b) { color: rgb(0, 255, 0); }
+::cue(.foo) { color: rgb(0, 255, 0); }
+::cue(c) { color: rgb(0, 255, 0); }
+</style>
+<div id="container"></div>
+<script>
+// ::cue() matches only the WebVTT Node Objects of the cues of a media
+// element, and not elements that have the same names or classes.
+const container = document.getElementById("container");
+
+test(() => {
+  assert_equals(document.getElementById("cue-rules").sheet.cssRules.length, 4);
+}, "The ::cue() rules are valid");
+
+function check(element, description) {
+  test(t => {
+    container.append(element);
+    t.add_cleanup(() => element.remove());
+    assert_equals(getComputedStyle(element).color, "rgb(0, 0, 0)");
+  }, `::cue() rules do not match ${description}`);
+}
+
+const htmlB = document.createElement("b");
+htmlB.className = "foo";
+check(htmlB, "an HTML b element");
+check(document.createElementNS(null, "b"), "a b element in the null namespace");
+check(document.createElementNS(null, "c"), "a c element in the null namespace");
+
+const [cueB, cueC] =
+  new VTTCue(0, 1, "<b>b</b><c.foo>c</c>").getCueAsHTML().children;
+check(cueB, "the b element of getCueAsHTML()");
+check(cueC, "the element of getCueAsHTML() for a class object");
+</script>

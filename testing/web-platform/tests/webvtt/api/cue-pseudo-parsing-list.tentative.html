@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>WebVTT: parsing of a selector list in the ::cue() pseudo-element</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="help" href="https://github.com/w3c/webvtt/issues/565">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/css/support/parsing-testcommon.js"></script>
+<script>
+test_valid_selector('::cue(b, .loud, v[voice])');
+test_valid_selector('video::cue(i, u)');
+</script>
