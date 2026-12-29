@@ -148,3 +148,45 @@ a&rlm;b
 #errors
 #document-fragment
 | "\u00ACit;"
+
+#data
+&#38;lt;
+#errors
+#document-fragment
+| "&lt;"
+
+#data
+&#0;
+#errors
+#document-fragment
+| "\uFFFD"
+
+#data
+&#x80;
+#errors
+#document-fragment
+| "\u20AC"
+
+#data
+&#x9F;
+#errors
+#document-fragment
+| "\u0178"
+
+#data
+&#x81;
+#errors
+#document-fragment
+| "\u0081"
+
+#data
+&#xD800;
+#errors
+#document-fragment
+| "\uFFFD"
+
+#data
+&#x110000;
+#errors
+#document-fragment
+| "\uFFFD"
