@@ -33,6 +33,13 @@ const HYDRATE_PAGE_EVENT = "AITab:HydratePage";
 const GET_HEADING_FONT_EVENT = "AITab:GetHeadingFont";
 const DELETE_PAGE_EVENT = "AITab:DeletePage";
 
+const STATE_LOADING = "loading";
+const STATE_READY = "ready";
+const STATE_UNAVAILABLE = "unavailable";
+const STATE_ERROR = "error";
+const STATE_EDITING = "editing";
+const STATE_APPLYING = "applying";
+
 /**
  * Page data received from the parent actor.
  *
@@ -40,24 +47,50 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  */
 
 /**
+ * A new title for the page.
+ *
+ * @typedef {object} TitleChange
+ * @property {"title"} type - The kind of edit.
+ * @property {string} title - The new page title.
+ */
+
+/**
+ * A change requested from the assistant.
+ *
+ * @typedef {object} AskChange
+ * @property {"ask"} type - The kind of edit.
+ */
+
+/**
+ * An edit made in edit mode, held until the page is saved.
+ *
+ * @typedef {TitleChange | AskChange} StagedChange
+ */
+
+/**
  * Root component for about:smartpage. Looks up the page config for the
  * generated page named in the page URL and renders it.
  *
  * @property {AITabData|null} page - Page config to render, or null when there is none.
- * @property {"loading"|"unavailable"|"error"|"ready"} status - Determines which page state is rendered.
+ * @property {"loading"|"ready"|"unavailable"|"error"|"editing"|"applying"} status -
+ *   Determines which page state is rendered. Reflected as an attribute.
+ *   "editing" and "applying" show a ready page in edit mode, "applying" while
+ *   its staged changes are being saved.
  */
 export class AITabPage extends MozLitElement {
   #renderers;
+  /** @type {StagedChange[]} */
+  #stagedChanges = [];
 
   static properties = {
     page: { type: Object },
-    status: { type: String },
+    status: { type: String, reflect: true },
   };
 
   constructor() {
     super();
     this.page = null;
-    this.status = "loading";
+    this.status = STATE_LOADING;
 
     this.#renderers = new Map();
     this.#renderers.set("highlights", this.#renderHighlights.bind(this));
@@ -77,13 +110,103 @@ export class AITabPage extends MozLitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
 
-    this.status = "loading";
+    this.status = STATE_LOADING;
     this.page = null;
 
     window.removeEventListener(
       "AITab:RefreshPageData",
       this.#onRefreshPageData
     );
+  }
+
+  willUpdate() {
+    if (!this.#inEditMode && this.#stagedChanges.length) {
+      this.#stagedChanges = [];
+    }
+  }
+
+  get #inEditMode() {
+    return this.status == STATE_EDITING || this.status == STATE_APPLYING;
+  }
+
+  /**
+   * @returns {number} The place of the header in the page's `children`, or -1
+   *   when the page has none.
+   */
+  get #headerIndex() {
+    return (this.page.children ?? []).findIndex(
+      child => child.component === "Header"
+    );
+  }
+
+  /**
+   * The edits staged since edit mode was entered, oldest first.
+   *
+   * @returns {StagedChange[]}
+   */
+  get stagedChanges() {
+    return structuredClone(this.#stagedChanges);
+  }
+
+  /**
+   * Holds an edit until the page is saved. Leaving edit mode without saving
+   * throws it away.
+   *
+   * @param {StagedChange} change
+   */
+  stageChange(change) {
+    if (this.status != STATE_EDITING) {
+      throw new Error("Changes can only be staged while editing");
+    }
+
+    const staged = structuredClone(change);
+    switch (staged.type) {
+      case "title":
+        this.#stageTitle(staged);
+        break;
+      case "ask":
+        this.#stagedChanges = [...this.#stagedChanges, staged];
+        break;
+      default:
+        throw new Error(`Unknown staged change type: ${staged.type}`);
+    }
+    this.requestUpdate();
+  }
+
+  /**
+   * Holds one title at most, and none when it is the stored page's own.
+   *
+   * @param {TitleChange} change
+   */
+  #stageTitle(change) {
+    if (typeof change.title != "string") {
+      throw new Error("A title change needs a title");
+    }
+
+    const staged = this.#stagedChanges.filter(({ type }) => type != "title");
+    if (change.title != this.page.children[this.#headerIndex].title) {
+      staged.push(change);
+    }
+    this.#stagedChanges = staged;
+  }
+
+  /**
+   * @returns {AITabData} The page with the staged title, if any, in its
+   *   header.
+   */
+  #pageWithStagedChanges() {
+    const staged = this.#stagedChanges.find(({ type }) => type == "title");
+    if (!staged) {
+      return this.page;
+    }
+
+    const headerIndex = this.#headerIndex;
+    return {
+      ...this.page,
+      children: this.page.children.map((child, index) =>
+        index == headerIndex ? { ...child, title: staged.title } : child
+      ),
+    };
   }
 
   /**
@@ -148,10 +271,14 @@ export class AITabPage extends MozLitElement {
       this.page = this.#isAITabDocument
         ? await this.#fetchAITabPage()
         : event.detail;
-      this.status = this.page ? "ready" : "unavailable";
+      if (!this.page) {
+        this.status = STATE_UNAVAILABLE;
+      } else if (!this.#inEditMode) {
+        this.status = STATE_READY;
+      }
     } catch (error) {
       console.error("Failed to refresh AI Tab page:", error);
-      this.status = "error";
+      this.status = STATE_ERROR;
     }
   };
 
@@ -217,10 +344,10 @@ export class AITabPage extends MozLitElement {
       this.page = this.#isAITabDocument
         ? await this.#fetchAITabPage()
         : await this.#requestPage();
-      this.status = this.page ? "ready" : "unavailable";
+      this.status = this.page ? STATE_READY : STATE_UNAVAILABLE;
     } catch (error) {
       console.error("Failed to load AI Tab page:", error);
-      this.status = "error";
+      this.status = STATE_ERROR;
     } finally {
       const outcome = this.status;
       await this.updateComplete;
@@ -245,7 +372,7 @@ export class AITabPage extends MozLitElement {
     }
 
     this.page = null;
-    this.status = "unavailable";
+    this.status = STATE_UNAVAILABLE;
   }
 
   /**
@@ -276,8 +403,9 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderHeader(header) {
-    // The title is what shows up for this page in history and in the tab strip.
-    if (header.title) {
+    // The title is what shows up for this page in history and in the tab
+    // strip, so a title staged in edit mode waits there until it is saved.
+    if (header.title && !this.#inEditMode) {
       document.title = header.title;
     }
 
@@ -293,7 +421,7 @@ export class AITabPage extends MozLitElement {
         @aitab-page-actions:delete=${() => {
           this.#deletePage().catch(error => {
             console.error("Failed to delete AI Tab page:", error);
-            this.status = "error";
+            this.status = STATE_ERROR;
           });
         }}
       ></aitab-header>
@@ -382,11 +510,16 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderStatus() {
-    if (this.status === "loading") {
-      return nothing;
+    switch (this.status) {
+      case STATE_LOADING:
+        return nothing;
+      case STATE_READY:
+      case STATE_EDITING:
+      case STATE_APPLYING:
+        return this.#renderPage();
+      default:
+        return html`<aitab-error .status=${this.status}></aitab-error>`;
     }
-
-    return html`<aitab-error .status=${this.status}></aitab-error>`;
   }
 
   render() {
@@ -395,17 +528,21 @@ export class AITabPage extends MozLitElement {
         rel="stylesheet"
         href="chrome://browser/content/aiwindow/components/aitab-page.css"
       />
-      ${this.status == "ready" ? this.#renderPage() : this.#renderStatus()}
+      ${this.#renderStatus()}
     `;
   }
 
   #renderPage() {
-    const children = this.page.children ?? [];
-    const hasHeader = children[0]?.component === "Header";
+    const children = this.#pageWithStagedChanges().children ?? [];
+    const headerIndex = this.#headerIndex;
 
     return html`<main class="aitab-sheet">
-        ${hasHeader ? this.#renderHeader(children[0]) : nothing}
-        ${this.#renderBlocks(hasHeader ? children.slice(1) : children)}
+        ${headerIndex == -1
+          ? nothing
+          : this.#renderHeader(children[headerIndex])}
+        ${this.#renderBlocks(
+          children.filter((_, index) => index != headerIndex)
+        )}
       </main>
       <aitab-footer></aitab-footer>`;
   }
