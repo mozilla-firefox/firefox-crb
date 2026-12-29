@@ -179,6 +179,7 @@ function initPage() {
     for (const id of innerDescL10nID) {
       if (id === "") {
         innerDesc.appendChild(document.createElement("br"));
+        continue;
       }
 
       const node = template.cloneNode(true);
