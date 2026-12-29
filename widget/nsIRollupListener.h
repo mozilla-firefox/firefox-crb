@@ -16,6 +16,14 @@ class nsIWidget;
 class nsIRollupListener {
  public:
   enum class AllowAnimations : bool { No, Yes };
+  enum class PressKind : uint8_t {
+    // Not a press, or a press whose release won't be dispatched.
+    None,
+    // A mouse or pen press, whose release will be dispatched.
+    Mouse,
+    // A touch. If it's consumed, its end isn't reliably dispatched.
+    Touch,
+  };
   struct RollupOptions {
     // aCount is the number of popups in a chain to close. If this is
     // zero, then all popups are closed.
@@ -25,6 +33,8 @@ class nsIRollupListener {
     const mozilla::LayoutDeviceIntPoint* mPoint = nullptr;
     // Whether to allow panel animations.
     AllowAnimations mAllowAnimations = AllowAnimations::Yes;
+    // The kind of press at mPoint that triggered the rollup, if any.
+    PressKind mPressKind = PressKind::None;
   };
 
   /**

@@ -2832,7 +2832,11 @@ void nsWindow::OnButtonPressEvent(GdkEventButton* aEvent) {
   const auto refPoint = GetRefPoint(this, aEvent);
 
   // check to see if we should rollup
-  if (CheckForRollup(aEvent->x_root, aEvent->y_root, false, false)) {
+  // Other buttons may not dispatch a mouseup.
+  const auto pressKind = aEvent->button <= 3
+                             ? nsIRollupListener::PressKind::Mouse
+                             : nsIRollupListener::PressKind::None;
+  if (CheckForRollup(aEvent->x_root, aEvent->y_root, false, false, pressKind)) {
     if (aEvent->button == 3 && mDraggableRegion.Contains(refPoint)) {
       GUniquePtr<GdkEvent> eventCopy;
       if (aEvent->type != GDK_BUTTON_PRESS) {
@@ -3913,7 +3917,8 @@ gboolean nsWindow::OnTouchEvent(GdkEventTouch* aEvent) {
     case GDK_TOUCH_BEGIN:
       SetLastPointerDownEvent((GdkEvent*)aEvent);
       // check to see if we should rollup
-      if (CheckForRollup(aEvent->x_root, aEvent->y_root, false, false)) {
+      if (CheckForRollup(aEvent->x_root, aEvent->y_root, false, false,
+                         nsIRollupListener::PressKind::Touch)) {
         // Consume the press as the popup manager asked. TRUE also stops
         // gtk_widget_real_touch_event() from replaying it as a button press
         // that would reopen the popup (bug 2067688).
@@ -5311,7 +5316,8 @@ void nsWindow::HideWindowChrome(bool aShouldHide) {
 }
 
 bool nsWindow::CheckForRollup(gdouble aMouseX, gdouble aMouseY, bool aIsWheel,
-                              bool aAlwaysRollup) {
+                              bool aAlwaysRollup,
+                              nsIRollupListener::PressKind aPressKind) {
   LOG("nsWindow::CheckForRollup() aAlwaysRollup %d", aAlwaysRollup);
   nsIRollupListener* rollupListener = GetActiveRollupListener();
   nsCOMPtr<nsIWidget> rollupWidget;
@@ -5362,6 +5368,7 @@ bool nsWindow::CheckForRollup(gdouble aMouseX, gdouble aMouseY, bool aIsWheel,
     if (!aIsWheel) {
       point = GdkEventCoordsToDevicePixels(aMouseX, aMouseY);
       options.mPoint = &point;
+      options.mPressKind = aPressKind;
     }
   }
 

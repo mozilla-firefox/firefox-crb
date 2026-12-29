@@ -347,6 +347,41 @@ bool nsXULPopupManager::RollupNativeMenu() {
   return false;
 }
 
+// Makes the anchor of a popup look pressed, when the press that rolls up the
+// popup is consumed and thus doesn't reach the anchor.
+static void ActivatePressedAnchor(Element* aAnchor,
+                                  nsIRollupListener::PressKind aPressKind) {
+  nsPresContext* pc = aAnchor->OwnerDoc()->GetPresContext();
+  if (!pc) {
+    return;
+  }
+  RefPtr<EventStateManager> esm = pc->EventStateManager();
+  EventStateManager::SetActiveManager(esm, aAnchor);
+  if (aPressKind != nsIRollupListener::PressKind::Touch) {
+    // The release clears :active.
+    return;
+  }
+
+  // APZ doesn't see consumed touches, so do what it does for taps: set :hover
+  // too, and clear the state after a short while.
+  const bool setHover = !aAnchor->State().HasState(ElementState::HOVER);
+  if (setHover) {
+    esm->SetContentState(aAnchor, ElementState::HOVER);
+  }
+  NS_GetCurrentThread()->DelayedDispatch(
+      NS_NewRunnableFunction(
+          "ClearTouchedAnchorState",
+          [esm, anchor = RefPtr{aAnchor}, setHover] {
+            if (esm->GetActiveContent() == anchor) {
+              EventStateManager::ClearGlobalActiveContent(esm);
+            }
+            if (setHover && esm->GetHoverContent() == anchor) {
+              esm->SetContentState(nullptr, ElementState::HOVER);
+            }
+          }),
+      StaticPrefs::ui_touch_activation_duration_ms());
+}
+
 bool nsXULPopupManager::RollupInternal(RollupKind aKind,
                                        const RollupOptions& aOptions,
                                        nsIContent** aLastRolledUp) {
@@ -404,12 +439,18 @@ bool nsXULPopupManager::RollupInternal(RollupKind aKind,
            kNameSpaceID_None, nsGkAtoms::norolluponanchor, nsGkAtoms::_true,
            eCaseMatters));
 
+  // The anchor element that was pressed, if the press rolling up the popup is
+  // consumed. It is made :active as the press doesn't reach it.
+  RefPtr<Element> pressedAnchor;
+
   // When ConsumeOutsideClicks_ParentOnly is used, always consume the click
   // when the click was over the anchor. This way, clicking on a menu doesn't
-  // reopen the menu.
-  if ((consumeResult == ConsumeOutsideClicks_ParentOnly || noRollupOnAnchor) &&
+  // reopen the menu. Clicks are also checked against the anchor when they
+  // are always consumed, so that the anchor can be made :active.
+  if ((consumeResult != ConsumeOutsideClicks_Never || noRollupOnAnchor) &&
       aOptions.mPoint) {
     nsMenuPopupFrame* popupFrame = item->Frame();
+    Element* anchorElement = nullptr;
     CSSIntRect anchorRect = [&] {
       if (popupFrame->IsAnchored()) {
         // Check if the popup has an anchor rectangle set. If not, get the
@@ -451,6 +492,7 @@ bool nsXULPopupManager::RollupInternal(RollupKind aKind,
       if (!f) {
         return CSSIntRect();
       }
+      anchorElement = anchor;
       return f->GetScreenRect();
     }();
 
@@ -469,11 +511,19 @@ bool nsXULPopupManager::RollupInternal(RollupKind aKind,
       if (noRollupOnAnchor) {
         rollup = false;
       }
+
+      if (consume && aOptions.mPressKind != PressKind::None) {
+        pressedAnchor = anchorElement;
+      }
     }
   }
 
   if (!rollup) {
     return false;
+  }
+
+  if (pressedAnchor) {
+    ActivatePressedAnchor(pressedAnchor, aOptions.mPressKind);
   }
 
   // If a number of popups to close has been specified, determine the last

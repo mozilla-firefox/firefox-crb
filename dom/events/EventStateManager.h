@@ -319,6 +319,7 @@ class EventStateManager : public nsSupportsWeakReference, public nsIObserver {
   bool SetContentState(nsIContent* aContent, ElementState aState);
 
   nsIContent* GetActiveContent() const { return mActiveContent; }
+  nsIContent* GetHoverContent() const { return mHoverContent; }
 
   void SetLinkOverFrame(nsIFrame* aFrame) { mLinkOverFrame = aFrame; }
 

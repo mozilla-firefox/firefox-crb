@@ -7999,9 +7999,24 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
     }
 
     rollupOptions.mPoint = &pos;
+    // Without APZ, touches roll up popups with a compatibility WM_LBUTTONDOWN.
+    const bool isTouch =
+        aMessage == WM_TOUCH ||
+        (aMessage == WM_LBUTTONDOWN &&
+         MOUSE_INPUT_SOURCE() == MouseEvent_Binding::MOZ_SOURCE_TOUCH);
+    rollupOptions.mPressKind = isTouch ? nsIRollupListener::PressKind::Touch
+                                       : nsIRollupListener::PressKind::Mouse;
     nsIContent* lastRollup = nullptr;
     consumeRollupEvent = rollupListener->Rollup(rollupOptions, &lastRollup);
     nsAutoRollup::SetLastRollup(lastRollup);
+
+    if (consumeRollupEvent && aMessage == WM_LBUTTONDOWN) {
+      // The mousedown won't be dispatched, so capture the mouse here, to get
+      // the mouseup that clears :active even if it happens outside the window.
+      if (nsWindow* window = WinUtils::GetNSWindowPtr(aWnd)) {
+        window->CaptureMouse(true);
+      }
+    }
   } else {
     consumeRollupEvent = rollupListener->Rollup(rollupOptions);
   }

@@ -25,6 +25,7 @@
 #include "mozilla/widget/WindowSurface.h"
 #include "mozilla/widget/WindowSurfaceProvider.h"
 #include "nsIDragService.h"
+#include "nsIRollupListener.h"
 #include "nsIWidget.h"
 #include "nsRefPtrHashtable.h"
 
@@ -612,7 +613,9 @@ class nsWindow : public nsIWidget {
                        const mozilla::LayoutDeviceIntPoint& aRefPoint,
                        bool isEraser = false);
   bool CheckForRollup(gdouble aMouseX, gdouble aMouseY, bool aIsWheel,
-                      bool aAlwaysRollup);
+                      bool aAlwaysRollup,
+                      nsIRollupListener::PressKind aPressKind =
+                          nsIRollupListener::PressKind::None);
   void RollupAllMenus() { CheckForRollup(0, 0, false, true); }
   void CheckForRollupDuringGrab() { RollupAllMenus(); }
 

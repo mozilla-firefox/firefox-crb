@@ -431,9 +431,8 @@ add_task(async function () {
           `${aDescription}: The autoscroller should've been closed`
         );
         // - On macOS, when clicking outside autoscroller, nsChildView
-        // intentionally blocks both "mousedown" and "mouseup" events in the
-        // case of the primary button click, and only "mousedown" for the
-        // middle button when the "mousedown".  I'm not sure how it should work
+        // intentionally blocks only "mousedown" events for the primary button
+        // and the middle button.  I'm not sure how it should work
         // on macOS for conforming to the platform manner.  Note that autoscroll
         // isn't available on the other browsers on macOS.  So, there is no
         // reference, but for consistency between platforms, it may be better
@@ -450,10 +449,6 @@ add_task(async function () {
         const rollingUpPopupConsumeMouseDown =
           aClickOutsideAutoScroller &&
           (aButton != 2 || navigator.platform.includes("Linux"));
-        const rollingUpPopupConsumeMouseUp =
-          aClickOutsideAutoScroller &&
-          aButton == 0 &&
-          navigator.platform.includes("Mac");
         const checkFuncForClick =
           aClickOutsideAutoScroller &&
           aButton == 2 &&
@@ -480,8 +475,7 @@ add_task(async function () {
           1,
           `${aDescription}: "mousedown" event should be fired in the remote content`
         );
-        const checkFuncForMouseUp = rollingUpPopupConsumeMouseUp ? todo_is : is;
-        checkFuncForMouseUp(
+        is(
           eventsInContent.getCountAndRemoveEventListener("mouseup"),
           1,
           `${aDescription}: "mouseup" event should be fired in the remote content`

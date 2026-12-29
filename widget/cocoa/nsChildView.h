@@ -125,6 +125,9 @@ class WidgetRenderingContext;
   // Whether the last mouse down event was blocked from Gecko.
   BOOL mBlockedLastMouseDown;
 
+  // Whether the mouseup matching the last mouse down should be blocked.
+  BOOL mBlockLastMouseUp;
+
   // when acceptsFirstMouse: is called, we store the event here (strong)
   NSEvent* mClickThroughMouseDownEvent;
 
