@@ -8,6 +8,7 @@
 #include <X11/extensions/XShm.h>
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/shape.h>
+#include <dlfcn.h>
 #include <gdk/gdkkeysyms-compat.h>
 
 #include "GLContextEGL.h"  // for GLContextEGL::FindVisual()
@@ -268,31 +269,41 @@ void nsWindowX11::UpdateNativePointerBarriers() {
     return;
   }
 
+  static auto sXFixesCreatePointerBarrier =
+      reinterpret_cast<decltype(&XFixesCreatePointerBarrier)>(
+          dlsym(RTLD_DEFAULT, "XFixesCreatePointerBarrier"));
+  static auto sXFixesDestroyPointerBarrier =
+      reinterpret_cast<decltype(&XFixesDestroyPointerBarrier)>(
+          dlsym(RTLD_DEFAULT, "XFixesDestroyPointerBarrier"));
+
+  MOZ_ASSERT(sXFixesCreatePointerBarrier);
+  MOZ_ASSERT(sXFixesDestroyPointerBarrier);
+
   if (mNativePointerBarriers) {
-    XFixesDestroyPointerBarrier(display, mNativePointerBarriers->mLeft);
-    XFixesDestroyPointerBarrier(display, mNativePointerBarriers->mRight);
-    XFixesDestroyPointerBarrier(display, mNativePointerBarriers->mTop);
-    XFixesDestroyPointerBarrier(display, mNativePointerBarriers->mBottom);
+    sXFixesDestroyPointerBarrier(display, mNativePointerBarriers->mLeft);
+    sXFixesDestroyPointerBarrier(display, mNativePointerBarriers->mRight);
+    sXFixesDestroyPointerBarrier(display, mNativePointerBarriers->mTop);
+    sXFixesDestroyPointerBarrier(display, mNativePointerBarriers->mBottom);
     mNativePointerBarriers.reset();
   }
 
   if (mIsNativePointerLocked) {
     Window window = GetX11Window();
     mNativePointerBarriers.emplace(
-        XFixesCreatePointerBarrier(
+        sXFixesCreatePointerBarrier(
             display, window, mClientArea.X(), mClientArea.Y(), mClientArea.X(),
             mClientArea.YMost(), BarrierPositiveX, 0, nullptr),
-        XFixesCreatePointerBarrier(display, window, mClientArea.XMost(),
-                                   mClientArea.Y(), mClientArea.XMost(),
-                                   mClientArea.YMost(), BarrierNegativeX, 0,
-                                   nullptr),
-        XFixesCreatePointerBarrier(
+        sXFixesCreatePointerBarrier(display, window, mClientArea.XMost(),
+                                    mClientArea.Y(), mClientArea.XMost(),
+                                    mClientArea.YMost(), BarrierNegativeX, 0,
+                                    nullptr),
+        sXFixesCreatePointerBarrier(
             display, window, mClientArea.X(), mClientArea.Y(),
             mClientArea.XMost(), mClientArea.Y(), BarrierPositiveY, 0, nullptr),
-        XFixesCreatePointerBarrier(display, window, mClientArea.X(),
-                                   mClientArea.YMost(), mClientArea.XMost(),
-                                   mClientArea.YMost(), BarrierNegativeY, 0,
-                                   nullptr));
+        sXFixesCreatePointerBarrier(display, window, mClientArea.X(),
+                                    mClientArea.YMost(), mClientArea.XMost(),
+                                    mClientArea.YMost(), BarrierNegativeY, 0,
+                                    nullptr));
   }
 }
 
