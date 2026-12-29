@@ -424,6 +424,21 @@ export class HistoryController {
   }
 
   /**
+   * Get every visit in the given container, whether or not it is loaded. An
+   * unloaded container stays unloaded.
+   *
+   * @param {HistoryContainerBase} container
+   * @returns {Promise<HistoryVisit[]>}
+   */
+  async getContainerVisits(container) {
+    const visits = await container.fetchHistory();
+    for (const visit of visits) {
+      this.#normalizeVisit(visit);
+    }
+    return visits;
+  }
+
+  /**
    * Normalize data for fxview-tabs-list.
    *
    * @param {HistoryVisit} visit

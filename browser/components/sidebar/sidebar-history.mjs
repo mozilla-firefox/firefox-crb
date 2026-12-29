@@ -201,11 +201,14 @@ export class SidebarHistory extends SidebarPage {
 
   /**
    * @param {MozCard} card
-   * @returns {HistoryVisit[]}
-   *   All visits listed under a date or site card, including those of nested
-   *   site cards.
+   * @returns {Promise<HistoryVisit[]>}
+   *   All visits that belong to a date or site card, including those of nested
+   *   site cards, and those which aren't loaded because the card is collapsed.
    */
-  #getCardVisits(card) {
+  async #getCardVisits(card) {
+    if (card.historyContainer) {
+      return this.controller.getContainerVisits(card.historyContainer);
+    }
     return card.historyItems.flatMap(item =>
       Array.isArray(item) ? item[1] : item
     );
@@ -221,7 +224,9 @@ export class SidebarHistory extends SidebarPage {
     if (!card?.classList.contains("site-card")) {
       return null;
     }
-    const url = this.#getCardVisits(card)[0]?.url;
+    const url = card.historyContainer
+      ? card.historyContainer.origin
+      : card.historyItems[0]?.url;
     return URL.parse(url)?.hostname ? url : null;
   }
 
@@ -259,10 +264,13 @@ export class SidebarHistory extends SidebarPage {
       }
       case "sidebar-history-context-open-all-in-tabs": {
         const card = this.#triggerCard;
-        this.#openAllInTabs(
-          e,
-          card ? this.#getCardVisits(card) : this.treeView.getSelectedTabItems()
-        );
+        if (card) {
+          this.#getCardVisits(card)
+            .then(visits => this.#openAllInTabs(e, visits))
+            .catch(console.error);
+        } else {
+          this.#openAllInTabs(e, this.treeView.getSelectedTabItems());
+        }
         break;
       }
       case "sidebar-history-context-delete-page":
@@ -400,8 +408,17 @@ export class SidebarHistory extends SidebarPage {
    * @param {MozCard} card
    */
   async #deleteCardFromHistory(card) {
-    const visits = this.#getCardVisits(card);
     const isDateCard = card.classList.contains("date-card");
+    if (isDateCard && card.historyContainer) {
+      const { startDate, endDate } = card.historyContainer.datePeriod;
+      await lazy.PlacesUtils.history.removeVisitsByFilter({
+        beginDate: startDate,
+        // The period excludes its end date, but the filter includes it.
+        endDate: new Date(endDate.getTime() - 1),
+      });
+      return;
+    }
+    const visits = await this.#getCardVisits(card);
     if (!isDateCard && !card.classList.contains("nested-card")) {
       await this.#deletePagesFromHistory(visits);
       return;
@@ -618,6 +635,7 @@ export class SidebarHistory extends SidebarPage {
       aria-setsize=${setSize}
       ?expanded=${currentExpandedState ?? index < DAYS_EXPANDED_INITIALLY}
       .historyItems=${items}
+      .historyContainer=${dateCardEntry?.container}
       data-l10n-id=${l10nId}
       data-l10n-args=${JSON.stringify({ date })}
       @keydown=${this.keydownHandler}
@@ -660,6 +678,7 @@ export class SidebarHistory extends SidebarPage {
       ?expanded=${currentExpandedState ??
       (!isDateSite && !siteCardEntry?.container)}
       .historyItems=${items}
+      .historyContainer=${siteCardEntry?.container}
       heading=${domain}
       @keydown=${this.keydownHandler}
       @toggle=${event => this.#onCardToggle(event, siteCardEntry)}

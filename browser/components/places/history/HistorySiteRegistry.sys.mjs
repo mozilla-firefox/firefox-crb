@@ -26,6 +26,8 @@ export class HistorySiteContainer extends HistoryContainerBase {
   #host;
   /** @type {number[]} */
   #originIds;
+  /** @type {string | null} */
+  #origin;
 
   /**
    * Construct a new container.
@@ -34,15 +36,28 @@ export class HistorySiteContainer extends HistoryContainerBase {
    *   The site's display label, or `null` for the "Local Files" container.
    * @param {number[]} originIds
    *   The `moz_origins` IDs grouped under that label.
+   * @param {string | null} origin
+   *   One of the origins grouped under that label, or `null` for the "Local
+   *   Files" container.
    */
-  constructor(host, originIds = []) {
+  constructor(host, originIds = [], origin = null) {
     super();
     this.#host = host;
     this.#originIds = originIds;
+    this.#origin = origin;
   }
 
   get host() {
     return this.#host;
+  }
+
+  /**
+   * A URL that identifies this site without having to load its visits.
+   *
+   * @returns {string | null}
+   */
+  get origin() {
+    return this.#origin;
   }
 
   key() {
@@ -91,6 +106,7 @@ export class HistorySiteContainer extends HistoryContainerBase {
    */
   adoptContainer(newContainer) {
     this.#originIds = newContainer.#originIds;
+    this.#origin = newContainer.#origin;
   }
 }
 
@@ -122,15 +138,19 @@ export class HistorySiteRegistry extends HistoryContainerRegistry {
         const origin =
           row.getResultByName("prefix") + row.getResultByName("host");
         const host = lazy.BrowserUtils.formatURIStringForDisplay(origin);
-        const originIds = origins.getOrInsertComputed(host, () => []);
-        originIds.push(row.getResultByName("id"));
+        const group = origins.getOrInsertComputed(host, () => ({
+          originIds: [],
+          origin,
+        }));
+        group.originIds.push(row.getResultByName("id"));
       }
     );
 
     // Each group gets a container.
     const containers = Array.from(
       origins,
-      ([host, originIds]) => new HistorySiteContainer(host, originIds)
+      ([host, { originIds, origin }]) =>
+        new HistorySiteContainer(host, originIds, origin)
     );
     containers.sort((a, b) => a.host.localeCompare(b.host));
 

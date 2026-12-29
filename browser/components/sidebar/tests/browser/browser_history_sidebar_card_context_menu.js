@@ -119,21 +119,59 @@ async function assertVisitDays(expected) {
 }
 
 /**
- * Open all pages under a card heading, and return the URLs passed to
+ * Open all pages under a card heading, and return the items passed to
  * openTabset.
  *
  * @param {MozCard} card
- * @returns {Promise<string[]>}
+ * @returns {Promise<{ uri: string, userContextId?: number }[]>}
  */
-async function openAllInTabs(card) {
+async function getOpenedTabset(card) {
   const stub = sinon.stub(PlacesUIUtils, "openTabset");
   try {
     await activateCardMenuItem(card, OPEN_ALL);
     await TestUtils.waitForCondition(() => stub.calledOnce);
-    return stub.firstCall.args[0].map(({ uri }) => uri);
+    return stub.firstCall.args[0];
   } finally {
     stub.restore();
   }
+}
+
+async function openAllInTabs(card) {
+  return (await getOpenedTabset(card)).map(({ uri }) => uri);
+}
+
+/**
+ * Choose Clear All Data for Website on a card heading, check which site the
+ * dialog is for, then cancel it.
+ *
+ * @param {MozCard} card
+ * @param {string} expectedSite
+ */
+async function assertForgetSiteDialog(card, expectedSite) {
+  info("Clear All Data for Website asks about the site of the card.");
+  const dialogOpened = BrowserTestUtils.promiseAlertDialogOpen(
+    null,
+    "chrome://browser/content/places/clearDataForSite.xhtml",
+    { isSubDialog: true }
+  );
+  await activateCardMenuItem(card, FORGET_CARD_SITE);
+  const dialog = await dialogOpened;
+  const { site } = JSON.parse(
+    dialog.document
+      .getElementById("clear-data-for-site-list")
+      .getAttribute("data-l10n-args")
+  );
+  Assert.equal(site, expectedSite, "The dialog is for the card's site.");
+  const dialogClosed = BrowserTestUtils.waitForEvent(dialog, "unload");
+  dialog.document.querySelector("dialog").cancelDialog();
+  await dialogClosed;
+}
+
+function assertUnloaded(component, card) {
+  const index = [...component.cards].indexOf(card);
+  const { container } = component.controller.historyVisits[index];
+  Assert.ok(!card.expanded, "The card is collapsed.");
+  Assert.ok(!container.isLoaded, "The card's visits aren't loaded.");
 }
 
 add_task(async function test_date_card_context_menu() {
@@ -210,23 +248,7 @@ add_task(async function test_site_card_context_menu() {
     "Open All in Tabs opens the pages of that site."
   );
 
-  info("Clear All Data for Website asks about the site of the card.");
-  const dialogOpened = BrowserTestUtils.promiseAlertDialogOpen(
-    null,
-    "chrome://browser/content/places/clearDataForSite.xhtml",
-    { isSubDialog: true }
-  );
-  await activateCardMenuItem(comCard, FORGET_CARD_SITE);
-  const dialog = await dialogOpened;
-  const { site } = JSON.parse(
-    dialog.document
-      .getElementById("clear-data-for-site-list")
-      .getAttribute("data-l10n-args")
-  );
-  Assert.equal(site, "example.com", "The dialog is for the card's site.");
-  const dialogClosed = BrowserTestUtils.waitForEvent(dialog, "unload");
-  dialog.document.querySelector("dialog").cancelDialog();
-  await dialogClosed;
+  await assertForgetSiteDialog(comCard, "example.com");
 
   info("Delete the pages of one site.");
   await activateCardMenuItem(orgCard, DELETE_CARD);
@@ -299,4 +321,110 @@ add_task(async function test_date_and_site_card_context_menu() {
     [NET_URL]: ["yesterday"],
     [ORG_URL]: [],
   });
+});
+
+add_task(async function test_collapsed_date_card_with_all_history() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["privacy.userContext.enabled", true],
+      ["sidebar.history.showAllHistory", true],
+    ],
+  });
+  await showSortedHistory("date", 2);
+  const now = new Date();
+  const getOldDate = day =>
+    new Date(now.getFullYear(), now.getMonth() - 2, day, 12);
+  const oldURL = "https://example.com/old";
+  await PlacesUtils.history.insertMany([
+    { url: COM_URL, visits: [{ date: getOldDate(1) }] },
+    { url: oldURL, visits: [{ date: getOldDate(20), userContextId: 1 }] },
+  ]);
+  const { component } = await showHistorySidebar();
+  await TestUtils.waitForCondition(
+    () => component.cards.length === 3,
+    "A card is added for the older month."
+  );
+  const card = component.cards[2];
+  assertUnloaded(component, card);
+
+  await assertCardMenuItems(
+    card,
+    [OPEN_ALL, DELETE_CARD],
+    "Collapsed date cards offer Open All in Tabs and Delete."
+  );
+  Assert.deepEqual(
+    (await getOpenedTabset(card)).map(({ uri, userContextId }) => ({
+      uri,
+      userContextId,
+    })),
+    [
+      { uri: oldURL, userContextId: 1 },
+      { uri: COM_URL, userContextId: 0 },
+    ],
+    "Open All in Tabs opens the unloaded pages in their containers."
+  );
+  assertUnloaded(component, card);
+
+  await activateCardMenuItem(card, DELETE_CARD);
+  await TestUtils.waitForCondition(
+    () => component.cards.length === 2,
+    "The older month was removed."
+  );
+  Assert.ok(
+    !(await PlacesUtils.history.fetch(oldURL)),
+    "The page only visited that month was removed."
+  );
+  const { visits } = await PlacesUtils.history.fetch(COM_URL, {
+    includeVisits: true,
+  });
+  Assert.equal(visits.length, 2, "Visits from other periods are kept.");
+  await assertVisitDays({
+    [LOCAL_URL]: ["today"],
+    [COM_URL]: ["today", "yesterday"],
+    [NET_URL]: ["yesterday"],
+    [ORG_URL]: ["today"],
+  });
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_collapsed_site_card_with_all_history() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["sidebar.history.showAllHistory", true]],
+  });
+  const component = await showSortedHistory("site", 4);
+  const [fileCard, comCard] = component.cards;
+  Assert.equal(comCard.heading, "example.com", "Cards are sorted by site.");
+  assertUnloaded(component, fileCard);
+  assertUnloaded(component, comCard);
+
+  await assertCardMenuItems(
+    comCard,
+    [OPEN_ALL, DELETE_CARD, FORGET_CARD_SITE],
+    "Collapsed site cards offer the site commands."
+  );
+  await assertCardMenuItems(
+    fileCard,
+    [OPEN_ALL, DELETE_CARD],
+    "Clear All Data for Website is hidden for local files."
+  );
+  Assert.deepEqual(
+    await openAllInTabs(comCard),
+    [COM_URL],
+    "Open All in Tabs opens the unloaded pages of that site."
+  );
+  await assertForgetSiteDialog(comCard, "example.com");
+  assertUnloaded(component, comCard);
+
+  await activateCardMenuItem(comCard, DELETE_CARD);
+  await TestUtils.waitForCondition(
+    () => component.cards.length === 3,
+    "The example.com card was removed."
+  );
+  await assertVisitDays({
+    [LOCAL_URL]: ["today"],
+    [COM_URL]: [],
+    [NET_URL]: ["yesterday"],
+    [ORG_URL]: ["today"],
+  });
+  await SpecialPowers.popPrefEnv();
 });
