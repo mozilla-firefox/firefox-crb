@@ -44,6 +44,7 @@ const LABS_PREF = "browser.widgets.generated.enabled";
 const PROVIDER_PREF = "extensions.widgets.generated.enabled";
 const NEWTAB_PREF =
   "browser.newtabpage.activity-stream.widgets.generated.enabled";
+const BADGE_PREF = "sidebar.notification.badge.widgets";
 
 const AI_CONTROL_PREFS = [
   ["browser.preferences.aiControls", true],
@@ -130,6 +131,8 @@ async function tearDownGeneratedWidgetsTest() {
     Services.prefs.clearUserPref(LABS_PREF);
     Services.prefs.clearUserPref(PROVIDER_PREF);
     Services.prefs.clearUserPref(NEWTAB_PREF);
+    await TestUtils.waitForTick();
+    Services.prefs.clearUserPref(BADGE_PREF);
   }
 }
 

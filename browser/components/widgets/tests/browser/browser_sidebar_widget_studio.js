@@ -45,10 +45,13 @@ add_task(async function test_tool_follows_pref() {
   await SpecialPowers.pushPrefEnv({
     set: [[ENABLED_PREF, false]],
   });
-  await TestUtils.waitForCondition(() => !getToolButton(), "Tool hidden");
-  ok(menuItem.hidden, "Menu item hidden");
-
-  await SpecialPowers.popPrefEnv();
+  try {
+    await TestUtils.waitForCondition(() => !getToolButton(), "Tool hidden");
+    ok(menuItem.hidden, "Menu item hidden");
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    await clearBadgePref();
+  }
   await TestUtils.waitForCondition(() => getToolButton(), "Tool shown again");
   ok(!menuItem.hidden, "Menu item shown again");
 });
@@ -59,35 +62,48 @@ add_task(async function test_nimbus_enrolment_toggles_tool() {
   await SpecialPowers.pushPrefEnv({
     clear: [[ENABLED_PREF]],
   });
-  await TestUtils.waitForCondition(
-    () => !getToolButton(),
-    "Tool hidden before enrolling"
-  );
-
-  let cleanup = await NimbusTestUtils.enrollWithFeatureConfig({
-    featureId: "generatedWidgets",
-    value: { enabled: true },
-  });
-  ok(Services.prefs.getBoolPref(ENABLED_PREF), "Nimbus enables the tool");
-  ok(
-    Services.prefs.prefHasUserValue(ENABLED_PREF),
-    "Nimbus sets the user pref"
-  );
-  await TestUtils.waitForCondition(
-    () => getToolButton(),
-    "Tool shown after enrolling"
-  );
-  await cleanup();
-  ok(
-    !Services.prefs.prefHasUserValue(ENABLED_PREF),
-    "Nimbus clears the user pref"
-  );
-  ok(!Services.prefs.getBoolPref(ENABLED_PREF), "Tool pref restored to false");
-  await TestUtils.waitForCondition(
-    () => !getToolButton(),
-    "Tool hidden after unenrolling"
-  );
-  await SpecialPowers.popPrefEnv();
+  let cleanup;
+  try {
+    await TestUtils.waitForCondition(
+      () => !getToolButton(),
+      "Tool hidden before enrolling"
+    );
+    cleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+      featureId: "generatedWidgets",
+      value: { enabled: true },
+    });
+    ok(Services.prefs.getBoolPref(ENABLED_PREF), "Nimbus enables the tool");
+    ok(
+      Services.prefs.prefHasUserValue(ENABLED_PREF),
+      "Nimbus sets the user pref"
+    );
+    await TestUtils.waitForCondition(
+      () => getToolButton(),
+      "Tool shown after enrolling"
+    );
+    await TestUtils.waitForCondition(
+      () => getToolButton()?.attention,
+      "The launcher button shows the dot after opting in"
+    );
+    await cleanup();
+    cleanup = null;
+    ok(
+      !Services.prefs.prefHasUserValue(ENABLED_PREF),
+      "Nimbus clears the user pref"
+    );
+    ok(
+      !Services.prefs.getBoolPref(ENABLED_PREF),
+      "Tool pref restored to false"
+    );
+    await TestUtils.waitForCondition(
+      () => !getToolButton(),
+      "Tool hidden after unenrolling"
+    );
+  } finally {
+    await cleanup?.();
+    await SpecialPowers.popPrefEnv();
+    await clearBadgePref();
+  }
 });
 
 add_task(async function test_close_button_closes_panel() {

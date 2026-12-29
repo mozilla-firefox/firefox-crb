@@ -17,6 +17,16 @@ const { UIState } = ChromeUtils.importESModule(
 );
 
 const WIDGETS_VIEW = "viewWidgetsSidebar";
+const BADGE_PREF = "sidebar.notification.badge.widgets";
+
+/**
+ * Clears the Custom Widgets sidebar badge after the badge update queued by a
+ * Labs pref change has run.
+ */
+async function clearBadgePref() {
+  await TestUtils.waitForTick();
+  Services.prefs.clearUserPref(BADGE_PREF);
+}
 
 registerCleanupFunction(() => {
   Services.prefs.clearUserPref("browser.widgets.studio.expandedGroups");
