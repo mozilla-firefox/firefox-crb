@@ -32,9 +32,6 @@ const { GetOpenTabsTool } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/tools/GetOpenTabsTool.sys.mjs"
 );
 const GET_OPEN_TABS = GetOpenTabsTool.name;
-const { IntentClassifier } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs"
-);
 
 const { handleMessage } = ChromeUtils.importESModule(
   "moz-src:///browser/components/ai/driver/BrowserAIDriver.sys.mjs"
@@ -55,14 +52,6 @@ add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.search.suggest.enabled", false]],
   });
-  sinon.stub(IntentClassifier, "_createEngine").resolves({
-    run() {
-      return [
-        { label: "chat", score: 0.99 },
-        { label: "search", score: 0.01 },
-      ];
-    },
-  });
   // Honors the customPrompts pref so set_system_prompt_override still works.
   _setLoadPromptForTesting(async feature => {
     const raw = Services.prefs.getStringPref(CUSTOM_PROMPTS_PREF, "");
@@ -70,7 +59,6 @@ add_setup(async function () {
     return overrides[feature] ?? TEST_SYSTEM_PROMPT;
   });
   registerCleanupFunction(() => {
-    IntentClassifier._createEngine.restore();
     _setLoadPromptForTesting(null);
     Services.prefs.clearUserPref(CUSTOM_PROMPTS_PREF);
   });
