@@ -6,7 +6,7 @@ import { getLogger } from "chrome://browser/content/firefoxview/helpers.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
- * @import { HistoryContainerRegistry } from "moz-src:///browser/components/places/history/HistoryContainerBase.sys.mjs"
+ * @import { HistoryContainerBase, HistoryContainerRegistry } from "moz-src:///browser/components/places/history/HistoryContainerBase.sys.mjs"
  * @import { HistoryDateContainer, HistoryDateRegistry } from "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs"
  * @import { HistorySiteContainer, HistorySiteRegistry } from "moz-src:///browser/components/places/history/HistorySiteRegistry.sys.mjs"
  */
@@ -15,6 +15,8 @@ const lazy = XPCOMUtils.declareLazy({
   ContextualIdentityService:
     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
   containersEnabled: { pref: "privacy.userContext.enabled", default: false },
+  HistoryDateContainer:
+    "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs",
   HistoryDateRegistry:
     "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs",
   HistorySiteRegistry:
@@ -48,6 +50,9 @@ const HISTORY_MAP_L10N_IDS = {
 };
 
 const VALID_SORT_OPTIONS_FOR_CONTAINERS_API = Object.freeze(["date", "site"]);
+// FIXME: (Bug 2103059) A delay is needed for favicons to render correctly.
+const CONTAINER_UPDATE_DELAY_MS = 500;
+const CONTAINER_UPDATE_IDLE_TIMEOUT_MS = 5000;
 
 /**
  * When sorting by date or site, each card "item" is a single visit.
@@ -114,6 +119,13 @@ export class HistoryController {
   #yesterdaysDate;
 
   /**
+   * Tracks per-container expanded state.
+   *
+   * @type {WeakMap<HistoryContainerBase, boolean>}
+   */
+  #containerExpandedState = new WeakMap();
+
+  /**
    * Construct a new HistoryController.
    *
    * @param {ReactiveControllerHost} host
@@ -176,7 +188,8 @@ export class HistoryController {
 
   hostDisconnected() {
     this.placesQuery.close();
-    this.#registry?.unloadAll();
+    this.#registry?.destroy();
+    this.#registry = null;
     if (this.#pendingSearch) {
       this.#pendingSearch.cancel();
       this.#pendingSearch = null;
@@ -297,35 +310,52 @@ export class HistoryController {
    * @param {CachedHistory} [historyMap]
    *   If provided, performs an update using the given data (instead of fetching
    *   it from the db).
+   * @param {HistoryContainerRegistry} [registry]
+   *   If provided, rebuilds entries from this registry without creating one.
    */
-  async updateCache(historyMap) {
+  async updateCache(historyMap, registry) {
     const { searchQuery, sortOption } = this;
-    let entries;
-    let registry = null;
+    if (
+      registry &&
+      (registry !== this.#registry ||
+        sortOption !== this.historyCache.sortOption ||
+        searchQuery !== this.historyCache.searchQuery)
+    ) {
+      // Don't rebuild cache from a stale registry.
+      return;
+    }
+    let entries, newRegistry;
     if (this.#pendingSearch) {
       this.#pendingSearch.cancel();
       this.#pendingSearch = null;
     }
     if (!searchQuery && this.#useHistoryContainers) {
+      let results = {};
       switch (sortOption) {
         case "date":
-          ({ entries, registry } = await this.#getVisitsFromDateRegistry());
+          results = await this.#getVisitsFromDateRegistry(registry);
           break;
         case "site":
-          ({ entries, registry } = await this.#getVisitsFromSiteRegistry());
+          results = await this.#getVisitsFromSiteRegistry(registry);
           break;
       }
+      entries = results.entries;
+      newRegistry = results.registry;
     } else {
       entries = searchQuery
         ? await this.#getVisitsForSearchQuery(searchQuery)
         : await this.#getVisitsForSortOption(sortOption, historyMap);
     }
     if (
+      !this.host.isConnected ||
       this.searchQuery !== searchQuery ||
       this.sortOption !== sortOption ||
       !entries
     ) {
       // This query is stale, discard results and do not update the cache / UI.
+      if (newRegistry && newRegistry !== this.#registry) {
+        newRegistry.destroy();
+      }
       return;
     }
     for (const { items } of entries) {
@@ -342,8 +372,10 @@ export class HistoryController {
         }
       }
     }
-    this.#registry?.unloadAll();
-    this.#registry = registry;
+    if (this.#registry && this.#registry !== newRegistry) {
+      this.#registry.destroy();
+    }
+    this.#registry = newRegistry;
     this.historyCache = { entries, searchQuery, sortOption };
     this.host.requestUpdate();
   }
@@ -357,9 +389,14 @@ export class HistoryController {
    * @returns {Promise<void>} - Resolves when async loading and UI updates are complete.
    */
   async toggleContainerExpanded(cardEntry, expanded) {
+    this.#containerExpandedState.set(cardEntry.container, expanded);
     if (expanded) {
       await cardEntry.container.load();
-      if (!this.historyVisits.includes(cardEntry)) {
+      if (
+        !this.historyVisits.some(
+          ({ container }) => container === cardEntry.container
+        )
+      ) {
         // If history was refreshed during the load, and we're no longer showing
         // this card, then we should immediately unload it from memory.
         cardEntry.container.unload();
@@ -373,6 +410,17 @@ export class HistoryController {
       cardEntry.container.unload();
       await this.host.requestUpdate();
     }
+  }
+
+  /**
+   * Checks if the given container is expanded. Returns `undefined` if the
+   * given container isn't currently being tracked (or is undefined).
+   *
+   * @param {HistoryContainerBase} [container]
+   * @returns {boolean | undefined}
+   */
+  isContainerExpanded(container) {
+    return container && this.#containerExpandedState.get(container);
   }
 
   /**
@@ -528,29 +576,37 @@ export class HistoryController {
   /**
    * Use the `HistoryDateRegistry` API to fetch visits sorted by date.
    *
+   * @param {HistoryDateRegistry} [registry]
+   *   The registry to use. Creates a new one if none is provided.
    * @returns {Promise<{ entries: DateCardEntry[], registry: HistoryDateRegistry }>}
    */
-  async #getVisitsFromDateRegistry() {
-    const now = new Date();
-    const yesterday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - 1
-    );
-    const registry = await lazy.HistoryDateRegistry.create({ now });
+  async #getVisitsFromDateRegistry(registry) {
+    if (!registry) {
+      registry = await lazy.HistoryDateRegistry.create({
+        onUpdate: instance => this.updateCache(null, instance),
+        updateDelayMs: CONTAINER_UPDATE_DELAY_MS,
+        updateIdleTimeoutMs: CONTAINER_UPDATE_IDLE_TIMEOUT_MS,
+      });
+    }
     const entries = registry.containers.map(container => {
-      const { startDate } = container;
-      let label = "history-date-prev-month";
-      if (this.#isSameDate(startDate, now)) {
-        label = "history-date-today";
-      } else if (this.#isSameDate(startDate, yesterday)) {
-        label = "history-date-yesterday";
-      } else if (this.#isSameMonth(startDate, now)) {
-        label = "history-date-this-month";
+      let label = "";
+      switch (container.relativePeriod) {
+        case lazy.HistoryDateContainer.RELATIVE_PERIOD.TODAY:
+          label = "history-date-today";
+          break;
+        case lazy.HistoryDateContainer.RELATIVE_PERIOD.YESTERDAY:
+          label = "history-date-yesterday";
+          break;
+        case lazy.HistoryDateContainer.RELATIVE_PERIOD.THIS_MONTH:
+          label = "history-date-this-month";
+          break;
+        case lazy.HistoryDateContainer.RELATIVE_PERIOD.PREV_MONTH:
+          label = "history-date-prev-month";
+          break;
       }
       return {
         l10nId: HISTORY_MAP_L10N_IDS[this.component][label],
-        startDate,
+        startDate: container.startDate,
         container,
         get items() {
           return container.children;
@@ -563,10 +619,18 @@ export class HistoryController {
   /**
    * Use the `HistorySiteRegistry` API to fetch visits sorted by site.
    *
+   * @param {HistorySiteRegistry} [registry]
+   *   The registry to use. Creates a new one if none is provided.
    * @returns {Promise<{ entries: SiteCardEntry[], registry: HistorySiteRegistry }>}
    */
-  async #getVisitsFromSiteRegistry() {
-    const registry = await lazy.HistorySiteRegistry.create();
+  async #getVisitsFromSiteRegistry(registry) {
+    if (!registry) {
+      registry = await lazy.HistorySiteRegistry.create({
+        onUpdate: instance => this.updateCache(null, instance),
+        updateDelayMs: CONTAINER_UPDATE_DELAY_MS,
+        updateIdleTimeoutMs: CONTAINER_UPDATE_IDLE_TIMEOUT_MS,
+      });
+    }
     const entries = registry.containers.map(container => ({
       domain: container.host ?? "",
       container,
