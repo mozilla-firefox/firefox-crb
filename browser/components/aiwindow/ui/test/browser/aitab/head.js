@@ -164,33 +164,31 @@ async function selectAITabTestTab(tab) {
 }
 
 /**
- * Returns the tab's Smart Page creation infobar with the given value.
+ * Returns the window's Smart Page creation infobar with the given value.
  *
- * @param {MozTabbrowserTab} tab
+ * @param {ChromeWindow} win
  * @param {"aitab-creating"|"aitab-ready"|"aitab-failed"} value
  * @returns {?Element}
  */
-function getAITabNotification(tab, value) {
-  return tab.documentGlobal.gBrowser
-    .getNotificationBox(tab.linkedBrowser)
-    .getNotificationWithValue(value);
+function getAITabNotification(win, value) {
+  return win.gNotificationBox.getNotificationWithValue(value);
 }
 
 /**
- * Activates a Create Smart Page trigger and resolves once the selected tab
- * shows the creating infobar.
+ * Activates a Create Smart Page trigger and resolves once the window shows the
+ * creating infobar.
  *
  * @param {Window} win - Browser window containing the trigger.
  * @param {() => (void|Promise<void>)} activate - Activates the UI trigger.
- * @returns {Promise<MozTabbrowserTab>} The tab showing the infobar.
+ * @returns {Promise<void>}
  */
 async function activateAndWaitForAITabCreation(win, activate) {
   const tab = win.gBrowser.selectedTab;
   const tabCount = win.gBrowser.tabs.length;
   await activate();
   await TestUtils.waitForCondition(
-    () => getAITabNotification(tab, "aitab-creating"),
-    "Wait for the selected tab to show the creating infobar"
+    () => getAITabNotification(win, "aitab-creating"),
+    "Wait for the window to show the creating infobar"
   );
   Assert.equal(win.gBrowser.tabs.length, tabCount, "No tab opens");
   Assert.equal(win.gBrowser.selectedTab, tab, "The tab stays selected");
@@ -198,19 +196,19 @@ async function activateAndWaitForAITabCreation(win, activate) {
     !AIWindow.getActiveConversation(win)?.messageCount,
     "The tab's chat is left alone"
   );
-  return tab;
 }
 
 /**
  * Answers the generation a Create Smart Page trigger started, then checks the
- * page was built from the expected URLs in order and the tab offers to open it.
+ * page was built from the expected URLs in order and the window offers to open
+ * it.
  *
- * @param {MozTabbrowserTab} tab - Tab showing the creating infobar.
+ * @param {ChromeWindow} win - Window showing the creating infobar.
  * @param {string[]} urls - Expected source URLs, in order.
  * @param {MockEngineManager} engine - Mock handling the request.
  * @returns {Promise<void>}
  */
-async function assertAITabCreatedFrom(tab, urls, engine) {
+async function assertAITabCreatedFrom(win, urls, engine) {
   const create = sinon.spy(AITabStore, "create");
   try {
     const title = "Page from tabs";
@@ -220,13 +218,13 @@ async function assertAITabCreatedFrom(tab, urls, engine) {
     });
     // A debug build can take over 5 seconds to generate the page.
     const ready = await TestUtils.waitForCondition(
-      () => getAITabNotification(tab, "aitab-ready"),
-      "Wait for the tab to show the ready infobar",
+      () => getAITabNotification(win, "aitab-ready"),
+      "Wait for the window to show the ready infobar",
       100,
       300
     );
     Assert.ok(
-      !getAITabNotification(tab, "aitab-creating"),
+      !getAITabNotification(win, "aitab-creating"),
       "The creating infobar is gone"
     );
     Assert.deepEqual(

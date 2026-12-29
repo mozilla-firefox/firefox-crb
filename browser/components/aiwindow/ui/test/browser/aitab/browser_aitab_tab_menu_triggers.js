@@ -3,7 +3,7 @@
 
 /**
  * The "Create AI Tab" entries in tab context menus: when they show, and the
- * page activating one creates while the selected tab shows its progress.
+ * page activating one creates while the window shows its progress.
  */
 
 "use strict";
@@ -40,13 +40,13 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       });
 
       it("creates a Smart Page from the tab's URL and offers to open it in the infobar", async () => {
-        const tab = await activateAndWaitForAITabCreation(page.win, () =>
+        await activateAndWaitForAITabCreation(page.win, () =>
           activateItemAndWait(
             gMenu,
             page.win.document.getElementById("context_createAITab")
           )
         );
-        await assertAITabCreatedFrom(tab, [TEST_URL], page.engine);
+        await assertAITabCreatedFrom(page.win, [TEST_URL], page.engine);
       });
     });
 
@@ -93,41 +93,68 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       gCreate = sandbox.spy(AITabStore, "create");
     });
 
+    it("names the source tab, not the selected one, in the infobar", async () => {
+      await SpecialPowers.spawn(gTab.linkedBrowser, [], () => {
+        content.document.title = "Lisbon guide";
+      });
+      await TestUtils.waitForCondition(
+        () => gTab.label == "Lisbon guide",
+        "Wait for the tab's new title"
+      );
+      await page.openTab(OTHER_URL);
+
+      const created = AIWindow.createAITab(page.win, [TEST_URL], "tab_list");
+      const { respond } = await page.engine.captureRequest({
+        purpose: "aitab",
+      });
+
+      Assert.deepEqual(
+        getAITabNotification(page.win, "aitab-creating").messageL10nArgs,
+        { title: "Lisbon guide" },
+        "The creating infobar gets the source tab's title"
+      );
+      respond(JSON.stringify(makeAITabSurface("Page from tabs")));
+      await created;
+    });
+
     it("stops when Stop is clicked", async () => {
       const created = AIWindow.createAITab(page.win, [TEST_URL], "tab_list");
       await page.engine.captureRequest({ purpose: "aitab" });
-      const bar = getAITabNotification(gTab, "aitab-creating");
-      await TestUtils.waitForCondition(
-        () => !bar._clickjackingDelayActive,
-        "Wait for the infobar buttons to accept clicks"
+      await clickNotificationButton(
+        getAITabNotification(page.win, "aitab-creating"),
+        "smartwindow-aitab-creating-notification-stop"
       );
-      bar.buttonContainer
-        .querySelector(
-          'moz-button[data-l10n-id="smartwindow-aitab-creating-notification-stop"]'
-        )
-        .click();
       await created;
       Assert.ok(
-        !getAITabNotification(gTab, "aitab-creating"),
+        !getAITabNotification(page.win, "aitab-creating"),
         "The creating infobar closes"
       );
       Assert.ok(
-        !getAITabNotification(gTab, "aitab-ready"),
+        !getAITabNotification(page.win, "aitab-ready"),
         "No ready infobar appears"
       );
       Assert.ok(
-        !getAITabNotification(gTab, "aitab-failed"),
+        !getAITabNotification(page.win, "aitab-failed"),
         "No failed infobar appears"
       );
       Assert.ok(gCreate.notCalled, "No page is saved");
     });
 
-    it("stops when the tab is closed", async () => {
+    it("keeps going when the tab is closed", async () => {
       const created = AIWindow.createAITab(page.win, [TEST_URL], "tab_list");
-      await page.engine.captureRequest({ purpose: "aitab" });
+      const { respond } = await page.engine.captureRequest({
+        purpose: "aitab",
+      });
+
       BrowserTestUtils.removeTab(gTab, { skipSessionStore: true });
+      respond(JSON.stringify(makeAITabSurface("Page from tabs")));
       await created;
-      Assert.ok(gCreate.notCalled, "No page is saved");
+
+      Assert.ok(
+        getAITabNotification(page.win, "aitab-ready"),
+        "The ready infobar appears"
+      );
+      Assert.ok(gCreate.calledOnce, "The page is saved");
     });
 
     it("says so in the infobar when it fails", async () => {
@@ -138,15 +165,15 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       reject(new Error("Generation failed"));
       await created;
       Assert.ok(
-        !getAITabNotification(gTab, "aitab-creating"),
+        !getAITabNotification(page.win, "aitab-creating"),
         "The creating infobar closes"
       );
       Assert.ok(
-        getAITabNotification(gTab, "aitab-failed"),
+        getAITabNotification(page.win, "aitab-failed"),
         "The failed infobar appears"
       );
       Assert.ok(
-        !getAITabNotification(gTab, "aitab-ready"),
+        !getAITabNotification(page.win, "aitab-ready"),
         "No ready infobar appears"
       );
       Assert.ok(gCreate.notCalled, "No page is saved");
@@ -158,11 +185,11 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
         .rejects(new Error("Generation threw"));
       await AIWindow.createAITab(page.win, [TEST_URL], "tab_list");
       Assert.ok(
-        !getAITabNotification(gTab, "aitab-creating"),
+        !getAITabNotification(page.win, "aitab-creating"),
         "The creating infobar closes"
       );
       Assert.ok(
-        getAITabNotification(gTab, "aitab-failed"),
+        getAITabNotification(page.win, "aitab-failed"),
         "The failed infobar appears"
       );
     });
@@ -179,13 +206,13 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
         OTHER_URL
       );
       Assert.ok(
-        getAITabNotification(gTab, "aitab-creating"),
+        getAITabNotification(page.win, "aitab-creating"),
         "The creating infobar stays"
       );
       respond(JSON.stringify(makeAITabSurface("Page from tabs")));
       await created;
       Assert.ok(
-        getAITabNotification(gTab, "aitab-ready"),
+        getAITabNotification(page.win, "aitab-ready"),
         "The ready infobar appears"
       );
       Assert.ok(gCreate.calledOnce, "The page is saved");
