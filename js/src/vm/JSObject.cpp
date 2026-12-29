@@ -65,6 +65,7 @@
 #include "vm/TypedArrayObject.h"
 #include "vm/Watchtower.h"
 #include "vm/WrapperObject.h"
+#include "wasm/WasmFeatures.h"
 
 #include "gc/StableCellHasher-inl.h"
 #include "vm/BooleanObject-inl.h"
@@ -1554,6 +1555,10 @@ bool js::PreventExtensions(JSContext* cx, HandleObject obj,
   }
 
   if (obj->is<WasmGcObject>()) {
+    // They are never extensible. Custom descriptors lets JS ask for that.
+    if (wasm::CustomDescriptorsAvailable(cx)) {
+      return result.succeed();
+    }
     return result.failCantPreventExtensions();
   }
 
