@@ -38,7 +38,9 @@ import mozilla.components.feature.tabgroups.storage.data.TabGroupData
 import mozilla.components.feature.tabgroups.storage.repository.TabGroupRepository
 import mozilla.telemetry.glean.Glean
 import org.mozilla.fenix.R
+import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.ClientUuid
+import org.mozilla.fenix.components.appstate.AppAction
 import org.mozilla.fenix.components.components
 import org.mozilla.fenix.components.listentopage.ListenDebugController
 import org.mozilla.fenix.debugsettings.addresses.AddressesDebugRegionRepository
@@ -93,6 +95,7 @@ fun FenixOverlay(
 
     FenixOverlay(
         browserStore = browserStore,
+        appStore = context.components.appStore,
         cfrToolsStore =
             CfrToolsStore(
                 middlewares =
@@ -154,6 +157,7 @@ fun FenixOverlay(
 /**
  * Overlay for presenting Fenix-wide debugging content.
  *
+ * @param appStore [AppStore] used to dispatch [AppAction] actions.
  * @param browserStore [BrowserStore] used to access [BrowserState].
  * @param cfrToolsStore [CfrToolsStore] used to access [CfrToolsState].
  * @param gleanDebugToolsStore [GleanDebugToolsStore] used to access [GleanDebugToolsState].
@@ -171,6 +175,7 @@ fun FenixOverlay(
 @Suppress("LongParameterList")
 @Composable
 private fun FenixOverlay(
+    appStore: AppStore,
     browserStore: BrowserStore,
     cfrToolsStore: CfrToolsStore,
     gleanDebugToolsStore: GleanDebugToolsStore,
@@ -208,6 +213,7 @@ private fun FenixOverlay(
     val debugDrawerDestinations = remember {
         DebugDrawerRoute.generateDebugDrawerDestinations(
             debugDrawerStore = debugDrawerStore,
+            appStore = appStore,
             browserStore = browserStore,
             cfrToolsStore = cfrToolsStore,
             gleanDebugToolsStore = gleanDebugToolsStore,
@@ -291,6 +297,7 @@ private fun FenixOverlayPreview() {
         }
 
     FenixOverlay(
+        appStore = AppStore(),
         browserStore = BrowserStore(BrowserState(selectedTabId = selectedTab.id, tabs = listOf(selectedTab))),
         cfrToolsStore = CfrToolsStore(),
         gleanDebugToolsStore =

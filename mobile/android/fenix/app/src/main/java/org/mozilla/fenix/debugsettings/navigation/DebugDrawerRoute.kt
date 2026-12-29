@@ -16,7 +16,9 @@ import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.feature.listentopage.ListenStore
 import mozilla.components.feature.tabgroups.storage.repository.TabGroupRepository
 import org.mozilla.fenix.R
+import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.ClientUuid
+import org.mozilla.fenix.components.appstate.AppAction
 import org.mozilla.fenix.components.listentopage.ListenDebugController
 import org.mozilla.fenix.debugsettings.addons.ui.AddonsDebugToolsScreen
 import org.mozilla.fenix.debugsettings.addresses.AddressesDebugRegionRepository
@@ -104,6 +106,10 @@ enum class DebugDrawerRoute(
         route = "tab_process_tools",
         title = R.string.debug_drawer_tab_process_tools_title,
     ),
+    WrexhamWidgetTool(
+        route = "wrexham_widget_tool",
+        title = R.string.debug_drawer_wrexham_widget_tool_title,
+    ),
     DistributionTools(
         route = "distribution_tools",
         title = R.string.debug_drawer_distribution_tools_title,
@@ -122,6 +128,7 @@ enum class DebugDrawerRoute(
          * Transforms the values of [DebugDrawerRoute] into a list of [DebugDrawerDestination]s.
          *
          * @param debugDrawerStore [DebugDrawerStore] used to dispatch navigation actions.
+         * @param appStore [AppStore] used to dispatch [AppAction] actions.
          * @param browserStore [BrowserStore] used to access [BrowserState].
          * @param cfrToolsStore [CfrToolsStore] used to access [CfrToolsState].
          * @param gleanDebugToolsStore [GleanDebugToolsStore] used to dispatch glean debug tools actions.
@@ -140,6 +147,7 @@ enum class DebugDrawerRoute(
         @Suppress("LongParameterList", "LongMethod")
         fun generateDebugDrawerDestinations(
             debugDrawerStore: DebugDrawerStore,
+            appStore: AppStore,
             browserStore: BrowserStore,
             cfrToolsStore: CfrToolsStore,
             gleanDebugToolsStore: GleanDebugToolsStore,
@@ -286,6 +294,14 @@ enum class DebugDrawerRoute(
                     content = {
                         TabProcessTools()
                     }
+                }
+
+                WrexhamWidgetTool -> {
+                    onClick = {
+                        appStore.dispatch(AppAction.SportsWidgetAction.DebugToolVisibilityChanged(isVisible = true))
+                        debugDrawerStore.dispatch(DebugDrawerAction.DrawerClosed)
+                    }
+                    content = {}
                 }
 
                 DistributionTools -> {
