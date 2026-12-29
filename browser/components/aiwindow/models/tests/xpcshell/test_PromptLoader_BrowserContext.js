@@ -8,12 +8,6 @@ const { buildBrowserContextPrompt } = ChromeUtils.importESModule(
 const { sanitizeUntrustedContent } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs"
 );
-const { _setRemoteClientForTesting, _clearRemoteClientForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
-
-registerCleanupFunction(() => _clearRemoteClientForTesting());
 
 function tabModule(module, version, prompts) {
   return {
@@ -45,8 +39,8 @@ const PARAMS_V1 = {
   ],
 };
 
-function buildWith(records, mapping) {
-  _setRemoteClientForTesting({ get: async () => records });
+async function buildWith(records, mapping) {
+  await PromptRecordsTestUtils.serve(records);
   return buildBrowserContextPrompt("generic", {
     getRealTimeMapping: async () => ({
       url: "about:smartpage?page=my-page",
@@ -92,18 +86,16 @@ add_task(async function test_no_params_falls_back_to_legacy_tab() {
 });
 
 add_task(async function test_mentioned_smart_page_includes_its_slug() {
-  _setRemoteClientForTesting({
-    get: async () => [
-      {
-        kind: "module",
-        feature: "browser-context",
-        module: "mentions",
-        model: "generic",
-        version: "1.0",
-        prompts: "Mentioned:\n{contextUrls}",
-      },
-    ],
-  });
+  await PromptRecordsTestUtils.serve([
+    {
+      kind: "module",
+      feature: "browser-context",
+      module: "mentions",
+      model: "generic",
+      version: "1.0",
+      prompts: "Mentioned:\n{contextUrls}",
+    },
+  ]);
   const out = await buildBrowserContextPrompt("generic", {
     getRealTimeMapping: async () => ({ hasTabInfo: false }),
     contextMentions: [

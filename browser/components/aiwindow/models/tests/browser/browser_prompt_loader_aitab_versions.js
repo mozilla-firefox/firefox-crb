@@ -13,12 +13,7 @@ const { loadPrompt } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs"
 );
 
-const {
-  MODEL_FEATURES,
-  FEATURE_MAJOR_VERSIONS,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
+const { MODEL_FEATURES, FEATURE_MAJOR_VERSIONS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
@@ -75,19 +70,15 @@ function aitabRecords({ major, minor }) {
   ];
 }
 
-function publish(records) {
-  _setRemoteClientForTesting({ get: async () => records });
+async function publish(records) {
+  await PromptRecordsTestUtils.serve(records);
 }
-
-registerCleanupFunction(() => {
-  _clearRemoteClientForTesting();
-});
 
 add_task(async function test_build_reads_its_own_major_when_two_coexist() {
   // Current major at minor 4, next major at minor 0: the newer major must win
   // on major alone. A build pinned to the current major must still read the
   // current-major prompts even though 2.0 > 1.4.
-  publish([
+  await publish([
     ...aitabRecords({ major: CURRENT_MAJOR, minor: 4 }),
     ...aitabRecords({ major: NEXT_MAJOR, minor: 0 }),
   ]);
@@ -116,7 +107,7 @@ add_task(async function test_build_reads_its_own_major_when_two_coexist() {
 
 add_task(async function test_next_release_reads_the_next_major() {
   // The same collection, seen by a build whose aitab major has been bumped.
-  publish([
+  await publish([
     ...aitabRecords({ major: CURRENT_MAJOR, minor: 4 }),
     ...aitabRecords({ major: NEXT_MAJOR, minor: 0 }),
   ]);
@@ -133,14 +124,14 @@ add_task(async function test_next_release_reads_the_next_major() {
 add_task(async function test_minor_bumps_within_a_major_are_picked_up() {
   // A minor edit is published by updating the record in place; the build
   // follows the params manifest to the new module version.
-  publish(aitabRecords({ major: CURRENT_MAJOR, minor: 4 }));
+  await publish(aitabRecords({ major: CURRENT_MAJOR, minor: 4 }));
   let { version } = await loadPrompt(AITAB, {
     module: "system-instructions",
     model: "generic",
   });
   Assert.equal(version, `${CURRENT_MAJOR}.4`);
 
-  publish(aitabRecords({ major: CURRENT_MAJOR, minor: 5 }));
+  await publish(aitabRecords({ major: CURRENT_MAJOR, minor: 5 }));
   ({ version } = await loadPrompt(AITAB, {
     module: "system-instructions",
     model: "generic",
@@ -151,7 +142,7 @@ add_task(async function test_minor_bumps_within_a_major_are_picked_up() {
 add_task(async function test_missing_major_fails_loud() {
   // Only the next major is published: an old build must not fall forward onto
   // prompts written for a catalog it does not have.
-  publish(aitabRecords({ major: NEXT_MAJOR, minor: 0 }));
+  await publish(aitabRecords({ major: NEXT_MAJOR, minor: 0 }));
 
   await Assert.rejects(
     loadPrompt(AITAB, { module: "system-instructions", model: "generic" }),
