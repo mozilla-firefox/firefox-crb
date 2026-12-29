@@ -387,7 +387,8 @@ bool Module::extractCode(JSContext* cx, Tier tier,
 static const Import& FindImportFunction(const ImportVector& imports,
                                         uint32_t funcImportIndex) {
   for (const Import& import : imports) {
-    if (import.kind != DefinitionKind::Function) {
+    if (import.kind != DefinitionKind::Function &&
+        import.kind != DefinitionKind::FunctionExact) {
       continue;
     }
     if (funcImportIndex == 0) {
@@ -416,8 +417,11 @@ bool Module::instantiateFunctions(JSContext* cx,
 
     const TypeDef& exportFuncType = *f->wasmTypeDef();
     const TypeDef& importFuncType = code().codeMeta().getFuncTypeDef(i);
+    bool isImportFuncExact = code().codeMeta().isFuncTypeExact(i);
 
-    if (!TypeDef::isSubTypeOf(&exportFuncType, &importFuncType)) {
+    if (isImportFuncExact
+            ? (&exportFuncType != &importFuncType)
+            : !TypeDef::isSubTypeOf(&exportFuncType, &importFuncType)) {
       const Import& import = FindImportFunction(moduleMeta().imports, i);
       UniqueChars importModuleName = import.module.toQuotedString(cx);
       UniqueChars importFieldName = import.field.toQuotedString(cx);
@@ -864,6 +868,9 @@ static bool CreateExportObject(
       case DefinitionKind::Tag: {
         val = ObjectValue(*tagObjs[exp.tagIndex()]);
         break;
+      }
+      case DefinitionKind::FunctionExact: {
+        MOZ_CRASH("Unexpected function_export");
       }
     }
 
