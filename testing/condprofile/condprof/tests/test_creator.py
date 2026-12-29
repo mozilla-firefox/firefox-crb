@@ -265,6 +265,31 @@ def test_run_raises_with_result_message_and_skips_changelog(
     assert profile_creator.changelog.history() == []
 
 
+def test_run_without_archive_raises_on_a_bad_result(
+    tmp_path, profiles, scenario, session
+):
+    scenario.result.update({"result": 1, "result_message": "sync failed"})
+    with pytest.raises(Exception, match="sync failed"):
+        asyncio.run(_creator(tmp_path, archive=False).run())
+
+
+@pytest.mark.parametrize("keep_cache", [False, True])
+def test_run_without_archive_drops_the_cache_unless_kept(
+    tmp_path, profiles, scenario, session, keep_cache
+):
+    class CachingEnv(FakeEnv):
+        def prepare(self, logfile):
+            for name in ("cache", "cache2"):
+                Path(self.profile, name).mkdir(exist_ok=True)
+            super().prepare(logfile)
+
+    custom = _custom(tmp_path, keep_cache=keep_cache, scenario={"fake": {}})
+    env = CachingEnv(str(tmp_path / "profile"))
+    profile_creator = _creator(tmp_path, customization=custom, archive=False, env=env)
+    asyncio.run(profile_creator.run())
+    assert (tmp_path / "profile" / "cache2").exists() is keep_cache
+
+
 def _custom(tmp_path, **data):
     data.setdefault("name", "custom")
     data.setdefault("addons", {})
