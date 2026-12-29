@@ -145,7 +145,7 @@ class SyncedTabsInSidebar extends SidebarPage {
       );
       closeTabMenuItem.setAttribute(
         "data-l10n-args",
-        this.triggerNode.secondaryL10nArgs
+        this.triggerNode.secondaryL10nArgs ?? '{"deviceName": ""}'
       );
       // Enable the feature only if the device supports it
       closeTabMenuItem.disabled = !this.triggerNode.canClose;
