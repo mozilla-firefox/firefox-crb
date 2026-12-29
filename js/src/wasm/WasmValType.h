@@ -34,19 +34,21 @@ union PackedTypeCode {
 
  private:
   static constexpr size_t NullableBits = 1;
+  static constexpr size_t ExactBits = 1;
   static constexpr size_t TypeCodeBits = 8;
   static constexpr size_t TypeDefBits = 48;
   static constexpr size_t PointerTagBits = 2;
-  static constexpr size_t UnusedBits = 5;
+  static constexpr size_t UnusedBits = 4;
 
-  static_assert(NullableBits + TypeCodeBits + TypeDefBits + PointerTagBits +
-                        UnusedBits ==
+  static_assert(NullableBits + ExactBits + TypeCodeBits + TypeDefBits +
+                        PointerTagBits + UnusedBits ==
                     (sizeof(PackedRepr) * 8),
                 "enough bits");
 
   PackedRepr bits_;
   struct {
     PackedRepr nullable_ : NullableBits;
+    PackedRepr exact_ : ExactBits;
     PackedRepr typeCode_ : TypeCodeBits;
     // A pointer to the TypeDef this type references. We use 48-bits for this,
     // and rely on system memory allocators not allocating outside of this
@@ -63,9 +65,10 @@ union PackedTypeCode {
 
   explicit constexpr PackedTypeCode(PackedRepr bits) : bits_(bits) {}
 
-  constexpr PackedTypeCode(PackedRepr nullable, PackedRepr typeCode,
-                           PackedRepr typeDef)
+  constexpr PackedTypeCode(PackedRepr nullable, PackedRepr exact,
+                           PackedRepr typeCode, PackedRepr typeDef)
       : nullable_(nullable),
+        exact_(exact),
         typeCode_(typeCode),
         typeDef_(typeDef),
         pointerTag_(0),
@@ -77,7 +80,7 @@ union PackedTypeCode {
   static constexpr PackedRepr NoTypeCode = ((uint64_t)1 << TypeCodeBits) - 1;
 
   static constexpr PackedTypeCode invalid() {
-    return PackedTypeCode{false, NoTypeCode, 0};
+    return PackedTypeCode{false, false, NoTypeCode, 0};
   }
 
   static constexpr PackedTypeCode fromBits(PackedRepr bits) {
@@ -85,10 +88,15 @@ union PackedTypeCode {
   }
 
   static PackedTypeCode pack(TypeCode tc, const TypeDef* typeDef,
-                             bool isNullable) {
+                             bool isNullable, bool isExact) {
     MOZ_ASSERT(uint32_t(tc) <= ((1 << TypeCodeBits) - 1));
     MOZ_ASSERT_IF(tc != AbstractTypeRefCode, typeDef == nullptr);
     MOZ_ASSERT_IF(tc == AbstractTypeRefCode, typeDef != nullptr);
+    // Only a defined type can be exact, and only with the feature compiled in.
+    MOZ_ASSERT_IF(isExact, tc == AbstractTypeRefCode);
+#ifndef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    MOZ_ASSERT(!isExact);
+#endif
     auto tydef = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(typeDef));
 #if defined(JS_64BIT) && defined(DEBUG)
     // Double check that `typeDef` only has 48 significant bits, with the top
@@ -98,16 +106,19 @@ union PackedTypeCode {
     static_assert(sizeof(int64_t) == sizeof(uintptr_t));
     MOZ_ASSERT((tydef >> TypeDefBits) == 0);
 #endif
-    return PackedTypeCode{isNullable, PackedRepr(tc), tydef};
+    return PackedTypeCode{isNullable, isExact, PackedRepr(tc), tydef};
   }
 
-  static constexpr PackedTypeCode pack(TypeCode tc, bool nullable) {
+  static constexpr PackedTypeCode pack(TypeCode tc, bool nullable, bool exact) {
     MOZ_ASSERT(uint32_t(tc) <= ((1 << TypeCodeBits) - 1));
     MOZ_ASSERT(tc != AbstractTypeRefCode);
-    return PackedTypeCode{nullable, PackedRepr(tc), 0};
+    MOZ_ASSERT(!exact);
+    return PackedTypeCode{nullable, exact, PackedRepr(tc), 0};
   }
 
-  static constexpr PackedTypeCode pack(TypeCode tc) { return pack(tc, false); }
+  static constexpr PackedTypeCode pack(TypeCode tc) {
+    return pack(tc, false, false);
+  }
 
   constexpr bool isValid() const { return typeCode_ != NoTypeCode; }
 
@@ -157,10 +168,24 @@ union PackedTypeCode {
     return bool(nullable_);
   }
 
+  bool isExact() const {
+    MOZ_ASSERT(isValid());
+    return bool(exact_);
+  }
+
   PackedTypeCode withIsNullable(bool nullable) const {
     MOZ_ASSERT(isRefType());
     PackedTypeCode mutated = *this;
     mutated.nullable_ = (PackedRepr)nullable;
+    return mutated;
+  }
+
+  PackedTypeCode withIsExact(bool exact) const {
+    MOZ_ASSERT(isRefType());
+    // We can only have 'exact' on a defined type.
+    MOZ_ASSERT(typeDef());
+    PackedTypeCode mutated = *this;
+    mutated.exact_ = (PackedRepr)exact;
     return mutated;
   }
 
@@ -180,12 +205,14 @@ union SerializableTypeCode {
   using PackedRepr = uintptr_t;
 
   static constexpr size_t NullableBits = 1;
+  static constexpr size_t ExactBits = 1;
   static constexpr size_t TypeCodeBits = 8;
   static constexpr size_t TypeIndexBits = 20;
 
   PackedRepr bits;
   struct {
     PackedRepr nullable : NullableBits;
+    PackedRepr exact : ExactBits;
     PackedRepr typeCode : TypeCodeBits;
     PackedRepr typeIndex : TypeIndexBits;
   };
@@ -194,7 +221,7 @@ union SerializableTypeCode {
 
   static constexpr PackedRepr NoTypeIndex = (1 << TypeIndexBits) - 1;
 
-  static_assert(NullableBits + TypeCodeBits + TypeIndexBits <=
+  static_assert(NullableBits + ExactBits + TypeCodeBits + TypeIndexBits <=
                     (sizeof(PackedRepr) * 8),
                 "enough bits");
   static_assert(NoTypeIndex < (1 << TypeIndexBits), "enough bits");
@@ -269,19 +296,21 @@ union IsoEqualsTypeCode {
   using PackedRepr = uint64_t;
 
   static constexpr size_t NullableBits = 1;
+  static constexpr size_t ExactBits = 1;
   static constexpr size_t TypeCodeBits = 8;
   static constexpr size_t TypeRefBits = 48;
 
   PackedRepr bits;
   struct {
     PackedRepr nullable : NullableBits;
+    PackedRepr exact : ExactBits;
     PackedRepr typeCode : TypeCodeBits;
     PackedRepr typeRef : TypeRefBits;
   };
 
   WASM_CHECK_CACHEABLE_POD(bits);
 
-  static_assert(NullableBits + TypeCodeBits + TypeRefBits <=
+  static_assert(NullableBits + ExactBits + TypeCodeBits + TypeRefBits <=
                     (sizeof(PackedRepr) * 8),
                 "enough bits");
 
@@ -342,12 +371,13 @@ class RefType {
   PackedTypeCode ptc_;
 
   RefType(Kind kind, bool nullable)
-      : ptc_(PackedTypeCode::pack(TypeCode(kind), nullable)) {
+      : ptc_(PackedTypeCode::pack(TypeCode(kind), nullable, false)) {
     MOZ_ASSERT(isValid());
   }
 
-  RefType(const TypeDef* typeDef, bool nullable)
-      : ptc_(PackedTypeCode::pack(AbstractTypeRefCode, typeDef, nullable)) {
+  RefType(const TypeDef* typeDef, bool nullable, bool exact)
+      : ptc_(PackedTypeCode::pack(AbstractTypeRefCode, typeDef, nullable,
+                                  exact)) {
     MOZ_ASSERT(isValid());
   }
 
@@ -365,8 +395,9 @@ class RefType {
     return RefType(Kind(tc), nullable);
   }
 
-  static RefType fromTypeDef(const TypeDef* typeDef, bool nullable) {
-    return RefType(typeDef, nullable);
+  static RefType fromTypeDef(const TypeDef* typeDef, bool nullable,
+                             bool exact) {
+    return RefType(typeDef, nullable, exact);
   }
 
   Kind kind() const { return Kind(ptc_.typeCode()); }
@@ -452,9 +483,13 @@ class RefType {
   bool isTypeRef() const { return kind() == RefType::TypeRef; }
 
   bool isNullable() const { return bool(ptc_.isNullable()); }
+  bool isExact() const { return bool(ptc_.isExact()); }
   RefType asNonNullable() const { return withIsNullable(false); }
   RefType withIsNullable(bool nullable) const {
     return RefType(ptc_.withIsNullable(nullable));
+  }
+  RefType withIsExact(bool exact) const {
+    return RefType(ptc_.withIsExact(exact));
   }
 
   bool isRefBottom() const {
@@ -858,6 +893,8 @@ class PackedType : public T {
   }
 
   bool isNullable() const { return tc_.isNullable(); }
+
+  bool isExact() const { return tc_.isExact(); }
 
   const TypeDef* typeDef() const { return tc_.typeDef(); }
 

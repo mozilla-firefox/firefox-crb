@@ -195,6 +195,7 @@ bool wasm::IonDisabledByFeatures(JSContext* cx, bool* isDisabled,
   // Ion has no debugging support.
   bool debug = WasmDebuggerActive(cx);
   bool customPageSizes = WasmCustomPageSizesFlag(cx);
+  bool customDescriptors = WasmCustomDescriptorsFlag(cx);
   if (reason) {
     char sep = 0;
     if (debug && !Append(reason, "debug", &sep)) {
@@ -203,8 +204,11 @@ bool wasm::IonDisabledByFeatures(JSContext* cx, bool* isDisabled,
     if (customPageSizes && !Append(reason, "custom-page-sizes", &sep)) {
       return false;
     }
+    if (customDescriptors && !Append(reason, "custom-descriptors", &sep)) {
+      return false;
+    }
   }
-  *isDisabled = debug || customPageSizes;
+  *isDisabled = debug || customPageSizes || customDescriptors;
   return true;
 }
 

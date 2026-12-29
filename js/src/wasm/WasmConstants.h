@@ -151,13 +151,24 @@ enum class TypeCode {
   BlockVoid = 0x40,  // SLEB128(-0x40)
 
   // Type constructor for recursion groups - gc proposal
-  RecGroup = 0x4e,  // SLEB128(-0x31)
+  RecGroup = 0x4e,  // SLEB128(-0x32)
 
   // Type prefix for parent types - gc proposal
   SubNoFinalType = 0x50,  // SLEB128(-0x30)
 
   // Type prefix for final types - gc proposal
-  SubFinalType = 0x4f,  // SLEB128(-0x32)
+  SubFinalType = 0x4f,  // SLEB128(-0x31)
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  // Type prefix for describing types - custom descriptor proposal
+  DescribingType = 0x4c,  // SLEB128(-0x34)
+
+  // Type prefix for described types - custom descriptor proposal
+  DescribedType = 0x4d,  // SLEB128(-0x33)
+
+  // Type prefix for exact type - custom descriptor proposal
+  ExactType = 0x62,  // SLEB128(-0x1E)
+#endif
 
   Limit = 0x80
 };
@@ -611,6 +622,17 @@ enum class GcOp {
   RefI31 = 0x1c,
   I31GetS = 0x1d,
   I31GetU = 0x1e,
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  // Custom descriptors operations
+  StructNewDesc = 0x20,
+  StructNewDefaultDesc = 0x21,
+  RefGetDesc = 0x22,
+  RefCastDescEq = 0x23,
+  RefCastDescEqNull = 0x24,
+  BrOnCastDescEq = 0x25,
+  BrOnCastDescEqFail = 0x26,
+#endif
 
   Limit
 };
