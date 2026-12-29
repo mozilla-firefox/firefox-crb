@@ -1,4 +1,4 @@
-// |jit-test| -P wasm_custom_descriptors; skip-if: !wasmCustomDescriptorsEnabled()
+// |jit-test| -P wasm_custom_descriptors; test-also=--wasm-compiler=optimizing; test-also=--wasm-compiler=baseline; skip-if: !wasmCustomDescriptorsEnabled()
 
 let many = "(field i64)".repeat(40);
 let zeros = "(i64.const 0)".repeat(40);
