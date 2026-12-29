@@ -19,6 +19,8 @@ tags = "os_integration"
 
 ["browser_accessibility_pane.js"]
 
+["browser_accessibility_default_zoom_layout.js"]
+
 ["browser_accessibility_zoom.js"]
 
 ["browser_addressBarNavigation.js"]
