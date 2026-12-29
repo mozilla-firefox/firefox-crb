@@ -184,6 +184,7 @@ Result<LlamaModelUPtr, Error> LoadOnFirstDevice(
   params.use_mmap = aOptions.mUseMmap;
   params.use_mlock = aOptions.mUseMlock;
   params.check_tensors = aOptions.mCheckTensors;
+  params.use_extra_bufts = aOptions.mUseExtraBufts;
   for (const Device* device : candidates) {
     const bool cpu = device->mKind == dom::HWInferenceDeviceKind::Cpu;
     // An empty list keeps llama.cpp off every accelerator.

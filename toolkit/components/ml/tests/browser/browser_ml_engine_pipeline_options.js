@@ -745,6 +745,28 @@ const pipelineOptionsCases = [
     expected: { modelRevision: "1.0.0" },
   },
 
+  // llama.cpp CPU weight repacking is opt-in per engine.
+  {
+    description: "useExtraBufts is unset by default",
+    options: {},
+    expected: { useExtraBufts: null },
+  },
+  {
+    description: "Valid useExtraBufts (true)",
+    options: { useExtraBufts: true },
+    expected: { useExtraBufts: true },
+  },
+  {
+    description: "Valid useExtraBufts (false)",
+    options: { useExtraBufts: false },
+    expected: { useExtraBufts: false },
+  },
+  {
+    description: "Invalid useExtraBufts (string)",
+    options: { useExtraBufts: "true" },
+    expectedError: /Invalid value/,
+  },
+
   // Valid engineID cases
   {
     description: "Valid engineID (qwen)",
@@ -752,6 +774,34 @@ const pipelineOptionsCases = [
     expected: { engineId: "SUM-ONNX-COMMUNITY_QWEN2_5-0_5B-INSTRUCT_BIG" },
   },
 ];
+
+/**
+ * MLEngineChild merges the Remote Settings record first, then the caller's
+ * PipelineOptions with every default filled in. An unset useExtraBufts must
+ * not override the record.
+ */
+add_task(async function test_use_extra_bufts_from_remote_settings() {
+  const caller = new PipelineOptions(getValidOptions({}));
+
+  const fromRecord = new PipelineOptions({ useExtraBufts: true });
+  fromRecord.updateOptions(caller);
+  Assert.strictEqual(
+    fromRecord.useExtraBufts,
+    true,
+    "The record turns repacking on when the caller leaves it unset"
+  );
+
+  const callerOff = new PipelineOptions(
+    getValidOptions({ useExtraBufts: false })
+  );
+  const overridden = new PipelineOptions({ useExtraBufts: true });
+  overridden.updateOptions(callerOff);
+  Assert.strictEqual(
+    overridden.useExtraBufts,
+    false,
+    "An explicit caller value still wins over the record"
+  );
+});
 
 /**
  * Go through all of the pipeline validation test cases.

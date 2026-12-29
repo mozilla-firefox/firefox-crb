@@ -101,6 +101,7 @@ function toCreateOptions(options) {
   const createOptions = {
     batchSize: options.numBatch ?? undefined,
     flashAttn: options.flashAttn ?? undefined,
+    useExtraBufts: options.useExtraBufts ?? undefined,
     featureId: options.featureId ?? "",
     placement: options.device ?? undefined,
   };
