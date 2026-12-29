@@ -93,11 +93,10 @@ mv mailbox.patch $REPO_PATH
 
 # rebase to the next commit
 (cd $REPO_PATH && \
- git reset --hard mozpatches^^ && \
+ git reset --hard mozpatches^ && \
  MERGE_BASE=`git merge-base mozpatches main` ; \
  NEXT_COMMIT=`git log --oneline $MERGE_BASE..main --pretty=%h | tail -1` ; \
  echo $NEXT_COMMIT ; \
  git rebase $NEXT_COMMIT && \
- bash $SCRIPT_DIR/add_build_location_patches.sh && \
  bash $SCRIPT_DIR/add_target_cpu_patches.sh
 )
