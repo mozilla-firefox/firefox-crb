@@ -116,6 +116,7 @@ static LlamaModelOptions ToLlamaModelOptions(
   // mmap of a descriptor needs syscalls the utility sandbox denies.
   modelOptions.mUseMmap = false;
   modelOptions.mUseMlock = false;
+  modelOptions.mUseExtraBufts = aOptions.useExtraBufts();
   modelOptions.mContext.mNBatch = aOptions.batchSize();
   modelOptions.mContext.mNThreads =
       static_cast<int32_t>(aOptions.numThreadsDecoding());
@@ -390,7 +391,8 @@ void TextGenerationChild::Initialize() {
                           MLBackendInitMarker, self->mOptions.numThreads(),
                           self->mOptions.numThreadsDecoding(),
                           dom::GetEnumString(self->mOptions.kvCacheDtype()),
-                          self->mOptions.flashAttn());
+                          self->mOptions.flashAttn(),
+                          self->mOptions.useExtraBufts());
         } else {
           PROFILER_MARKER(ML_TEXT_GENERATION_TRACK, ML_SETUP,
                           MarkerTiming::IntervalUntilNowFrom(loadStart),

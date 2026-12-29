@@ -98,6 +98,7 @@ struct TextGenerationOptions {
   uint32_t batchSize;
   TextGenerationKVCacheDtype kvCacheDtype;
   bool flashAttn;
+  bool useExtraBufts;
   DevicePlacement placement;
 };
 
