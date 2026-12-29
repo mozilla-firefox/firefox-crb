@@ -28,8 +28,9 @@ RefPtr<HWInferenceModelParent> LoadModel(
 
 RefPtr<TextEmbeddingParent> CreateEmbedder(HWInferenceModelParent& aModel) {
   auto actor = TextEmbeddingParent::Create(
-      aModel,
-      TextEmbeddingOptions(/* numThreads */ 2, /* purpose */ "gtest"_ns));
+      aModel, TextEmbeddingOptions(/* numThreads */ 2,
+                                   /* purpose */ "gtest"_ns,
+                                   /* flashAttn */ false));
   if (actor.isErr()) {
     return nullptr;
   }
@@ -166,7 +167,9 @@ TEST_F(TextEmbeddingTest, EmbedderOutlivesItsModel) {
   ASSERT_TRUE(SpinUntil("Model closed", kStepTimeoutSeconds,
                         [&] { return !model->CanSend(); }));
   auto late = TextEmbeddingParent::Create(
-      *model, TextEmbeddingOptions(/* numThreads */ 1, /* purpose */ ""_ns));
+      *model, TextEmbeddingOptions(/* numThreads */ 1,
+                                   /* purpose */ ""_ns,
+                                   /* flashAttn */ false));
   ASSERT_TRUE(late.isErr())
   << "a closed model takes no more embedders";
   EXPECT_EQ(late.inspectErr().cause, Failure::Cause::ProcessGone);
@@ -187,7 +190,9 @@ TEST_F(TextEmbeddingTest, ModelThatDidNotLoadFailsTheCreation) {
   ASSERT_TRUE(model);
 
   auto created = TextEmbeddingParent::Create(
-      *model, TextEmbeddingOptions(/* numThreads */ 1, /* purpose */ ""_ns));
+      *model, TextEmbeddingOptions(/* numThreads */ 1,
+                                   /* purpose */ ""_ns,
+                                   /* flashAttn */ false));
   ASSERT_TRUE(created.isErr());
   EXPECT_EQ(created.inspectErr().cause, Failure::Cause::BadData);
   EXPECT_TRUE(model->CanSend());

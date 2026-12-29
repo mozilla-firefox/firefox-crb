@@ -5,6 +5,13 @@
 
 dictionary HWInferenceModelOptions {
   HWInferencePlacement placement = {};
+  /**
+   * Repacks the weights at load into the CPU backend's interleaved layouts
+   * (llama.cpp's use_extra_bufts). Faster CPU matmuls for Q4_0, Q8_0 on ARM
+   * and IQ4_NL, at the cost of load time, and of a second copy of a token
+   * embedding that is tied to the output. Ignored on other devices.
+   */
+  boolean useExtraBufts = false;
 };
 
 /**

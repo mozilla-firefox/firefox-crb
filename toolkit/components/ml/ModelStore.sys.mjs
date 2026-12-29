@@ -18,6 +18,9 @@ const lazy = XPCOMUtils.declareLazy({
  * @property {string} file
  * @property {string} [hubRootUrl]
  * @property {string} [hubUrlTemplate]
+ * @property {boolean} [useExtraBufts]
+ *   Repack the weights for the CPU at load, see HWInferenceModelOptions. A
+ *   file loaded with and without it is two models.
  */
 
 /**
@@ -29,7 +32,8 @@ const lazy = XPCOMUtils.declareLazy({
  */
 
 /** @param {ModelFile} model */
-export const modelKey = ({ id, revision, file }) => `${id}/${revision}/${file}`;
+export const modelKey = ({ id, revision, file, useExtraBufts }) =>
+  `${id}/${revision}/${file}${useExtraBufts ? "+extra-bufts" : ""}`;
 
 /**
  * @param {ModelFile} model
@@ -64,7 +68,9 @@ async function fetchFile(model, requester) {
 async function loadModel(model, requester) {
   const blob = await fetchFile(model, requester);
   try {
-    return await HWInferenceModel.load(blob);
+    return await HWInferenceModel.load(blob, {
+      useExtraBufts: !!model.useExtraBufts,
+    });
   } catch (error) {
     lazy.MLTelemetry.setFailedStep(
       error,

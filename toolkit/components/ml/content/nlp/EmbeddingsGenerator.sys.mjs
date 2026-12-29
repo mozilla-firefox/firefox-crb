@@ -139,9 +139,14 @@ const LLAMA_CPP_EMBEDDER = Object.freeze({
     id: "mozilla/all-minilm-l6-v2",
     revision: "v1.0.0",
     file: "all-MiniLM-L6-v2-Q8_0.gguf",
+    // Repack for the CPU at load: faster int8 matmuls on ARM. On x86 ggml
+    // repacks Q4_0 and IQ4_NL, not Q8_0. See bug 2106499.
+    useExtraBufts: false,
   }),
   numThreads: 2,
   dimension: 384,
+  // Flash attention: faster on texts of 64 tokens and more. See bug 2106499.
+  flashAttn: false,
 });
 
 /**
@@ -171,7 +176,8 @@ function resolveEngineOptions(embeddingType, embeddingSize) {
     throw new TypeError(`Unknown embedding type ${embeddingType}`);
   }
   if (embeddingType === EMBEDDING_TYPE.CONTEXTUAL && useLlamaCpp()) {
-    const { featureId, model, numThreads, dimension } = LLAMA_CPP_EMBEDDER;
+    const { featureId, model, numThreads, dimension, flashAttn } =
+      LLAMA_CPP_EMBEDDER;
     if ((embeddingSize ?? dimension) !== dimension) {
       throw new TypeError(
         `Unsupported contextual embedding size ${embeddingSize}`
@@ -185,6 +191,7 @@ function resolveEngineOptions(embeddingType, embeddingSize) {
       embeddingDimension: dimension,
       model,
       numThreads,
+      flashAttn,
     };
   }
   const base = ENGINE_OPTIONS.get(engineConfigId);
@@ -353,11 +360,12 @@ export class EmbeddingsGenerator {
           }
         },
         embed: async (texts, { purpose, flowId }, maxTokens) => {
-          const { model, featureId, numThreads } = this.options;
+          const { model, featureId, numThreads, flashAttn } = this.options;
           const { embeddings } = await lazy.GeckoAIService.embed(texts, {
             model,
             featureId,
             numThreads,
+            flashAttn,
             purpose,
             flowId,
             maxTokens,

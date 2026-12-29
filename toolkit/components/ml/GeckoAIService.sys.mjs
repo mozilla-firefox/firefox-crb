@@ -23,6 +23,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {number} numThreads
  *   Required, as it identifies the context: one purpose called with two
  *   counts has two contexts.
+ * @property {boolean} [flashAttn]
+ *   Run the context with flash attention, see TextEmbedderOptions. Part of
+ *   what identifies the context, like numThreads.
  * @property {number} [ttlMs]
  *   How long what the call needed stays in memory after it: nothing when
  *   omitted, ten minutes at most. A call extends the time an earlier call
@@ -585,7 +588,16 @@ export const GeckoAIService = {
    */
   async embed(
     texts,
-    { model, purpose, featureId, numThreads, maxTokens = 0, flowId, ttlMs = 0 }
+    {
+      model,
+      purpose,
+      featureId,
+      numThreads,
+      flashAttn = false,
+      maxTokens = 0,
+      flowId,
+      ttlMs = 0,
+    }
   ) {
     if (!Array.isArray(texts) || texts.some(text => typeof text !== "string")) {
       throw new TypeError("GeckoAIService.embed: texts must be strings");
@@ -598,7 +610,13 @@ export const GeckoAIService = {
     }
     checkUse("embed", { featureId, ttlMs, flowId });
 
-    const key = JSON.stringify([purpose, lazy.modelKey(model), numThreads]);
+    flashAttn = !!flashAttn;
+    const key = JSON.stringify([
+      purpose,
+      lazy.modelKey(model),
+      numThreads,
+      flashAttn,
+    ]);
     let context = embedders.get(key);
     if (!context) {
       const created = new ModelContext({
@@ -606,7 +624,11 @@ export const GeckoAIService = {
         release: lost => releaseModel(created, model, lost),
         async create(loaded) {
           try {
-            return await TextEmbedder.create(loaded, { numThreads, purpose });
+            return await TextEmbedder.create(loaded, {
+              numThreads,
+              purpose,
+              flashAttn,
+            });
           } catch (error) {
             lazy.MLTelemetry.setFailedStep(error, "context-create");
             throw error;
@@ -618,7 +640,12 @@ export const GeckoAIService = {
           }
           created.close();
         },
-        about: { purpose, model: lazy.modelKey(model), numThreads },
+        about: {
+          purpose,
+          model: lazy.modelKey(model),
+          numThreads,
+          flashAttn,
+        },
       });
       embedders.set(key, created);
       context = created;
@@ -657,7 +684,12 @@ export const GeckoAIService = {
    *
    * @returns {{
    *   models: ReturnType<typeof lazy.ModelStore.snapshot>,
-   *   contexts: { purpose: string, model: string, numThreads: number }[],
+   *   contexts: {
+   *     purpose: string,
+   *     model: string,
+   *     numThreads: number,
+   *     flashAttn: boolean,
+   *   }[],
    * }}
    */
   snapshot() {
@@ -666,7 +698,7 @@ export const GeckoAIService = {
       contexts: Array.from(
         embedders.values(),
         ({ about }) =>
-          /** @type {{ purpose: string, model: string, numThreads: number }} */ ({
+          /** @type {{ purpose: string, model: string, numThreads: number, flashAttn: boolean }} */ ({
             ...about,
           })
       ),

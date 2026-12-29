@@ -43,7 +43,8 @@ Result<Ok, Error> LlamaEmbedder::Reserve(uint32_t aTokens) {
   params.n_threads_batch = static_cast<int32_t>(mNumThreads);
   params.embeddings = true;
   params.pooling_type = mPooling;
-  params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+  params.flash_attn_type = mFlashAttn ? LLAMA_FLASH_ATTN_TYPE_ENABLED
+                                      : LLAMA_FLASH_ATTN_TYPE_DISABLED;
   const bool onAccelerator =
       mModel->DeviceKind() != dom::HWInferenceDeviceKind::Cpu;
   params.offload_kqv = onAccelerator;
@@ -79,6 +80,7 @@ Result<UniquePtr<LlamaEmbedder>, Error> LlamaEmbedder::Create(
   embedder->mContextSize = static_cast<uint32_t>(contextSize);
   embedder->mDimension = static_cast<uint32_t>(dimension);
   embedder->mNumThreads = numThreads;
+  embedder->mFlashAttn = aOptions.mFlashAttn;
 
   ggml_threadpool_params poolParams;
   lib->ggml_threadpool_params_init(&poolParams,

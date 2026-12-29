@@ -5,11 +5,12 @@
 
 /* global HWInferenceModel, TextEmbedder */
 
-async function loadEmbedderModel() {
+async function loadEmbedderModel(options = {}) {
   return HWInferenceModel.load(
     await File.createFromFileName(
       getTestFilePath(TEST_EMBEDDER_DIR + TEST_EMBEDDER_MODEL.file)
-    )
+    ),
+    options
   );
 }
 
@@ -62,6 +63,36 @@ add_task(async function test_embeddings_match_the_reference() {
     error => error.name === "InvalidStateError",
     "A terminated embedder rejects"
   );
+});
+
+add_task(async function test_flash_attention_and_repack() {
+  const reference = await fetchTestEmbedderReference();
+  const texts = reference.examples.map(({ text }) => text);
+  const model = await loadEmbedderModel({ useExtraBufts: true });
+  const plain = await TextEmbedder.create(model, { numThreads: 2 });
+  const flash = await TextEmbedder.create(model, {
+    numThreads: 2,
+    flashAttn: true,
+  });
+
+  const { embeddings } = await plain.embed(texts, reference.maxTokens);
+  assertMatchesTestEmbedderReference(embeddings, reference);
+  const flashed = (await flash.embed(texts, reference.maxTokens)).embeddings;
+  Assert.equal(flashed.length, embeddings.length, "One vector per text");
+  for (const [i, vector] of flashed.entries()) {
+    // The fused kernel takes K and V in F16, so it is close, not equal.
+    const cosine = vector.reduce((sum, x, j) => sum + x * embeddings[i][j], 0);
+    if (cosine < 0.999) {
+      Assert.ok(false, `"${texts[i]}": cosine ${cosine} with flash attention`);
+    }
+  }
+  Assert.ok(true, "Flash attention gives the same vectors, to F16");
+
+  const gone = utilityProcessGone(await hwInferencePid());
+  flash.terminate();
+  plain.terminate();
+  model.terminate();
+  await gone;
 });
 
 add_task(async function test_embedders_share_and_outlive_their_model() {

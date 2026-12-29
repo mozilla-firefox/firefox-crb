@@ -207,13 +207,15 @@ void HWInferenceParent::StartTextGeneration(
 
 void HWInferenceParent::StartModel(HWInferenceModelParent* aModel,
                                    const ipc::FileDescriptor& aFile,
-                                   const DevicePlacement& aPlacement) {
+                                   const DevicePlacement& aPlacement,
+                                   bool aUseExtraBufts) {
   WhenReady()->Then(
       GetMainThreadSerialEventTarget(), __func__,
       [self = RefPtr{this}, model = RefPtr{aModel}, file = aFile,
-       placement = aPlacement]() {
+       placement = aPlacement, useExtraBufts = aUseExtraBufts]() {
         if (!model->IsClosed()) {
-          (void)self->SendPHWInferenceModelConstructor(model, file, placement);
+          (void)self->SendPHWInferenceModelConstructor(model, file, placement,
+                                                       useExtraBufts);
         }
       },
       [model = RefPtr{aModel}]() { model->LaunchFailed(); });

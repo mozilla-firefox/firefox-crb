@@ -218,7 +218,8 @@ LlamaModel::LlamaModel(LlamaModelUPtr aModel, const Device& aDevice)
 
 /* static */
 Result<RefPtr<LlamaModel>, Error> LlamaModel::Load(
-    FILE* aFp, const dom::HWInferencePlacement& aPlacement) {
+    FILE* aFp, const dom::HWInferencePlacement& aPlacement,
+    bool aUseExtraBufts) {
   LlamaLibWrapper* lib = LlamaRuntimeLinker::Get();
   if (!lib) {
     return Err(Error{"LlamaModel: llama.cpp is not available"_ns,
@@ -226,6 +227,7 @@ Result<RefPtr<LlamaModel>, Error> LlamaModel::Load(
   }
   LlamaLoadOptions options;
   options.mUseMmap = false;
+  options.mUseExtraBufts = aUseExtraBufts;
   options.mPlacement = aPlacement;
   const Device* device = nullptr;
   auto loaded = LoadOnFirstDevice(lib, options, aFp, &device);

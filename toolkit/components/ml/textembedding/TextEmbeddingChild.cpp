@@ -52,6 +52,7 @@ EmbedderCreateResult TextEmbeddingChild::CreateOnThread() {
   MOZ_ASSERT(mThread->IsOnCurrentThread());
   llama::LlamaEmbedderOptions options;
   options.mNumThreads = mOptions.numThreads();
+  options.mFlashAttn = mOptions.flashAttn();
   auto created = llama::LlamaEmbedder::Create(mModel, options);
   if (created.isErr()) {
     llama::Error error = created.unwrapErr();
