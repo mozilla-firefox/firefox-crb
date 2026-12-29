@@ -108,6 +108,7 @@ run-if = [
 ["test_legacy_validation.js"]
 
 ["test_login_autocomplete_result.js"]
+firefox-appdir = "browser"
 run-if = [
   "os != 'android'",
 ]

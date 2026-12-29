@@ -90,7 +90,17 @@ add_setup(async () => {
 
 add_task(async function test_all_patterns() {
   let meta = matchingLogins[0].QueryInterface(Ci.nsILoginMetaInfo);
-  const l10n = new Localization(["toolkit/passwordmgr/passwordmgr.ftl"], true);
+  const l10n = new Localization(
+    [
+      { path: "branding/brand.ftl", optional: true },
+      "toolkit/main-window/autocomplete.ftl",
+      "toolkit/passwordmgr/passwordmgr.ftl",
+    ],
+    true
+  );
+  const AUTO_SAVE_STRING = l10n.formatValueSync(
+    "autocomplete-generated-password-will-be-saved"
+  );
   const LABEL_NO_USERNAME = l10n.formatValueSync(
     "password-manager-login-with-date",
     {
@@ -458,6 +468,7 @@ add_task(async function test_all_patterns() {
           comment: {
             generatedPassword: "9ljgfd4shyktb45",
             willAutoSaveGeneratedPassword: false,
+            secondary: AUTO_SAVE_STRING,
           },
         },
         {
