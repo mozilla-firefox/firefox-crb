@@ -644,7 +644,7 @@ export function getCustomPrompt(feature) {
  * @param {string} [opts.module] - Named v2 module to load.
  * @param {string} [opts.model] - Model to resolve the module or chat prompt for.
  * @param {string} [opts.modelChoiceIdOverride]
- * @returns {Promise<{prompt: string, version: string}>}
+ * @returns {Promise<{prompt: string, version: string, paramsVersion?: string}>}
  */
 export async function loadPrompt(feature, opts = {}) {
   const override = getCustomPrompt(feature);
@@ -681,7 +681,8 @@ export async function loadPrompt(feature, opts = {}) {
  * @param {string} [opts.model] - Model to resolve for; defaults to the model pref
  * @param {number} [opts.majorVersionOverride] - Major to read instead of
  *   FEATURE_MAJOR_VERSIONS[feature] (tests, next-release dry runs)
- * @returns {Promise<{prompt: string, version: string}>} The prompt text and version
+ * @returns {Promise<{prompt: string, version: string, paramsVersion: string}>}
+ *   The prompt text, its module's version and the params record's
  */
 export async function loadPromptV2(feature, opts = {}) {
   // load the records
@@ -730,5 +731,6 @@ export async function loadPromptV2(feature, opts = {}) {
   return {
     prompt: moduleRecord.prompts.trim(),
     version: moduleVersion,
+    paramsVersion: paramsRecord.version,
   };
 }
