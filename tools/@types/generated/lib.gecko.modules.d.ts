@@ -378,8 +378,12 @@ export interface Modules {
   "moz-src:///browser/components/aiwindow/ui/modules/MonitorAttention.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/MonitorAttention.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs"),
+<<<<<<< HEAD
   "moz-src:///browser/components/aiwindow/ui/modules/PageFacts.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/PageFacts.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/ProductData.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/ProductData.sys.mjs"),
+=======
+  "moz-src:///browser/components/aiwindow/ui/modules/ResearchNotifications.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/ResearchNotifications.sys.mjs"),
+>>>>>>> ac1bbb80c5a6 (Bug 2111566 - Show a notification bar for each research report while it runs. r?omarg)
   "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs"),
