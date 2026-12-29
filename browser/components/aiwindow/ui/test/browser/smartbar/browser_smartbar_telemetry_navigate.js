@@ -114,14 +114,15 @@ describe("Smartbar navigate and search telemetry", () => {
       );
     });
 
-    it("keeps the detected intent when the user picks search instead", async () => {
-      await typeInSmartbar(browser, "test");
-      await stubOpenSERP(browser);
-      await openActionMenu(browser, "search");
+    it("keeps the sidebar's chat guess when the user picks search instead", async () => {
+      const { sidebarBrowser } = await page.openSidebar();
+      await typeInSmartbar(sidebarBrowser, "test");
+      await stubOpenSERP(sidebarBrowser);
+      await openActionMenu(sidebarBrowser, "search");
       // Picking the action only locks the button; submit it to run the search.
-      await waitForSmartbarAction(browser, "search");
+      await waitForSmartbarAction(sidebarBrowser, "search");
 
-      await submitSmartbar(browser, { useButton: true, action: null });
+      await submitSmartbar(sidebarBrowser, { useButton: true, action: null });
 
       const previewEvents =
         Glean.smartWindow.intentChangePreview.testGetValue();
@@ -133,7 +134,7 @@ describe("Smartbar navigate and search telemetry", () => {
       Assert.equal(
         previewEvents[0].extra.current_intent,
         "chat",
-        "intent_change_preview current_intent reflects intent model"
+        "intent_change_preview current_intent is the sidebar's chat guess"
       );
       const searchEvents = Glean.smartWindow.searchSubmit.testGetValue();
       Assert.equal(

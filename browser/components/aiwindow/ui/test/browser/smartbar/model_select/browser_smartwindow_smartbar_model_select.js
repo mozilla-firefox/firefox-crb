@@ -56,6 +56,50 @@ describe("Smartbar model select", () => {
       );
     });
 
+    it("shows the switcher only while the action is Ask", async () => {
+      await waitForSmartbarAction(browser, "search");
+      Assert.ok(!(await isSwitcherShown(browser)), "New Tab's search hides it");
+
+      await selectExplicitSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "chat");
+      Assert.ok(await isSwitcherShown(browser), "Picking Ask shows it");
+
+      await selectExplicitSmartbarAction(browser, "search");
+      await waitForSmartbarAction(browser, "search");
+      Assert.ok(
+        !(await isSwitcherShown(browser)),
+        "Picking search hides it again"
+      );
+    });
+
+    it("keeps the switcher until its panel closes when typing a URL", async () => {
+      const { smartbar } = browser.contentDocument.querySelector("ai-window");
+      smartbar.defaultSmartbarAction = "chat";
+      const modelSelect = smartbar.querySelector("input-model-select");
+      const panelList = modelSelect.shadowRoot.querySelector("panel-list");
+      smartbar.inputField.focus();
+      const shown = BrowserTestUtils.waitForEvent(panelList, "shown");
+      EventUtils.synthesizeMouseAtCenter(
+        modelSelect.shadowRoot.querySelector("moz-button"),
+        {},
+        browser.contentWindow
+      );
+      await shown;
+
+      await typeInSmartbar(browser, "example.com");
+      await waitForSmartbarAction(browser, "navigate");
+      Assert.ok(await isSwitcherShown(browser), "An open panel keeps it");
+
+      const hidden = BrowserTestUtils.waitForEvent(panelList, "hidden");
+      EventUtils.synthesizeKey("KEY_Escape", {}, browser.contentWindow);
+      await hidden;
+      await modelSelect.updateComplete;
+      Assert.ok(
+        !(await isSwitcherShown(browser)),
+        "Closing the panel hides it"
+      );
+    });
+
     it("marks the default model with a badge in the panel", async () => {
       const defaultItemHasBadge = await SpecialPowers.spawn(
         browser,
@@ -376,6 +420,19 @@ describe("Smartbar model select", () => {
 async function openModelSelectTab() {
   await openOnlyAIWindowTab(win);
   return win.gBrowser.selectedBrowser;
+}
+
+/**
+ * @param {MozBrowser} browser - The browser element
+ * @returns {Promise<boolean>} Whether the model select is displayed
+ */
+function isSwitcherShown(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const modelSelect = content.document
+      .querySelector("ai-window")
+      .smartbar.querySelector("input-model-select");
+    return content.getComputedStyle(modelSelect).display != "none";
+  });
 }
 
 /**

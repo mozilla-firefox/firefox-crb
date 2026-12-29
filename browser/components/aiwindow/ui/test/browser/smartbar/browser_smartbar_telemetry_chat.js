@@ -19,12 +19,13 @@ describe("Smartbar chat telemetry", () => {
   });
 
   describe("when a chat is submitted", () => {
+    // New Tab guesses search, so these lock chat before submitting.
     it("records chat_submit for the Enter key", async () => {
       await typeInSmartbar(browser, "tell me a joke");
-      await waitForSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "search");
 
       const committed = promiseSmartbarCommit(browser);
-      await submitSmartbar(browser, { action: null });
+      await submitSmartbar(browser);
       await committed;
 
       const events = Glean.smartWindow.chatSubmit.testGetValue();
@@ -44,8 +45,8 @@ describe("Smartbar chat telemetry", () => {
       );
       Assert.equal(
         extra.detected_intent,
-        "chat",
-        "chat_submit has correct detected_intent"
+        "search",
+        "chat_submit keeps New Tab's search guess as detected_intent"
       );
       Assert.equal(
         extra.submit_type,
@@ -61,12 +62,30 @@ describe("Smartbar chat telemetry", () => {
       Assert.equal(extra.length, "14", "chat_submit has correct length");
     });
 
-    it("records chat_submit for the submit button", async () => {
+    // Queries carry the default action, not a picked one, so the guess is the
+    // same whether Ask is picked before or after typing.
+    it("keeps New Tab's search guess when Ask is picked before typing", async () => {
+      await selectExplicitSmartbarAction(browser, "chat");
       await typeInSmartbar(browser, "tell me a joke");
-      await waitForSmartbarAction(browser, "chat");
 
       const committed = promiseSmartbarCommit(browser);
-      await submitSmartbar(browser, { useButton: true, action: null });
+      await submitSmartbar(browser, { action: null });
+      await committed;
+
+      const events = Glean.smartWindow.chatSubmit.testGetValue();
+      Assert.equal(
+        events[0].extra.detected_intent,
+        "search",
+        "chat_submit keeps New Tab's search guess as detected_intent"
+      );
+    });
+
+    it("records chat_submit for the submit button", async () => {
+      await typeInSmartbar(browser, "tell me a joke");
+      await waitForSmartbarAction(browser, "search");
+
+      const committed = promiseSmartbarCommit(browser);
+      await submitSmartbar(browser, { useButton: true });
       await committed;
 
       const events = Glean.smartWindow.chatSubmit.testGetValue();
@@ -95,7 +114,9 @@ describe("Smartbar chat telemetry", () => {
       await typeInSmartbar(browser, "summarize these");
       await waitForSmartbarAction(browser, "chat");
 
-      await submitSmartbar(browser);
+      const committed = promiseSmartbarCommit(browser);
+      await submitSmartbar(browser, { action: null });
+      await committed;
 
       const events = Glean.smartWindow.chatSubmit.testGetValue();
       Assert.equal(events.length, 1, "Should have one chat_submit event");
@@ -103,6 +124,11 @@ describe("Smartbar chat telemetry", () => {
         events[0].extra.tabs,
         "1",
         "chat_submit counts the mentioned tab group once"
+      );
+      Assert.equal(
+        events[0].extra.detected_intent,
+        "chat",
+        "chat_submit reports chat as the default with attached tabs"
       );
     });
 
