@@ -13,8 +13,8 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/506d4efaf2dc29472
 ---
  modules/desktop_capture/BUILD.gn | 4 ++++
  modules/portal/BUILD.gn          | 1 +
- modules/video_capture/BUILD.gn   | 2 +-
- 3 files changed, 6 insertions(+), 1 deletion(-)
+ modules/video_capture/BUILD.gn   | 1 +
+ 3 files changed, 6 insertions(+)
 
 diff --git a/modules/desktop_capture/BUILD.gn b/modules/desktop_capture/BUILD.gn
 index f27a6bfc70..94143912c2 100644
@@ -47,11 +47,10 @@ diff --git a/modules/video_capture/BUILD.gn b/modules/video_capture/BUILD.gn
 index f5d34a55f1..4d4a85a9f7 100644
 --- a/modules/video_capture/BUILD.gn
 +++ b/modules/video_capture/BUILD.gn
-@@ -116,7 +116,7 @@ if (!build_with_chromium || is_linux || is_chromeos) {
+@@ -116,6 +116,7 @@ if (!build_with_chromium || is_linux || is_chromeos) {
          ]
          if (build_with_mozilla) {
            configs -= [ "../portal:pipewire_base" ]
--          public_deps = [ "//third_party/pipewire" ]
 +          defines = [ "WEBRTC_USE_PIPEWIRE" ]
          }
        }
