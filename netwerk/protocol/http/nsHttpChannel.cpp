@@ -5376,9 +5376,11 @@ nsHttpChannel::OnCacheEntryCheck(nsICacheEntry* entry, uint32_t* aResult) {
   NS_ENSURE_TRUE((mCachedResponseHead->Status() / 100 != 3) || isCachedRedirect,
                  NS_ERROR_ABORT);
 
-  if (mCachedResponseHead->NoStore() && LoadCacheEntryIsReadOnly()) {
+  if (mCachedResponseHead->NoStore() && LoadCacheEntryIsReadOnly() &&
+      !mNavigationalPrefetchCacheURI) {
     // This prevents loading no-store responses when navigating back
-    // while the browser is set to work offline.
+    // while the browser is set to work offline. An entry held by a prefetch
+    // record is exempt: it must be served as is.
     LOG(("  entry loading as read-only but is no-store, set INHIBIT_CACHING"));
     mLoadFlags |= nsIRequest::INHIBIT_CACHING;
   }

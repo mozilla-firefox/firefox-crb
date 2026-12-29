@@ -33,6 +33,11 @@ function handleRequest(request, response) {
     false
   );
 
+  // ?vary=<header>: send that Vary header.
+  if (params.has("vary")) {
+    response.setHeader("Vary", params.get("vary"), false);
+  }
+
   let body = "<!DOCTYPE html><title>prefetch target</title>";
 
   // ?large=1: pad the body past a lowered max_body_bytes cap.

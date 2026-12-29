@@ -6,13 +6,17 @@ const TARGET = `${BASE}file_pageload_prefetch_target.sjs`;
 // cache entry nor the server's hit counter.
 const RUN = Date.now();
 
-function targetURL(token, { noStore = false, slowMs = 0, status = 0 } = {}) {
+function targetURL(
+  token,
+  { noStore = false, slowMs = 0, status = 0, vary = "" } = {}
+) {
   // A fresh URL per trial, so trials cannot share a cache entry.
   return (
     `${TARGET}?v=${token}-${RUN}` +
     (noStore ? "&nostore=1" : "") +
     (slowMs ? `&slow=${slowMs}` : "") +
-    (status ? `&status=${status}` : "")
+    (status ? `&status=${status}` : "") +
+    (vary ? `&vary=${vary}` : "")
   );
 }
 
@@ -47,11 +51,12 @@ async function purgeMemoryCache() {
 // out but not returned, or "none" when the source page has no rules.
 // `method` "POST" submits a form from the source page instead of loading the
 // target from the browser. `purge` purges the memory cache before navigating.
+// `cookie` is set by the source page after the prefetch, before navigating.
 async function deliveryTypeAfterNavigating(
   source,
   target,
   prefetch,
-  { method = "GET", purge = false } = {}
+  { method = "GET", purge = false, cookie = "" } = {}
 ) {
   // Register before the source page loads: an immediate prefetch can finish
   // before the source page fires load.
@@ -70,6 +75,11 @@ async function deliveryTypeAfterNavigating(
   await ready;
   if (purge) {
     await purgeMemoryCache();
+  }
+  if (cookie) {
+    await SpecialPowers.spawn(tab.linkedBrowser, [cookie], value => {
+      content.document.cookie = value;
+    });
   }
 
   const loaded = BrowserTestUtils.browserLoaded(
@@ -152,6 +162,29 @@ add_task(async function test_nostore_prefetch_survives_cache_purge() {
     "The navigation is served from the prefetch after a cache purge."
   );
   Assert.equal(await hitCount("purge"), 1, "The target was fetched once.");
+});
+
+// A request header named by Vary that changes between the prefetch and the
+// navigation does not stop the prefetch from serving it.
+add_task(async function test_prefetch_served_despite_vary_mismatch() {
+  registerCleanupFunction(() => Services.cookies.removeAll());
+  for (const noStore of [false, true]) {
+    for (const vary of ["Cookie", "Accept"]) {
+      const token = `vary-${vary}-${noStore}`;
+      const target = targetURL(token, { noStore, vary });
+      Assert.equal(
+        await deliveryTypeAfterNavigating(
+          sourceURL("file_pageload_prefetch_source.html", target),
+          target,
+          "complete",
+          { cookie: `changed=${token}` }
+        ),
+        "navigational-prefetch",
+        `Served from the prefetch (Vary: ${vary}, no-store: ${noStore}).`
+      );
+      Assert.equal(await hitCount(token), 1, "The target was fetched once.");
+    }
+  }
 });
 
 add_task(async function test_navigation_without_prefetch() {
