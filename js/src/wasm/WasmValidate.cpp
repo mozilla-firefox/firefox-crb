@@ -1291,6 +1291,102 @@ bool wasm::ValidateOps(ValidatingOpIter& iter, T& dumper,
             }
             break;
           }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+          case uint32_t(GcOp::StructNewDesc): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            uint32_t typeIndex;
+            NothingVector unusedArgs{};
+            if (!iter.readStructNewDesc(&typeIndex, &unusedArgs, &nothing)) {
+              return false;
+            }
+            dumper.dumpTypeIndex(typeIndex);
+            break;
+          }
+          case uint32_t(GcOp::StructNewDefaultDesc): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            uint32_t typeIndex;
+            if (!iter.readStructNewDefaultDesc(&typeIndex, &nothing)) {
+              return false;
+            }
+            dumper.dumpTypeIndex(typeIndex);
+            break;
+          }
+          case uint16_t(GcOp::RefGetDesc): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            RefType destType;
+            if (!iter.readRefGetDesc(&destType, &nothing)) {
+              return false;
+            }
+            dumper.dumpRefType(destType);
+            break;
+          }
+          case uint16_t(GcOp::RefCastDescEq): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            RefType srcType;
+            RefType destType;
+            if (!iter.readRefCastDescEq(false, &srcType, &destType, &nothing,
+                                        &nothing)) {
+              return false;
+            }
+            dumper.dumpRefType(destType);
+            break;
+          }
+          case uint16_t(GcOp::RefCastDescEqNull): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            RefType srcType;
+            RefType destType;
+            if (!iter.readRefCastDescEq(true, &srcType, &destType, &nothing,
+                                        &nothing)) {
+              return false;
+            }
+            dumper.dumpRefType(destType);
+            break;
+          }
+          case uint16_t(GcOp::BrOnCastDescEq): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            uint32_t relativeDepth;
+            RefType srcType;
+            RefType destType;
+            if (!iter.readBrOnCastDescEq(true, &relativeDepth, &srcType,
+                                         &destType, &resultType, &nothings,
+                                         &nothing)) {
+              return false;
+            }
+            dumper.dumpBlockDepth(relativeDepth);
+            dumper.dumpRefType(srcType);
+            dumper.dumpRefType(destType);
+            break;
+          }
+          case uint16_t(GcOp::BrOnCastDescEqFail): {
+            if (!codeMeta.customDescriptorsEnabled()) {
+              return iter.unrecognizedOpcode(&op);
+            }
+            uint32_t relativeDepth;
+            RefType srcType;
+            RefType destType;
+            if (!iter.readBrOnCastDescEq(false, &relativeDepth, &srcType,
+                                         &destType, &resultType, &nothings,
+                                         &nothing)) {
+              return false;
+            }
+            dumper.dumpBlockDepth(relativeDepth);
+            dumper.dumpRefType(srcType);
+            dumper.dumpRefType(destType);
+            break;
+          }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
           default:
             return iter.unrecognizedOpcode(&op);
         }
@@ -2616,7 +2712,7 @@ static bool DecodeFuncType(Decoder& d, CodeMetadata* codeMeta,
 }
 
 static bool DecodeStructType(Decoder& d, CodeMetadata* codeMeta,
-                             StructType* structType) {
+                             StructType* structType, bool hasDescribing) {
   uint32_t numFields;
   if (!d.readVarU32(&numFields)) {
     return d.fail("Bad number of fields");
@@ -2647,7 +2743,7 @@ static bool DecodeStructType(Decoder& d, CodeMetadata* codeMeta,
     fields[i].isMutable = flags & uint8_t(FieldFlags::Mutable);
   }
 
-  *structType = StructType(std::move(fields));
+  *structType = StructType(std::move(fields), hasDescribing);
 
   // Compute the struct layout, and fail if the struct is too large
   if (!structType->init()) {
@@ -2810,6 +2906,43 @@ static bool DecodeTypeSection(Decoder& d, CodeMetadata* codeMeta) {
         }
       }
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+      // Decode descriptor definitions
+
+      const TypeDef* describingType = nullptr;
+      if (d.peekByte(&form) && form == (uint8_t)TypeCode::DescribingType) {
+        // Skip over the prefix byte we peeked.
+        d.uncheckedReadFixedU8();
+        // The type index we are describing must precede us. This prevents
+        // cycles, self-referencing descriptors, and (along with the presence
+        // of the descriptor clause) ensures that the structs with descriptor
+        // and describes must be in the same recursion group.
+        uint32_t index;
+        if (!d.readVarU32(&index) || index >= typeIndex) {
+          return d.fail("invalid describing type index");
+        }
+        describingType = &codeMeta->types->type(index);
+      }
+
+      const TypeDef* describedType = nullptr;
+      if (d.peekByte(&form) && form == (uint8_t)TypeCode::DescribedType) {
+        // Skip over the prefix byte we peeked.
+        d.uncheckedReadFixedU8();
+
+        // The type index of the described type can be greater than ours, but
+        // still within the current rec group we're decoding.
+        uint32_t index;
+        if (!d.readVarU32(&index) || index >= codeMeta->types->length()) {
+          return d.fail("invalid described type index");
+        }
+        describedType = &codeMeta->types->type(index);
+      }
+
+      bool hasDescribing = !!describingType;
+#else
+      bool hasDescribing = false;
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
       // Decode the kind of type definition
       if (!d.readFixedU8(&form)) {
         return d.fail("expected type form");
@@ -2827,7 +2960,7 @@ static bool DecodeTypeSection(Decoder& d, CodeMetadata* codeMeta) {
         }
         case uint8_t(TypeCode::Struct): {
           StructType structType;
-          if (!DecodeStructType(d, codeMeta, &structType)) {
+          if (!DecodeStructType(d, codeMeta, &structType, hasDescribing)) {
             return false;
           }
           *typeDef = std::move(structType);
@@ -2857,6 +2990,21 @@ static bool DecodeTypeSection(Decoder& d, CodeMetadata* codeMeta) {
         default:
           return d.fail("expected type form");
       }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+      if (describedType || describingType) {
+        switch (form) {
+          case uint8_t(TypeCode::Struct): {
+            typeDef->setDescriptor(describedType);
+            typeDef->setDescribes(describingType);
+            break;
+          }
+          default:
+            return d.fail(
+                "can only have 'descriptor' or 'describes' on structs");
+        }
+      }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
       typeDef->setFinal(finalTypeFlag);
       if (superTypeDef) {
@@ -2903,6 +3051,59 @@ static bool DecodeTypeSection(Decoder& d, CodeMetadata* codeMeta) {
         }
       }
     }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    // Check descriptor and describes relationships. Due to validation,
+    // descriptors and describes will always be within the same recursion
+    // group.
+    for (uint32_t recGroupTypeIndex = 0; recGroupTypeIndex < recGroupLength;
+         recGroupTypeIndex++) {
+      TypeDef* typeDef = &recGroup->type(recGroupTypeIndex);
+      if (typeDef->descriptor() &&
+          typeDef->descriptor()->describes() != typeDef) {
+        return d.fail("descriptor with no matching describes");
+      }
+      if (typeDef->describes() &&
+          typeDef->describes()->descriptor() != typeDef) {
+        return d.fail("describes with no matching descriptor");
+      }
+      if (typeDef->superTypeDef()) {
+        // Check subtyping rules.
+        if (typeDef->descriptor() && !typeDef->superTypeDef()->descriptor()) {
+          return d.fail(
+              "sub type with descriptor must have super type with descriptor");
+        }
+        if (typeDef->descriptor() && typeDef->superTypeDef()->descriptor() &&
+            typeDef->descriptor()->superTypeDef() !=
+                typeDef->superTypeDef()->descriptor()) {
+          return d.fail(
+              "supertype of described type must be described by supertype of "
+              "descriptor");
+        }
+        if (!typeDef->descriptor() && typeDef->superTypeDef()->descriptor()) {
+          return d.fail(
+              "supertype of type without descriptor cannot have descriptor");
+        }
+        if (!typeDef->describes() && typeDef->superTypeDef()->describes()) {
+          return d.fail(
+              "supertype of non-descriptor type cannot be a descriptor");
+        }
+        if (typeDef->describes() && !typeDef->superTypeDef()->describes()) {
+          return d.fail("supertype of descriptor must be a descriptor");
+        }
+        if (typeDef->describes() && typeDef->describes()->superTypeDef() !=
+                                        typeDef->superTypeDef()->describes()) {
+          return d.fail(
+              "supertype of descriptor must be a descriptor with supertype");
+        }
+      }
+      if (typeDef->descriptor() &&
+          typeDef->isFinal() != typeDef->descriptor()->isFinal()) {
+        return d.fail(
+            "descriptor and described type must have the same finality");
+      }
+    }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
     // Finish the recursion group, which will canonicalize the types.
     cancelRecGroup.release();
