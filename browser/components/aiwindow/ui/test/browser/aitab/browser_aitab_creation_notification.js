@@ -42,7 +42,10 @@ describe("AITabCreationNotification", () => {
 
     beforeEach(async () => {
       gStopCount = 0;
-      await gNotification.showCreating({ onStop: () => gStopCount++ });
+      await gNotification.showCreating({
+        onStop: () => gStopCount++,
+        title: "Hotels",
+      });
     });
 
     it("shows a dismissable info bar with a Stop button", () => {
@@ -51,8 +54,13 @@ describe("AITabCreationNotification", () => {
       Assert.equal(bar.getAttribute("type"), "info", "It is an info bar");
       Assert.equal(
         bar.messageL10nId,
-        "smartwindow-aitab-creating-notification",
+        "smartwindow-aitab-creating-titled-notification",
         "It says the page is being created"
+      );
+      Assert.deepEqual(
+        bar.messageL10nArgs,
+        { title: "Hotels" },
+        "It says what the page is for"
       );
       Assert.ok(bar.dismissable, "It can be dismissed");
       Assert.ok(
@@ -106,9 +114,19 @@ describe("AITabCreationNotification", () => {
     });
   });
 
+  it("shortens a long title while the page is created", async () => {
+    await gNotification.showCreating({ onStop() {}, title: "🏨".repeat(61) });
+
+    Assert.deepEqual(
+      getAITabNotification(window, "aitab-creating").messageL10nArgs,
+      { title: `${"🏨".repeat(60)}…` },
+      "The bar shows the start of the title"
+    );
+  });
+
   describe("once the page is ready", () => {
     beforeEach(async () => {
-      await gNotification.showCreating({ onStop() {} });
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
       await gNotification.showReady({
         title: "Lisbon hotels",
         viewerURL: VIEWER_URL,
@@ -226,7 +244,7 @@ describe("AITabCreationNotification", () => {
 
   describe("once the page could not be created", () => {
     beforeEach(async () => {
-      await gNotification.showCreating({ onStop() {} });
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
       await gNotification.showFailed();
     });
 
@@ -270,7 +288,7 @@ describe("AITabCreationNotification", () => {
 
     it("closes when the window asks for another page", async () => {
       const next = new AITabCreationNotification(window);
-      await next.showCreating({ onStop() {} });
+      await next.showCreating({ onStop() {}, title: "Hotels" });
       Assert.ok(
         !getAITabNotification(window, "aitab-failed"),
         "The bar closes"
@@ -285,7 +303,7 @@ describe("AITabCreationNotification", () => {
       const other = new AITabCreationNotification(window);
       await other.showFailed();
       const next = new AITabCreationNotification(window);
-      await next.showCreating({ onStop() {} });
+      await next.showCreating({ onStop() {}, title: "Hotels" });
       Assert.ok(
         !getAITabNotification(window, "aitab-failed"),
         "No failed bar is left"
@@ -294,7 +312,7 @@ describe("AITabCreationNotification", () => {
   });
 
   it("shows the ready bar after the tab is closed", async () => {
-    await gNotification.showCreating({ onStop() {} });
+    await gNotification.showCreating({ onStop() {}, title: "Hotels" });
 
     BrowserTestUtils.removeTab(gTab, { skipSessionStore: true });
     await gNotification.showReady({

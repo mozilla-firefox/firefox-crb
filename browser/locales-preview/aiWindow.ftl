@@ -193,9 +193,13 @@ smartwindow-aitab-open-current =
 smartwindow-aitab-open-new =
     .label = Open in new tab
 
-# When the user asked for a Smart Page, this is displayed on the tab while
-# the Smart Page is created.
-smartwindow-aitab-creating-notification = Creating your page. We’ll let you know when it’s ready.
+# When the user asked for a Smart Page, this is displayed in the window,
+# whichever tab is selected, while the Smart Page is created. Several can be
+# created at once, each with its own infobar.
+# Variables:
+#   $title (String) - What the page is created for: the button the user clicked,
+#   like "Packing list for this trip", or the title of the web page it uses.
+smartwindow-aitab-creating-titled-notification = Creating your page for “{ $title }”. We’ll let you know when it’s ready.
 smartwindow-aitab-creating-notification-stop =
     .label = Stop
 # Replaces the infobar above once the page has been created.
@@ -206,7 +210,7 @@ smartwindow-aitab-ready-notification-open-current =
     .label = Open in this tab
 smartwindow-aitab-ready-notification-open-new =
     .label = Open in new tab
-# Displayed on the tab when the Smart Page could not be created.
+# Displayed in the window when the Smart Page could not be created.
 smartwindow-aitab-failed-notification =
     .heading = Something went wrong
     .message = Try again later

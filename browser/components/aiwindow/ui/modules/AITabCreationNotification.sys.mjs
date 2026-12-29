@@ -8,6 +8,9 @@ const lazy = XPCOMUtils.declareLazy({
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
+// Keeps a long page title from wrapping the infobar over several lines.
+const MAX_TITLE_LENGTH = 60;
+
 /**
  * The infobar a window shows, whichever tab is selected, while a Smart Page
  * requested from a tab menu is created, then once it is ready to open or could
@@ -34,11 +37,15 @@ export class AITabCreationNotification {
    *
    * @param {object} options
    * @param {() => void} options.onStop - Called when the user stops creation.
-   * @param {string} [options.title] - What to call the page until it has its
-   *   own title. The bar's string doesn't use it yet.
+   * @param {string} options.title - What to call the page until it has its own
+   *   title.
    */
   async showCreating({ onStop, title }) {
     const box = this.#win.gNotificationBox;
+    const characters = [...title];
+    if (characters.length > MAX_TITLE_LENGTH) {
+      title = `${characters.slice(0, MAX_TITLE_LENGTH).join("").trimEnd()}…`;
+    }
     for (const notification of box.allNotifications) {
       if (notification.getAttribute("value") == "aitab-failed") {
         notification.close();
@@ -48,7 +55,7 @@ export class AITabCreationNotification {
       "aitab-creating",
       {
         label: {
-          "l10n-id": "smartwindow-aitab-creating-notification",
+          "l10n-id": "smartwindow-aitab-creating-titled-notification",
           "l10n-args": { title },
         },
         priority: box.PRIORITY_INFO_MEDIUM,
