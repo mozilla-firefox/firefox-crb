@@ -20,7 +20,9 @@ The whole working tree is restored between libraries, because some libraries
 (e.g. libvpx) write files outside their own vendor-directory, so a per-directory
 restore would leak into the next library's check.
 
-A non-zero exit from `./mach vendor` means vendoring failed. Otherwise the signal
+A non-zero exit from `./mach vendor` means vendoring failed, except for exit
+status 253, which means the upstream host was unavailable: then nothing was
+verified, and that is reported without blaming the vendoring. Otherwise the signal
 is whether the working directory is clean afterwards, once the library's
 `generated` files (which every re-vendor rewrites) and its moz.yaml are restored.
 
@@ -41,6 +43,7 @@ import sys
 
 import yaml
 from mozbuild.vendor.moz_yaml import get_stages, load_moz_yaml
+from mozbuild.vendor.vendor_manifest import UPSTREAM_UNAVAILABLE_EXIT_CODE
 from mozversioncontrol import get_repository_object
 
 _NOISE = (
@@ -54,7 +57,7 @@ _NOISE = (
 )
 _ERRISH = re.compile(
     r"error|abort:|fatal|not found|could not|no such|reject|traceback|"
-    r"failed|exception|unknown|permission",
+    r"failed|exception|unknown|permission|unavailable",
     re.I,
 )
 
@@ -65,6 +68,8 @@ def extract_reason(output, rc):
     cand = [x for x in lines if all(n not in x for n in _NOISE)]
     errish = [x for x in cand if _ERRISH.search(x)]
     picked = errish[-1] if errish else (cand[-1] if cand else f"exit {rc}")
+    # Without mach's elapsed time and log level
+    picked = re.sub(r"^\s*\d+:\d\d\.\d\d [A-Z] ", "", picked)
     return picked.strip()[:180]
 
 
@@ -201,7 +206,7 @@ def restore_path(repo, path):
 def re_vendor(moz_yaml, repo):
     """Re-vendor one library on an already-clean tree and classify the result.
 
-    Returns a dict: status (reproduces|drift|error), revision, reason,
+    Returns a dict: status (reproduces|drift|error|unavailable), revision, reason,
     changed_files, output, reproduce. Does not restore the tree.
     """
     manifest = load_moz_yaml(moz_yaml, verify=False)
@@ -223,8 +228,9 @@ def re_vendor(moz_yaml, repo):
             )
             if len(stages) > 1:
                 reason = f"stage {n} ({stages[n - 1]['name']}): {reason}"
+            unavailable = completed.returncode == UPSTREAM_UNAVAILABLE_EXIT_CODE
             return {
-                "status": "error",
+                "status": "unavailable" if unavailable else "error",
                 "revision": revision,
                 "reason": reason,
                 "changed_files": [],
@@ -265,6 +271,14 @@ def re_vendor(moz_yaml, repo):
         "output": "",
         "reproduce": reproduce,
     }
+
+
+def log_output(moz_yaml, result):
+    """Show `./mach vendor`'s output, to explain a failure."""
+    if result["output"]:
+        logging.error(
+            "--- ./mach vendor output for %s ---\n%s", moz_yaml, result["output"]
+        )
 
 
 def main():
@@ -342,6 +356,25 @@ def main():
 
         if reproduces and not annotated:
             logging.info("OK: re-vendoring %s reproduces the tree.", moz_yaml)
+        elif result["status"] == "unavailable" and annotated:
+            # Nothing was verified, but it isn't expected to pass anyway
+            logging.info(
+                "OK (expected-fail): could not verify %s, because its upstream host "
+                "was unavailable [%s]: %s",
+                moz_yaml,
+                expected_fail[moz_yaml],
+                result["reason"],
+            )
+        elif result["status"] == "unavailable":
+            message = (
+                f"Could not verify {moz_yaml}, because its upstream host was "
+                f"unavailable even after retrying: {result['reason']}. This is not a "
+                "problem with the library or its vendoring; retrigger the job once the "
+                "host is back."
+            )
+            failures.append((moz_yaml, "UPSTREAM-UNAVAILABLE", message))
+            logging.error("UPSTREAM-UNAVAILABLE: %s", message)
+            log_output(moz_yaml, result)
         elif not reproduces and annotated:
             logging.info(
                 "OK (expected-fail): re-vendoring %s does not reproduce the tree yet [%s].",
@@ -368,12 +401,7 @@ def main():
             )
             failures.append((moz_yaml, "UNEXPECTED-FAIL", message))
             logging.error("UNEXPECTED-FAIL: %s", message)
-            if result["output"]:
-                logging.error(
-                    "--- ./mach vendor output for %s ---\n%s",
-                    moz_yaml,
-                    result["output"],
-                )
+            log_output(moz_yaml, result)
         else:  # drift, not annotated
             message = (
                 f"re-vendoring {moz_yaml} does not reproduce the committed tree: taking upstream plus "
@@ -394,12 +422,7 @@ def main():
                     "\n  ".join(result["changed_files"]),
                 )
             logging.error("UNEXPECTED-FAIL: %s", message)
-            if result["output"]:
-                logging.error(
-                    "--- ./mach vendor output for %s ---\n%s",
-                    moz_yaml,
-                    result["output"],
-                )
+            log_output(moz_yaml, result)
 
         restore_or_bail(repo)  # clean up for the next library
 
