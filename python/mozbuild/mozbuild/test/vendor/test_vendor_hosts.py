@@ -1,0 +1,208 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from unittest import mock
+
+import pytest
+from mozunit import main
+
+from mozbuild.vendor import host_base
+from mozbuild.vendor.host_git import GitHost
+
+UNAVAILABLE = (
+    "fatal: unable to access 'https://gitlab.example/ogg/': "
+    "The requested URL returned error: 503\n"
+)
+NOT_FOUND = "fatal: repository 'https://gitlab.example/ogg/' not found\n"
+TIMED_OUT = "TIMED OUT"
+
+
+def git_results(*stderrs):
+    """A fake _run_git returning each stderr in turn, '' meaning success, and
+    TIMED_OUT meaning git was stopped."""
+    results = iter(stderrs)
+
+    def run(args, cwd=None, timeout=None):
+        stderr = next(results)
+        if stderr is TIMED_OUT:
+            return subprocess.CompletedProcess(args, 1, None, "timed out\n"), True
+        return subprocess.CompletedProcess(
+            args, 128 if stderr else 0, None, stderr
+        ), False
+
+    return mock.Mock(side_effect=run)
+
+
+@pytest.fixture
+def sleeps():
+    with mock.patch.object(host_base.time, "sleep") as sleep:
+        yield sleep
+
+
+def make_upstream(path, tag=None):
+    path.mkdir()
+    git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.com"]
+    subprocess.run(["git", "init", "--quiet"], cwd=path, check=True)
+    (path / "a.c").write_text("int a;\n")
+    subprocess.run(["git", "add", "a.c"], cwd=path, check=True)
+    subprocess.run(git + ["commit", "--quiet", "-m", "a"], cwd=path, check=True)
+    if tag:
+        subprocess.run(git + ["tag", "-a", "-m", tag, tag], cwd=path, check=True)
+    return path
+
+
+def test_git_retries_while_the_host_is_unavailable(sleeps):
+    run = git_results(UNAVAILABLE, UNAVAILABLE, "")
+    with mock.patch.object(host_base, "_run_git", run):
+        host_base.run_git_with_retries(["git", "fetch", "https://gitlab.example/ogg/"])
+
+    assert run.call_count == 3
+    assert [c.args[0] for c in sleeps.call_args_list] == [2, 4]
+
+
+def test_git_gives_up_when_the_host_stays_unavailable(sleeps):
+    run = git_results(*[UNAVAILABLE] * 5)
+    with mock.patch.object(host_base, "_run_git", run):
+        with pytest.raises(subprocess.CalledProcessError) as error:
+            host_base.run_git_with_retries(["git", "fetch", "https://gitlab.example/"])
+
+    assert run.call_count == 5
+    assert "returned error: 503" in error.value.stderr
+
+
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        # What git said when GitHub briefly didn't answer, after 5 minutes
+        "fatal: unable to access 'https://github.com/lz4/lz4/': SSL connection timeout\n",
+        "fatal: unable to access 'https://github.com/lz4/lz4/': Empty reply from server\n",
+    ],
+)
+def test_git_retries_a_connection_that_failed(sleeps, stderr):
+    run = git_results(stderr, "")
+    with mock.patch.object(host_base, "_run_git", run):
+        host_base.run_git_with_retries(["git", "fetch", "https://github.com/lz4/lz4"])
+
+    assert run.call_count == 2
+
+
+def test_git_that_takes_too_long_is_stopped_and_retried_once(sleeps):
+    run = git_results(TIMED_OUT, "")
+    with mock.patch.object(host_base, "_run_git", run):
+        host_base.run_git_with_retries(
+            ["git", "fetch", "https://github.com/lz4/lz4"], timeout=120
+        )
+
+    assert [c.args[2] for c in run.call_args_list] == [120, 120]
+
+    # A host that takes that long twice is probably down
+    run = git_results(TIMED_OUT, TIMED_OUT, "")
+    with mock.patch.object(host_base, "_run_git", run):
+        with pytest.raises(subprocess.CalledProcessError):
+            host_base.run_git_with_retries(
+                ["git", "fetch", "https://github.com/lz4/lz4"], timeout=120
+            )
+    assert run.call_count == 2
+
+
+def test_git_does_not_retry_what_does_not_exist(sleeps):
+    run = git_results(NOT_FOUND)
+    with mock.patch.object(host_base, "_run_git", run):
+        with pytest.raises(subprocess.CalledProcessError):
+            host_base.run_git_with_retries(["git", "fetch", "https://gitlab.example/"])
+
+    assert run.call_count == 1
+    sleeps.assert_not_called()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses sh")
+def test_run_git_shows_and_returns_english_errors(capsys):
+    result, timed_out = host_base._run_git([
+        "sh",
+        "-c",
+        'echo "LC_ALL=$LC_ALL" >&2; exit 3',
+    ])
+
+    assert (result.returncode, timed_out) == (3, False)
+    assert result.stderr == "LC_ALL=C\n"
+    # Shown as it goes, such as a clone's progress
+    assert capsys.readouterr().err == "LC_ALL=C\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses sh and process groups")
+def test_run_git_stops_what_takes_too_long():
+    # The background sleep keeps stderr open, as the helpers git runs do
+    start = time.monotonic()
+    result, timed_out = host_base._run_git(
+        ["sh", "-c", "sleep 60 & sleep 60"], timeout=1
+    )
+
+    assert timed_out
+    assert time.monotonic() - start < 20
+    assert result.returncode != 0
+    assert "timed out after 1 seconds" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="requires git")
+def test_upstream_tag_fetches_again_after_a_fetch_is_stopped(tmp_path, sleeps):
+    """A fetch with --depth stopped part way can leave .git/shallow.lock behind,
+    which would make the next one fail, so it starts again from a new repository."""
+    upstream = make_upstream(tmp_path / "upstream", tag="v1.0")
+    real_run_git = host_base._run_git
+    attempts = []
+
+    def run_git(args, cwd=None, timeout=None):
+        attempts.append(cwd)
+        if len(attempts) == 1:
+            (Path(cwd) / ".git" / "shallow.lock").touch()
+            return subprocess.CompletedProcess(args, 1, None, "timed out after\n"), True
+        assert not (Path(cwd) / ".git" / "shallow.lock").exists()
+        return real_run_git(args, cwd, timeout)
+
+    host = host_base.BaseHost({"vendoring": {"url": upstream.as_uri()}})
+    with mock.patch.object(host_base, "_run_git", run_git):
+        tag, timestamp = host.upstream_tag(None)
+
+    assert tag == "v1.0"
+    assert len(attempts) == 2
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="requires git")
+def test_git_host_clones_again_into_an_empty_directory(tmp_path, sleeps):
+    """A clone that failed part way may leave files behind, which would make the
+    next clone into the same directory fail."""
+    upstream = make_upstream(tmp_path / "upstream")
+    real_run_git = host_base._run_git
+    attempts = []
+
+    def run_git(args, cwd=None, timeout=None):
+        attempts.append((args, timeout))
+        if len(attempts) == 1:
+            # Fail like a dropped connection, after writing into the directory
+            open(args[-1] + "/leftover", "w").close()
+            return subprocess.CompletedProcess(
+                args, 128, None, "fatal: early EOF\n"
+            ), False
+        return real_run_git(args, cwd, timeout)
+
+    workdir = tmp_path / "clone"
+    workdir.mkdir()
+    with mock.patch.object(host_base, "_run_git", run_git):
+        with mock.patch("tempfile.TemporaryDirectory") as tmpdir:
+            tmpdir.return_value.name = str(workdir)
+            GitHost({"vendoring": {"url": upstream.as_uri()}})
+
+    assert len(attempts) == 2
+    assert attempts[0][1] == host_base.GIT_CLONE_TIMEOUT
+    assert (workdir / "a.c").exists()
+    assert not (workdir / "leftover").exists()
+
+
+if __name__ == "__main__":
+    main()
