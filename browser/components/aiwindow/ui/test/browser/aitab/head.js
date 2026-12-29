@@ -113,12 +113,13 @@ function useSharedAITabWindow(options) {
     ["browser.smartwindow.aitab.menus", true],
   ]);
   // The prompts head-common.js mocks lack the ones generateAITab loads.
-  add_setup(() => {
-    _setRemoteClientForTesting({
-      get: async () => [...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS],
-    });
+  add_setup(async () => {
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ...AITAB_GENERATION_RECORDS,
+    ]);
     registerCleanupFunction(() =>
-      _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS })
+      PromptRecordsTestUtils.serve(MOCK_RS_RECORDS)
     );
   });
   return useSharedAIWindow(options);

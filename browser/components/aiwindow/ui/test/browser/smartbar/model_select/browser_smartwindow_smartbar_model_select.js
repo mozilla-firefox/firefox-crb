@@ -18,7 +18,7 @@ useFilePrefs([
 ]);
 
 add_setup(async function () {
-  _clearModelsDataCacheForTesting();
+  await PromptRecordsTestUtils.sync();
   win = await withMockedEngines(openSharedAIWindow);
 });
 

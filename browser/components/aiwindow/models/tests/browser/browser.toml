@@ -10,6 +10,8 @@ prefs = [
   "browser.smartwindow.enabled=true",
   # Monitor checks read the test pages without waiting for late content.
   "browser.smartwindow.agent.pageSettleDelayMs=0",
+  # A failed snapshot capture is only logged, as a warning.
+  "browser.smartwindow.monitorAgent.logLevel=Warn",
 ]
 
 ["browser_DigestManager.js"]
