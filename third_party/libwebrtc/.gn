@@ -79,8 +79,6 @@ default_args = {
   # Prevent jsoncpp to pass -Wno-deprecated-declarations to users
   jsoncpp_no_deprecated_declarations = false
 
-  use_custom_libcxx = false
-
   # Fixes the abi-revision issue.
   # TODO(https://bugs.webrtc.org/14437):  Remove this section if general
   # Chromium fix resolves the problem.
@@ -95,10 +93,9 @@ default_args = {
   use_fuzztest_wrapper = false
 
   # Enable Rust in WebRTC
-  enable_rust = false # Mozilla
+  enable_rust = true
   enable_rust_cxx = true
   enable_chromium_prelude = true
-  rtc_rust = false
 
   # See context on https://issues.chromium.org/issues/415076048.
   enable_js_protobuf = false
