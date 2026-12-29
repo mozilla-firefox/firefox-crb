@@ -15,8 +15,6 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
 const lazy = XPCOMUtils.declareLazy({
-  DIGEST_HIGHLIGHT_CLEARED:
-    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
   DIGEST_STATUS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DigestActivity:
@@ -33,10 +31,10 @@ const MENU_ITEM = Object.freeze({
 
 /**
  * A digest conversation starter prompt, rendered inside smartwindow-prompts.
- * It is a link to the digest's latest report. Clicking it opens the report
- * and ends its highlight in every window. It is otherwise highlighted until
- * highlightExpiresAt. An on-demand digest, a new digest, or a scheduled one
- * with an edit waiting starts a new report first.
+ * It is a link to the digest's latest report, which follows each new report
+ * as it finishes. Clicking it opens the report and ends its highlight in every
+ * window. It is otherwise highlighted until highlightExpiresAt. An on-demand
+ * digest, or a scheduled one with an edit waiting, starts a new report first.
  *
  * Its delete button asks for confirmation in a modal for an enabled digest.
  * For a suggested digest, it sets the status to "disabled" and fires "prompt-dismissed".
@@ -80,11 +78,8 @@ export class SmartWindowDigestPrompt extends MozLitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    if (lazy.DIGEST_HIGHLIGHT_CLEARED) {
-      Services.obs.addObserver(
-        this.#onHighlightCleared,
-        lazy.DIGEST_HIGHLIGHT_CLEARED
-      );
+    if (lazy.DigestActivity) {
+      lazy.DigestActivity.addListeners(this.#digestListeners);
       // Unsubscribe from the highlight notifications when the tab closes, since
       // closing a tab doesn't call disconnectedCallback. Otherwise Services.obs
       // keeps this pill, and its whole page, in memory.
@@ -94,14 +89,36 @@ export class SmartWindowDigestPrompt extends MozLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (lazy.DIGEST_HIGHLIGHT_CLEARED) {
-      Services.obs.removeObserver(
-        this.#onHighlightCleared,
-        lazy.DIGEST_HIGHLIGHT_CLEARED
-      );
+    if (lazy.DigestActivity) {
+      lazy.DigestActivity.removeListeners(this.#digestListeners);
     }
     this.#clearHighlightTimer();
   }
+
+  /**
+   * This prompt's handlers for DigestActivity.addListeners.
+   *
+   * @returns {object}
+   */
+  get #digestListeners() {
+    return {
+      onHighlightCleared: this.#onHighlightCleared,
+      onReportFinished: this.#onReportFinished,
+    };
+  }
+
+  #onReportFinished = async (_subject, _topic, id) => {
+    if (id !== this.prompt?.id) {
+      return;
+    }
+    const digest = await lazy.DigestManager.getDigestById(id);
+    if (digest && id === this.prompt?.id) {
+      this.prompt = {
+        ...this.prompt,
+        url: lazy.DigestActivity.getReportURL(digest),
+      };
+    }
+  };
 
   #onHighlightCleared = (_subject, _topic, id) => {
     if (id === this.prompt?.id) {

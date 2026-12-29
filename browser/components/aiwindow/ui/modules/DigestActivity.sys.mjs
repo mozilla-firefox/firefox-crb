@@ -7,6 +7,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  DIGEST_REPORT_GENERATION_STATUS:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_SCHEDULE_TYPE:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DigestManager:
@@ -31,6 +33,19 @@ const _unseenCreateFailures = [];
 const _enabledAtByDigestId = new Map();
 
 /**
+ * @returns {object} The observer topic for each listener addListeners takes.
+ */
+function listenerTopics() {
+  return {
+    onEnabled: DIGEST_ENABLED,
+    onDismissed: DIGEST_DISMISSED,
+    onCreateFailed: DIGEST_CREATE_FAILED,
+    onHighlightCleared: DIGEST_HIGHLIGHT_CLEARED,
+    onReportFinished: lazy.DIGEST_REPORT_GENERATION_STATUS.FINISHED,
+  };
+}
+
+/**
  * @param {object} digest - A stored digest
  * @returns {boolean} Whether the digest has a finished report.
  */
@@ -39,17 +54,33 @@ function hasReport(digest) {
 }
 
 /**
- * Whether opening a digest should start a new report: always for an on-demand
- * digest, and for a scheduled one only if it has no finished report yet or an
- * edit no finished report has used.
+ * Whether opening a digest should start a new report, when none is running:
+ * always for an on-demand digest, and for a scheduled one only if it has no
+ * finished report yet or an edit no finished report has used.
  *
  * @param {object} digest - A stored digest
  * @returns {boolean}
  */
 function needsNewReport(digest) {
+  if (lazy.DigestManager.isGeneratingReport(digest.id)) {
+    return false;
+  }
   const onDemand =
     digest.schedule?.type === lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND;
   return onDemand || digest.edited_at !== null || !hasReport(digest);
+}
+
+/**
+ * Whether an enabled digest's first report started but never finished, such
+ * as when the browser quit while it ran.
+ *
+ * @param {object} digest - An enabled digest
+ * @returns {boolean}
+ */
+function isFirstReportCutOff(digest) {
+  return (
+    !hasReport(digest) && !lazy.DigestManager.isGeneratingReport(digest.id)
+  );
 }
 
 /**
@@ -108,15 +139,22 @@ export const DigestActivity = {
 
   /**
    * Builds the digest prompts and the "Create a digest" menu that start the
-   * full-page starter row.
+   * full-page starter row. A digest whose first report was cut off goes back
+   * to the suggestions.
    *
    * @returns {Promise<object[]>} Starters for each enabled digest, newest
    *   first, then the menu when there are suggestions to list.
    */
   async getStarters() {
-    const digests = (await lazy.DigestManager.getEnabledDigests()).toSorted(
-      (a, b) => b.enabled_at - a.enabled_at
-    );
+    const digests = [];
+    for (const digest of await lazy.DigestManager.getEnabledDigests()) {
+      if (isFirstReportCutOff(digest)) {
+        await lazy.DigestManager.returnDigestToSuggestions(digest.id);
+      } else {
+        digests.push(digest);
+      }
+    }
+    digests.sort((a, b) => b.enabled_at - a.enabled_at);
     const starters = digests.map(digest => ({
       type: "digest",
       id: digest.id,
@@ -156,19 +194,25 @@ export const DigestActivity = {
   },
 
   /**
-   * Observes digest changes made in any window. Each listener is called as an
-   * observer, with the digest's ID as its data.
+   * Observes digest changes made in any window, for each listener given. Each
+   * listener is called as an observer, with the digest's ID as its data.
    *
    * @param {object} listeners
-   * @param {Function} listeners.onEnabled - A digest was enabled.
-   * @param {Function} listeners.onDismissed - A digest was dismissed.
-   * @param {Function} listeners.onCreateFailed - A new digest's first report
+   * @param {Function} [listeners.onEnabled] - A digest was enabled.
+   * @param {Function} [listeners.onDismissed] - A digest was dismissed.
+   * @param {Function} [listeners.onCreateFailed] - A new digest's first report
    *   failed.
+   * @param {Function} [listeners.onHighlightCleared] - A digest's highlight
+   *   ended.
+   * @param {Function} [listeners.onReportFinished] - A digest's report
+   *   finished, whether or not it made a new report.
    */
-  addListeners({ onEnabled, onDismissed, onCreateFailed }) {
-    Services.obs.addObserver(onEnabled, DIGEST_ENABLED);
-    Services.obs.addObserver(onDismissed, DIGEST_DISMISSED);
-    Services.obs.addObserver(onCreateFailed, DIGEST_CREATE_FAILED);
+  addListeners(listeners) {
+    for (const [name, topic] of Object.entries(listenerTopics())) {
+      if (listeners[name]) {
+        Services.obs.addObserver(listeners[name], topic);
+      }
+    }
   },
 
   /**
@@ -177,9 +221,24 @@ export const DigestActivity = {
    * @param {object} listeners - The same listeners given to addListeners.
    */
   removeListeners(listeners) {
-    Services.obs.removeObserver(listeners.onEnabled, DIGEST_ENABLED);
-    Services.obs.removeObserver(listeners.onDismissed, DIGEST_DISMISSED);
-    Services.obs.removeObserver(listeners.onCreateFailed, DIGEST_CREATE_FAILED);
+    for (const [name, topic] of Object.entries(listenerTopics())) {
+      if (listeners[name]) {
+        Services.obs.removeObserver(listeners[name], topic);
+      }
+    }
+  },
+
+  /**
+   * Starts a new digest's first report. If it fails or finds nothing, the
+   * digest goes back to the suggestions.
+   *
+   * @param {object} digest - The digest, just enabled.
+   */
+  startFirstReport(digest) {
+    const report = lazy.DigestManager.refreshDigestReport(digest.id);
+    followReport(digest, report).catch(error => {
+      console.error("Could not finish a digest's first report", error);
+    });
   },
 
   /**

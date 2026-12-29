@@ -34,6 +34,16 @@ export const DEFAULT_DIGEST_SCHEDULE = Object.freeze({
 });
 
 /**
+ * Observer topics sent while a digest's report generates. Each one's data is
+ * the digest ID. FINISHED is sent whether or not a new report was saved.
+ */
+export const DIGEST_REPORT_GENERATION_STATUS = Object.freeze({
+  STARTED: "smartwindow-digest-report-started",
+  FINISHED: "smartwindow-digest-report-finished",
+  FAILED: "smartwindow-digest-report-failed",
+});
+
+/**
  * Digest lengths
  */
 export const DIGEST_LENGTH = Object.freeze({

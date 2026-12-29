@@ -28,6 +28,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_MEMORY_INTENTS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
+  DIGEST_REPORT_GENERATION_STATUS:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_SCHEDULE_TYPE:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_STATUS:
@@ -214,6 +216,12 @@ function isSameSchedule(scheduleA, scheduleB) {
     keys.every(key => scheduleA[key] === scheduleB?.[key])
   );
 }
+
+/**
+ * Ends a report run whose page could not be generated, so the run reports a
+ * failure while generateDigestReport still resolves to null.
+ */
+class DigestReportGenerationError extends Error {}
 
 /**
  * Public API for digests used by external callers.
@@ -887,11 +895,16 @@ export const DigestManager = {
   _startDigestReportRun(id, after) {
     const controller = new AbortController();
     const run = { controller };
+    let failed = false;
     run.promise = Promise.resolve(after)
       .catch(() => {})
       .then(() => this._generateDigestReport(id, controller.signal))
       .catch(error => {
         if (controller.signal.aborted) {
+          return null;
+        }
+        failed = true;
+        if (error instanceof DigestReportGenerationError) {
           return null;
         }
         throw error;
@@ -900,9 +913,34 @@ export const DigestManager = {
         if (this._reportRuns.get(id) === run) {
           this._reportRuns.delete(id);
         }
+        // Skip if a newer run took this one's place
+        if (!this._reportRuns.has(id)) {
+          Services.obs.notifyObservers(
+            null,
+            failed
+              ? lazy.DIGEST_REPORT_GENERATION_STATUS.FAILED
+              : lazy.DIGEST_REPORT_GENERATION_STATUS.FINISHED,
+            id
+          );
+        }
       });
     this._reportRuns.set(id, run);
+    Services.obs.notifyObservers(
+      null,
+      lazy.DIGEST_REPORT_GENERATION_STATUS.STARTED,
+      id
+    );
     return run;
+  },
+
+  /**
+   * Whether a digest's report is being generated right now.
+   *
+   * @param {string} id - Digest ID
+   * @returns {boolean}
+   */
+  isGeneratingReport(id) {
+    return this._reportRuns.has(id);
   },
 
   /**
@@ -961,7 +999,10 @@ export const DigestManager = {
 
     const page = await this._createDigestReportAITab(digest, results, signal);
     if (!page) {
-      return null;
+      if (signal.aborted) {
+        return null;
+      }
+      throw new DigestReportGenerationError();
     }
     // If this run was aborted during page generation, delete the page just created
     // and return null
