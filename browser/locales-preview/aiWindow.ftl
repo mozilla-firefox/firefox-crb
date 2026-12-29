@@ -165,6 +165,58 @@ aitab-page-edit-apply =
 aitab-page-edit-title =
     .aria-label = Page title
 
+# Accessible name of the group of buttons shown beside a block of the
+# generated page while the page is edited.
+# Variables:
+#   $title (String) - The title of the block.
+aitab-block-menu =
+    .aria-label = Edit { $title }
+
+# The same for a block that has no title.
+aitab-block-menu-untitled =
+    .aria-label = Edit block
+
+# Icon-only button that lets the user ask the assistant to change a block of
+# the generated page.
+aitab-block-menu-ask =
+    .aria-label = Ask
+    .title = Ask
+
+# Icon-only buttons that move a block of the generated page above the block
+# before it, or below the block after it.
+aitab-block-menu-move-up =
+    .aria-label = Move up
+    .title = Move up
+aitab-block-menu-move-down =
+    .aria-label = Move down
+    .title = Move down
+
+# Icon-only button that removes a block from the generated page.
+aitab-block-menu-delete =
+    .aria-label = Delete
+    .title = Delete
+
+# Read out by screen readers after the user moved a block of the generated
+# page.
+# Variables:
+#   $title (String) - The title of the block.
+#   $position (Number) - The place the block now has on the page, counted
+#     from 1.
+#   $total (Number) - How many blocks the page has.
+aitab-block-moved = { $title } moved to position { $position } of { $total }
+
+# The same for a block that has no title.
+# Variables:
+#   $position (Number) - The place the block now has on the page, counted
+#     from 1.
+#   $total (Number) - How many blocks the page has.
+aitab-block-moved-untitled = Block moved to position { $position } of { $total }
+
+# Read out by screen readers when the user tries to move the first block of
+# the generated page up, or the last one down.
+aitab-block-already-first = Already first
+aitab-block-already-last = Already last
+
 # Credit at the bottom of a generated page.
 aitab-page-footer-brand = { -smart-window-brand-name }
 
