@@ -22,7 +22,9 @@ restore would leak into the next library's check.
 
 A non-zero exit from `./mach vendor` means vendoring failed, except for exit
 status 253, which means the upstream host was unavailable: then nothing was
-verified, and that is reported without blaming the vendoring. Otherwise the signal
+verified, and that is reported without blaming the vendoring. If that is the only
+way libraries failed, the script exits with 253 too, which the task retries on.
+Otherwise the signal
 is whether the working directory is clean afterwards, once the library's
 `generated` files (which every re-vendor rewrites) and its moz.yaml are restored.
 
@@ -369,8 +371,8 @@ def main():
             message = (
                 f"Could not verify {moz_yaml}, because its upstream host was "
                 f"unavailable even after retrying: {result['reason']}. This is not a "
-                "problem with the library or its vendoring; retrigger the job once the "
-                "host is back."
+                "problem with the library or its vendoring. The task is retried "
+                "automatically; if that fails too, retrigger it once the host is back."
             )
             failures.append((moz_yaml, "UPSTREAM-UNAVAILABLE", message))
             logging.error("UPSTREAM-UNAVAILABLE: %s", message)
@@ -433,6 +435,10 @@ def main():
 
     if failures:
         logging.error("%d/%d libraries failed.", len(failures), len(args.moz_yaml))
+        if all(kind == "UPSTREAM-UNAVAILABLE" for _, kind, _ in failures):
+            # Only hosts being unavailable, which may not last, so the task is
+            # retried on this status
+            sys.exit(UPSTREAM_UNAVAILABLE_EXIT_CODE)
         sys.exit(1)
     logging.info("All %d libraries OK.", len(args.moz_yaml))
 

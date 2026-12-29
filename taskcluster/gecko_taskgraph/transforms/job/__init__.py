@@ -123,6 +123,7 @@ class JobDescriptionSchema(Schema, kw_only=True):
     use_gradle: TOptional[Literal["offline", "online"]] = None
     use_gradle_cache: TOptional[bool] = None
     priority: TOptional[TaskDescriptionSchema.__annotations__["priority"]] = None  # type: ignore
+    retries: TOptional[TaskDescriptionSchema.__annotations__["retries"]] = None  # type: ignore
     # The "when" section contains descriptions of the circumstances under which
     # this task should be included in the task graph.  This will be converted
     # into an optimization, so it cannot be specified in a job description that

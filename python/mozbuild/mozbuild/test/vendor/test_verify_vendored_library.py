@@ -70,18 +70,24 @@ def test_re_vendor_when_vendoring_fails(verify):
     assert result["reason"] == "ValueError: no such patch"
 
 
-def verify_main(verify, tmp_path, result, expected_fail=None):
-    args = ["verify-vendored-library.py", MOZ_YAML]
+def verify_main(verify, tmp_path, *results, expected_fail=None):
+    """Runs main() on a library for each of results, the first being MOZ_YAML,
+    returning its exit status."""
+    libraries = [MOZ_YAML] + [f"lib{n}/moz.yaml" for n in range(1, len(results))]
+    args = ["verify-vendored-library.py"] + libraries
     if expected_fail:
         path = tmp_path / "expected-fail.yml"
         path.write_text(f'expected-fail:\n  {MOZ_YAML}: "{expected_fail}"\n')
         args += ["--expected-fail", str(path)]
-    result = dict(revision="abc", changed_files=[], output="", reproduce="", **result)
+    results = [
+        dict(revision="abc", changed_files=[], output="", reproduce="", **result)
+        for result in results
+    ]
     with mock.patch.object(sys, "argv", args), mock.patch.multiple(
         verify,
         get_repository_object=mock.DEFAULT,
         restore_or_bail=mock.DEFAULT,
-        re_vendor=mock.Mock(return_value=result),
+        re_vendor=mock.Mock(side_effect=results),
     ):
         try:
             verify.main()
@@ -91,12 +97,15 @@ def verify_main(verify, tmp_path, result, expected_fail=None):
 
 
 UNAVAILABLE = {"status": "unavailable", "reason": "error: 503"}
+REPRODUCES = {"status": "reproduces", "reason": ""}
+DRIFT = {"status": "drift", "reason": "1 file(s) differ"}
 
 
 def test_main_reports_an_unavailable_host_without_blaming_the_vendoring(
     verify, tmp_path, capsys
 ):
-    assert verify_main(verify, tmp_path, UNAVAILABLE) == 1
+    # So that the task is retried
+    assert verify_main(verify, tmp_path, UNAVAILABLE, REPRODUCES) == 253
 
     out = capsys.readouterr().out
     assert f"TEST-UNEXPECTED-ERROR | {MOZ_YAML} | UPSTREAM-UNAVAILABLE" in out
@@ -108,11 +117,21 @@ def test_main_with_an_expected_fail_library_whose_host_is_unavailable(
     verify, tmp_path, capsys, caplog
 ):
     caplog.set_level(logging.INFO)
-    assert verify_main(verify, tmp_path, UNAVAILABLE, "bug 1") == 0
+    assert verify_main(verify, tmp_path, UNAVAILABLE, expected_fail="bug 1") == 0
 
     assert "TEST-UNEXPECTED" not in capsys.readouterr().out
     assert "because its upstream host was unavailable [bug 1]" in caplog.text
     assert "does not reproduce" not in caplog.text
+
+
+def test_main_does_not_retry_when_a_library_failed_too(verify, tmp_path, capsys):
+    """Retrying wouldn't help that library, and the failure must not be hidden
+    behind the retries."""
+    assert verify_main(verify, tmp_path, UNAVAILABLE, DRIFT) == 1
+
+    out = capsys.readouterr().out
+    assert "UPSTREAM-UNAVAILABLE" in out
+    assert "lib1/moz.yaml | UNEXPECTED-FAIL" in out
 
 
 if __name__ == "__main__":
