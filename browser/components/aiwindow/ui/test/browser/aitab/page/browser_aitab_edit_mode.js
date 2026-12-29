@@ -40,7 +40,7 @@ describe("Smart Page edit mode", () => {
     usePrefs([[EDIT_MODE_PREF, true]]);
 
     beforeEach(async () => {
-      browser = await openPage(tabs);
+      browser = await openPage(tabs, PAGE_URL);
     });
 
     it("are taken only in edit mode", async () => {
@@ -200,7 +200,7 @@ describe("Smart Page edit mode", () => {
     usePrefs([[EDIT_MODE_PREF, false]]);
 
     beforeEach(async () => {
-      browser = await openPage(tabs);
+      browser = await openPage(tabs, PAGE_URL);
     });
 
     it("offers no way into edit mode", async () => {
@@ -248,7 +248,7 @@ describe("Smart Page edit mode", () => {
     usePrefs([[EDIT_MODE_PREF, true]]);
 
     beforeEach(async () => {
-      browser = await openPage(tabs);
+      browser = await openPage(tabs, PAGE_URL);
     });
 
     it("enters edit mode from Edit page and swaps the page actions for Cancel and Save", async () => {
@@ -786,28 +786,6 @@ describe("Smart Page edit mode", () => {
 });
 
 /**
- * Opens the stored page in a new tab and waits for its header.
- *
- * @param {{open: Function}} tabs
- * @returns {Promise<MozBrowser>} The browser showing the page.
- */
-async function openPage(tabs) {
-  const { linkedBrowser } = await tabs.open(PAGE_URL);
-  await SpecialPowers.spawn(linkedBrowser, [], async () => {
-    await content.customElements.whenDefined("aitab-page");
-    const page = content.document.querySelector("aitab-page");
-    await ContentTaskUtils.waitForCondition(
-      () => page.wrappedJSObject.status == "ready",
-      "The stored page is rendered"
-    );
-    await page.wrappedJSObject.updateComplete;
-    await page.shadowRoot.querySelector("aitab-header").wrappedJSObject
-      .updateComplete;
-  });
-  return linkedBrowser;
-}
-
-/**
  * What a reader can tell about the page and its header, apart from where
  * keyboard focus is.
  *
@@ -858,25 +836,6 @@ function readState(browser) {
 }
 
 /**
- * Sets a property of the page element and waits for the page to follow.
- *
- * @param {MozBrowser} browser
- * @param {string} name
- * @param {any} value
- */
-function setOnPage(browser, name, value) {
-  return SpecialPowers.spawn(
-    browser,
-    [name, value],
-    async (property, newValue) => {
-      const page = content.document.querySelector("aitab-page");
-      page.wrappedJSObject[property] = newValue;
-      await page.wrappedJSObject.updateComplete;
-    }
-  );
-}
-
-/**
  * Makes the page taller than the window and scrolls it down.
  *
  * @param {MozBrowser} browser
@@ -887,87 +846,6 @@ function scrollPageDown(browser) {
     content.document.querySelector("aitab-page").style.minBlockSize = "300vh";
     content.scrollTo(0, content.innerHeight);
     return content.scrollY;
-  });
-}
-
-/**
- * Stages a change on the page element, the way a component inside the page
- * would.
- *
- * @param {MozBrowser} browser
- * @param {object} change
- * @returns {Promise<?string>} The message of the error the page threw, or
- *   null when it took the change.
- */
-function stageChange(browser, change) {
-  return SpecialPowers.spawn(browser, [change], async stagedChange => {
-    const page = content.document.querySelector("aitab-page");
-    try {
-      page.wrappedJSObject.stageChange(Cu.cloneInto(stagedChange, content));
-    } catch (error) {
-      return error.message;
-    }
-    await page.wrappedJSObject.updateComplete;
-    return null;
-  });
-}
-
-/**
- * Sends the page element a copy of the page it shows, as the parent does with
- * thumbnails for its images.
- *
- * @param {MozBrowser} browser
- * @param {object} [options]
- * @param {boolean} [options.blockBeforeHeader] - Whether the copy lists a
- *   block of its own before the header.
- */
-function sendPage(browser, { blockBeforeHeader = false } = {}) {
-  return SpecialPowers.spawn(browser, [blockBeforeHeader], async addBlock => {
-    const page = content.document.querySelector("aitab-page");
-    const sent = JSON.parse(JSON.stringify(page.wrappedJSObject.page));
-    if (addBlock) {
-      sent.children.unshift({
-        component: "TextBlock",
-        lead: "Listed before the header",
-        paragraphs: ["A paragraph."],
-      });
-    }
-    content.dispatchEvent(
-      new content.CustomEvent("AITab:RefreshPageData", {
-        detail: Cu.cloneInto(sent, content),
-      })
-    );
-    await page.wrappedJSObject.updateComplete;
-  });
-}
-
-/**
- * Enters edit mode from the header's Edit page button.
- *
- * @param {MozBrowser} browser
- */
-function enterEditMode(browser) {
-  return clickHeaderButton(browser, ".aitab-action-edit-labelled");
-}
-
-/**
- * Clicks one of the header's buttons and waits for the page to follow.
- *
- * @param {MozBrowser} browser
- * @param {string} selector - Selects the button inside the header.
- */
-function clickHeaderButton(browser, selector) {
-  return SpecialPowers.spawn(browser, [selector], async buttonSelector => {
-    const page = content.document.querySelector("aitab-page");
-    const header = page.shadowRoot.querySelector("aitab-header");
-    const button = header.shadowRoot.querySelector(buttonSelector);
-    // Each moz-button schedules its own first render, and has no hit area
-    // until then.
-    await button.wrappedJSObject.updateComplete;
-
-    EventUtils.synthesizeMouseAtCenter(button, {}, content);
-    await page.wrappedJSObject.updateComplete;
-    await header.wrappedJSObject.updateComplete;
   });
 }
 
