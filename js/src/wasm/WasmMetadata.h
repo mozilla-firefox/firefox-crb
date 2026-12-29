@@ -203,6 +203,9 @@ struct CodeMetadata : public ShareableBase<CodeMetadata> {
   const FuncType& getFuncType(uint32_t funcIndex) const {
     return getFuncTypeDef(funcIndex).funcType();
   }
+  bool isFuncTypeExact(uint32_t funcIndex) const {
+    return !funcs[funcIndex].isNonExactImport();
+  }
 
   const TagType& getTagType(uint32_t tagIndex) const {
     return *tags[tagIndex].type;
