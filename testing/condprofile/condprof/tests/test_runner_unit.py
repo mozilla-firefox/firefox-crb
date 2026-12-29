@@ -221,6 +221,38 @@ def test_prepare_raises_ioerror_for_unknown_inputs(
         run.prepare(scenario, customization)
 
 
+def test_prepare_resolves_a_baseless_customization_for_all_scenarios(
+    firefox, geckodriver, monkeypatch
+):
+    found = {"settled": ("base.json", None)}
+    monkeypatch.setattr(
+        runner,
+        "find_customization",
+        lambda customization, scenario: found.get(scenario, (None, None)),
+    )
+    run = _runner(firefox, geckodriver, None, skip_logs=True)
+    run.prepare("all", '{"max_urls": 1}')
+    assert run.scenarios == ["settled"]
+    with pytest.raises(IOError, match="customization"):
+        run.prepare("full", '{"max_urls": 1}')
+
+
+def test_run_all_only_builds_the_scenarios_a_baseless_customization_resolves(
+    tmp_path, firefox, geckodriver, creators, monkeypatch
+):
+    monkeypatch.setattr(
+        runner,
+        "find_customization",
+        lambda customization, scenario: (
+            ("base.json", None) if scenario == "settled" else (None, None)
+        ),
+    )
+    run = _runner(firefox, geckodriver, str(tmp_path))
+    run.prepare("all", '{"max_urls": 1}')
+    failures, results = asyncio.run(run.run_all())
+    assert (failures, results) == (0, [("settled", '{"max_urls": 1}')])
+
+
 def test_create_env_picks_desktop_or_android_env(tmp_path, firefox, geckodriver):
     env = _runner(firefox, geckodriver, "archive", profile="p")._create_env()
     assert isinstance(env, DesktopEnv)
