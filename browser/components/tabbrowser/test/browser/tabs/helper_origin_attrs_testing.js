@@ -128,10 +128,27 @@ function initXulFrameLoaderCreatedCounter(aXulFrameLoaderCreatedListenerInfo) {
   aXulFrameLoaderCreatedListenerInfo.numCalledSoFar = 0;
 }
 
-// Expected remote types for the following tests:
-// browser/components/tabbrowser/test/browser/tabs/browser_navigate_through_urls_origin_attributes.js
-// browser/components/tabbrowser/test/browser/tabs/browser_origin_attrs_in_remote_type.js
-function getExpectedRemoteTypes(isolateEverything, numPagesOpen) {
+/**
+ * Expected remote types for the following tests:
+ * browser/components/tabbrowser/test/browser/tabs/browser_navigate_through_urls_origin_attributes.js
+ * browser/components/tabbrowser/test/browser/tabs/browser_origin_attrs_in_remote_type.js
+ *
+ * @param {boolean} isolateEverything
+ *   Whether each site gets its own content process, as opposed to all sites
+ *   sharing the "web" ones.
+ * @param {number} numPagesOpen
+ *   How many pages the test opens for each URI.
+ * @param {number} numParentProcessURIs
+ *   How many of the test's URIs load in the parent process.
+ * @returns {Array<string|null>}
+ *   The remote type of each web page, then of each parent process page (null),
+ *   in the order the test loads them.
+ */
+function getExpectedRemoteTypes(
+  isolateEverything,
+  numPagesOpen,
+  numParentProcessURIs
+) {
   var remoteTypes;
   if (isolateEverything) {
     remoteTypes = [
@@ -160,6 +177,8 @@ function getExpectedRemoteTypes(isolateEverything, numPagesOpen) {
       "web=^privateBrowsingId=1",
     ];
   }
-  remoteTypes = remoteTypes.concat(Array(numPagesOpen * 2).fill(null)); // about: pages
+  remoteTypes = remoteTypes.concat(
+    Array(numPagesOpen * numParentProcessURIs).fill(null)
+  ); // about: pages
   return remoteTypes;
 }

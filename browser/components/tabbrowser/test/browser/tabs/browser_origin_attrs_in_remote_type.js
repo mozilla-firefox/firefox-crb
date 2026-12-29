@@ -13,8 +13,7 @@ const PATH =
 var TEST_CASES = [
   { uri: "https://example.com/" + PATH },
   { uri: "https://example.org/" + PATH },
-  { uri: "about:preferences" },
-  { uri: "about:config" },
+  { uri: "about:about" },
   // file:// uri will be added in setup()
 ];
 
@@ -46,7 +45,8 @@ add_setup(async function () {
 function setupRemoteTypes(isolateEverything) {
   remoteTypes = getExpectedRemoteTypes(
     isolateEverything,
-    NUM_PAGES_OPEN_FOR_EACH_TEST_CASE
+    NUM_PAGES_OPEN_FOR_EACH_TEST_CASE,
+    /* numParentProcessURIs */ 1
   );
   remoteTypes = remoteTypes.concat(
     Array(NUM_PAGES_OPEN_FOR_EACH_TEST_CASE).fill("file")

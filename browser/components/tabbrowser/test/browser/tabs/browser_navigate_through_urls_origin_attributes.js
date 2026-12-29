@@ -11,8 +11,8 @@ const PATH =
 var TEST_CASES = [
   { uri: "https://example.com/" + PATH },
   { uri: "https://example.org/" + PATH },
-  { uri: "about:preferences" },
-  { uri: "about:config" },
+  { uri: "about:about" },
+  { uri: "about:mozilla" },
 ];
 
 // 3 container tabs, 1 regular tab and 1 private tab
@@ -24,7 +24,7 @@ function handleEventLocal(aEvent) {
   if (aEvent.type != "XULFrameLoaderCreated") {
     return;
   }
-  // Ignore <browser> element in about:preferences and any other special pages
+  // Ignore <browser> elements in special pages
   if ("gBrowser" in aEvent.target.documentGlobal) {
     xulFrameLoaderCreatedCounter.numCalledSoFar++;
   }
@@ -54,7 +54,8 @@ function setupRemoteTypes(isolateEverything) {
 
   remoteTypes = getExpectedRemoteTypes(
     isolateEverything,
-    NUM_PAGES_OPEN_FOR_EACH_TEST_CASE
+    NUM_PAGES_OPEN_FOR_EACH_TEST_CASE,
+    /* numParentProcessURIs */ 2
   );
 }
 
