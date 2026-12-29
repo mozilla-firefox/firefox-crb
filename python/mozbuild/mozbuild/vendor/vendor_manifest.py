@@ -22,7 +22,7 @@ import mozfile
 import mozpack.path as mozpath
 
 from mozbuild.base import MozbuildObject
-from mozbuild.vendor.host_base import TagNotFound
+from mozbuild.vendor.host_base import TagNotFound, is_upstream_unavailable
 from mozbuild.vendor.moz_yaml import (
     get_stages,
     load_moz_yaml,
@@ -138,9 +138,39 @@ def safe_extract_tar(tar, path=".", *, numeric_owner=False):
     tar.extractall(path, members=_files(tar, path), numeric_owner=numeric_owner)
 
 
+# The exit statuses with which `mach vendor` tells its callers what went wrong,
+# rather than the 1 of any other failure
+MOZBUILD_UPDATE_ERROR_EXIT_CODE = 255
+# 254 meant a spurious update: the new upstream revision changed nothing but the
+# `generated` files. Updatebot decides that itself now that vendoring has stages,
+# but it still treats 254 that way for a library without them, so don't reuse it.
+UPSTREAM_UNAVAILABLE_EXIT_CODE = 253
+
+
 class MozBuildUpdateError(Exception):
     """update_moz_build couldn't update every moz.build file. `mach vendor` exits
-    with -1 for it, to distinguish it from other failures."""
+    with MOZBUILD_UPDATE_ERROR_EXIT_CODE for it."""
+
+
+def exit_status(vendor, log, check_for_update):
+    """Calls vendor, returning the status `mach vendor` exits with for what it raised:
+    0 for nothing, MOZBUILD_UPDATE_ERROR_EXIT_CODE or UPSTREAM_UNAVAILABLE_EXIT_CODE.
+    Anything else it raised is raised again, so that mach exits with 1."""
+    try:
+        vendor()
+    except MozBuildUpdateError:
+        return MOZBUILD_UPDATE_ERROR_EXIT_CODE
+    except Exception as e:
+        if not is_upstream_unavailable(e):
+            raise
+        message = "The upstream host was unavailable, so try again later: {error}"
+        if check_for_update:
+            # Logging is turned off, so that only the new revision is printed
+            print(message.format(error=e), file=sys.stderr)
+        else:
+            log(logging.ERROR, "vendor", {"error": str(e)}, message)
+        return UPSTREAM_UNAVAILABLE_EXIT_CODE
+    return 0
 
 
 def stage_changes(added, removed, changed_before):

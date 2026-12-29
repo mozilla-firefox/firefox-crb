@@ -153,11 +153,11 @@ def vendor(
     if not revision:
         revision = "HEAD"
 
-    from mozbuild.vendor.vendor_manifest import MozBuildUpdateError, VendorManifest
+    from mozbuild.vendor.vendor_manifest import VendorManifest, exit_status
 
     vendor_command = command_context._spawn(VendorManifest)
-    try:
-        vendor_command.vendor(
+    status = exit_status(
+        lambda: vendor_command.vendor(
             command_context,
             library,
             manifest,
@@ -169,11 +169,12 @@ def vendor(
             stages,
             commit,
             new_files_only,
-        )
-    except MozBuildUpdateError:
-        # Exit with -1 to distinguish this from the Exception case of exiting with 1
-        sys.exit(-1)
-
+        ),
+        command_context.log,
+        check_for_update,
+    )
+    if status:
+        sys.exit(status)
     return 0
 
 
