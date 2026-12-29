@@ -23,6 +23,9 @@ EXPORTS.libwebrtc_overrides.call += [
 EXPORTS.libwebrtc_overrides.common_audio += [
     "common_audio/intrin.h",
 ]
+EXPORTS.libwebrtc_overrides.media.base += [
+    "media/base/media_channel.h",
+]
 EXPORTS.libwebrtc_overrides.modules.audio_processing.aec3 += [
     "modules/audio_processing/aec3/matched_filter_lag_aggregator.h",
 ]
