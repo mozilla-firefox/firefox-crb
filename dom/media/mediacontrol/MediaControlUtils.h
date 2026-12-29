@@ -70,7 +70,7 @@ inline Maybe<MediaControlKey> ConvertMediaSessionActionToControlKey(
     case MediaSessionAction::Stop:
       return Some(MediaControlKey::Stop);
     case MediaSessionAction::Enterpictureinpicture:
-      return Nothing();
+      return Some(MediaControlKey::Enterpictureinpicture);
   }
   MOZ_ASSERT_UNREACHABLE("Invalid media session action.");
   return Nothing();

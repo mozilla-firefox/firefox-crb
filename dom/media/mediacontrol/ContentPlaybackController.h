@@ -50,6 +50,7 @@ class MOZ_STACK_CLASS ContentPlaybackController {
   void SkipAd();
   void Stop();
   void SeekTo(double aSeekTime, bool aFastSeek);
+  void EnterPictureInPicture(MediaSessionEnterPictureInPictureReason aReason);
   void SetVolume(double aVolume);
   void Mute();
   void Unmute();

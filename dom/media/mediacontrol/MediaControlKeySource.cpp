@@ -99,6 +99,13 @@ void MediaControlKeyHandler::OnActionPerformed(
     case MediaControlKey::Stop:
       controller->Stop();
       return;
+    case MediaControlKey::Enterpictureinpicture: {
+      const MediaControlActionParams& params = aAction.mParams;
+      MOZ_ASSERT(params.mEnterPictureInPictureReason);
+      controller->EnterPictureInPicture(
+          params.mEnterPictureInPictureReason.value());
+      return;
+    }
     default:
       MOZ_ASSERT_UNREACHABLE("Error : undefined media key!");
       return;
