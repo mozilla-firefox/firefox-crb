@@ -181,7 +181,7 @@ describe("<MozWidgetCard>", () => {
     );
   });
 
-  it("opens the dialog with the reply", () => {
+  it("opens the overlay with the reply", () => {
     const { card, dispatch, menu, rerender } = renderCard({ generated: true });
 
     clickAbout(menu);
@@ -198,14 +198,14 @@ describe("<MozWidgetCard>", () => {
       })
     );
 
-    const dialog = document.querySelector("dialog");
-    expect(dialog).not.toBeNull();
+    const overlay = document.querySelector("dialog");
+    expect(overlay).not.toBeNull();
     expect(card.querySelector("dialog")).toBeNull();
     expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(1);
-    expect(dialog.querySelector("q")).toHaveTextContent("A tally");
+    expect(overlay.querySelector("q")).toHaveTextContent("A tally");
   });
 
-  it("opens the dialog for a reply without details", () => {
+  it("opens the overlay for a reply without details", () => {
     const { dispatch, menu, rerender } = renderCard({ generated: true });
 
     clickAbout(menu);
@@ -222,10 +222,10 @@ describe("<MozWidgetCard>", () => {
       })
     );
 
-    const dialog = document.querySelector("dialog");
-    expect(dialog).not.toBeNull();
-    expect(dialog.querySelector("q")).toBeNull();
-    expect(dialog.querySelector("dd")).toBeNull();
+    const overlay = document.querySelector("dialog");
+    expect(overlay).not.toBeNull();
+    expect(overlay.querySelector("q")).toBeNull();
+    expect(overlay.querySelector("dd")).toBeNull();
   });
 
   it("ignores a reply to another request", () => {
@@ -262,10 +262,10 @@ describe("<MozWidgetCard>", () => {
     rerender(
       cardElement({ entry: { generated: true }, dispatch, about: reply })
     );
-    const dialog = document.querySelector("dialog");
-    expect(dialog).not.toBeNull();
+    const overlay = document.querySelector("dialog");
+    expect(overlay).not.toBeNull();
 
-    fireEvent(dialog, new Event("close"));
+    fireEvent(overlay, new Event("close"));
     expect(document.querySelector("dialog")).toBeNull();
 
     clickAbout(menu);
@@ -287,7 +287,7 @@ describe("<MozWidgetCard>", () => {
     expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the open dialog when a late reply arrives", () => {
+  it("keeps the open overlay when a late reply arrives", () => {
     const { dispatch, menu, rerender } = renderCard({ generated: true });
 
     clickAbout(menu);
@@ -313,9 +313,9 @@ describe("<MozWidgetCard>", () => {
         about: { ...reply, requestId: firstRequestId, description: "First" },
       })
     );
-    const dialog = document.querySelector("dialog");
-    expect(dialog).not.toBeNull();
-    expect(dialog.querySelector("q")).toHaveTextContent("Second");
+    const overlay = document.querySelector("dialog");
+    expect(overlay).not.toBeNull();
+    expect(overlay.querySelector("q")).toHaveTextContent("Second");
   });
 
   it("does not reopen on a reply after dismissal", () => {
@@ -331,10 +331,10 @@ describe("<MozWidgetCard>", () => {
     rerender(
       cardElement({ entry: { generated: true }, dispatch, about: reply })
     );
-    const dialog = document.querySelector("dialog");
-    expect(dialog).not.toBeNull();
+    const overlay = document.querySelector("dialog");
+    expect(overlay).not.toBeNull();
 
-    fireEvent(dialog, new Event("close"));
+    fireEvent(overlay, new Event("close"));
     expect(document.querySelector("dialog")).toBeNull();
 
     rerender(
@@ -343,7 +343,7 @@ describe("<MozWidgetCard>", () => {
     expect(document.querySelector("dialog")).toBeNull();
   });
 
-  it("opens the About dialog outside the widget wrapper", () => {
+  it("opens the About overlay outside the widget wrapper", () => {
     const dispatch = jest.fn();
     const wrap = el => (
       <div className="container">
@@ -370,9 +370,165 @@ describe("<MozWidgetCard>", () => {
       })
     );
 
-    const dialog = document.querySelector("dialog");
-    expect(dialog.parentElement).toBe(container.querySelector(".container"));
+    const overlay = document.querySelector("dialog");
+    expect(overlay.parentElement).toBe(container.querySelector(".container"));
     expect(container.querySelector(".widget-wrapper dialog")).toBeNull();
+  });
+
+  it("marks only the card whose About is open", () => {
+    const dispatch = jest.fn();
+    const twoCards = about => (
+      <WrapWithProvider
+        state={{
+          ...INITIAL_STATE,
+          Prefs: { ...INITIAL_STATE.Prefs, values: {} },
+          ExtensionWidgetAbout: about,
+        }}
+      >
+        {["first", "second"].map(id => (
+          <MozWidgetCard
+            key={id}
+            dispatch={dispatch}
+            entry={{ ...ENTRY, id, generated: true }}
+            size="medium"
+            src="moz-extension://uuid/widget.html"
+            widgetEnabledMap={{}}
+          />
+        ))}
+      </WrapWithProvider>
+    );
+    const { container, rerender } = render(twoCards(null));
+    const [first, second] = container.querySelectorAll("moz-widget");
+
+    clickAbout(first.querySelector('panel-list[slot="menu"]'));
+    rerender(
+      twoCards({
+        requestId: aboutRequestId(dispatch),
+        description: "A tally",
+        installDate: 1000,
+        updateDate: 2000,
+      })
+    );
+    expect(first).toHaveAttribute("about-open");
+    expect(second).not.toHaveAttribute("about-open");
+
+    fireEvent(document.querySelector("dialog"), new Event("close"));
+    expect(first).not.toHaveAttribute("about-open");
+    expect(second).not.toHaveAttribute("about-open");
+  });
+
+  it("opens About only for the newest request across cards", () => {
+    const dispatch = jest.fn();
+    const twoCards = about => (
+      <WrapWithProvider
+        state={{
+          ...INITIAL_STATE,
+          Prefs: { ...INITIAL_STATE.Prefs, values: {} },
+          ExtensionWidgetAbout: about,
+        }}
+      >
+        {["first", "second"].map(id => (
+          <MozWidgetCard
+            key={id}
+            dispatch={dispatch}
+            entry={{ ...ENTRY, id, generated: true }}
+            size="medium"
+            src="moz-extension://uuid/widget.html"
+            widgetEnabledMap={{}}
+          />
+        ))}
+      </WrapWithProvider>
+    );
+    const { container, rerender } = render(twoCards(null));
+    const [first, second] = container.querySelectorAll("moz-widget");
+
+    clickAbout(first.querySelector('panel-list[slot="menu"]'));
+    const firstRequestId = aboutRequestId(dispatch);
+    clickAbout(second.querySelector('panel-list[slot="menu"]'));
+    const secondRequestId = aboutRequestId(dispatch);
+    const reply = {
+      description: "A tally",
+      installDate: 1000,
+      updateDate: 2000,
+    };
+
+    rerender(twoCards({ ...reply, requestId: firstRequestId }));
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(first).not.toHaveAttribute("about-open");
+
+    rerender(twoCards({ ...reply, requestId: secondRequestId }));
+    expect(document.querySelectorAll("dialog")).toHaveLength(1);
+    expect(first).not.toHaveAttribute("about-open");
+    expect(second).toHaveAttribute("about-open");
+  });
+
+  describe("while About is open", () => {
+    let originalResizeObserver;
+    let resizeObservers;
+
+    beforeEach(() => {
+      originalResizeObserver = globalThis.ResizeObserver;
+      resizeObservers = [];
+      globalThis.ResizeObserver = class {
+        constructor(callback) {
+          this.callback = callback;
+          this.observed = [];
+          this.disconnect = jest.fn();
+          resizeObservers.push(this);
+        }
+        observe(el) {
+          this.observed.push(el);
+        }
+      };
+    });
+
+    afterEach(() => {
+      globalThis.ResizeObserver = originalResizeObserver;
+    });
+
+    function openAbout() {
+      const { card, dispatch, menu, rerender } = renderCard({
+        generated: true,
+      });
+      clickAbout(menu);
+      rerender(
+        cardElement({
+          entry: { generated: true },
+          dispatch,
+          about: {
+            requestId: aboutRequestId(dispatch),
+            description: "A tally",
+            installDate: 1000,
+            updateDate: 2000,
+          },
+        })
+      );
+      return card;
+    }
+
+    it("closes when its card is hidden", () => {
+      const card = openAbout();
+      const observer = resizeObservers.find(o => o.observed.includes(card));
+      expect(observer).toBeDefined();
+
+      card.checkVisibility = () => true;
+      act(() => observer.callback([]));
+      expect(document.querySelector("dialog")).not.toBeNull();
+
+      card.checkVisibility = () => false;
+      act(() => observer.callback([]));
+      expect(document.querySelector("dialog")).toBeNull();
+      expect(card).not.toHaveAttribute("about-open");
+      expect(observer.disconnect).toHaveBeenCalled();
+    });
+
+    it("stops watching its card once closed", () => {
+      const card = openAbout();
+      const observer = resizeObservers.find(o => o.observed.includes(card));
+
+      fireEvent(document.querySelector("dialog"), new Event("close"));
+      expect(observer.disconnect).toHaveBeenCalled();
+    });
   });
 
   it("keeps the placeholder for a generated widget without a document", () => {
