@@ -13,6 +13,7 @@
 #include "mozilla/dom/MediaControlKeySource.h"
 #include "mozilla/dom/MediaControllerBinding.h"
 #include "mozilla/dom/MediaPlaybackStatus.h"
+#include "mozilla/dom/MediaSessionIPCUtils.h"
 
 namespace IPC {
 template <>
@@ -64,7 +65,8 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::dom::AbsoluteSeek, mSeekTime,
                                   mFastSeek);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::dom::MediaControlActionParams,
-                                  mAbsolute, mRelativeSeekOffset, mVolume);
+                                  mAbsolute, mRelativeSeekOffset, mVolume,
+                                  mEnterPictureInPictureReason);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::dom::MediaControlAction, mKey,
                                   mParams);

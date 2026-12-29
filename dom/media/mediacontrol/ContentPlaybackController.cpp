@@ -158,6 +158,16 @@ void ContentPlaybackController::SkipAd() {
   NotifyMediaSessionWhenActionIsSupported(MediaSessionAction::Skipad);
 }
 
+void ContentPlaybackController::EnterPictureInPicture(
+    MediaSessionEnterPictureInPictureReason aReason) {
+  MediaSessionActionDetails details;
+  details.mAction = MediaSessionAction::Enterpictureinpicture;
+  details.mEnterPictureInPictureReason.Construct(aReason);
+  if (IsMediaSessionActionSupported(details.mAction)) {
+    NotifyMediaSession(details);
+  }
+}
+
 void ContentPlaybackController::Stop() {
   const MediaSessionAction action = MediaSessionAction::Stop;
   if (IsMediaSessionActionSupported(action)) {
@@ -279,6 +289,13 @@ void ContentMediaControlKeyHandler::HandleMediaControlAction(
     case MediaControlKey::Unmute:
       controller.Unmute();
       return;
+    case MediaControlKey::Enterpictureinpicture: {
+      const MediaControlActionParams& params = aAction.mParams;
+      MOZ_ASSERT(params.mEnterPictureInPictureReason);
+      controller.EnterPictureInPicture(
+          params.mEnterPictureInPictureReason.value());
+      return;
+    }
     default:
       MOZ_ASSERT_UNREACHABLE("Invalid media control key.");
   };
