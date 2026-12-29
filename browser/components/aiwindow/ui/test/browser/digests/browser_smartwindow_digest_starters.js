@@ -3,9 +3,13 @@
 
 "use strict";
 
-const { DigestManager } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs"
-);
+ChromeUtils.defineESModuleGetters(this, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  DigestActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+  DigestStore:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs",
+});
 
 let win;
 
@@ -123,6 +127,398 @@ describe("Digest starters on the Smart Window page", () => {
       "chrome://global/skin/icons/delete.svg",
       "An enabled digest's button shows the trash icon"
     );
+  });
+
+  describe("with a report", () => {
+    let reportURL;
+
+    beforeEach(async () => {
+      sinon.stub(DigestManager, "_generateDigestReport").resolves(null);
+      const digest = await DigestManager.createDigest(digestFields("Tennis"), {
+        enableNow: true,
+      });
+      await DigestStore.updateDigest(digest.id, {
+        ai_tab_slug: [
+          { slug: "tennis-old", ran_at: 1000 },
+          { slug: "tennis-new", ran_at: 2000 },
+        ],
+      });
+      reportURL = AITab.buildViewerURL("tennis-new");
+      await openPage();
+    });
+
+    afterEach(async () => {
+      await TestUtils.waitForCondition(
+        () => !DigestManager._reportRuns.size,
+        "Every report run has settled"
+      );
+      sinon.restore();
+    });
+
+    /**
+     * Clicks the digest prompt.
+     *
+     * @param {object} [eventOptions] - Options for the synthesized click.
+     */
+    async function clickDigestPrompt(eventOptions = {}) {
+      const link = await TestUtils.waitForCondition(
+        () =>
+          prompts()
+            .shadowRoot.querySelector("smartwindow-digest-prompt")
+            ?.querySelector(".sw-prompt-link[href]"),
+        "The digest prompt links to its report"
+      );
+      is(link.getAttribute("href"), reportURL, "It links to the newest report");
+      await TestUtils.waitForCondition(
+        () => link.getBoundingClientRect().width,
+        "The prompt has rendered"
+      );
+      EventUtils.synthesizeMouseAtCenter(
+        link,
+        eventOptions,
+        link.documentGlobal
+      );
+    }
+
+    it("opens the newest report in the current tab", async () => {
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        reportURL
+      );
+      await clickDigestPrompt();
+      await opened;
+      is(win.gBrowser.tabs.length, 1, "The report opens without a new tab");
+    });
+
+    it("loads the new report in place of the one the click opened", async () => {
+      const [digest] = await DigestManager.getEnabledDigests();
+      await DigestManager.editDigest(digest.id, {
+        schedule: { type: "on-demand" },
+      });
+      const report = Promise.withResolvers();
+      DigestManager._generateDigestReport.callsFake(async id => {
+        await report.promise;
+        const { ai_tab_slug } = await DigestManager.getDigestById(id);
+        return DigestStore.updateDigest(id, {
+          ai_tab_slug: [
+            ...ai_tab_slug,
+            { slug: "tennis-newest", ran_at: 3000 },
+          ],
+        });
+      });
+      await openPage();
+      const pageURL = win.gBrowser.currentURI.spec;
+
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        reportURL
+      );
+      await clickDigestPrompt();
+      await opened;
+
+      const newURL = AITab.buildViewerURL("tennis-newest");
+      const loaded = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        newURL
+      );
+      report.resolve();
+      await loaded;
+
+      const back = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        pageURL
+      );
+      win.gBrowser.goBack();
+      await back;
+      ok(true, "Back skips the report the new one replaced");
+    });
+
+    it("starts a new report for an on-demand digest before opening it", async () => {
+      const [digest] = await DigestManager.getEnabledDigests();
+      await DigestManager.editDigest(digest.id, {
+        schedule: { type: "on-demand" },
+      });
+      await openPage();
+
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        reportURL
+      );
+      await clickDigestPrompt();
+      await opened;
+      ok(
+        DigestManager._generateDigestReport.calledOnceWith(digest.id),
+        "A new report was made"
+      );
+    });
+
+    it("opens a scheduled digest without a new report", async () => {
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        reportURL
+      );
+      await clickDigestPrompt();
+      await opened;
+      ok(
+        DigestManager._generateDigestReport.notCalled,
+        "No new report was made"
+      );
+    });
+
+    it("starts a new report for a scheduled digest edited since its last one", async () => {
+      const [digest] = await DigestManager.getEnabledDigests();
+      await DigestManager.editDigest(digest.id, {
+        description: "Grand Slam results",
+      });
+      await openPage();
+
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        reportURL
+      );
+      await clickDigestPrompt();
+      await opened;
+      ok(
+        DigestManager._generateDigestReport.calledOnceWith(digest.id),
+        "A new report was made with the edit"
+      );
+    });
+
+    it("opens the newest report in a new tab on an accel click", async () => {
+      const opened = BrowserTestUtils.waitForNewTab(
+        win.gBrowser,
+        reportURL,
+        false,
+        true
+      );
+      await clickDigestPrompt({ accelKey: true });
+      BrowserTestUtils.removeTab(await opened);
+    });
+  });
+
+  it("links a digest without a report to the error page", async () => {
+    await DigestManager.createDigest(digestFields("Tennis"), {
+      enableNow: true,
+    });
+    await openPage();
+    const link = await TestUtils.waitForCondition(
+      () =>
+        prompts()
+          .shadowRoot.querySelector("smartwindow-digest-prompt")
+          ?.querySelector(".sw-prompt-link[href]"),
+      "The digest prompt has a link"
+    );
+    is(
+      link.getAttribute("href"),
+      AITab.buildViewerURL("error"),
+      "It links to the error page"
+    );
+  });
+
+  describe("new digest", () => {
+    let digest, generation;
+
+    const errorToasts = () =>
+      [
+        ...aiWindow.ownerDocument.body.querySelectorAll(
+          "smartwindow-digest-toast"
+        ),
+      ].filter(toast => toast.type === "error");
+
+    beforeEach(async () => {
+      generation = Promise.withResolvers();
+      sinon
+        .stub(DigestManager, "_generateDigestReport")
+        .callsFake(() => generation.promise);
+      digest = await DigestManager.createDigest(digestFields("Tennis"), {
+        enableNow: true,
+      });
+      digest = await DigestStore.updateDigest(digest.id, {
+        ai_tab_slug: [{ slug: "tennis-suggested", ran_at: null }],
+      });
+      await openPage();
+    });
+
+    afterEach(async () => {
+      generation.resolve(null);
+      await TestUtils.waitForCondition(
+        () => !DigestManager._reportRuns.size,
+        "Every report run has settled"
+      );
+      sinon.restore();
+    });
+
+    /**
+     * Middle-clicks the digest's prompt, which opens its page in a background
+     * tab and starts its first report, then closes that tab.
+     */
+    async function middleClickPrompt() {
+      const link = await TestUtils.waitForCondition(
+        () =>
+          prompts()
+            .shadowRoot.querySelector("smartwindow-digest-prompt")
+            ?.querySelector(".sw-prompt-link[href]"),
+        "The digest prompt has a link"
+      );
+      await TestUtils.waitForCondition(
+        () => link.getBoundingClientRect().width,
+        "The prompt has rendered"
+      );
+      const tabCount = win.gBrowser.tabs.length;
+      const opened = BrowserTestUtils.waitForNewTab(
+        win.gBrowser,
+        AITab.buildViewerURL("tennis-suggested")
+      );
+      EventUtils.synthesizeMouseAtCenter(
+        link,
+        { button: 1 },
+        link.documentGlobal
+      );
+      const tab = await opened;
+      is(win.gBrowser.tabs.length, tabCount + 1, "Only one tab opens");
+      BrowserTestUtils.removeTab(tab);
+    }
+
+    it("starts a scheduled digest's first report when its prompt is clicked", async () => {
+      const link = await TestUtils.waitForCondition(
+        () =>
+          prompts()
+            .shadowRoot.querySelector("smartwindow-digest-prompt")
+            ?.querySelector(".sw-prompt-link[href]"),
+        "The digest prompt has a link"
+      );
+      await TestUtils.waitForCondition(
+        () => link.getBoundingClientRect().width,
+        "The prompt has rendered"
+      );
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        AITab.buildViewerURL("tennis-suggested")
+      );
+      EventUtils.synthesizeMouseAtCenter(link, {}, link.documentGlobal);
+      await opened;
+      ok(
+        DigestManager._generateDigestReport.calledOnceWith(digest.id),
+        "The first report is being made"
+      );
+    });
+
+    it("keeps the digest and its prompt, with no toast, when its first report fails", async () => {
+      await middleClickPrompt();
+      generation.reject(new Error("The report failed"));
+      await TestUtils.waitForCondition(
+        () => !DigestManager._reportRuns.size,
+        "The report is done"
+      );
+
+      is(
+        (await DigestManager.getDigestById(digest.id)).status,
+        "enabled",
+        "The digest stays enabled"
+      );
+      ok(
+        prompts().prompts.some(
+          ({ type, id }) => type === "digest" && id === digest.id
+        ),
+        "Its prompt stays"
+      );
+      is(errorToasts().length, 0, "No toast shows");
+    });
+
+    it("shows the first report on the page the click opened", async () => {
+      const link = await TestUtils.waitForCondition(
+        () =>
+          prompts()
+            .shadowRoot.querySelector("smartwindow-digest-prompt")
+            ?.querySelector(".sw-prompt-link[href]"),
+        "The digest prompt has a link"
+      );
+      await TestUtils.waitForCondition(
+        () => link.getBoundingClientRect().width,
+        "The prompt has rendered"
+      );
+      const pageURL = AITab.buildViewerURL("tennis-suggested");
+      const opened = BrowserTestUtils.waitForLocationChange(
+        win.gBrowser,
+        pageURL
+      );
+      EventUtils.synthesizeMouseAtCenter(link, {}, link.documentGlobal);
+      await opened;
+      await BrowserTestUtils.browserLoaded(
+        win.gBrowser.selectedBrowser,
+        false,
+        pageURL
+      );
+
+      const reloaded = BrowserTestUtils.browserLoaded(
+        win.gBrowser.selectedBrowser,
+        false,
+        pageURL
+      );
+      await DigestStore.updateDigest(digest.id, {
+        ai_tab_slug: [{ slug: "tennis-suggested", ran_at: Date.now() }],
+      });
+      generation.resolve(null);
+      await reloaded;
+      ok(true, "The page reloads to show its first report");
+    });
+
+    it("keeps the digest once its first report is made", async () => {
+      await middleClickPrompt();
+      await DigestStore.updateDigest(digest.id, {
+        ai_tab_slug: [{ slug: "tennis-suggested", ran_at: Date.now() }],
+      });
+      generation.resolve(null);
+      await TestUtils.waitForCondition(
+        () => !DigestManager._reportRuns.size,
+        "The report is done"
+      );
+
+      is(
+        (await DigestManager.getDigestById(digest.id)).status,
+        "enabled",
+        "The digest stays enabled"
+      );
+      is(errorToasts().length, 0, "No toast shows");
+    });
+  });
+
+  it("opens the digest's report and starts its first report from the success toast", async () => {
+    const generation = Promise.withResolvers();
+    sinon
+      .stub(DigestManager, "_generateDigestReport")
+      .callsFake(() => generation.promise);
+    const suggestion = await DigestManager.createDigest(
+      digestFields("Zero-waste cooking")
+    );
+    await openPage();
+    await enableFirstSuggestion();
+
+    const doc = aiWindow.ownerDocument;
+    const viewButton = await TestUtils.waitForCondition(
+      () =>
+        doc.body
+          .querySelector("smartwindow-digest-toast:popover-open")
+          ?.shadowRoot.querySelector(".view-button"),
+      "The success toast shows"
+    );
+    const opened = BrowserTestUtils.waitForLocationChange(
+      win.gBrowser,
+      AITab.buildViewerURL("error")
+    );
+    EventUtils.synthesizeMouseAtCenter(viewButton, {}, doc.defaultView);
+    await opened;
+    ok(
+      DigestManager._generateDigestReport.calledOnceWith(suggestion.id),
+      "Its first report starts"
+    );
+
+    generation.resolve(null);
+    await TestUtils.waitForCondition(
+      () => !DigestManager._reportRuns.size,
+      "The report is done"
+    );
+    sinon.restore();
   });
 
   it("adds a digest's prompt as soon as it is enabled", async () => {
