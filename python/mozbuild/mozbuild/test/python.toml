@@ -249,3 +249,5 @@ skip-if = ["os == 'win'"] # Windows doesn't have the same path seperator as linu
 ["vendor/test_vendor_manifest.py"]
 
 ["vendor/test_vendor_node.py"]
+
+["vendor/test_verify_vendored_library.py"]
