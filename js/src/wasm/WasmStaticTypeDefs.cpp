@@ -26,6 +26,11 @@ const TypeDef* StaticTypeDefs::jsExceptionTag = nullptr;
 #ifdef ENABLE_WASM_JSPI
 const TypeDef* StaticTypeDefs::jsPromiseTag = nullptr;
 #endif
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+const TypeDef* StaticTypeDefs::arrayMutExtern = nullptr;
+const TypeDef* StaticTypeDefs::arrayMutFunc = nullptr;
+const TypeDef* StaticTypeDefs::arrayMutI8 = nullptr;
+#endif
 
 bool StaticTypeDefs::init() {
   RefPtr<TypeContext> types = js_new<TypeContext>();
@@ -63,6 +68,25 @@ bool StaticTypeDefs::init() {
   jsPromiseTag->recGroup().AddRef();
 #endif
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  arrayMutExtern =
+      types->addType(ArrayType(StorageType(RefType::extern_()), true));
+  if (!arrayMutExtern) {
+    return false;
+  }
+  arrayMutExtern->recGroup().AddRef();
+  arrayMutFunc = types->addType(ArrayType(StorageType(RefType::func()), true));
+  if (!arrayMutFunc) {
+    return false;
+  }
+  arrayMutFunc->recGroup().AddRef();
+  arrayMutI8 = types->addType(ArrayType(StorageType::I8, true));
+  if (!arrayMutI8) {
+    return false;
+  }
+  arrayMutI8->recGroup().AddRef();
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
   return true;
 }
 
@@ -81,6 +105,20 @@ void StaticTypeDefs::destroy() {
     jsPromiseTag = nullptr;
   }
 #endif
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (arrayMutExtern) {
+    arrayMutExtern->recGroup().Release();
+    arrayMutExtern = nullptr;
+  }
+  if (arrayMutFunc) {
+    arrayMutFunc->recGroup().Release();
+    arrayMutFunc = nullptr;
+  }
+  if (arrayMutI8) {
+    arrayMutI8->recGroup().Release();
+    arrayMutI8 = nullptr;
+  }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 }
 
 bool StaticTypeDefs::addAllToTypeContext(TypeContext* types) {
