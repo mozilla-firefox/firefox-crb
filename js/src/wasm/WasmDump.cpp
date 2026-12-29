@@ -103,7 +103,8 @@ void wasm::DumpModule(const Module& module, GenericPrinter& out) {
       o.put(" ");
 
       switch (import.kind) {
-        case DefinitionKind::Function: {
+        case DefinitionKind::Function:
+        case DefinitionKind::FunctionExact: {
           size_t funcIndex = numFuncImports++;
           const TypeDef& funcTypeDef =
               module.codeMeta().getFuncTypeDef(funcIndex);
