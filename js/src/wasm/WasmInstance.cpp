@@ -1448,6 +1448,16 @@ static int32_t MemDiscardShared(Instance* instance, I byteOffset, I byteLen,
 //
 // GC and exception handling support.
 
+WasmGCShape* Instance::structNewShape(TypeDefInstanceData* typeDefData) {
+  // For described types, compiled code passes the descriptor's shape in the
+  // scratch words.
+  if (typeDefData->typeDef->descriptor()) {
+    MOZ_ASSERT(!typeDefData->shape);
+    return reinterpret_cast<WasmGCShape*>(baselineScratchWords_[0]);
+  }
+  return &typeDefData->shape->asWasmGC();
+}
+
 /* static */
 template <bool ZeroFields>
 void* Instance::structNewIL(Instance* instance, uint32_t typeDefIndex,
@@ -1457,10 +1467,12 @@ void* Instance::structNewIL(Instance* instance, uint32_t typeDefIndex,
   JSContext* cx = instance->cx();
   TypeDefInstanceData* typeDefData =
       instance->typeDefInstanceData(typeDefIndex);
+  WasmGCShape* shape = instance->structNewShape(typeDefData);
+
   // The new struct will be allocated in an initial heap as determined by
   // pretenuring logic as set up in `Instance::init`.
   return WasmStructObject::createStructIL<ZeroFields>(
-      cx, typeDefData, allocSite, allocSite->initialHeap());
+      cx, typeDefData, allocSite, allocSite->initialHeap(), shape);
 }
 
 template void* Instance::structNewIL<true>(Instance* instance,
@@ -1479,11 +1491,26 @@ void* Instance::structNewOOL(Instance* instance, uint32_t typeDefIndex,
   JSContext* cx = instance->cx();
   TypeDefInstanceData* typeDefData =
       instance->typeDefInstanceData(typeDefIndex);
+  WasmGCShape* shape = instance->structNewShape(typeDefData);
+
   // The new struct will be allocated in an initial heap as determined by
   // pretenuring logic as set up in `Instance::init`.
   return WasmStructObject::createStructOOL<ZeroFields>(
-      cx, typeDefData, allocSite, allocSite->initialHeap());
+      cx, typeDefData, allocSite, allocSite->initialHeap(), shape);
 }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+int32_t Instance::structInitDescriptor(Instance* instance, WasmGcObject* obj) {
+  MOZ_ASSERT(SASigStructInitDescriptor.failureMode ==
+             FailureMode::FailOnNegI32);
+  JSContext* cx = instance->cx();
+  Rooted<WasmStructObject*> rootedObj(cx, &obj->as<WasmStructObject>());
+  if (!WasmStructObject::initDescriptorShape(rootedObj, cx)) {
+    return -1;
+  }
+  return 0;
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 template void* Instance::structNewOOL<true>(Instance* instance,
                                             uint32_t typeDefIndex,
@@ -2597,11 +2624,16 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
 
       // Find the shape using the class and recursion group
       const ObjectFlags objectFlags = {ObjectFlag::NotExtensible};
-      typeDefData->shape = WasmGCShape::getShape(
-          cx, typeDefData->clasp, cx->realm(), TaggedProto(),
-          &typeDef.recGroup(), objectFlags);
-      if (!typeDefData->shape) {
-        return false;
+      if (typeDef.descriptor()) {
+        // Keep shape nullptr for further debug checks.
+        MOZ_ASSERT(!typeDefData->shape);
+      } else {
+        typeDefData->shape = WasmGCShape::getShape(
+            cx, typeDefData->clasp, cx->realm(), TaggedProto(),
+            &typeDef.recGroup(), objectFlags);
+        if (!typeDefData->shape) {
+          return false;
+        }
       }
 
       // If `typeDef` is a struct, cache some layout info here, so that
@@ -4193,7 +4225,8 @@ void Instance::constantGlobalGet(uint32_t globalIndex,
 }
 
 WasmStructObject* Instance::constantStructNewDefault(JSContext* cx,
-                                                     uint32_t typeIndex) {
+                                                     uint32_t typeIndex,
+                                                     WasmGCShape* shape) {
   // We assume that constant structs will have a long lifetime and hence
   // allocate them directly in the tenured heap.  Also, we have to dynamically
   // decide whether an OOL storage area is required.  This is slow(er); do not
@@ -4201,12 +4234,17 @@ WasmStructObject* Instance::constantStructNewDefault(JSContext* cx,
   TypeDefInstanceData* typeDefData = typeDefInstanceData(typeIndex);
   const wasm::TypeDef* typeDef = typeDefData->typeDef;
   MOZ_ASSERT(typeDef->kind() == wasm::TypeDefKind::Struct);
+  // If the shape is not specified, use one from the typeDefData.
+  if (shape == nullptr) {
+    MOZ_ASSERT(typeDefData->shape);
+    shape = &typeDefData->shape->asWasmGC();
+  }
 
   bool needsOOL = typeDef->structType().hasOOL();
   return needsOOL ? WasmStructObject::createStructOOL<true>(
-                        cx, typeDefData, nullptr, gc::Heap::Tenured)
+                        cx, typeDefData, nullptr, gc::Heap::Tenured, shape)
                   : WasmStructObject::createStructIL<true>(
-                        cx, typeDefData, nullptr, gc::Heap::Tenured);
+                        cx, typeDefData, nullptr, gc::Heap::Tenured, shape);
 }
 
 WasmArrayObject* Instance::constantArrayNewDefault(JSContext* cx,
