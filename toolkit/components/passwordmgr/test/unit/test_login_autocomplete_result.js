@@ -458,6 +458,7 @@ add_task(async function test_all_patterns() {
           comment: {
             generatedPassword: "9ljgfd4shyktb45",
             willAutoSaveGeneratedPassword: false,
+            secondary: /will save this password for this website\.$/,
           },
         },
         {
@@ -724,11 +725,18 @@ add_task(async function test_all_patterns() {
       if (typeof item.comment == "object") {
         let parsedComment = JSON.parse(actualComment);
         for (let [key, val] of Object.entries(item.comment)) {
-          Assert.deepEqual(
-            parsedComment[key],
-            val,
-            `${testIndex}: Comment.${key} ${index}`
-          );
+          if (val instanceof RegExp) {
+            Assert.ok(
+              val.test(parsedComment[key]),
+              `${testIndex}: Comment.${key} ${index}`
+            );
+          } else {
+            Assert.deepEqual(
+              parsedComment[key],
+              val,
+              `${testIndex}: Comment.${key} ${index}`
+            );
+          }
         }
       } else {
         equal(actualComment, item.comment, `${testIndex}: Comment ${index}`);

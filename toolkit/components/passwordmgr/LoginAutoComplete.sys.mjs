@@ -6,6 +6,7 @@
  * nsIAutoCompleteResult implementations for saved logins.
  */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { adaptExternalAutocompleteItem } from "resource://gre/modules/FillHelpers.sys.mjs";
 
@@ -212,15 +213,14 @@ class GeneratedPasswordAutocompleteItem extends AutocompleteItem {
   }
 
   _autoSaveString() {
-    try {
-      return lazy.l10n.formatValueSync(
-        "autocomplete-generated-password-will-be-saved"
-      );
-    } catch (e) {
-      // The branding package isn't registered in xpcshell tests, where Fluent
-      // throws on the missing brand term.
+    // Android's brand.ftl doesn't define the -brand-shorter-name term that
+    // the message uses.
+    if (AppConstants.platform == "android") {
       return "";
     }
+    return lazy.l10n.formatValueSync(
+      "autocomplete-generated-password-will-be-saved"
+    );
   }
 }
 
