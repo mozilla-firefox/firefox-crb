@@ -77,8 +77,6 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  api/task_queue/BUILD.gn                       |  2 +
  api/transport/BUILD.gn                        |  2 +
  call/BUILD.gn                                 |  2 +-
- call/audio_send_stream.h                      |  2 +-
- call/video_send_stream.h                      |  2 +-
  common_audio/BUILD.gn                         |  4 --
  common_audio/fir_filter_avx2.cc               |  2 +
  media/BUILD.gn                                | 31 +++++++++++
@@ -99,7 +97,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
  webrtc.gni                                    | 32 ++++++++----
- 31 files changed, 293 insertions(+), 91 deletions(-)
+ 29 files changed, 291 insertions(+), 89 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
@@ -490,32 +488,6 @@ index f42823a10f..394578f785 100644
      "../api:scoped_refptr",
      "../api:transport_api",
      "../api/adaptation:resource_adaptation_api",
-diff --git a/call/audio_send_stream.h b/call/audio_send_stream.h
-index 4dc52c5100..12b741c040 100644
---- a/call/audio_send_stream.h
-+++ b/call/audio_send_stream.h
-@@ -26,7 +26,7 @@
- #include "api/frame_transformer_interface.h"
- #include "api/rtp_headers.h"
- #include "api/rtp_parameters.h"
--#include "api/rtp_sender_interface.h"
-+#include "api/rtp_sender_setparameters_callback.h"
- #include "api/scoped_refptr.h"
- #include "api/units/time_delta.h"
- #include "call/audio_sender.h"
-diff --git a/call/video_send_stream.h b/call/video_send_stream.h
-index 01c4e773d5..5924f9d9d1 100644
---- a/call/video_send_stream.h
-+++ b/call/video_send_stream.h
-@@ -24,7 +24,7 @@
- #include "api/crypto/crypto_options.h"
- #include "api/frame_transformer_interface.h"
- #include "api/rtp_parameters.h"
--#include "api/rtp_sender_interface.h"
-+#include "api/rtp_sender_setparameters_callback.h"
- #include "api/scoped_refptr.h"
- #include "api/units/data_rate.h"
- #include "api/video/encoded_image.h"
 diff --git a/common_audio/BUILD.gn b/common_audio/BUILD.gn
 index d46d18b4e8..3dc81ac94d 100644
 --- a/common_audio/BUILD.gn
