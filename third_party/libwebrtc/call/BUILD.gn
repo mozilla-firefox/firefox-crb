@@ -56,7 +56,7 @@ rtc_library("call_interfaces") {
     "../api:rtp_headers",
     "../api:rtp_packet_info",
     "../api:rtp_parameters",
-    "../api:rtp_sender_setparameters_callback",
+    "../api:rtp_sender_interface",
     "../api:scoped_refptr",
     "../api:transport_api",
     "../api/adaptation:resource_adaptation_api",
