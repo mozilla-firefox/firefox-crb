@@ -1342,7 +1342,7 @@ void* GetPromiseResults(Instance* instance, void* promiseRef,
 
   // Construct the results object.
   Rooted<WasmStructObject*> results(
-      cx, instance->constantStructNewDefault(cx, typeIndex));
+      cx, instance->constantStructNewDefault(cx, typeIndex, nullptr));
   if (!results) {
     return nullptr;
   }
