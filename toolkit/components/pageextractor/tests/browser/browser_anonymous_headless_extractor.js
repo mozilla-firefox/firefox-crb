@@ -10,14 +10,6 @@ const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
 
-// The test directory as a path, e.g. "/browser/toolkit/.../tests/browser/", so
-// the support files can be requested from any of the mochitest server's hosts
-// by prepending an origin such as https://example.com.
-const TEST_DIR = getRootDirectory(gTestPath).replace(
-  "chrome://mochitests/content",
-  ""
-);
-
 const SIMPLE_PAGE = `
   <!DOCTYPE html>
   <html><head><meta charset="utf-8"><title>t</title></head>
@@ -188,40 +180,39 @@ add_task(async function test_anonymous_fetch_rejects_non_loopback_http() {
 });
 
 /**
- * The anonymous fetch's sandbox blocks what a document declares, not what its
- * script does. The meta refresh never runs: it points off-site, so a run
- * would fail the read. location.replace() runs, pointing back at the site.
+ * An anonymous read ignores a meta refresh, so the page that declares one is
+ * read as it is. Scripts still run, so a page that redirects with
+ * location.replace() leads to the article.
  */
 add_task(async function test_anonymous_fetch_meta_refresh_never_runs() {
-  const selfRedirect = (mode, to) =>
-    `https://example.com${TEST_DIR}client_redirect.sjs?` +
-    `${mode}|${encodeURIComponent(to)}`;
+  const challenge = servePage(Site.offSite).html`<p>Verify you are human.</p>`;
+  const article = servePage().html`<p>The article.</p>`;
 
-  const refreshed = await PageExtractorParent.getHeadlessExtractor({
-    urlString: selfRedirect(
-      "meta",
-      `https://w3c-test.org${TEST_DIR}redirect_target.html`
-    ),
-    callback: async pageExtractor => pageExtractor.getText(),
-    anonymousFetch: true,
-  });
+  const refreshed = await readPage(
+    servePage().navigatesTo(challenge, { via: "meta refresh" })
+      .html`<p>Taking you to the article.</p>`,
+    {
+      callback: async pageExtractor => pageExtractor.getText(),
+      anonymousFetch: true,
+    }
+  );
   is(
     refreshed.text,
-    "This page redirects itself.",
+    "Taking you to the article.",
     "the meta refresh never runs, so the requested page is the one read"
   );
 
-  const replaced = await PageExtractorParent.getHeadlessExtractor({
-    urlString: selfRedirect(
-      "replace",
-      `https://example.com${TEST_DIR}redirect_target.html`
-    ),
-    callback: async pageExtractor => pageExtractor.getText(),
-    anonymousFetch: true,
-  });
+  const replaced = await readPage(
+    servePage().navigatesTo(article, { via: "location.replace" })
+      .html`<p>Taking you to the article.</p>`,
+    {
+      callback: async pageExtractor => pageExtractor.getText(),
+      anonymousFetch: true,
+    }
+  );
   is(
     replaced.text,
-    "This page was reached through a redirect.",
+    "The article.",
     "location.replace() is script rather than an automatic feature, so it is followed"
   );
 });
