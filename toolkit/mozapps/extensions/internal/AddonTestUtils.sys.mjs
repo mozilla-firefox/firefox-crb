@@ -24,6 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionAddonObserver: "resource://gre/modules/Extension.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
   FileTestUtils: "resource://testing-common/FileTestUtils.sys.mjs",
+  Langpack: "resource://gre/modules/Extension.sys.mjs",
   Management: "resource://gre/modules/Extension.sys.mjs",
   MockRegistrar: "resource://testing-common/MockRegistrar.sys.mjs",
 
@@ -953,9 +954,19 @@ export var AddonTestUtils = {
       Services.obs.notifyObservers(file, "flush-cache-entry");
     }
 
-    // Clear L10nRegistry entries so restaring the AOM will work correctly with locales.
+    // Remove the langpack L10nRegistry entries so that
+    // restarting the AOM will work correctly with locales.
     if (clearL10nRegistry) {
-      L10nRegistry.getInstance().clearSources();
+      let registry = L10nRegistry.getInstance();
+      let suffixes = Array.from(
+        lazy.Langpack.activeLangpackIds,
+        id => `-${id}`
+      );
+      registry.removeSources(
+        registry
+          .getSourceNames()
+          .filter(name => suffixes.some(suffix => name.endsWith(suffix)))
+      );
     }
 
     // Clear any crash report annotations
