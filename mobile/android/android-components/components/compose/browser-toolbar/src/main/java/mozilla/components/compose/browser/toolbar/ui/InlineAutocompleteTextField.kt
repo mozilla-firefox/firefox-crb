@@ -181,13 +181,13 @@ internal fun InlineAutocompleteTextField(
     val pasteInterceptorToolbar =
         remember(defaultTextToolbar, clipboard) {
             PasteSanitizerTextToolbar(context, defaultTextToolbar, clipboard, coroutineScope) {
-                val originalText = textFieldState
+                val previousText = textFieldState.text.toString()
                 textFieldState.edit {
-                    replace(originalText.selection.start, originalText.selection.end, it)
+                    replace(selection.min, selection.max, it)
                 }
                 currentOnUrlEdit(
                     BrowserToolbarQuery(
-                        previous = originalText.text.toString(),
+                        previous = previousText,
                         current = textFieldState.text.toString(),
                     )
                 )
