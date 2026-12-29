@@ -158,6 +158,38 @@ export class HistoryContainerBase {
 }
 
 /**
+ * @typedef {object} BatchedUpdateInfo
+ *   The batch of events that were recieved up until the scheduled update.
+ * @property {PlacesVisit[]} visitEvents
+ *   The `page-visited` events that were recieved.
+ * @property {PlacesVisitTitle[]} titleEvents
+ *   The `page-title-changed` events that were recieved.
+ * @property {boolean} pageRemoved
+ *   Whether a `page-removed` event was recieved.
+ * @property {boolean} historyCleared
+ *   Whether a `history-cleared` event was recieved.
+ */
+
+/**
+ * @template {HistoryContainerBase} T
+ * @typedef {object} BatchedUpdateStrategy
+ *   The strategy used to handle a batched update.
+ * @property {number} strategy
+ *   The scope of work needed. Values provided by the `UpdateStrategy` enum.
+ *   - `INVALIDATE_SPECIFIED` invalidates specified containers.
+ *   - `INVALIDATE_ALL` invalidates all containers.
+ *   - `REDISCOVER` performs a rediscovery.
+ * @property {T[]} [containers]
+ *   The containers to invalidate, if using `INVALIDATE_SPECIFIED`.
+ */
+
+export const UpdateStrategy = Object.freeze({
+  INVALIDATE_SPECIFIED: 1,
+  INVALIDATE_ALL: 2,
+  REDISCOVER: 3,
+});
+
+/**
  * A registry of history containers.
  *
  * @template {HistoryContainerBase} T
@@ -181,6 +213,9 @@ export class HistoryContainerRegistry {
 
   /** @type {DeferredTask?} */
   #updateScheduler = null;
+
+  /** @type {BatchedUpdateInfo?} */
+  #batchedUpdate = null;
 
   /**
    * Create and initialize a registry using the subclass's discovery method.
@@ -219,15 +254,7 @@ export class HistoryContainerRegistry {
   async #initialize({ updateCallback, updateDelayMs, updateIdleTimeoutMs }) {
     this.#updateCallback = updateCallback;
     this.#updateScheduler = new lazy.DeferredTask(
-      async () => {
-        if (this.#initDeferred) {
-          await this.#initDeferred.promise;
-        }
-        if (!this.#isDestroyed) {
-          await this.#rediscover();
-          await this.#updateCallback?.(this);
-        }
-      },
+      () => this.#update(),
       updateDelayMs,
       updateIdleTimeoutMs
     );
@@ -244,6 +271,65 @@ export class HistoryContainerRegistry {
       this.#initDeferred.resolve();
       this.#initDeferred = null;
     }
+  }
+
+  /**
+   * Run the scheduled update cycle.
+   */
+  async #update() {
+    if (this.#initDeferred) {
+      await this.#initDeferred.promise;
+    }
+    if (this.#isDestroyed || !this.#batchedUpdate) {
+      return;
+    }
+
+    // We are handling this update. Remove this info from the registry, so it
+    // doesn't carry over to future handlers while we wait.
+    const updateInfo = this.#batchedUpdate;
+    this.#batchedUpdate = null;
+
+    const updateStrategy = await this.getStrategyForUpdate(updateInfo);
+    if (this.#isDestroyed || !updateStrategy) {
+      return;
+    }
+    let { strategy, containers } = updateStrategy;
+    switch (strategy) {
+      case UpdateStrategy.INVALIDATE_SPECIFIED:
+        await this.#invalidateContainers(containers);
+        break;
+      case UpdateStrategy.INVALIDATE_ALL:
+        await this.#invalidateContainers();
+        break;
+      case UpdateStrategy.REDISCOVER:
+        await this.#rediscover();
+        break;
+      default:
+        console.error("Update scheduled with unexpected strategy:", strategy);
+        break;
+    }
+    await this.#updateCallback?.(this);
+  }
+
+  /**
+   * Determine the strategy needed to handle the batched update.
+   *
+   * @param {BatchedUpdateInfo} updateInfo
+   * @returns {Promise<BatchedUpdateStrategy<T> | null>}
+   *   The strategy, or `null` if no update is necessary.
+   */
+  async getStrategyForUpdate(updateInfo) {
+    if (
+      updateInfo.visitEvents.length ||
+      updateInfo.pageRemoved ||
+      updateInfo.historyCleared
+    ) {
+      return { strategy: UpdateStrategy.REDISCOVER };
+    }
+    if (updateInfo.titleEvents.length) {
+      return { strategy: UpdateStrategy.INVALIDATE_ALL };
+    }
+    return null;
   }
 
   /**
@@ -266,21 +352,39 @@ export class HistoryContainerRegistry {
     if (this.#isDestroyed) {
       return;
     }
-    const shouldUpdate = events.some(event => {
+    const info = this.#batchedUpdate ?? {
+      visitEvents: [],
+      titleEvents: [],
+      pageRemoved: false,
+      historyCleared: false,
+    };
+    let shouldUpdate = false;
+    for (const event of events) {
       switch (event.type) {
         case "page-visited": {
           const visit = /** @type {PlacesVisit} */ (event);
-          return !visit.hidden;
+          if (!visit.hidden) {
+            info.visitEvents.push(visit);
+            shouldUpdate = true;
+          }
+          break;
         }
-        case "page-removed":
-        case "history-cleared":
         case "page-title-changed":
-          return true;
-        default:
-          return false;
+          info.titleEvents.push(/** @type {PlacesVisitTitle} */ (event));
+          shouldUpdate = true;
+          break;
+        case "page-removed":
+          info.pageRemoved = true;
+          shouldUpdate = true;
+          break;
+        case "history-cleared":
+          info.historyCleared = true;
+          shouldUpdate = true;
+          break;
       }
-    });
+    }
     if (shouldUpdate) {
+      this.#batchedUpdate = info;
       this.#updateScheduler.arm();
     }
   };
@@ -350,6 +454,7 @@ export class HistoryContainerRegistry {
    */
   destroy() {
     this.#isDestroyed = true;
+    this.#batchedUpdate = null;
     if (this.#placesListener) {
       PlacesObservers.removeListener(
         OBSERVED_PLACES_EVENTS,

@@ -6,6 +6,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
   HistoryContainerBase,
   HistoryContainerRegistry,
+  UpdateStrategy,
 } from "moz-src:///browser/components/places/history/HistoryContainerBase.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
@@ -45,20 +46,24 @@ export class HistorySiteContainer extends HistoryContainerBase {
     return this.#host;
   }
 
-  key() {
-    return this.#isLocalFilesContainer ? "local-files" : `site:${this.#host}`;
+  containsOrigin(originId) {
+    return this.#originIds.includes(originId);
   }
 
-  get #isLocalFilesContainer() {
+  key() {
+    return this.isLocalFilesContainer ? "local-files" : `site:${this.#host}`;
+  }
+
+  get isLocalFilesContainer() {
     return this.#host == null;
   }
 
   async fetchHistory() {
     const visits = [];
-    const condition = this.#isLocalFilesContainer
+    const condition = this.isLocalFilesContainer
       ? IS_LOCAL
       : `h.origin_id IN carray(:originIds) AND NOT ${IS_LOCAL}`;
-    const params = this.#isLocalFilesContainer
+    const params = this.isLocalFilesContainer
       ? null
       : { originIds: this.#originIds };
     const db = await lazy.PlacesUtils.promiseDBConnection();
@@ -147,5 +152,71 @@ export class HistorySiteRegistry extends HistoryContainerRegistry {
     );
 
     return containers;
+  }
+
+  async getStrategyForUpdate(updateInfo) {
+    if (
+      updateInfo.pageRemoved ||
+      updateInfo.historyCleared ||
+      !(updateInfo.visitEvents.length + updateInfo.titleEvents.length)
+    ) {
+      return super.getStrategyForUpdate(updateInfo);
+    }
+    const events = [...updateInfo.visitEvents, ...updateInfo.titleEvents];
+    const affectedContainers = await this.#getAffectedContainers(events);
+    if (affectedContainers) {
+      return {
+        strategy: UpdateStrategy.INVALIDATE_SPECIFIED,
+        containers: [...affectedContainers],
+      };
+    }
+    return super.getStrategyForUpdate(updateInfo);
+  }
+
+  /**
+   * Find the set of containers that are affected by the given batch of events.
+   * If the set cannot be determined, return `null`.
+   *
+   * @param {(PlacesVisit | PlacesVisitTitle)[]} events
+   * @returns {Promise<Set<HistorySiteContainer> | null>}
+   */
+  async #getAffectedContainers(events) {
+    const pageGuids = new Set();
+    for (const { pageGuid } of events) {
+      pageGuids.add(pageGuid);
+    }
+
+    // Get the origins that correspond to the affected pages.
+    let originRows;
+    try {
+      const db = await lazy.PlacesUtils.promiseDBConnection();
+      originRows = await db.executeCached(
+        `SELECT origin_id, ${IS_LOCAL} AS is_local
+         FROM moz_places
+         WHERE guid IN carray(:guids)`,
+        { guids: [...pageGuids] }
+      );
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+    if (originRows.length !== pageGuids.size) {
+      return null;
+    }
+
+    // Get the site containers that hold the origins.
+    // Bail out if an origin has no corresponding container.
+    const affectedContainers = new Set();
+    for (const row of originRows) {
+      const originId = row.getResultByName("origin_id");
+      const container = row.getResultByName("is_local")
+        ? this.containers.find(c => c.isLocalFilesContainer)
+        : this.containers.find(c => c.containsOrigin(originId));
+      if (!container) {
+        return null;
+      }
+      affectedContainers.add(container);
+    }
+    return affectedContainers;
   }
 }
