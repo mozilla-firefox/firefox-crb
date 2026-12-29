@@ -2499,8 +2499,14 @@ inline bool OpIter<Policy>::readRefFunc(uint32_t* funcIndex) {
   }
 
   const uint32_t typeIndex = codeMeta_.funcs[*funcIndex].typeIndex;
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled() &&
+               !codeMeta_.funcs[*funcIndex].isNonExactImport();
+#else
+  const bool exact = false;
+#endif
   const TypeDef& typeDef = codeMeta_.types->type(typeIndex);
-  return push(RefType::fromTypeDef(&typeDef, false, false));
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
 }
 
 template <typename Policy>
