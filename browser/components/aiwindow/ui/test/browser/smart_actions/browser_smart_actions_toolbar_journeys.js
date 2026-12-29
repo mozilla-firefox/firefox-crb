@@ -509,7 +509,9 @@ describe("Suggestions toolbar journeys", () => {
             cached: "false",
             count: "3",
             flow_id: recorded("actionsToolbarRequest")[0].flow_id,
+            ids: `${RESUME_ID},7692,3fc4`,
             lengths: ",3,3",
+            page_kind: "none",
             same_page: "false",
             sources: "local,model,model",
             surface: "sidebar",
@@ -526,6 +528,8 @@ describe("Suggestions toolbar journeys", () => {
           click,
           {
             count: "3",
+            id: RESUME_ID,
+            page_kind: "none",
             position: "1",
             source: "local",
             surface: "sidebar",
