@@ -73,6 +73,9 @@ class ContentMediaAgent : public IMediaInfoUpdater {
       AudioSessionType aSessionType = AudioSessionType::Playback) override;
   void SetIsInPictureInPictureMode(uint64_t aBrowsingContextId,
                                    bool aIsInPictureInPictureMode) override;
+  void NotifyPictureInPictureCapabilityChanged(uint64_t aBrowsingContextId,
+                                               const nsID& aMediaId,
+                                               bool aCanEnter) override;
   void SetDeclaredPlaybackState(uint64_t aBrowsingContextId,
                                 MediaSessionPlaybackState aState) override;
   void NotifySessionCreated(uint64_t aBrowsingContextId) override;
