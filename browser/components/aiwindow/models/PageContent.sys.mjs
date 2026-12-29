@@ -106,11 +106,14 @@ export class GetPageContent {
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
    * `timedOut` is set when loading the page or extracting its content times out.
+   * `errorType` is the kind of failure, for telemetry. Set on every failure.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
    * @param {AbortSignal} [toolParams.signal] - Cancels in-flight extractions
    *   (and tears down any headless browser) when it aborts.
+   * @param {AbortSignal} [toolParams.stopSignal] - Reads that fail after it
+   *   aborts get the "aborted" errorType. Unlike `signal`, cancels nothing.
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
    * @param {number} [toolParams.loadTimeoutMs] - How long a headless load
    *   may take, in place of the default.
@@ -120,10 +123,19 @@ export class GetPageContent {
    *   missing when the read failed.
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata}>>}
+   *   accessDenied?: true, timedOut?: true,
+   *   errorType?: "timeout"|"blocked"|"not_allowed"|"aborted"|"other",
+   *   metadata?: StructuredMetadata}>>}
    */
   static async getPageContent(
-    { url_list, signal, settleDelayMs, loadTimeoutMs, includeMetadata = false },
+    {
+      url_list,
+      signal,
+      stopSignal,
+      settleDelayMs,
+      loadTimeoutMs,
+      includeMetadata = false,
+    },
     conversation
   ) {
     // Sanitize the inputs from the language model:
@@ -132,6 +144,7 @@ export class GetPageContent {
         {
           url: null,
           ok: false,
+          errorType: "other",
           content: "Error: the url_list argument must be an array of strings.",
         },
       ];
@@ -155,10 +168,18 @@ export class GetPageContent {
     // all of the conversations and collect a new Set of mentions.
     const mentionedUrls = conversation.getAllMentionURLs();
 
+    const unlessStopped = errorType =>
+      stopSignal?.aborted ? "aborted" : errorType;
+
     const results = await Promise.all(
       url_list.map(async (url, index) => {
         if (!isAllowedURLProtocol(url) && !isSmartPageURL(URL.parse(url))) {
-          return { url, ok: false, content: "This URL is not allowed: " + url };
+          return {
+            url,
+            ok: false,
+            errorType: "not_allowed",
+            content: "This URL is not allowed: " + url,
+          };
         }
         const startTime = ChromeUtils.now();
         try {
@@ -182,6 +203,9 @@ export class GetPageContent {
             ok,
             content,
             ...(accessDenied && { accessDenied }),
+            ...(!ok && {
+              errorType: unlessStopped(accessDenied ? "not_allowed" : "other"),
+            }),
             ...(metadata && { metadata }),
           };
         } catch (error) {
@@ -189,6 +213,7 @@ export class GetPageContent {
             return {
               url,
               ok: false,
+              errorType: "aborted",
               content: `Content from ${url_list[index]}:\n\n(Page read canceled after a timeout — answer using the results you have.)`,
             };
           }
@@ -198,6 +223,7 @@ export class GetPageContent {
               url,
               ok: false,
               timedOut: true,
+              errorType: unlessStopped("timeout"),
               content: `The page at ${url_list[index]} did not finish loading in time, so its content is unavailable. Do not retry it.`,
             };
           }
@@ -206,6 +232,7 @@ export class GetPageContent {
             return {
               url,
               ok: false,
+              errorType: unlessStopped("blocked"),
               content: `The page at ${url_list[index]} appears to block automated access (e.g. a bot-detection challenge), so its content is unavailable. Do not retry it.`,
             };
           }
@@ -213,6 +240,7 @@ export class GetPageContent {
           return {
             url,
             ok: false,
+            errorType: unlessStopped("other"),
             content: `Could not retrieve the content for the page: ${url_list[index]}`,
           };
         }
