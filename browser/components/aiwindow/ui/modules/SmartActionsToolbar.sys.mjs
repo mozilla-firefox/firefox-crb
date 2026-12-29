@@ -33,7 +33,6 @@ import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview
 
 const OPTIONS_BUTTON_ID = "smart-actions-toolbar-options";
 const OPTIONS_MENU_ID = "smart-actions-toolbar-menu";
-const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 // Tab changes that can change which tabs a page compares or groups with.
 const TAB_EVENTS = [
   "TabAttrModified",
@@ -63,8 +62,11 @@ const lazy = XPCOMUtils.declareLazy({
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  getCustomPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   MAX_SIDEBAR_STARTERS:
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
+  MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
@@ -107,6 +109,11 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.smartwindow.actionsToolbar.blockedKinds",
     onUpdate: () => refreshBarsAndSidebars(),
   },
+  customPrompts: {
+    pref: "browser.smartwindow.customPrompts",
+    // After PromptLoader's own getter sees the change, so asking again uses it.
+    onUpdate: () => Promise.resolve().then(forgetSuggestions),
+  },
   disabledActions: {
     pref: "browser.smartwindow.actionsToolbar.disabledActions",
     transform: value => lazy.parsePrefList(value),
@@ -130,13 +137,6 @@ const lazy = XPCOMUtils.declareLazy({
   moveChatsToSidebar: {
     pref: "browser.smartwindow.actionsToolbar.moveChatsToSidebar",
     onUpdate: () => SmartActionsToolbar.updateAll(),
-  },
-  // Template for the selected chat model, which answers with JSON actions that
-  // each have a type, a label and an optional detail.
-  // TODO: Bug 2093449 - review the page content the default prompt includes
-  prompt: {
-    pref: PROMPT_PREF,
-    onUpdate: forgetSuggestions,
   },
   // How long a new page stays before asking on its own, so pages left right
   // away don't ask.
@@ -567,7 +567,6 @@ async function requestSuggestions(tab, signal, request) {
       Promise.all(local.map(action => actionLabel(tab.ownerDocument, action))),
     metadata,
     pageInfo: info,
-    prompt: SmartActionsToolbar.prompt,
     request,
     signal,
     skipped: lazy.parsePrefList(lazy.skipPlaceholders),
@@ -1126,22 +1125,12 @@ async function render(win, actions, { keepFocused = false } = {}) {
 
 export const SmartActionsToolbar = {
   /**
-   * @returns {string} The prompt template, using the default for an empty
-   *   override.
-   */
-  get prompt() {
-    return (
-      lazy.prompt ||
-      Services.prefs.getDefaultBranch("").getStringPref(PROMPT_PREF)
-    );
-  },
-
-  /**
    * @param {ChromeWindow} win
    */
   init(win) {
     // Read for their onUpdate, which observes each pref once read.
     lazy.blockedKinds;
+    lazy.customPrompts;
     lazy.experimental;
     lazy.modelTypes;
     lazy.SmartActionsGlean.observeSettings();
@@ -1456,6 +1445,9 @@ export const SmartActionsToolbar = {
     const state = windowStates.get(win);
     const toolbar = win.document.getElementById(TOOLBAR_ID);
     const request = state?.requests.get(state.page);
+    const customPrompt = lazy.getCustomPrompt(
+      lazy.MODEL_FEATURES.SMART_ACTIONS
+    );
     return {
       actions: [...toolbar.querySelectorAll(":scope > moz-button")].map(
         button => ({
@@ -1472,10 +1464,7 @@ export const SmartActionsToolbar = {
         blockedActions: [...lazy.blockedActions],
         disabledActions: [...lazy.disabledActions],
         localActions: lazy.showLocalActions,
-        prompt:
-          lazy.prompt && Services.prefs.prefHasUserValue(PROMPT_PREF)
-            ? lazy.prompt
-            : "default",
+        prompt: customPrompt || "default",
         skipPlaceholders: lazy.skipPlaceholders,
       },
       // A prompt's answer has the suggestions.
