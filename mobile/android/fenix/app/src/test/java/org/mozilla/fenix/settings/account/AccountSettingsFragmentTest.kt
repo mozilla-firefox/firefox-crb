@@ -14,6 +14,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.navigation.NavController
 import androidx.navigation.Navigation
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
@@ -64,6 +65,7 @@ import org.mozilla.fenix.utils.Settings
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.util.ReflectionHelpers
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,6 +80,9 @@ class AccountSettingsFragmentTest {
     private lateinit var lifecycle: LifecycleRegistry
     private lateinit var preferences: Map<String, Preference>
     private lateinit var settings: Settings
+
+    private lateinit var activityController: ActivityController<AppCompatActivity>
+    private val navController = mockk<NavController>(relaxed = true)
 
     @Before
     fun setUp() {
@@ -123,6 +128,9 @@ class AccountSettingsFragmentTest {
 
     @After
     fun tearDown() {
+        if (::activityController.isInitialized) {
+            activityController.pause().stop().destroy()
+        }
         lifecycle.currentState = Lifecycle.State.DESTROYED
         Dispatchers.resetMain()
         // Run pending Compose dispatches before Robolectric resets the Looper; a dropped one leaves
@@ -184,26 +192,16 @@ class AccountSettingsFragmentTest {
             val accountManager = components.backgroundServices.accountManager
             every { components.settings.syncDecouplingEnabled } returns true
             every { accountManager.accountNeedsReauth() } returns false
-            every { accountManager.syncConnectionState } returns MutableStateFlow(SyncConnectionState.Disconnected)
-            every { components.backgroundServices.syncStore.state } returns SyncState()
-            every { components.appStore.state } returns AppState()
             val result = CompletableDeferred<ConnectResult>()
             coEvery { accountManager.connectSync() } coAnswers { result.await() }
 
-            val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
-            controller.get().setTheme(R.style.NormalTheme)
-            val activity = controller.create().get()
-            val container = FrameLayout(activity).apply { id = View.generateViewId() }
-            activity.setContentView(container)
-            Navigation.setViewNavController(container, mockk(relaxed = true))
-            val settingsFragment = AccountSettingsFragment().apply { arguments = Bundle() }
-            activity.supportFragmentManager.beginTransaction().add(container.id, settingsFragment).commitNow()
-            controller.start().resume()
+            stubFragmentDependencies()
+            val settingsFragment = launchResumedFragment()
 
             val sync =
                 requireNotNull(
                     settingsFragment.findPreference<SwitchPreferenceCompat>(
-                        activity.getString(R.string.pref_key_sync_enable_sync)
+                        testContext.getString(R.string.pref_key_sync_enable_sync)
                     )
                 )
             assertFalse(sync.callChangeListener(true))
@@ -211,7 +209,6 @@ class AccountSettingsFragmentTest {
 
             coVerify(exactly = 1) { accountManager.connectSync() }
             assertFalse(settingsFragment.showTurnOffSyncDialog)
-            controller.pause().stop().destroy()
         }
 
     @Test
@@ -225,24 +222,14 @@ class AccountSettingsFragmentTest {
             every { account.hasScope(SCOPE_SYNC) } returns true
             every { account.deviceConstellation() } returns mockk(relaxed = true)
             every { accountManager.authenticatedAccount() } returns account
+            stubFragmentDependencies()
             every { accountManager.syncConnectionState } returns MutableStateFlow(SyncConnectionState.Connected)
-            every { components.backgroundServices.syncStore.state } returns SyncState()
-            every { components.appStore.state } returns AppState()
-
-            val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
-            controller.get().setTheme(R.style.NormalTheme)
-            val activity = controller.create().get()
-            val container = FrameLayout(activity).apply { id = View.generateViewId() }
-            activity.setContentView(container)
-            Navigation.setViewNavController(container, mockk(relaxed = true))
-            val settingsFragment = AccountSettingsFragment().apply { arguments = Bundle() }
-            activity.supportFragmentManager.beginTransaction().add(container.id, settingsFragment).commitNow()
-            controller.start().resume()
+            val settingsFragment = launchResumedFragment()
 
             val sync =
                 requireNotNull(
                     settingsFragment.findPreference<SwitchPreferenceCompat>(
-                        activity.getString(R.string.pref_key_sync_enable_sync)
+                        testContext.getString(R.string.pref_key_sync_enable_sync)
                     )
                 )
             assertTrue(sync.isChecked)
@@ -266,7 +253,6 @@ class AccountSettingsFragmentTest {
             runCurrent()
             assertFalse(settingsFragment.showTurnOffSyncDialog)
             coVerify(exactly = 1) { accountManager.disconnectSync() }
-            controller.pause().stop().destroy()
         }
 
     @Test
@@ -278,22 +264,12 @@ class AccountSettingsFragmentTest {
             val result = CompletableDeferred<ConnectResult>()
             every { components.settings.syncDecouplingEnabled } returns true
             every { accountManager.accountNeedsReauth() } returns false
-            every { accountManager.syncConnectionState } returns MutableStateFlow(SyncConnectionState.Disconnected)
-            every { components.backgroundServices.syncStore.state } returns SyncState()
-            every { components.appStore.state } returns AppState()
             coEvery { accountManager.connectSync() } coAnswers { result.await() }
 
-            val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
-            controller.get().setTheme(R.style.NormalTheme)
-            val activity = controller.create().get()
-            val container = FrameLayout(activity).apply { id = View.generateViewId() }
-            activity.setContentView(container)
-            Navigation.setViewNavController(container, mockk(relaxed = true))
-            val settingsFragment = AccountSettingsFragment().apply { arguments = Bundle() }
-            activity.supportFragmentManager.beginTransaction().add(container.id, settingsFragment).commitNow()
-            controller.start().resume()
+            stubFragmentDependencies()
+            val settingsFragment = launchResumedFragment()
 
-            val syncKey = activity.getString(R.string.pref_key_sync_enable_sync)
+            val syncKey = testContext.getString(R.string.pref_key_sync_enable_sync)
             val sync = requireNotNull(settingsFragment.findPreference<SwitchPreferenceCompat>(syncKey))
             sync.callChangeListener(true)
             runCurrent()
@@ -308,11 +284,10 @@ class AccountSettingsFragmentTest {
             coVerify(exactly = 1) { accountManager.connectSync() }
             verify(exactly = 1) { auth.beginAuthentication(any(), any(), any(), any()) }
 
-            controller.pause().resume()
+            activityController.pause().resume()
             sync.callChangeListener(true)
             runCurrent()
             coVerify(exactly = 2) { accountManager.connectSync() }
-            controller.pause().stop().destroy()
         }
 
     @Test
@@ -494,6 +469,49 @@ class AccountSettingsFragmentTest {
         assertNull(SyncSettingsNotice.dismissed.testGetValue())
     }
 
+    @Test
+    fun `GIVEN the user is signed out WHEN resuming THEN account settings screen is closed`() =
+        runTest(dispatcher) {
+            every { testContext.components.backgroundServices.accountManager.authenticatedAccount() } returns null
+
+            stubFragmentDependencies()
+            launchResumedFragment()
+            runCurrent()
+
+            verify { navController.popBackStack(R.id.accountSettingsFragment, inclusive = true) }
+        }
+
+    @Test
+    fun `GIVEN the user is signed in WHEN resuming THEN account settings screen stays open`() =
+        runTest(dispatcher) {
+            every { testContext.components.backgroundServices.accountManager.authenticatedAccount() } returns
+                mockk(relaxed = true)
+
+            stubFragmentDependencies()
+            launchResumedFragment()
+            runCurrent()
+
+            verify(exactly = 0) { navController.popBackStack(R.id.accountSettingsFragment, inclusive = true) }
+        }
+
+    @Test
+    fun `GIVEN the account manager is not ready WHEN resuming THEN account settings wait`() =
+        runTest(dispatcher) {
+            val ready = CompletableDeferred<Unit>()
+            val backgroundServices = testContext.components.backgroundServices
+            coEvery { backgroundServices.accountManagerAvailableQueue.awaitReady() } coAnswers { ready.await() }
+            every { backgroundServices.accountManager.authenticatedAccount() } returns null
+
+            stubFragmentDependencies()
+            launchResumedFragment()
+            runCurrent()
+            verify(exactly = 0) { navController.popBackStack(R.id.accountSettingsFragment, inclusive = true) }
+
+            ready.complete(Unit)
+            runCurrent()
+            verify { navController.popBackStack(R.id.accountSettingsFragment, inclusive = true) }
+        }
+
     private fun perDeviceSyncNotice() =
         preferences.getValue(testContext.getString(R.string.pref_key_per_device_sync_notice))
             as PerDeviceSyncNoticePreference
@@ -520,4 +538,25 @@ class AccountSettingsFragmentTest {
 
     private fun AccountSettingsFragment.syncCategory() =
         findPreference<PreferenceCategory>(testContext.getString(R.string.preferences_sync_category))
+
+    private fun stubFragmentDependencies() {
+        val components = testContext.components
+        every { components.backgroundServices.accountManager.syncConnectionState } returns
+            MutableStateFlow(SyncConnectionState.Disconnected)
+        every { components.backgroundServices.syncStore.state } returns SyncState()
+        every { components.appStore.state } returns AppState()
+    }
+
+    private fun launchResumedFragment(): AccountSettingsFragment {
+        activityController = Robolectric.buildActivity(AppCompatActivity::class.java)
+        activityController.get().setTheme(R.style.NormalTheme)
+        val activity = activityController.create().get()
+        val container = FrameLayout(activity).apply { id = View.generateViewId() }
+        activity.setContentView(container)
+        Navigation.setViewNavController(container, navController)
+        val settingsFragment = AccountSettingsFragment().apply { arguments = Bundle() }
+        activity.supportFragmentManager.beginTransaction().add(container.id, settingsFragment).commitNow()
+        activityController.start().resume()
+        return settingsFragment
+    }
 }

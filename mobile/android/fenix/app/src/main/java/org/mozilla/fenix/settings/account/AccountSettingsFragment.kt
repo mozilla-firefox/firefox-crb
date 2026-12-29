@@ -144,15 +144,7 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
             }
 
             override fun onLoggedOut() {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    findNavController().popBackStack(R.id.accountSettingsFragment, inclusive = true)
-
-                    // Remove the device name when we log out.
-                    context?.let {
-                        val deviceNameKey = it.getPreferenceKey(R.string.pref_key_sync_device_name)
-                        preferenceManager.sharedPreferences?.edit { remove(deviceNameKey) }
-                    }
-                }
+                viewLifecycleOwner.lifecycleScope.launch { closeAfterLogout() }
             }
 
             override fun onProfileUpdated(profile: Profile) {
@@ -184,6 +176,7 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         args.preferenceToScrollTo?.let {
             scrollToPreferenceWithHighlight(it)
         }
+        closeIfLoggedOut()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -934,6 +927,29 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
             }
 
         requirePreference<Preference>(R.string.pref_key_sync_now).summary = value
+    }
+
+    /**
+     * Close account settings if the user is logged out. [accountStateObserver] is paused in the background so a logout
+     * can be missed.
+     */
+    private fun closeIfLoggedOut() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            requireComponents.backgroundServices.accountManagerAvailableQueue.awaitReady()
+            if (accountManager.authenticatedAccount() == null) {
+                closeAfterLogout()
+            }
+        }
+    }
+
+    private fun closeAfterLogout() {
+        findNavController().popBackStack(R.id.accountSettingsFragment, inclusive = true)
+
+        // Remove the device name when we log out.
+        context?.let {
+            val deviceNameKey = it.getPreferenceKey(R.string.pref_key_sync_device_name)
+            preferenceManager.sharedPreferences?.edit { remove(deviceNameKey) }
+        }
     }
 
     companion object {
