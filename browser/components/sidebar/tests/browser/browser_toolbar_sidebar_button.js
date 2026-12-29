@@ -279,6 +279,77 @@ add_task(async function test_toolbar_sidebar_badges() {
   await SpecialPowers.popPrefEnv();
 });
 
+add_task(async function test_toolbar_badge_with_two_badged_tools() {
+  await SpecialPowers.pushPrefEnv({
+    set: [[VERTICAL_TABS_PREF, false]],
+  });
+  let envs = 0;
+  try {
+    await SidebarTestUtils.waitForTabstripOrientation(window, "horizontal");
+
+    let toolbarButton = document.getElementById("sidebar-button");
+    let badgeEl = toolbarButton.querySelector(".toolbarbutton-badge");
+
+    EventUtils.synthesizeMouseAtCenter(toolbarButton, {}, window);
+    await SidebarController.waitUntilStable();
+    Assert.ok(!SidebarController.launcherVisible, "The launcher is closed");
+
+    const hasDot = () => badgeEl.classList.contains("feature-callout");
+    const setBadges = async (aichat, history) =>
+      SpecialPowers.pushPrefEnv({
+        set: [
+          ["sidebar.notification.badge.aichat", aichat],
+          ["sidebar.notification.badge.history", history],
+        ],
+      });
+
+    await setBadges(true, false);
+    envs++;
+    SidebarController.handleToolBadges();
+    Assert.ok(hasDot(), "Dot shows after a full refresh");
+    SidebarController.handleToolBadges("history");
+    Assert.ok(
+      hasDot(),
+      "A tool without a badge doesn't clear another tool's toolbar dot"
+    );
+
+    await setBadges(false, true);
+    envs++;
+    SidebarController.handleToolBadges();
+    Assert.ok(hasDot(), "Dot shows for the second tool alone");
+    SidebarController.handleToolBadges("aichat");
+    Assert.ok(hasDot(), "Refreshing the unbadged first tool keeps the dot");
+
+    await setBadges(true, true);
+    envs++;
+    Assert.ok(hasDot(), "Dot shows with both badged");
+    await SpecialPowers.pushPrefEnv({
+      set: [["sidebar.notification.badge.history", false]],
+    });
+    envs++;
+    Assert.ok(hasDot(), "Dot stays while one tool is still badged");
+    await SpecialPowers.pushPrefEnv({
+      set: [["sidebar.notification.badge.aichat", false]],
+    });
+    envs++;
+    Assert.ok(!hasDot(), "Dot clears once no tool is badged");
+  } finally {
+    for (let i = 0; i < envs; i++) {
+      await SpecialPowers.popPrefEnv();
+    }
+    if (!SidebarController.launcherVisible) {
+      EventUtils.synthesizeMouseAtCenter(
+        document.getElementById("sidebar-button"),
+        {},
+        window
+      );
+      await SidebarController.waitUntilStable();
+    }
+    await SpecialPowers.popPrefEnv();
+    await SidebarTestUtils.waitForTabstripOrientation(window, "vertical");
+  }
+});
+
 add_task(async function test_states_for_hide_sidebar_vertical() {
   info(
     `starting test with pref values: verticalTabs: ${Services.prefs.getBoolPref(VERTICAL_TABS_PREF)},
