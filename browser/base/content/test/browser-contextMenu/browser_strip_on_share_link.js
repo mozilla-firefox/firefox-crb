@@ -42,6 +42,7 @@ add_task(async function testPrefDisabled() {
 add_task(async function testQueryParamIsStrippedSelectURL() {
   let validUrl = "https://www.example.com/?stripParam=1234";
   let shortenedUrl = "https://www.example.com/";
+  Services.fog.testResetFOG();
   await testStripOnShare({
     originalURI: validUrl,
     strippedURI: shortenedUrl,
@@ -49,6 +50,8 @@ add_task(async function testQueryParamIsStrippedSelectURL() {
     useTestList: false,
     expectedDisabled: false,
   });
+  // Copy choices are only counted when cleaning is the default
+  assertCopyChoice(0, 0);
 });
 
 // Menu item should be visible, ensuring only parameters on the list are stripped
@@ -280,38 +283,61 @@ add_task(async function testErrorHandlingForNestedLinks() {
   });
 });
 
-// Bug 1877421 - Tests
-
 // When cleaning is the default, the clean item is labeled "Copy Link" and
 // copies the clean url, and "Copy Original Link" copies the url as it is.
 add_task(async function testDefaultCleanCopyWithParamToStrip() {
   let validUrl = "https://www.example.com/?stripParam=1234";
   let shortenedUrl = "https://www.example.com/";
+  Services.fog.testResetFOG();
   await testDefaultCleanCopy({
     originalURI: validUrl,
     copiedURI: shortenedUrl,
     canStrip: true,
     itemToActivate: "#context-stripOnShareLink",
   });
+  assertCopyChoice(1, 0);
   await testDefaultCleanCopy({
     originalURI: validUrl,
     copiedURI: validUrl,
     canStrip: true,
     itemToActivate: "#context-copyOriginalLink",
   });
+  assertCopyChoice(1, 1);
 });
 
 // When cleaning is the default and there is nothing to strip, only the
 // standard "Copy Link" is shown, without "Copy Original Link".
 add_task(async function testDefaultCleanCopyWithNothingToStrip() {
   let validUrl = "https://www.example.com/";
+  Services.fog.testResetFOG();
   await testDefaultCleanCopy({
     originalURI: validUrl,
     copiedURI: validUrl,
     canStrip: false,
     itemToActivate: "#context-copylink",
   });
+  assertCopyChoice(0, 0);
 });
+
+/**
+ * Asserts the link labels of the stripOnShareCopyChoice counter.
+ *
+ * @param {number} expectedStripped - Expected value of link_stripped.
+ * @param {number} expectedOriginal - Expected value of link_original.
+ */
+function assertCopyChoice(expectedStripped, expectedOriginal) {
+  let copyChoice = Glean.contentblocking.stripOnShareCopyChoice;
+  Assert.equal(
+    copyChoice.link_stripped.testGetValue() ?? 0,
+    expectedStripped,
+    `stripOnShareCopyChoice.link_stripped should be ${expectedStripped}`
+  );
+  Assert.equal(
+    copyChoice.link_original.testGetValue() ?? 0,
+    expectedOriginal,
+    `stripOnShareCopyChoice.link_original should be ${expectedOriginal}`
+  );
+}
 
 /**
  * Opens a new tab, opens the context menu and checks the menu item.

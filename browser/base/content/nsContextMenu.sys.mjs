@@ -540,13 +540,13 @@ export class nsContextMenu {
     await this.actor.removeAllTextFragments();
   }
 
-  copyLinkToHighlight(stripSiteTracking = false) {
+  copyLinkToHighlight(stripSiteTracking = false, original = false) {
     if (this.textFragmentURL) {
       if (stripSiteTracking) {
         const uri = this.getLinkURI(this.textFragmentURL);
-        this.copyStrippedLink(uri);
+        this.copyStrippedLink(uri, "highlight");
       } else {
-        this.copyLink(this.textFragmentURL);
+        this.copyLink(this.textFragmentURL, { surface: "highlight", original });
       }
     }
   }
@@ -2512,13 +2512,26 @@ export class nsContextMenu {
     );
   }
 
-  copyLink(url = this.linkURL) {
+  /**
+   * @param {string} [url]
+   * @param {object} [options]
+   * @param {"link"|"highlight"} [options.surface]
+   *   Which menu the copy came from, for telemetry.
+   * @param {boolean} [options.original]
+   *   Whether this is the "Copy Original Link" item.
+   */
+  copyLink(url = this.linkURL, { surface = "link", original = false } = {}) {
     // If we're in a view source tab, remove the view-source: prefix
     let linkURL = url.replace(/^view-source:/, "");
     lazy.clipboard.copyString(
       linkURL,
       this.actor.manager.browsingContext.currentWindowGlobal
     );
+    if (original) {
+      Glean.contentblocking.stripOnShareCopyChoice[`${surface}_original`].add(
+        1
+      );
+    }
   }
 
   previewLink(url = this.linkURL) {
@@ -2532,7 +2545,7 @@ export class nsContextMenu {
    * 'Stripped' means that query parameters for tracking/ link decoration
    * that are known to us will be removed from the URI.
    */
-  copyStrippedLink(uri = this.linkURI) {
+  copyStrippedLink(uri = this.linkURI, surface = "link") {
     if (!uri) {
       return;
     }
@@ -2543,6 +2556,11 @@ export class nsContextMenu {
       strippedLinkURL,
       this.actor.manager.browsingContext.currentWindowGlobal
     );
+    if (lazy.DEFAULT_CLEAN_COPY) {
+      Glean.contentblocking.stripOnShareCopyChoice[`${surface}_stripped`].add(
+        1
+      );
+    }
   }
 
   async addSearchFieldAsEngine() {

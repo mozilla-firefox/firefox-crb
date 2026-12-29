@@ -4614,7 +4614,37 @@ ${
       },
       onShowing: (input, [stripOnShare, copyOriginal]) => {
         this.#updateStripOnShareItem(stripOnShare, copyOriginal);
+        this.#listenForContextMenuCopy();
       },
+    });
+  }
+
+  #contextMenuCopyListened = false;
+
+  /**
+   * Records the stripped copy telemetry for the Copy item of the text context
+   * menu only, so keyboard shortcut and Edit menu copies aren't counted. The
+   * menuitem's command event is redirected to the cmd_copy command element, so
+   * the listener goes there and checks which element the copy came from.
+   */
+  #listenForContextMenuCopy() {
+    if (this.#contextMenuCopyListened) {
+      return;
+    }
+    let copyCommand = document.getElementById("cmd_copy");
+    if (!copyCommand) {
+      return;
+    }
+    this.#contextMenuCopyListened = true;
+    copyCommand.addEventListener("command", event => {
+      if (
+        // only right-click Copy Item
+        event.sourceEvent?.target?.id == "edit-contextmenu-copy" &&
+        window.EditContextMenu.input == this.inputField &&
+        this.#shouldCopyCleanByDefault()
+      ) {
+        Glean.contentblocking.stripOnShareCopyChoice.urlbar_stripped.add(1);
+      }
     });
   }
 
@@ -4651,6 +4681,7 @@ ${
     copyOriginal.id = "copy-original";
 
     copyOriginal.addEventListener("command", () => {
+      Glean.contentblocking.stripOnShareCopyChoice.urlbar_original.add(1);
       lazy.ClipboardHelper.copyString(this._getSelectedValueForClipboard());
     });
 
@@ -4901,6 +4932,7 @@ ${
         [, shareItem, qrCodeItem, stripOnShare, copyOriginal]
       ) => {
         this.#updateStripOnShareItem(stripOnShare, copyOriginal);
+        this.#listenForContextMenuCopy();
         let browser = this.browserWindow?.gBrowser?.selectedBrowser;
         let browserRef = browser ? Cu.getWeakReference(browser) : null;
         shareItem.contextBrowserToShare = browserRef;

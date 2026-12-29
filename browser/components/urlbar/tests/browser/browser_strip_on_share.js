@@ -180,36 +180,38 @@ add_task(async function testGenuineEmptyValuePreserved() {
     expectedDisabled: false,
   });
 });
-
-// Bug 1877421 - Tests
-
 // When cleaning is the default, "Copy" copies the clean url and
 // "Copy Original Link" copies the url as it is.
 add_task(async function testDefaultCleanCopyWithParamToStrip() {
   let originalUrl = "https://www.example.com/?stripParam=1234";
   let shortenedUrl = "https://www.example.com/";
+  Services.fog.testResetFOG();
   await testDefaultCleanCopy({
     validUrl: originalUrl,
     copiedUrl: shortenedUrl,
     expectedCopyOriginal: true,
   });
+  assertCopyChoice(1, 0);
   await testDefaultCleanCopy({
     validUrl: originalUrl,
     copiedUrl: originalUrl,
     expectedCopyOriginal: true,
     useCopyOriginal: true,
   });
+  assertCopyChoice(1, 1);
 });
 
 // When cleaning is the default and there is nothing to strip, only "Copy"
 // is shown, without "Copy Original Link".
 add_task(async function testDefaultCleanCopyWithNothingToStrip() {
   let originalUrl = "https://www.example.com/";
+  Services.fog.testResetFOG();
   await testDefaultCleanCopy({
     validUrl: originalUrl,
     copiedUrl: originalUrl,
     expectedCopyOriginal: false,
   });
+  assertCopyChoice(0, 0);
 });
 
 /**
@@ -371,4 +373,26 @@ async function testDefaultCleanCopy({
   });
 
   await SpecialPowers.popPrefEnv();
+}
+
+/**
+ * Asserts the urlbar labels of the stripOnShareCopyChoice counter.
+ *
+ * @param {number} expectedStripped
+ *   Expected value of the urlbar_stripped label.
+ * @param {number} expectedOriginal
+ *   Expected value of the urlbar_original label.
+ */
+function assertCopyChoice(expectedStripped, expectedOriginal) {
+  let copyChoice = Glean.contentblocking.stripOnShareCopyChoice;
+  Assert.equal(
+    copyChoice.urlbar_stripped.testGetValue() ?? 0,
+    expectedStripped,
+    `stripOnShareCopyChoice.urlbar_stripped should be ${expectedStripped}`
+  );
+  Assert.equal(
+    copyChoice.urlbar_original.testGetValue() ?? 0,
+    expectedOriginal,
+    `stripOnShareCopyChoice.urlbar_original should be ${expectedOriginal}`
+  );
 }
