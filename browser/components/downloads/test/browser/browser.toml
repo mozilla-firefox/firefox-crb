@@ -68,6 +68,9 @@ support-files = [
 
 ["browser_downloads_panel_dontshow.js"]
 
+["browser_downloads_panel_file_extension.js"]
+support-files = ["downloads-extension.sjs"]
+
 ["browser_downloads_panel_focus.js"]
 
 ["browser_downloads_panel_height.js"]
