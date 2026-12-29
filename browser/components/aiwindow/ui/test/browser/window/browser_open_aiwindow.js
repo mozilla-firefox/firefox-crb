@@ -241,6 +241,50 @@ describe("Opening Smart and Classic Windows", () => {
         win.document.getElementById("appMenu-chats-history-button")
       );
     });
+
+    it("opens a Classic Window from the app menu's Classic Window item", async () => {
+      closeMenu = await openHamburgerMenu(win);
+      const newWindowPromise = BrowserTestUtils.waitForNewWindow();
+
+      win.document.getElementById("appMenu-new-classic-window-button").click();
+      const newWin = closeAfterTest(await newWindowPromise);
+
+      Assert.ok(
+        !AIWindowTestUtils.isAIWindow(newWin),
+        "The Classic Window item opens a Classic Window"
+      );
+      Assert.ok(
+        AIWindowTestUtils.isAIWindow(win),
+        "The window it was opened from stays a Smart Window"
+      );
+    });
+
+    it("opens a private window without the window switcher from the app menu", async () => {
+      closeMenu = await openHamburgerMenu(win);
+      const newWindowPromise = BrowserTestUtils.waitForNewWindow();
+
+      win.document.getElementById("appMenu-new-private-window-button2").click();
+      const newWin = closeAfterTest(await newWindowPromise);
+
+      Assert.ok(
+        PrivateBrowsingUtils.isWindowPrivate(newWin),
+        "The private window item opens a private window"
+      );
+      Assert.ok(
+        !AIWindowTestUtils.isAIWindow(newWin),
+        "The private window is not a Smart Window"
+      );
+      Assert.ok(
+        !newWin.document.getElementById("ai-window-toggle"),
+        "The private window has no window switcher"
+      );
+      Assert.ok(
+        BrowserTestUtils.isVisible(
+          win.document.getElementById("ai-window-toggle")
+        ),
+        "The Smart Window it was opened from still shows its window switcher"
+      );
+    });
   });
 });
 
