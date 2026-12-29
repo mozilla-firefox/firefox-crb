@@ -5,12 +5,12 @@
 # tree. An additional intellectual property rights grant can be found
 # in the file PATENTS.  All contributing project authors may
 # be found in the AUTHORS file in the root of the source tree.
-import("//chromium/build/config/arm.gni")
-import("//chromium/build/config/features.gni")
-import("//chromium/build/config/mips.gni")
-import("//chromium/build/config/ozone.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
-import("//chromium/build/config/sysroot.gni")
+import("//build/config/arm.gni")
+import("//build/config/features.gni")
+import("//build/config/mips.gni")
+import("//build/config/ozone.gni")
+import("//build/config/sanitizers/sanitizers.gni")
+import("//build/config/sysroot.gni")
 import("//build_overrides/build.gni")
 
 if (!build_with_chromium && is_component_build) {
@@ -28,7 +28,7 @@ if (!build_with_chromium && is_component_build) {
 }
 
 if (is_ios) {
-  import("//chromium/build/config/ios/rules.gni")
+  import("//build/config/ios/rules.gni")
 }
 
 if (is_android) {
@@ -36,16 +36,16 @@ if (is_android) {
 }
 
 if (is_mac) {
-  import("//chromium/build/config/mac/rules.gni")
+  import("//build/config/mac/rules.gni")
 }
 
 if (is_android) {
-  import("//chromium/build/config/android/config.gni")
-  import("//chromium/build/config/android/rules.gni")
+  import("//build/config/android/config.gni")
+  import("//build/config/android/rules.gni")
 }
 
 if (is_fuchsia) {
-  import("//chromium/build/config/fuchsia/config.gni")
+  import("//build/config/fuchsia/config.gni")
 }
 
 if (build_with_chromium) {
@@ -389,8 +389,8 @@ rtc_common_configs = [ webrtc_root + ":common_config" ]
 
 if (is_mac || is_ios) {
   if (filter_include(default_compiler_configs,
-                     [ "//chromium/build/config/compiler:enable_arc" ]) == []) {
-    rtc_common_configs += [ "//chromium/build/config/compiler:enable_arc" ]
+                     [ "//build/config/compiler:enable_arc" ]) == []) {
+    rtc_common_configs += [ "//build/config/compiler:enable_arc" ]
   }
 }
 
@@ -413,7 +413,7 @@ rtc_common_inherited_config = webrtc_root + ":common_inherited_config"
 # Common configs to remove or add in all rtc targets.
 rtc_remove_configs = []
 if (!build_with_chromium && is_clang) {
-  rtc_remove_configs += [ "//chromium/build/config/clang:find_bad_constructs" ]
+  rtc_remove_configs += [ "//build/config/clang:find_bad_constructs" ]
 }
 rtc_add_configs = rtc_common_configs
 rtc_prod_configs = [ webrtc_root + ":rtc_prod_config" ]
@@ -573,7 +573,7 @@ template("_rtc_test") {
       min_sdk_version = 23
       target_sdk_version = 24
       deps += [
-        "//chromium/build/android/gtest_apk:native_test_instrumentation_test_runner_java",
+        "//build/android/gtest_apk:native_test_instrumentation_test_runner_java",
         webrtc_root + "sdk/android:native_test_jni_onload",
         webrtc_root + "sdk/android:base_java",
         webrtc_root + "sdk/android:native_unittests_java",
@@ -1055,20 +1055,10 @@ template("rtc_library") {
       modified_deps = []
       foreach (dep, deps) {
         newdep = string_replace(dep, "//third_party/", "//libwebrtc/third_party/")
-        newdep = string_replace(newdep, "//build", "//chromium/build")
         modified_deps += [ newdep ]
       }
       deps = []
       deps = modified_deps
-    }
-    if (build_with_mozilla && defined(data_deps)) {
-      modified_deps = []
-      foreach (dep, data_deps) {
-        newdep = string_replace(dep, "//build/", "//chromium/build/")
-        modified_deps += [ newdep ]
-      }
-      data_deps = []
-      data_deps = modified_deps
     }
   }
 }
@@ -1107,7 +1097,7 @@ template("rtc_executable") {
     if (is_win) {
       deps += [
         # Give executables the default manifest on Windows (a no-op elsewhere).
-        "//chromium/build/win:default_exe_manifest",
+        "//build/win:default_exe_manifest",
       ]
     }
 
