@@ -7213,6 +7213,21 @@ export const FeatureManifest: {
             };
         };
     };
+    smartWindowOnDeviceMemories: {
+        description: string;
+        owner: string;
+        hasExposure: boolean;
+        variables: {
+            enabled: {
+                type: string;
+                description: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+            };
+        };
+    };
     autoTabGrouping: {
         description: string;
         owner: string;
