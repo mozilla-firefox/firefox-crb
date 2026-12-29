@@ -118,6 +118,7 @@ okhttp = "5.5.1"
 okio = "3.18.2"
 sentry = "8.69.1"
 zxing = "3.6.0"
+runtime = "1.13.1"
 
 [libraries]
 # AGP
@@ -318,6 +319,7 @@ okhttp-urlconnection = { module = "com.squareup.okhttp3:okhttp-urlconnection", v
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 sentry = { module = "io.sentry:sentry-android-core", version.ref = "sentry" }
 zxing = { module = "com.google.zxing:core", version.ref = "zxing" }
+androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime", version.ref = "runtime" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "android-gradle-plugin" }
