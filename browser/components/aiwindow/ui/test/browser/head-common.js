@@ -703,9 +703,26 @@ function useSharedAIWindow({ engine, blankTab = false } = {}) {
 
   afterEach(async () => {
     await closeOpenPopups(context.win);
+    context.win.gNotificationBox.removeAllNotifications(true);
   });
 
   return context;
+}
+
+/**
+ * Clicks an infobar's button once the infobar accepts clicks.
+ *
+ * @param {Element} notification
+ * @param {string} l10nId - The button's Fluent ID.
+ */
+async function clickNotificationButton(notification, l10nId) {
+  await TestUtils.waitForCondition(
+    () => !notification._clickjackingDelayActive,
+    "Wait for the infobar buttons to accept clicks"
+  );
+  notification.buttonContainer
+    .querySelector(`moz-button[data-l10n-id="${l10nId}"]`)
+    .click();
 }
 
 /**
