@@ -30,14 +30,14 @@ describe("Smartbar CTA dropdown", () => {
       "[data-l10n-id='aiwindow-fullpage-more']"
     );
     await waitForVisible(moreButton, "The chat header's more button");
-    const headerShown = BrowserTestUtils.waitForEvent(headerPanel, "shown");
-    EventUtils.synthesizeMouseAtCenter(moreButton, {}, browser.contentWindow);
-    await headerShown;
+    await openPanelList(headerPanel, () =>
+      EventUtils.synthesizeMouseAtCenter(moreButton, {}, browser.contentWindow)
+    );
     Assert.ok(headerPanel.open, "The chat header panel should be open");
-    const ctaShown = BrowserTestUtils.waitForEvent(ctaPanel, "shown");
 
-    EventUtils.synthesizeMouseAtCenter(chevron, {}, browser.contentWindow);
-    await ctaShown;
+    await openPanelList(ctaPanel, () =>
+      EventUtils.synthesizeMouseAtCenter(chevron, {}, browser.contentWindow)
+    );
 
     Assert.ok(
       !headerPanel.open,
@@ -102,8 +102,9 @@ async function getSmartbarCta(aiWindow) {
     () => inputCta.shadowRoot?.querySelector("moz-button"),
     "Wait for the CTA button"
   );
-  const chevron = await TestUtils.waitForCondition(
-    () => mozButton.shadowRoot?.querySelector("#chevron-button"),
+  const chevron = await waitForChange(
+    mozButton.shadowRoot,
+    () => mozButton.shadowRoot.querySelector("#chevron-button"),
     "Wait for the CTA split button chevron"
   );
   await waitForVisible(chevron, "The CTA split button chevron");

@@ -552,11 +552,12 @@ async function respondWithCloseTabsCall(mockEngineManager, callId, text) {
 }
 
 /**
- * Waits for an element in the chat that a full-page ai-window shows.
+ * Waits for an element in the chat, such as a card that shows once the turn is
+ * saved, which can take over 5 seconds on a worker with a slow disk.
  *
- * @param {MozBrowser} browser - The browser hosting the ai-window
- * @param {string} selector - Selector in the ai-chat-content shadow root
- * @returns {Promise<boolean>} True once the element exists
+ * @param {MozBrowser} browser - A Smart Window tab's browser, or its sidebar's.
+ * @param {string} selector - Selector in the ai-chat-content shadow root.
+ * @returns {Promise<boolean>} True once the element exists.
  */
 async function waitForChatElement(browser, selector) {
   const aichatBrowser = await getAichatBrowser(browser);
@@ -566,7 +567,9 @@ async function waitForChatElement(browser, selector) {
         content.document
           .querySelector("ai-chat-content")
           ?.shadowRoot?.querySelector(sel),
-      `Wait for ${sel}`
+      `Wait for ${sel}`,
+      100,
+      300
     );
     return true;
   });
@@ -602,7 +605,9 @@ async function readConfirmationCard(browser) {
         content.document
           .querySelector("ai-chat-content")
           ?.shadowRoot?.querySelector("ai-website-confirmation"),
-      "Waiting for confirmation UI to appear"
+      "Waiting for confirmation UI to appear",
+      100,
+      300
     );
     await card.updateComplete;
     return {

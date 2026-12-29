@@ -314,12 +314,16 @@ describe("assistant response announcer", () => {
     });
 
     await SpecialPowers.spawn(aichatBrowser, [], async () => {
+      // The reply is complete once its chat is saved, which takes over 5
+      // seconds on a slow disk.
       await ContentTaskUtils.waitForCondition(
         () =>
           content.wrappedJSObject.announcements.includes(
             "Final answer Second paragraph"
           ),
-        "completed assistant response should be announced"
+        "completed assistant response should be announced",
+        100,
+        300
       );
     });
   });

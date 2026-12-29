@@ -183,23 +183,9 @@ describe("jump-to-bottom button in the sidebar chat", () => {
         purpose: "chat",
         response: `Response ${i}. `.repeat(20),
       });
-      await SpecialPowers.spawn(aichatBrowser, [i], async turn => {
-        await ContentTaskUtils.waitForCondition(() => {
-          const messages =
-            content.document
-              .querySelector("ai-chat-content")
-              ?.shadowRoot?.querySelectorAll("ai-chat-message") ?? [];
-          return (
-            [...messages].filter(
-              el =>
-                el.wrappedJSObject.role === "assistant" &&
-                el.shadowRoot?.querySelector(
-                  ".message-assistant, .message-user"
-                )
-            ).length ===
-            turn + 1
-          );
-        }, `Assistant reply ${turn} should render`);
+      await waitForChatMessage(sidebarBrowser, {
+        count: i + 1,
+        role: "assistant",
       });
     }
     const conv1Id = await getConversationId(sidebarBrowser);

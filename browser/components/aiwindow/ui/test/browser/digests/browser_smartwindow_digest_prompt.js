@@ -516,7 +516,7 @@ describe("smartwindow-digest-prompt", () => {
     it("should disable the digest", async () => {
       await clickDismissButton(tab, digestEl);
 
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         async () =>
           (await DigestManager.getDigestById(digest.id)).status ===
           DIGEST_STATUS.DISABLED,
@@ -604,7 +604,7 @@ describe("smartwindow-digest-prompt", () => {
       await chooseMenuItem(tab, digestEl, "dismiss");
       await dismissed;
 
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         async () =>
           (await DigestManager.getDigestById(digest.id)).status ===
           DIGEST_STATUS.DISABLED,

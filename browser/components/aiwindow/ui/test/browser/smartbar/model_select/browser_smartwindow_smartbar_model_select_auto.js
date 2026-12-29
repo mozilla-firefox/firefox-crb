@@ -174,10 +174,7 @@ describe("Auto in the Smartbar model select", () => {
         await typeInSmartbar(browser, "First message");
         await submitSmartbar(browser);
         await mock.engine.respondTo({ purpose: "chat", response: "Hi." });
-        await TestUtils.waitForCondition(
-          () => Glean.smartWindow.modelResponse.testGetValue()?.length,
-          "Wait for the first turn to complete"
-        );
+        await waitForModelResponses(1);
         loadSystemPrompt.resetHistory();
 
         await switchSmartbarModel(browser, "4");

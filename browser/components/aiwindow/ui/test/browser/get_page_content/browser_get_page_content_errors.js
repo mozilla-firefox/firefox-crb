@@ -44,16 +44,9 @@ describe("Get Page Content errors", () => {
       },
     });
 
-    const toolMessage = await TestUtils.waitForCondition(
-      () =>
-        conversation.messages.find(
-          message =>
-            message.role === MESSAGE_ROLE.TOOL &&
-            message.content?.name === GetPageContentTool.name &&
-            !message.content.body?.pending
-        ),
-      "The missing Smart Page result reaches the conversation"
-    );
+    const toolMessage = await waitForToolResult(conversation, {
+      toolName: GetPageContentTool.name,
+    });
 
     Assert.deepEqual(
       toolMessage.content.body,
@@ -81,16 +74,9 @@ describe("Get Page Content errors", () => {
       },
     });
 
-    const toolMessage = await TestUtils.waitForCondition(
-      () =>
-        conversation.messages.find(
-          message =>
-            message.role === MESSAGE_ROLE.TOOL &&
-            message.content?.name === GetPageContentTool.name &&
-            !message.content.body?.pending
-        ),
-      "The blocked URL result reaches the conversation"
-    );
+    const toolMessage = await waitForToolResult(conversation, {
+      toolName: GetPageContentTool.name,
+    });
 
     Assert.deepEqual(
       toolMessage.content.body,

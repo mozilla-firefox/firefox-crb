@@ -93,45 +93,33 @@ describe("action log when the search limit is reached", () => {
  * @returns {Promise<Array<{labelCount: number, stepIds: string[]}>>}
  */
 async function getActionLogs(browser, reply) {
-  return SpecialPowers.spawn(
-    await getAichatBrowser(browser),
-    [reply],
-    async expectedReply => {
-      const shadowRoot = await ContentTaskUtils.waitForCondition(
-        () => content.document.querySelector("ai-chat-content")?.shadowRoot,
-        "The chat content is defined"
-      );
-      await ContentTaskUtils.waitForCondition(
-        () =>
-          Array.from(shadowRoot.querySelectorAll("ai-chat-message")).some(
-            el => el.wrappedJSObject.message === expectedReply
-          ),
-        "The reply is rendered"
-      );
-      const logs = Array.from(shadowRoot.querySelectorAll("ai-action-result"));
-      await ContentTaskUtils.waitForCondition(
-        () => logs.every(log => !log.hasAttribute("shimmering")),
-        "The action logs are complete"
-      );
+  await waitForChatMessage(browser, { text: reply });
+  return SpecialPowers.spawn(await getAichatBrowser(browser), [], async () => {
+    const shadowRoot = await ContentTaskUtils.waitForCondition(
+      () => content.document.querySelector("ai-chat-content")?.shadowRoot,
+      "The chat content is defined"
+    );
+    const logs = Array.from(shadowRoot.querySelectorAll("ai-action-result"));
+    await ContentTaskUtils.waitForCondition(
+      () => logs.every(log => !log.hasAttribute("shimmering")),
+      "The action logs are complete"
+    );
 
-      const result = [];
-      for (const log of logs) {
-        log.shadowRoot.querySelector(".action-result-header").click();
-        await ContentTaskUtils.waitForCondition(() =>
-          log.shadowRoot?.querySelector(".action-result-expanded")
-        );
-        const label = log.shadowRoot.querySelector(".action-result-label");
-        result.push({
-          labelCount: JSON.parse(label.getAttribute("data-l10n-args")).count,
-          stepIds: Array.from(
-            log.shadowRoot.querySelectorAll(
-              ".action-result-expanded-row-label"
-            ),
-            el => el.getAttribute("data-l10n-id")
-          ),
-        });
-      }
-      return result;
+    const result = [];
+    for (const log of logs) {
+      log.shadowRoot.querySelector(".action-result-header").click();
+      await ContentTaskUtils.waitForCondition(() =>
+        log.shadowRoot?.querySelector(".action-result-expanded")
+      );
+      const label = log.shadowRoot.querySelector(".action-result-label");
+      result.push({
+        labelCount: JSON.parse(label.getAttribute("data-l10n-args")).count,
+        stepIds: Array.from(
+          log.shadowRoot.querySelectorAll(".action-result-expanded-row-label"),
+          el => el.getAttribute("data-l10n-id")
+        ),
+      });
     }
-  );
+    return result;
+  });
 }

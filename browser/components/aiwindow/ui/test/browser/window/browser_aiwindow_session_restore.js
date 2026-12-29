@@ -147,7 +147,7 @@ describe("AI Window session restore", () => {
 
       // Wait for fetchWithHistory to be called and for the conversation to be
       // persisted before toggling, so findConversationById can find it.
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => Chat.fetchWithHistory.called,
         "fetchWithHistory should be called after submit"
       );

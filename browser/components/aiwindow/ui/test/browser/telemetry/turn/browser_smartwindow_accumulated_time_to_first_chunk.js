@@ -81,7 +81,7 @@ describe("Smart Window accumulated time to first chunk", () => {
     );
 
     info("The final reply streams text before the request finishes");
-    const idle = waitForSmartbarIdle(page.browser);
+    const idle = waitForChatTurn(page.browser);
     const firstText = BrowserTestUtils.waitForContentEvent(
       chatBrowser,
       "aiChatContentActor:message",
@@ -163,7 +163,7 @@ describe("Smart Window accumulated time to first chunk", () => {
     const request = await page.engine.captureRequest({ purpose: "chat" });
 
     info("The model responds with text only");
-    const idle = waitForSmartbarIdle(page.browser);
+    const idle = waitForChatTurn(page.browser);
     request.respond([
       "I checked your open tabs.",
       { text: "", finishReason: "stop", usage: { completion_tokens: 0 } },
@@ -199,7 +199,7 @@ describe("Smart Window accumulated time to first chunk", () => {
       toolParams: {},
     });
     const followUp = await page.engine.captureRequest({ purpose: "chat" });
-    const firstIdle = waitForSmartbarIdle(page.browser);
+    const firstIdle = waitForChatTurn(page.browser);
     now = firstTurnReplyAt;
     followUp.respond("I checked your open tabs.");
     await firstIdle;
@@ -209,7 +209,7 @@ describe("Smart Window accumulated time to first chunk", () => {
     await typeInSmartbar(page.browser, "Thanks, that's all");
     await submitSmartbar(page.browser);
     const secondRequest = await page.engine.captureRequest({ purpose: "chat" });
-    const secondIdle = waitForSmartbarIdle(page.browser);
+    const secondIdle = waitForChatTurn(page.browser);
     now = secondTurnReplyAt;
     secondRequest.respond({
       text: "You're welcome.",
@@ -267,7 +267,7 @@ describe("Smart Window accumulated time to first chunk", () => {
     const followUp = await page.engine.captureRequest({ purpose: "chat" });
 
     info("The follow-up response ends without output");
-    const idle = waitForSmartbarIdle(page.browser);
+    const idle = waitForChatTurn(page.browser);
     followUp.respond([{ text: "", finishReason: "stop" }]);
     await idle;
 

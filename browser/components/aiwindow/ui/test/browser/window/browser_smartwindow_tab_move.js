@@ -219,7 +219,9 @@ describe("Moving a Smart Window page to another window", () => {
         conversationId,
         "Tab should have a conversation ID after submitting"
       );
-      await waitForSavedUserMessage(conversationId, "hello");
+      await waitForSavedChat(conversationId, ({ messages }) =>
+        messages.some(m => m.content?.body === "hello")
+      );
       const classicWin = closeAfterTest(
         await BrowserTestUtils.openNewBrowserWindow({ aiWindow: false })
       );
@@ -317,17 +319,4 @@ async function assertSmartBarVisibility(tab) {
       return smartbar && !smartbar.hidden;
     }, "Smartbar should be visible");
   });
-}
-
-/**
- * Waits for the chat store to save a conversation with a user message.
- *
- * @param {string} conversationId
- * @param {string} body - The message text
- */
-async function waitForSavedUserMessage(conversationId, body) {
-  await TestUtils.waitForCondition(async () => {
-    const saved = await AIWindow.chatStore.findConversationById(conversationId);
-    return saved?.messages.some(m => m.content?.body === body);
-  }, "Wait for the conversation to be saved");
 }

@@ -340,7 +340,7 @@ describe("Smartbar model select", () => {
         "MLPA endpoint should receive the preset request"
       );
       presetRequest.respond("Preset reply");
-      await waitForSmartbarIdle(browser);
+      await waitForChatTurn(browser);
 
       // Test switch to custom model
       await switchSmartbarModel(browser, "0");

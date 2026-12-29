@@ -177,11 +177,9 @@ describe("Reopening a sidebar chat from the history menu", () => {
     await submitSmartbar(sidebarBrowser);
     await mock.engine.respondTo({ purpose: "chat", response: "Hello" });
     const convId = getChatConversation(sidebarBrowser).id;
-    let saved;
-    await TestUtils.waitForCondition(async () => {
-      saved = await ChatStore.findConversationById(convId);
-      return saved?.messages.some(m => m.role == MESSAGE_ROLE.USER);
-    }, "The chat should be saved with its user message");
+    const saved = await waitForSavedChat(convId, ({ messages }) =>
+      messages.some(m => m.role == MESSAGE_ROLE.USER)
+    );
     Assert.equal(
       saved.getMostRecentPageVisited()?.href,
       pageUrl,
@@ -224,26 +222,10 @@ describe("Reopening a sidebar chat from the history menu", () => {
       convId,
       "The reopened chat should be shown in the sidebar"
     );
-    const reopenedChat = await getAichatBrowser(reopenedSidebar);
-    await SpecialPowers.spawn(
-      reopenedChat,
-      ["What is this page about?"],
-      async prompt => {
-        await ContentTaskUtils.waitForCondition(
-          () =>
-            Array.from(
-              content.document
-                .querySelector("ai-chat-content")
-                ?.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
-            ).some(
-              el =>
-                el.wrappedJSObject.role == "user" &&
-                el.wrappedJSObject.message == prompt
-            ),
-          "The reopened chat's prompt should be rendered in the sidebar"
-        );
-      }
-    );
+    await waitForChatMessage(reopenedSidebar, {
+      role: "user",
+      text: "What is this page about?",
+    });
   });
 });
 
@@ -317,10 +299,8 @@ async function getHistoryMenuRoot(aiWindow) {
  * @param {string} panelId - ID of the panel
  * @returns {Promise<Element>} The shown panel
  */
-async function openMenu(menuRoot, buttonSelector, panelId) {
-  const panel = menuRoot.querySelector(`#${panelId}`);
-  const shown = BrowserTestUtils.waitForEvent(panel, "shown");
-  menuRoot.querySelector(buttonSelector).click();
-  await shown;
-  return panel;
+function openMenu(menuRoot, buttonSelector, panelId) {
+  return openPanelList(menuRoot.querySelector(`#${panelId}`), () =>
+    menuRoot.querySelector(buttonSelector).click()
+  );
 }

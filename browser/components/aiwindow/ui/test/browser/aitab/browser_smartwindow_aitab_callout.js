@@ -104,7 +104,7 @@ describe("AI Tab feature callout", () => {
       const previousConversation = getSidebarConversation();
       await openAIWindowSidebar(win, "https://example.com/");
       await waitForSidebarOpen(win);
-      const conversationBefore = await TestUtils.waitForCondition(() => {
+      const conversationBefore = await waitForBackgroundWork(() => {
         const conversation = getSidebarConversation();
         return conversation !== previousConversation && conversation;
       }, "The sidebar chat is loaded");
@@ -235,7 +235,7 @@ async function clickPrimaryAndGetUserMessage(previousConversation) {
   await waitForCallout(false, "The primary button dismisses the callout");
   await waitForSidebarReady(win);
   let conversation;
-  await TestUtils.waitForCondition(() => {
+  await waitForBackgroundWork(() => {
     conversation = getSidebarConversation();
     return (
       conversation !== previousConversation &&

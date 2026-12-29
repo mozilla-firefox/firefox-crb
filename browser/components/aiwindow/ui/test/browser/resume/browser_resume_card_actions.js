@@ -168,7 +168,7 @@ describe("Resume card actions", () => {
         // visited 2 minutes before the stub ran.
         { lastVisitAge: 2 * 60_000, since }
       );
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => fetchWithHistory.calledOnce,
         "Should generate a response for the resume-activity conversation"
       );
@@ -212,7 +212,7 @@ describe("Resume card actions", () => {
         "chat-conversation:message-update",
         assistantMessage
       );
-      const [prompt] = await TestUtils.waitForCondition(
+      const [prompt] = await waitForBackgroundWork(
         () => Glean.smartWindow.browserActionPrompt.testGetValue(),
         "Wait for the confirmation card's prompt event"
       );
@@ -241,7 +241,7 @@ describe("Resume card actions", () => {
       it("injects real-time context into the user message", async () => {
         clickResumeCard(resume.resumeCard);
 
-        await TestUtils.waitForCondition(
+        await waitForBackgroundWork(
           () => fetchWithHistory.calledOnce,
           "Should generate a response for the resume-activity conversation"
         );
@@ -350,7 +350,7 @@ describe("Resume card actions", () => {
         modelsAtPromptLoad.length = 0;
         clickResumeCard(resumeCard);
 
-        await TestUtils.waitForCondition(
+        await waitForBackgroundWork(
           () => fetchWithHistory.calledOnce,
           "Should generate a response for the resume-activity conversation"
         );

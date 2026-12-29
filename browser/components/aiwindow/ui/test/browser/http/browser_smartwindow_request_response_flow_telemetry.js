@@ -19,18 +19,12 @@ describe("SmartWindowRequestResponseTelemetry", () => {
         // -- Turn 1 --
         await typeInSmartbar(browser, "first message");
         await submitSmartbar(browser);
-        await TestUtils.waitForCondition(
-          () => Glean.smartWindow.modelResponse.testGetValue()?.length >= 1,
-          "Wait for turn 1 model_response"
-        );
+        await waitForModelResponses(1);
 
         // -- Turn 2 --
         await typeInSmartbar(browser, "second message");
         await submitSmartbar(browser);
-        await TestUtils.waitForCondition(
-          () => Glean.smartWindow.modelResponse.testGetValue()?.length >= 2,
-          "Wait for turn 2 model_response"
-        );
+        await waitForModelResponses(2);
 
         // -- Verify chat_submit events --
         const chatSubmits = Glean.smartWindow.chatSubmit.testGetValue();

@@ -107,7 +107,7 @@ async function runTurnAndCollectModels(browser, engineManager, tabModelChoice) {
     })
   );
   const events = [...CHOICE_EVENTS, ...REQUEST_EVENTS];
-  await TestUtils.waitForCondition(
+  await waitForBackgroundWork(
     () => events.every(name => Glean.smartWindow[name].testGetValue()?.length),
     "Wait for every event to be recorded"
   );

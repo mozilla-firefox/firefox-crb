@@ -21,10 +21,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
 
     await typeInSmartbar(browser, "trigger fxa error");
     await submitSmartbar(browser);
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length > 0,
-      "Wait for model_response event with FxA error"
-    );
+    await waitForModelResponses(1);
 
     const events = Glean.smartWindow.modelResponse.testGetValue();
     Assert.equal(events.length, 1, "One model_response event was recorded");
@@ -57,10 +54,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
 
     await typeInSmartbar(browser, "trigger connection failure");
     await submitSmartbar(browser);
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length > 0,
-      "Wait for model_response event with connectionFailure"
-    );
+    await waitForModelResponses(1);
 
     const events = Glean.smartWindow.modelResponse.testGetValue();
     Assert.equal(events.length, 1, "One model_response event was recorded");
@@ -93,10 +87,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
 
     await typeInSmartbar(browser, "trigger offline error");
     await submitSmartbar(browser);
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length > 0,
-      "Wait for model_response event with offline"
-    );
+    await waitForModelResponses(1);
 
     const events = Glean.smartWindow.modelResponse.testGetValue();
     Assert.equal(events.length, 1, "One model_response event was recorded");
@@ -130,10 +121,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
 
     await typeInSmartbar(browser, "trigger 406");
     await submitSmartbar(browser);
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length > 0,
-      "Wait for model_response event with 406 error"
-    );
+    await waitForModelResponses(1);
 
     const events = Glean.smartWindow.modelResponse.testGetValue();
     Assert.equal(events.length, 1, "One model_response event was recorded");

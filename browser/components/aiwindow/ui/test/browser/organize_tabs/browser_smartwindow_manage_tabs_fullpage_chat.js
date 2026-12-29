@@ -272,7 +272,7 @@ describe("manage_tabs from a full-page chat", () => {
     const reply = "Reply from mock.";
     followUp.respond(reply);
 
-    await waitForReply(browser, reply);
+    await waitForChatMessage(browser, { role: "assistant", text: reply });
   });
 
   it("ends the turn without a follow-up while a card is shown", async () => {
@@ -381,7 +381,7 @@ describe("manage_tabs from a full-page chat", () => {
     const reply = "Reply from mock.";
     followUp.respond(reply);
 
-    await waitForReply(browser, reply);
+    await waitForChatMessage(browser, { role: "assistant", text: reply });
     Assert.ok(
       page.win.gBrowser.tabs.includes(chatTab) && !chatTab.closing,
       "The chat tab stays open"
@@ -568,32 +568,6 @@ async function captureFollowUpRequest(mockEngineManager, browser) {
       throw new Error("Generation ended without a follow-up request");
     }),
   ]);
-}
-
-/**
- * Waits for an assistant reply to render in the chat.
- *
- * @param {MozBrowser} browser - The chat tab's browser
- * @param {string} reply
- */
-async function waitForReply(browser, reply) {
-  const aichatBrowser = await getAichatBrowser(browser);
-  await SpecialPowers.spawn(aichatBrowser, [reply], async text => {
-    await ContentTaskUtils.waitForCondition(
-      () =>
-        Array.from(
-          content.document
-            .querySelector("ai-chat-content")
-            ?.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
-        ).some(
-          el =>
-            el.wrappedJSObject.role === "assistant" &&
-            el.wrappedJSObject.message === text &&
-            el.shadowRoot?.querySelector(".message-assistant, .message-user")
-        ),
-      "The reply is shown in the chat"
-    );
-  });
 }
 
 /**

@@ -82,16 +82,7 @@ describe("chat tool broker", () => {
       toolParams: { prompt: "A page about cats" },
     });
 
-    const toolMessage = await TestUtils.waitForCondition(
-      () =>
-        conversation.messages.find(
-          message =>
-            message.role === MESSAGE_ROLE.TOOL &&
-            message.content.tool_call_id === callId &&
-            !message.content.body?.pending
-        ),
-      "The generate_page call gets a result"
-    );
+    const toolMessage = await waitForToolResult(conversation, { callId });
     Assert.stringContains(
       toolMessage.content.body.error,
       `No such tool: ${GeneratePageTool.name}`,
@@ -109,7 +100,7 @@ describe("chat tool broker", () => {
     const answer = "I can't make pages right now.";
     respond(answer);
 
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () =>
         conversation.messages.some(
           message =>

@@ -21,10 +21,7 @@ describe("First-turn outcome telemetry", () => {
 
     page.engine.engines.get("chat").rejectAllRequests();
 
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length === 1,
-      "The failed response is reported"
-    );
+    await waitForModelResponses(1);
     Assert.equal(
       Glean.smartWindow.timeToTurnComplete.testGetValue(),
       undefined,
@@ -39,10 +36,7 @@ describe("First-turn outcome telemetry", () => {
     aiWindow.handleFooterAction({ action: "retry-after-error" });
     await page.engine.respondTo({ purpose: "chat", response: "Recovered." });
 
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length === 2,
-      "The retry succeeds"
-    );
+    await waitForModelResponses(2);
     Assert.equal(
       Glean.smartWindow.modelResponse.testGetValue()[1].extra.error,
       "",
@@ -73,10 +67,7 @@ describe("First-turn outcome telemetry", () => {
     Assert.ok(!aiWindow.isGenerating, "The stop action ends generation");
 
     pending.respond("A late reply.");
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length === 1,
-      "The cancelled request settles"
-    );
+    await waitForModelResponses(1);
 
     Assert.equal(
       Glean.smartWindow.timeToTurnComplete.testGetValue(),

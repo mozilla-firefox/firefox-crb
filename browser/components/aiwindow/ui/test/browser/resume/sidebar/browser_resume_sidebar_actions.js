@@ -18,7 +18,7 @@ describe("resuming a journey from the sidebar", () => {
     });
 
     const aiWindow = getSidebarAIWindow(win);
-    const { toolUIData } = await TestUtils.waitForCondition(
+    const { toolUIData } = await waitForBackgroundWork(
       () => aiWindow.conversation.messages.find(message => message.toolUIData),
       "The journey resumes with its tabs card"
     );
@@ -115,7 +115,9 @@ describe("resuming a journey from the sidebar", () => {
       "The journey resumes in the sidebar conversation"
     );
     // The card rerenders when the turn ends, which drops ticked rows.
-    await waitForSmartbarIdle(sidebarBrowser);
+    await waitForChatTurn(sidebarBrowser);
+    // Updates to the reply reset the card’s rows, so wait for the last.
+    await waitForChatMessage(sidebarBrowser, { complete: true });
 
     // Its first load can still be switching processes.
     const aichatBrowser = await getAichatBrowser(sidebarBrowser);
@@ -131,14 +133,6 @@ describe("resuming a journey from the sidebar", () => {
           shadowRoot,
           { childList: true, subtree: true },
           () => shadowRoot.querySelector("ai-website-confirmation")
-        );
-        // Updates to the reply reset the card’s rows, so wait for the last.
-        await ContentTaskUtils.waitForCondition(
-          () =>
-            Array.from(shadowRoot.querySelectorAll("ai-chat-message")).some(
-              message => message.wrappedJSObject.complete
-            ),
-          "The resumed reply is complete"
         );
         const card = shadowRoot.querySelector("ai-website-confirmation");
         await card.updateComplete;

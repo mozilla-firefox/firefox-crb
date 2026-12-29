@@ -231,10 +231,7 @@ describe("Smartbar context chips in the sidebar", () => {
   beforeEach(async () => {
     await openOnlyAIWindowTab(win);
     ({ sidebarBrowser } = await openAIWindowSidebar(win, "about:blank"));
-    smartbar = await TestUtils.waitForCondition(
-      () => sidebarBrowser.contentDocument.querySelector("ai-window")?.smartbar,
-      "Sidebar smartbar should be loaded"
-    );
+    smartbar = await waitForSmartbar(sidebarBrowser);
     chipContainer = smartbar.querySelector(".smartbar-context-chips-header");
     await TestUtils.waitForCondition(
       () => chipContainer.websites?.length === 1,

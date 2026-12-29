@@ -23,7 +23,7 @@ describe("Clicking a starter prompt", () => {
 
       buttons[0].click();
 
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => pageTurns(mock.engine.fetchWithHistory, aiWindow).length === 1,
         "fetchWithHistory should be called after clicking prompt"
       );
@@ -57,7 +57,7 @@ describe("Clicking a starter prompt", () => {
 
       buttons[0].click();
 
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => pageTurns(mock.engine.fetchWithHistory, aiWindow).length === 1,
         "fetchWithHistory should be called after clicking prompt"
       );

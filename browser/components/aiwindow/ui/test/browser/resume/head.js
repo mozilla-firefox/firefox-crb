@@ -195,8 +195,8 @@ async function stubResumeActivityGenerationPool(sb, memoryCount) {
  */
 async function clickResumeCardMenuItem(card, l10nId) {
   const menu = card.shadowRoot.querySelector("panel-list");
-  const shown = BrowserTestUtils.waitForEvent(menu, "shown");
-  synthesizeClick(card.shadowRoot.querySelector(".resume-card-menu-button"));
-  await shown;
+  await openPanelList(menu, () =>
+    synthesizeClick(card.shadowRoot.querySelector(".resume-card-menu-button"))
+  );
   synthesizeClick(menu.querySelector(`panel-item[data-l10n-id="${l10nId}"]`));
 }

@@ -494,10 +494,7 @@ describe("Smartbar input CTA", () => {
  * @returns {Promise<{browser: MozBrowser, smartbar: Element, inputCta: Element}>}
  */
 async function getInputCta(browser) {
-  const smartbar = await TestUtils.waitForCondition(
-    () => browser.contentDocument?.querySelector("ai-window")?.smartbar,
-    "Wait for the Smartbar"
-  );
+  const smartbar = await waitForSmartbar(browser);
   return {
     browser,
     smartbar,
@@ -532,16 +529,15 @@ async function selectSmartbarSearchEngine(browser, engineName) {
     "input-cta"
   );
   const mozButton = BrowserTestUtils.querySelectorDeep(inputCta, "moz-button");
-  const chevronButton = await TestUtils.waitForCondition(
-    () => mozButton.shadowRoot?.querySelector("#chevron-button"),
+  const chevronButton = await waitForChange(
+    mozButton.shadowRoot,
+    () => mozButton.shadowRoot.querySelector("#chevron-button"),
     "Wait for the chevron button"
   );
   const [mainPanel, searchSubpanel] =
     inputCta.shadowRoot.querySelectorAll("panel-list");
 
-  const mainShown = BrowserTestUtils.waitForEvent(mainPanel, "shown");
-  chevronButton.click();
-  await mainShown;
+  await openPanelList(mainPanel, () => chevronButton.click());
   const subpanelShown = BrowserTestUtils.waitForEvent(searchSubpanel, "shown");
   mainPanel.querySelector('panel-item[icon="search-with"]').click();
   await subpanelShown;

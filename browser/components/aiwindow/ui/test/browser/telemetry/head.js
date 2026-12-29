@@ -59,16 +59,7 @@ function waitForChatEvents(metric, chatId) {
  * @param {string} action - The smartbar action, such as "chat".
  */
 async function dispatchSmartbarCommit(browser, value, action) {
-  const doc = browser.contentDocument;
-  const aiWindow = await waitForChange(
-    doc,
-    () => doc.querySelector("ai-window"),
-    "Wait for the ai-window element"
-  );
-  const smartbar = await TestUtils.waitForCondition(
-    () => aiWindow.smartbar,
-    "Wait for Smartbar to be rendered"
-  );
+  const smartbar = await waitForSmartbar(browser);
 
   smartbar.ownerDocument.dispatchEvent(
     new browser.contentWindow.CustomEvent("smartbar-commit", {

@@ -21,17 +21,3 @@ const TRIP_PLANNING_GROUP = {
   label: "Trip planning",
   color: "blue",
 };
-
-/**
- * Waits for a Smart Window page's Smartbar.
- *
- * @param {MozBrowser} browser - The page's browser.
- * @returns {Promise<Element>} The page's Smartbar.
- */
-function waitForSmartbar(browser) {
-  const aiWindow = browser.contentDocument.querySelector("ai-window");
-  return TestUtils.waitForCondition(
-    () => aiWindow.smartbar,
-    "Wait for Smartbar to be rendered"
-  );
-}
