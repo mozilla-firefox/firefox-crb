@@ -116,14 +116,13 @@ class SessionStorageManagerBase {
 };
 
 class SessionStorageManager final : public SessionStorageManagerBase,
-                                    public nsIDOMSessionStorageManager,
+                                    public nsIDOMStorageManager,
                                     public StorageObserverSink {
  public:
   explicit SessionStorageManager(RefPtr<BrowsingContext> aBrowsingContext);
 
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL
   NS_DECL_NSIDOMSTORAGEMANAGER
-  NS_DECL_NSIDOMSESSIONSTORAGEMANAGER
 
   NS_DECL_CYCLE_COLLECTION_CLASS(SessionStorageManager)
 

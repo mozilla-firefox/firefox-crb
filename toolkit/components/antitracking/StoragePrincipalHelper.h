@@ -170,9 +170,7 @@
  * think that privacy-wise, this is an issue.
  *
  * localStorage supports StoragePrincipal, and will be switched after storage
- * access is granted. Trackers listed in the pref
- * privacy.restrict3rdpartystorage.partitionedHosts will use another special
- * partitioned session-only storage called PartitionedLocalStorage.
+ * access is granted.
  *
  * sessionStorage is not covered by StoragePrincipal, but is double-keyed using
  * the top-level site when dFPI is active

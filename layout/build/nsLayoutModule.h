@@ -27,6 +27,5 @@ nsresult CreateChildMessageManager(const nsID& aIID, void** aResult);
 
 nsresult Construct_nsIScriptSecurityManager(const nsIID& aIID, void** aResult);
 nsresult LocalStorageManagerConstructor(const nsIID& aIID, void** aResult);
-nsresult SessionStorageManagerConstructor(const nsIID& aIID, void** aResult);
 
 #endif  // nsLayoutModule_h

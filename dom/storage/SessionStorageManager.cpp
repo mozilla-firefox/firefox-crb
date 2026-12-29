@@ -241,7 +241,6 @@ SessionStorageManagerBase::GetOriginRecord(
 NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(SessionStorageManager)
   NS_INTERFACE_MAP_ENTRY(nsISupports)
   NS_INTERFACE_MAP_ENTRY(nsIDOMStorageManager)
-  NS_INTERFACE_MAP_ENTRY(nsIDOMSessionStorageManager)
 NS_INTERFACE_MAP_END
 
 NS_IMPL_CYCLE_COLLECTION(SessionStorageManager, mBrowsingContext)
@@ -480,14 +479,6 @@ SessionStorageManager::PrecacheStorage(nsIPrincipal* aPrincipal,
   return NS_OK;
 }
 
-NS_IMETHODIMP
-SessionStorageManager::GetSessionStorageCache(
-    nsIPrincipal* aPrincipal, nsIPrincipal* aStoragePrincipal,
-    RefPtr<SessionStorageCache>* aRetVal) {
-  return GetSessionStorageCacheHelper(aStoragePrincipal, true, nullptr,
-                                      aRetVal);
-}
-
 nsresult SessionStorageManager::GetSessionStorageCacheHelper(
     nsIPrincipal* aPrincipal, bool aMakeIfNeeded,
     SessionStorageCache* aCloneFrom, RefPtr<SessionStorageCache>* aRetVal) {
@@ -523,7 +514,8 @@ SessionStorageManager::CreateStorage(mozIDOMWindow* aWindow,
                                      const nsAString& aDocumentURI,
                                      bool aPrivate, Storage** aRetval) {
   RefPtr<SessionStorageCache> cache;
-  nsresult rv = GetSessionStorageCache(aPrincipal, aStoragePrincipal, &cache);
+  nsresult rv =
+      GetSessionStorageCacheHelper(aStoragePrincipal, true, nullptr, &cache);
   if (NS_FAILED(rv)) {
     return rv;
   }

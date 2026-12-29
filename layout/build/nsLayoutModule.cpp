@@ -35,7 +35,6 @@
 #include "mozilla/dom/LocalStorageManager.h"
 #include "mozilla/dom/LocalStorageManager2.h"
 #include "mozilla/dom/PushNotifier.h"
-#include "mozilla/dom/SessionStorageManager.h"
 #include "nsContentCreatorFunctions.h"
 using mozilla::dom::PushNotifier;
 #define PUSHNOTIFIER_CID \
@@ -202,11 +201,6 @@ nsresult LocalStorageManagerConstructor(REFNSIID aIID, void** aResult) {
   }
 
   auto manager = MakeRefPtr<LocalStorageManager>();
-  return manager->QueryInterface(aIID, aResult);
-}
-
-nsresult SessionStorageManagerConstructor(REFNSIID aIID, void** aResult) {
-  auto manager = MakeRefPtr<SessionStorageManager>(nullptr);
   return manager->QueryInterface(aIID, aResult);
 }
 

@@ -12,33 +12,22 @@ AntiTracking.runTestInNormalAndPrivateMode(
           "network.cookie.cookieBehavior"
         );
 
-    let shouldThrow = [
+    let shouldThrowAfterGrant = [
       SpecialPowers.Ci.nsICookieService.BEHAVIOR_REJECT,
       SpecialPowers.Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN,
     ].includes(effectiveCookieBehavior);
 
-    let hasThrown;
     try {
       localStorage.foo = 42;
-      ok(true, "LocalStorage is allowed");
-      is(localStorage.foo, "42", "The value matches");
-      hasThrown = false;
+      ok(false, "LocalStorage cannot be used!");
     } catch (e) {
       is(e.name, "SecurityError", "We want a security error message.");
-      hasThrown = true;
-    }
-
-    is(hasThrown, shouldThrow, "LocalStorage has been exposed correctly");
-
-    let prevLocalStorage;
-    if (!shouldThrow) {
-      prevLocalStorage = localStorage;
     }
 
     /* import-globals-from storageAccessAPIHelpers.js */
     await callRequestStorageAccess();
 
-    if (shouldThrow) {
+    if (shouldThrowAfterGrant) {
       try {
         is(localStorage.foo, undefined, "Undefined value after.");
         ok(false, "localStorage should not be available");
@@ -46,11 +35,10 @@ AntiTracking.runTestInNormalAndPrivateMode(
         ok(true, "localStorage should not be available");
       }
     } else {
-      ok(localStorage != prevLocalStorage, "We have a new localStorage");
       is(localStorage.foo, undefined, "Undefined value after.");
 
       localStorage.foo = 42;
-      ok(true, "LocalStorage is still allowed");
+      ok(true, "LocalStorage is allowed");
       is(localStorage.foo, "42", "The value matches");
     }
   },
@@ -75,12 +63,7 @@ AntiTracking.runTestInNormalAndPrivateMode(
 
   // Cleanup callback
   clearSiteTestData,
-  [
-    [
-      "privacy.restrict3rdpartystorage.partitionedHosts",
-      "tracking.example.org,tracking.example.com",
-    ],
-  ],
+  null,
   false,
   false
 );

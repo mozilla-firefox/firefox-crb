@@ -19,7 +19,6 @@
 #include "MainThreadUtils.h"
 #include "Navigator.h"
 #include "PaintWorkletImpl.h"
-#include "SessionStorageCache.h"
 #include "Units.h"
 #include "VRManagerChild.h"
 #include "WindowDestroyedEvent.h"
@@ -143,7 +142,6 @@
 #include "mozilla/dom/Navigation.h"
 #include "mozilla/dom/NavigatorBinding.h"
 #include "mozilla/dom/Nullable.h"
-#include "mozilla/dom/PartitionedLocalStorage.h"
 #include "mozilla/dom/Performance.h"
 #include "mozilla/dom/PerformanceMainThread.h"
 #include "mozilla/dom/PolicyContainer.h"
@@ -5029,32 +5027,13 @@ Storage* nsGlobalWindowInner::GetLocalStorage(ErrorResult& aError) {
   // In private-browsing, LocalStorage keeps data in memory, and it shares
   // StorageEvents just with other origins in the same private-browsing
   // environment.
-  // For Partitioned Trackers, we expose a partitioned LocalStorage, which
-  // doesn't share data with other contexts, and it's just in memory.
-  // Partitioned localStorage is available only for trackers listed in the
-  // privacy.restrict3rdpartystorage.partitionedHosts pref. See
-  // nsContentUtils::IsURIInPrefList to know the syntax for the pref value.
-  // This is a temporary web-compatibility hack.
 
   StorageAccess access = StorageAllowedForWindow(this);
 
-  // We allow partitioned localStorage only to some hosts.
-  bool isolated = false;
-  if (ShouldPartitionStorage(access)) {
-    if (!mDoc) {
-      access = StorageAccess::eDeny;
-    } else if (!StoragePartitioningEnabled(access, mDoc->CookieJarSettings())) {
-      static const char* kPrefName =
-          "privacy.restrict3rdpartystorage.partitionedHosts";
-
-      bool isInList = false;
-      mDoc->NodePrincipal()->IsURIInPrefList(kPrefName, &isInList);
-      if (!isInList) {
-        access = StorageAccess::eDeny;
-      } else {
-        isolated = true;
-      }
-    }
+  if (ShouldPartitionStorage(access) &&
+      (!mDoc ||
+       !StoragePartitioningEnabled(access, mDoc->CookieJarSettings()))) {
+    access = StorageAccess::eDeny;
   }
 
   if (access == StorageAccess::eDeny) {
@@ -5071,14 +5050,11 @@ Storage* nsGlobalWindowInner::GetLocalStorage(ErrorResult& aError) {
   }
 
   // Note that this behavior is observable: if we grant storage permission to a
-  // tracker, we pass from the partitioned LocalStorage (or a partitioned cookie
-  // jar) to the 'normal' one. The previous data is lost and the 2
-  // window.localStorage objects, before and after the permission granted, will
-  // be different.
+  // tracker, we pass from the partitioned cookie jar to the 'normal' one. The
+  // previous data is lost and the 2 window.localStorage objects, before and
+  // after the permission granted, will be different.
   if (mLocalStorage) {
-    if ((mLocalStorage->Type() == (isolated ? Storage::ePartitionedLocalStorage
-                                            : Storage::eLocalStorage)) &&
-        (mLocalStorage->StoragePrincipal() == GetEffectiveStoragePrincipal())) {
+    if (mLocalStorage->StoragePrincipal() == GetEffectiveStoragePrincipal()) {
       return mLocalStorage;
     }
 
@@ -5088,57 +5064,25 @@ Storage* nsGlobalWindowInner::GetLocalStorage(ErrorResult& aError) {
 
   MOZ_ASSERT(!mLocalStorage);
 
-  if (!isolated) {
-    RefPtr<Storage> storage;
+  RefPtr<Storage> storage;
 
-    if (NextGenLocalStorageEnabled()) {
-      aError = LSObject::CreateForWindow(this, getter_AddRefs(storage));
-    } else {
-      nsresult rv;
-      nsCOMPtr<nsIDOMStorageManager> storageManager =
-          do_GetService("@mozilla.org/dom/localStorage-manager;1", &rv);
-      if (NS_FAILED(rv)) {
-        aError.Throw(rv);
-        return nullptr;
-      }
-
-      nsString documentURI;
-      if (mDoc) {
-        aError = mDoc->GetDocumentURI(documentURI);
-        if (NS_WARN_IF(aError.Failed())) {
-          return nullptr;
-        }
-      }
-
-      nsIPrincipal* principal = GetPrincipal();
-      if (!principal) {
-        aError.Throw(NS_ERROR_DOM_SECURITY_ERR);
-        return nullptr;
-      }
-
-      nsIPrincipal* storagePrincipal = GetEffectiveStoragePrincipal();
-      if (!storagePrincipal) {
-        aError.Throw(NS_ERROR_DOM_SECURITY_ERR);
-        return nullptr;
-      }
-
-      aError = storageManager->CreateStorage(this, principal, storagePrincipal,
-                                             documentURI, IsPrivateBrowsing(),
-                                             getter_AddRefs(storage));
-    }
-
-    if (aError.Failed()) {
-      return nullptr;
-    }
-
-    mLocalStorage = storage;
+  if (NextGenLocalStorageEnabled()) {
+    aError = LSObject::CreateForWindow(this, getter_AddRefs(storage));
   } else {
     nsresult rv;
-    nsCOMPtr<nsIDOMSessionStorageManager> storageManager =
-        do_GetService("@mozilla.org/dom/sessionStorage-manager;1", &rv);
+    nsCOMPtr<nsIDOMStorageManager> storageManager =
+        do_GetService("@mozilla.org/dom/localStorage-manager;1", &rv);
     if (NS_FAILED(rv)) {
       aError.Throw(rv);
       return nullptr;
+    }
+
+    nsString documentURI;
+    if (mDoc) {
+      aError = mDoc->GetDocumentURI(documentURI);
+      if (NS_WARN_IF(aError.Failed())) {
+        return nullptr;
+      }
     }
 
     nsIPrincipal* principal = GetPrincipal();
@@ -5153,27 +5097,19 @@ Storage* nsGlobalWindowInner::GetLocalStorage(ErrorResult& aError) {
       return nullptr;
     }
 
-    RefPtr<SessionStorageCache> cache;
-    if (isolated) {
-      cache = MakeRefPtr<SessionStorageCache>();
-    } else {
-      // This will clone the session storage if it exists.
-      rv = storageManager->GetSessionStorageCache(principal, storagePrincipal,
-                                                  &cache);
-      if (NS_FAILED(rv)) {
-        aError.Throw(rv);
-        return nullptr;
-      }
-    }
-
-    mLocalStorage = MakeRefPtr<PartitionedLocalStorage>(
-        this, principal, storagePrincipal, cache);
+    aError = storageManager->CreateStorage(this, principal, storagePrincipal,
+                                           documentURI, IsPrivateBrowsing(),
+                                           getter_AddRefs(storage));
   }
 
+  if (aError.Failed()) {
+    return nullptr;
+  }
+
+  mLocalStorage = storage;
+
   MOZ_ASSERT(mLocalStorage);
-  MOZ_ASSERT(
-      mLocalStorage->Type() ==
-      (isolated ? Storage::ePartitionedLocalStorage : Storage::eLocalStorage));
+  MOZ_ASSERT(mLocalStorage->Type() == Storage::eLocalStorage);
   return mLocalStorage;
 }
 
@@ -5741,12 +5677,6 @@ already_AddRefed<StorageEvent> nsGlobalWindowInner::CloneStorageEvent(
   }
 
   if (aRv.Failed() || !storage) {
-    return nullptr;
-  }
-
-  if (storage->Type() == Storage::ePartitionedLocalStorage) {
-    // This error message is not exposed.
-    aRv.Throw(NS_ERROR_DOM_SECURITY_ERR);
     return nullptr;
   }
 

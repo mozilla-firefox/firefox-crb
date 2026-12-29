@@ -801,12 +801,6 @@ pref("privacy.baselineFingerprintingProtection.overrides", "");
 // or remove features on a domain granular level.
 pref("privacy.baselineFingerprintingProtection.granularOverrides", "");
 
-// Fix cookie blocking breakage by providing ephemeral Paritioned LocalStorage
-// for a list of hosts when detected as trackers.
-// (See nsICookieService::BEHAVIOR_REJECT_TRACKER cookie behavior)
-// See: Bug 1505212, Bug 1659394, Bug 1631811, Bug 1665035.
-pref("privacy.restrict3rdpartystorage.partitionedHosts", "accounts.google.com/o/oauth2/,d35nw2lg0ahg0v.cloudfront.net/,datastudio.google.com/embed/reporting/,d3qlaywcwingl6.cloudfront.net/");
-
 // If a host is contained in this pref list, user-interaction is required
 // before granting the storage access permission.
 pref("privacy.restrict3rdpartystorage.userInteractionRequiredForHosts", "");
