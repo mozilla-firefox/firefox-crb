@@ -29,7 +29,7 @@ setup(() => assertSpeculationRulesIsSupported());
 subsetTestByKey("unchanged", promise_test, async t => {
   await test_driver.delete_all_cookies();
   t.add_cleanup(() => test_driver.delete_all_cookies());
-  document.cookie = 'vary1=hello';
+  document.cookie = 'vary1=hello; path=/speculation-rules/';
 
   let agent = await spawnWindow(t);
 
@@ -49,13 +49,13 @@ subsetTestByKey("unchanged", promise_test, async t => {
 subsetTestByKey("changed", promise_test, async t => {
   await test_driver.delete_all_cookies();
   t.add_cleanup(() => test_driver.delete_all_cookies());
-  document.cookie = 'vary1=hello';
+  document.cookie = 'vary1=hello; path=/speculation-rules/';
 
   let agent = await spawnWindow(t);
 
   let nextUrl = agent.getExecutorURL({ executor: "cookies.py", cookieindices: "1" });
   await agent.forceSinglePrefetchAndWaitForStatus(nextUrl);
-  document.cookie = 'vary1=two';
+  document.cookie = 'vary1=two; path=/speculation-rules/';
   await agent.navigate(nextUrl);
 
   assert_not_prefetched(await agent.getRequestHeaders());
@@ -71,7 +71,7 @@ subsetTestByKey("unchangedWithRedirect", promise_test, async t => {
   await test_driver.delete_all_cookies();
   t.add_cleanup(() => test_driver.delete_all_cookies());
 
-  document.cookie = 'vary1=hello';
+  document.cookie = 'vary1=hello; path=/speculation-rules/';
 
   let agent = await spawnWindow(t);
 
@@ -93,14 +93,14 @@ subsetTestByKey("changedWithRedirect", promise_test, async t => {
   await test_driver.delete_all_cookies();
   t.add_cleanup(() => test_driver.delete_all_cookies());
 
-  document.cookie = 'vary1=hello';
+  document.cookie = 'vary1=hello; path=/speculation-rules/';
 
   let agent = await spawnWindow(t);
 
   let finalUrl = agent.getExecutorURL({ executor: "cookies.py", cookieindices: "1" });
   let nextUrl = new URL("/common/redirect.py?location=" + encodeURIComponent(finalUrl), document.baseURI);
   await agent.forceSinglePrefetchAndWaitForStatus(nextUrl);
-  document.cookie = 'vary1=two';
+  document.cookie = 'vary1=two; path=/speculation-rules/';
   await agent.navigate(nextUrl, {expectedDestinationUrl: finalUrl});
 
   assert_not_prefetched(await agent.getRequestHeaders());
@@ -116,7 +116,7 @@ subsetTestByKey("changedWithRedirect2", promise_test, async t => {
   await test_driver.delete_all_cookies();
   t.add_cleanup(() => test_driver.delete_all_cookies());
 
-  document.cookie = 'vary1=hello';
+  document.cookie = 'vary1=hello; path=/speculation-rules/';
 
   let agent = await spawnWindow(t);
 
@@ -127,7 +127,7 @@ subsetTestByKey("changedWithRedirect2", promise_test, async t => {
   let pipe = "header(Cache-Control,no-store)|header(Vary,Cookie)|header(Cookie-Indices,\"vary1\")";
   let nextUrl = new URL(`/common/redirect.py?location=${encodeURIComponent(finalUrl)}&pipe=${encodeURIComponent(pipe)}`, document.baseURI);
   await agent.forceSinglePrefetchAndWaitForStatus(nextUrl);
-  document.cookie = 'vary1=two';
+  document.cookie = 'vary1=two; path=/speculation-rules/';
   await agent.navigate(nextUrl, {expectedDestinationUrl: finalUrl});
 
   assert_prefetched(await agent.getRequestHeaders());
@@ -143,7 +143,7 @@ subsetTestByKey("changedWithRedirect3", promise_test, async t => {
   await test_driver.delete_all_cookies();
   t.add_cleanup(() => test_driver.delete_all_cookies());
 
-  document.cookie = 'vary1=hello';
+  document.cookie = 'vary1=hello; path=/speculation-rules/';
 
   let agent = await spawnWindow(t);
 
@@ -154,7 +154,7 @@ subsetTestByKey("changedWithRedirect3", promise_test, async t => {
   let pipe = "header(Cache-Control,no-store)|header(Vary,Cookie)|header(Cookie-Indices,\"vary1\")";
   let nextUrl = new URL(`resources/random_redirect.py?location=${encodeURIComponent(finalUrl)}&pipe=${encodeURIComponent(pipe)}`, document.baseURI);
   await agent.forceSinglePrefetchAndWaitForStatus(nextUrl);
-  document.cookie = 'vary1=two';
+  document.cookie = 'vary1=two; path=/speculation-rules/';
   await agent.navigate(nextUrl, {expectedDestinationUrl: null});
 
   assert_not_prefetched(await agent.getRequestHeaders());
