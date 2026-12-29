@@ -7551,6 +7551,15 @@ FaultingCodeRange MacroAssembler::branchWasmRefIsSubtypeAny(
       loadPtr(Address(ref, int32_t(WasmGcObject::offsetOfSuperTypeVector())),
               scratch1));
   if (destType.isTypeRef()) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    // If the exact type expected, only STVs can be compared.
+    if (destType.isExact()) {
+      branchPtr(onSuccess ? Assembler::Equal : Assembler::NotEqual, scratch1,
+                superSTV, label);
+      bind(&fallthrough);
+      return fcr;
+    }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
     // Concrete type, do superTypeVector check.
     branchWasmSTVIsSubtype(scratch1, superSTV, scratch2, destType.typeDef(),
                            label, onSuccess);
@@ -7625,6 +7634,15 @@ void MacroAssembler::branchWasmRefIsSubtypeFunc(
   // remaining cases.
   loadPrivate(Address(ref, int32_t(FunctionExtended::offsetOfWasmSTV())),
               scratch1);
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  // If the exact type expected, only STVs can be compared.
+  if (destType.isExact()) {
+    branchPtr(onSuccess ? Assembler::Equal : Assembler::NotEqual, scratch1,
+              superSTV, label);
+    bind(&fallthrough);
+    return;
+  }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
   branchWasmSTVIsSubtype(scratch1, superSTV, scratch2, destType.typeDef(),
                          label, onSuccess);
   bind(&fallthrough);
@@ -8020,7 +8038,7 @@ void MacroAssembler::wasmNewStructObject(Register instance, Register result,
                                          Register allocSite, Register temp,
                                          size_t offsetOfTypeDefData,
                                          Label* fail, gc::AllocKind allocKind,
-                                         bool zeroFields) {
+                                         bool zeroFields, bool defaultShape) {
   MOZ_ASSERT(instance != result);
 
   // Don't execute the inline path if GC probes are built in.
@@ -8052,9 +8070,14 @@ void MacroAssembler::wasmNewStructObject(Register instance, Register result,
   size_t sizeBytes = gc::Arena::thingSize(allocKind);
   wasmBumpPointerAllocate(instance, result, allocSite, temp, fail, sizeBytes);
 
-  loadPtr(Address(instance, offsetOfTypeDefData +
-                                wasm::TypeDefInstanceData::offsetOfShape()),
-          temp);
+  if (defaultShape) {
+    loadPtr(Address(instance, offsetOfTypeDefData +
+                                  wasm::TypeDefInstanceData::offsetOfShape()),
+            temp);
+  } else {
+    loadPtr(Address(instance, wasm::Instance::offsetOfBaselineScratchWords()),
+            temp);
+  }
   storePtr(temp, Address(result, WasmArrayObject::offsetOfShape()));
   loadPtr(Address(instance,
                   offsetOfTypeDefData +
@@ -8384,6 +8407,24 @@ void MacroAssembler::wasmBumpPointerAllocateDynamic(
   // it in the nursery cell header.
   static_assert(int(JS::TraceKind::Object) == 0);
   storePtr(allocSite, Address(result, -js::Nursery::nurseryCellHeaderSize()));
+}
+
+FaultingCodeRange MacroAssembler::wasmStructGetDescriptor(Register object,
+                                                          Register result) {
+  FaultingCodeRange fcr =
+      loadPtr(Address(object, JSObject::offsetOfShape()), result);
+  loadPtr(Address(result, Shape::offsetOfCachePtr()), result);
+#ifdef DEBUG
+  // Check if cache_ field contains WASM_OBJECT.
+  Label ok;
+  xorPtr(Imm32(ShapeCachePtr::WASM_OBJECT), result);
+  branchTestPtr(Assembler::Zero, result, ImmWord(ShapeCachePtr::MASK), &ok);
+  assumeUnreachable("Expected descriptor object");
+  bind(&ok);
+#else
+  andPtr(Imm32(~ShapeCachePtr::MASK), result);
+#endif
+  return fcr;
 }
 
 // Unboxing is branchy and contorted because of Spectre mitigations - we don't

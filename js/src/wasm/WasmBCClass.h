@@ -1823,6 +1823,21 @@ struct BaseCompiler final {
   [[nodiscard]] bool emitAnyConvertExtern();
   [[nodiscard]] bool emitExternConvertAny();
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  [[nodiscard]] bool emitInitDescriptorShape(const TypeDef& typeDef,
+                                             RegRef object);
+  [[nodiscard]] bool emitStructNewDesc();
+  [[nodiscard]] bool emitStructNewDefaultDesc();
+  [[nodiscard]] bool emitRefGetDesc();
+  [[nodiscard]] bool emitRefCastDescEq(bool nullable);
+  [[nodiscard]] bool emitBrOnCastDescEqCommon(bool onSuccess,
+                                              uint32_t labelRelativeDepth,
+                                              const ResultType& labelType,
+                                              MaybeRefType sourceType,
+                                              RefType destType);
+  [[nodiscard]] bool emitBrOnCastDescEq(bool onSuccess);
+#endif
+
   // Utility classes/methods to add trap information related to
   // null pointer dereferences/accesses.
   struct NoNullCheck {
@@ -1859,7 +1874,13 @@ struct BaseCompiler final {
   template <bool ZeroFields>
   bool emitStructAlloc(uint32_t typeIndex, RegRef* object,
                        bool* isOutlineStruct, RegPtr* outlineBase,
-                       uint32_t allocSiteIndex);
+                       uint32_t allocSiteIndex, const Stk* descriptor);
+  // Emits struct.new, or struct.new_default if `ZeroFields`. With
+  // `hasDescriptor`, the descriptor is on the top of the value stack.
+  template <bool ZeroFields>
+  [[nodiscard]] bool emitStructNewCommon(uint32_t typeIndex,
+                                         uint32_t allocSiteIndex,
+                                         bool hasDescriptor);
   // Emits allocation code for a dynamically-sized GC array.
   template <bool ZeroFields>
   bool emitArrayAlloc(uint32_t typeIndex, RegRef object, RegI32 numElements,
@@ -1900,6 +1921,13 @@ struct BaseCompiler final {
                                     const ArrayType& array, AnyReg value,
                                     PreBarrierKind preBarrierKind,
                                     PostBarrierKind postBarrierKind);
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  template <typename NullCheckPolicy>
+  [[nodiscard]] RegRef emitStructGetDescriptor(RegRef object);
+  void emitStashDescriptorShape(const TypeDef* descriptorType,
+                                const Stk& descriptor);
+#endif
 
 #ifdef ENABLE_JIT_SIMD
   void emitVectorAndNot();
