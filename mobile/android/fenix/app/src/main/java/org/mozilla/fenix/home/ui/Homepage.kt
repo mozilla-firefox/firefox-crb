@@ -71,6 +71,7 @@ import org.mozilla.fenix.components.appstate.setup.checklist.SetupChecklistState
 import org.mozilla.fenix.components.components
 import org.mozilla.fenix.compose.MessageCard
 import org.mozilla.fenix.compose.home.HomeSectionHeader
+import org.mozilla.fenix.debugsettings.sportswidget.SportsWidgetDebugTool
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.home.bookmarks.Bookmark
 import org.mozilla.fenix.home.bookmarks.interactor.BookmarksInteractor
@@ -414,6 +415,13 @@ internal fun Homepage(
                                 }
 
                                 DialogState.Closed -> Unit
+                            }
+
+                            if (sportsWidgetState.isDebugToolVisible) {
+                                SportsWidgetDebugTool(
+                                    state = sportsWidgetState,
+                                    appStore = context.components.appStore,
+                                )
                             }
                         }
                     }

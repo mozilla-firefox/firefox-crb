@@ -274,6 +274,12 @@
     <string name="profiler_service_notification_channel_name" translatable="false">App Profiling Status</string>
     <string name="profiler_service_description" translatable="false">App Profiling Status</string>
 
+    <!-- Debug drawer Homepage Wrexham Widget tool -->
+    <string name="debug_drawer_wrexham_widget_tool_title" translatable="false">Homepage Wrexham Widget Tool</string>
+    <string name="debug_drawer_wrexham_widget_tool_mock_server_host" translatable="false">Mock server base host (empty for production)</string>
+    <string name="debug_drawer_wrexham_widget_tool_apply_host" translatable="false">Apply</string>
+    <string name="debug_drawer_wrexham_widget_tool_reset_host" translatable="false">Reset</string>
+
     <!-- Debug drawer Distribution tools -->
     <string name="debug_drawer_distribution_tools_title">Distribution Tools</string>
     <string name="debug_drawer_distribution_id" translatable="false">Distribution ID</string>

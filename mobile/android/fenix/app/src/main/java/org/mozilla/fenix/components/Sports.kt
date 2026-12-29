@@ -11,19 +11,28 @@ import mozilla.components.service.merino.sports.MerinoSportsProvider
 import mozilla.components.service.merino.sports.MerinoSportsUpdater
 import mozilla.components.service.merino.sports.MerinoSportsUseCases
 import mozilla.components.service.merino.sports.dataStore
+import org.mozilla.fenix.home.sports.HostOverridingWrexhamClient
+import org.mozilla.fenix.utils.Settings
 
 /**
  * Provides access to sports related components.
  *
  * @param context The application [Context].
  * @param crashReporter [CrashReporting] used for recording caught exceptions.
+ * @param settings [Settings] used to read the debug mock server host.
  */
 class Sports(
     private val context: Context,
     private val crashReporter: CrashReporting,
+    private val settings: Settings,
 ) {
 
-    val merinoSportsProvider by lazy { MerinoSportsProvider(crashReporter = crashReporter) }
+    val merinoSportsProvider by lazy {
+        MerinoSportsProvider(
+            client = lazy { HostOverridingWrexhamClient(hostProvider = { settings.wrexhamMockServerHost }) },
+            crashReporter = crashReporter,
+        )
+    }
 
     val merinoMatchesStorage by lazy { MerinoMatchesStorage.dataStore(context) }
 
