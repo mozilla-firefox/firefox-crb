@@ -28,6 +28,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_MEMORY_INTENTS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
+  DIGEST_REPORT_GENERATION_TOPIC:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_SCHEDULE_TYPE:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_STATUS:
@@ -216,6 +218,12 @@ function isSameSchedule(scheduleA, scheduleB) {
 }
 
 /**
+ * Ends a report run whose page could not be generated, so the run reports a
+ * failure while generateDigestReport still resolves to null.
+ */
+class DigestReportGenerationError extends Error {}
+
+/**
  * Public API for digests used by external callers.
  */
 export const DigestManager = {
@@ -275,6 +283,16 @@ export const DigestManager = {
   },
 
   /**
+   * Whether a digest has a finished report.
+   *
+   * @param {Digest} digest
+   * @returns {boolean}
+   */
+  hasReport(digest) {
+    return digest.ai_tab_slug.some(({ ran_at }) => ran_at !== null);
+  },
+
+  /**
    * Return all suggested-type digests, split into the one suggestion
    * generation picked as the highest confidence and the rest.
    *
@@ -288,10 +306,9 @@ export const DigestManager = {
     const best = [];
     const other = [];
     for (const digest of await this._getAllSuggestedDigests()) {
-      const hasReport = digest.ai_tab_slug.some(
-        ({ ran_at }) => ran_at !== null
+      (digest.best_suggestion && this.hasReport(digest) ? best : other).push(
+        digest
       );
-      (digest.best_suggestion && hasReport ? best : other).push(digest);
     }
     return { best, other };
   },
@@ -862,11 +879,16 @@ export const DigestManager = {
   _startDigestReportRun(id, after) {
     const controller = new AbortController();
     const run = { controller };
+    let failed = false;
     run.promise = Promise.resolve(after)
       .catch(() => {})
       .then(() => this._generateDigestReport(id, controller.signal))
       .catch(error => {
         if (controller.signal.aborted) {
+          return null;
+        }
+        failed = true;
+        if (error instanceof DigestReportGenerationError) {
           return null;
         }
         throw error;
@@ -875,9 +897,34 @@ export const DigestManager = {
         if (this._reportRuns.get(id) === run) {
           this._reportRuns.delete(id);
         }
+        // Skip if a newer run took this one's place
+        if (!this._reportRuns.has(id)) {
+          Services.obs.notifyObservers(
+            null,
+            failed
+              ? lazy.DIGEST_REPORT_GENERATION_TOPIC.FAILED
+              : lazy.DIGEST_REPORT_GENERATION_TOPIC.FINISHED,
+            id
+          );
+        }
       });
     this._reportRuns.set(id, run);
+    Services.obs.notifyObservers(
+      null,
+      lazy.DIGEST_REPORT_GENERATION_TOPIC.STARTED,
+      id
+    );
     return run;
+  },
+
+  /**
+   * Whether a digest's report is being generated right now.
+   *
+   * @param {string} id - Digest ID
+   * @returns {boolean}
+   */
+  isGeneratingReport(id) {
+    return this._reportRuns.has(id);
   },
 
   /**
@@ -936,7 +983,10 @@ export const DigestManager = {
 
     const page = await this._createDigestReportAITab(digest, results, signal);
     if (!page) {
-      return null;
+      if (signal.aborted) {
+        return null;
+      }
+      throw new DigestReportGenerationError();
     }
     // If this run was aborted during page generation, delete the page just created
     // and return null
@@ -1256,7 +1306,7 @@ export const DigestManager = {
   async _resetDigestSuggestionReports(digest) {
     this._cancelDigestReport(digest.id);
     const updates = {};
-    if (digest.ai_tab_slug.some(({ ran_at }) => ran_at !== null)) {
+    if (this.hasReport(digest)) {
       try {
         await this._deleteDigestReports(digest);
       } catch (error) {
@@ -1301,7 +1351,7 @@ export const DigestManager = {
     }
 
     // Don't pregenerate if a report was created less than a day ago
-    const hasReports = best.ai_tab_slug.some(({ ran_at }) => ran_at !== null);
+    const hasReports = this.hasReport(best);
     if (
       hasReports &&
       best.last_run_time !== null &&
