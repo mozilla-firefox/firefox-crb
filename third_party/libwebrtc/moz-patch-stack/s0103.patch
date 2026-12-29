@@ -39,9 +39,9 @@ index eb5f817c03..eadaf3fb2c 100644
        deps -= [ ":pipewire_stubs" ]
        defines -= [ "WEBRTC_DLOPEN_PIPEWIRE" ]
        public_deps = [
--        "../../third_party/pipewire",
--        "../../third_party/drm",
--        "../../third_party/gbm",
+-        "//third_party/pipewire",
+-        "//third_party/drm",
+-        "//third_party/gbm",
          "../../third_party/libepoxy"
        ]
 +      defines += [ "WEBRTC_USE_PIPEWIRE" ]
@@ -56,7 +56,7 @@ index f5d34a55f1..4d4a85a9f7 100644
          ]
          if (build_with_mozilla) {
            configs -= [ "../portal:pipewire_base" ]
--          public_deps = [ "../../third_party/pipewire" ]
+-          public_deps = [ "//third_party/pipewire" ]
 +          defines = [ "WEBRTC_USE_PIPEWIRE" ]
          }
        }
