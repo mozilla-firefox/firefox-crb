@@ -58,7 +58,7 @@ comments:
   AbsentOrWrongFileLicense:
     active: true # Enabled in https://bugzilla.mozilla.org/show_bug.cgi?id=1795140
     licenseTemplateFile: 'license.template'
-    licenseTemplateIsRegex: false
+    licenseTemplateIsRegex: true
     excludes: ['**/generated/**']
   CommentOverPrivateFunction:
     active: false

@@ -1,0 +1,11 @@
+<component name="CopyrightManager">
+  <settings>
+    <module2copyright>
+      <element module="MPL2 Android" copyright="MPL2" />
+    </module2copyright>
+    <LanguageOptions name="XML">
+      <option name="fileTypeOverride" value="3" />
+      <option name="filler" value="-" />
+    </LanguageOptions>
+  </settings>
+</component>
