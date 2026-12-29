@@ -8,8 +8,8 @@
 # to that release branch (cherry-picked onto branch-heads/XXXX but not on
 # main).
 #
-# The get_branch_head_commits() function is also imported by
-# check_missing_branch_head_commits.py.
+# The get_branch_head_commits() and fetch_paths_modified_by_commit() functions are also
+# imported by check_missing_branch_head_commits.py.
 
 import argparse
 import json
@@ -22,22 +22,43 @@ from lookup_branch_head import get_branch_head
 upstream_url = "https://webrtc.googlesource.com/src"
 
 
-def fetch_upstream_log(revision_range):
-    # The upstream log query returns commits reachable from the end of the
-    # range but not from the start, equivalent to "git log start..end".
-    # Branch-heads typically have only a handful of commits, so a single
-    # page is enough.  A "next" field means the results were truncated.
-    url = f"{upstream_url}/+log/{revision_range}?format=JSON&n=1000"
+def fetch_upstream_json(url):
     try:
         with urllib.request.urlopen(url, timeout=30) as response:
             text = response.read().decode("utf-8")
     except (urllib.error.URLError, TimeoutError) as e:
         sys.exit(f"error: unable to fetch {url}: {e}")
     # strip the XSSI protection prefix
-    log = json.loads(text[text.index("\n") + 1 :])
+    return json.loads(text[text.index("\n") + 1 :])
+
+
+def fetch_upstream_log(revision_range):
+    # The upstream log query returns commits reachable from the end of the
+    # range but not from the start, equivalent to "git log start..end".
+    # Branch-heads typically have only a handful of commits, so a single
+    # page is enough.  A "next" field means the results were truncated.
+    log = fetch_upstream_json(
+        f"{upstream_url}/+log/{revision_range}?format=JSON&n=1000"
+    )
     if "next" in log:
         sys.exit(f"error: more than 1000 commits found for {revision_range}")
     return log["log"]
+
+
+def fetch_paths_modified_by_commit(sha):
+    # Returns the set of paths, relative to the root of the libwebrtc repo,
+    # that the given upstream commit modifies.  The upstream commit query
+    # includes a "tree_diff" list with an old_path and new_path for each
+    # changed file.  The two differ for renamed files, in which case both are
+    # returned.  Added files have an old_path of /dev/null and deleted files
+    # have a new_path of /dev/null, so those are skipped.
+    commit = fetch_upstream_json(f"{upstream_url}/+/{sha}?format=JSON")
+    return {
+        path
+        for diff in commit["tree_diff"]
+        for path in (diff["old_path"], diff["new_path"])
+        if path != "/dev/null"
+    }
 
 
 def get_branch_head_commits(milestone):
