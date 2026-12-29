@@ -30,7 +30,10 @@ import {
   computeMemoryFrecency,
   computeMemoryStrength,
 } from "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs";
-import { embeddingsGeneratorFactory } from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
+import {
+  EMBEDDING_TEXT_TYPE,
+  embeddingsGeneratorFactory,
+} from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
 import { cosSim } from "chrome://global/content/ml/NLPUtils.sys.mjs";
 
 /**
@@ -754,6 +757,7 @@ export class MemoryStoreImpl extends JSONFileStoreBase {
       });
       const result = await this.embeddingsGenerator.embedMany(memoryTexts, {
         purpose: "memories:index-store",
+        textType: EMBEDDING_TEXT_TYPE.BODY,
       });
       this.memoryEmbeddingsCache = result.output || result;
       this.memoryCacheKey = currentCacheKey;
@@ -761,7 +765,7 @@ export class MemoryStoreImpl extends JSONFileStoreBase {
 
     const queryResult = await this.embeddingsGenerator.embed(
       message.toLowerCase(),
-      { purpose: "memories:embed-query" }
+      { purpose: "memories:embed-query", textType: EMBEDDING_TEXT_TYPE.QUERY }
     );
     let queryEmbedding = queryResult.output || queryResult;
 

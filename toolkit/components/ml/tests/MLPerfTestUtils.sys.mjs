@@ -83,13 +83,23 @@ function pinnedBackend() {
  * @returns {MLPerfEngineConfig[]} The engines with the backend override.
  */
 function pinEngineBackends(engines, backend) {
-  return engines.map(engine => ({
-    ...engine,
-    overrides: {
-      ...engine.overrides,
-      backend: { expectValue: "best-onnx", replaceWith: backend },
-    },
-  }));
+  return engines.map(engine => {
+    if (engine.backend) {
+      if (engine.backend !== backend) {
+        throw new Error(
+          `"${engine.featureId}" only runs on ${engine.backend}, it can't be pinned to ${backend}.`
+        );
+      }
+      return engine;
+    }
+    return {
+      ...engine,
+      overrides: {
+        ...engine.overrides,
+        backend: { expectValue: "best-onnx", replaceWith: backend },
+      },
+    };
+  });
 }
 
 /**

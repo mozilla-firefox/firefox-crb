@@ -20,6 +20,10 @@ const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
 );
 
+const { EXAMPLE_STATIC_EMBEDDING_FORCE } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs"
+);
+
 /**
  * Mock engine that returns a fixed vector per entry title, mirroring the one
  * used in the PlacesSemanticHistoryManager unit tests. Titles not in `entries`
@@ -55,7 +59,9 @@ add_task(async function setup() {
       "places.semanticHistory.smartwindow.featureGate"
     );
     Services.prefs.clearUserPref("browser.search.region");
-    Services.prefs.clearUserPref("places.semanticHistory.embeddingType");
+    Services.prefs.clearUserPref(
+      "browser.ml.embedGen.preferredEmbeddingEngines"
+    );
   });
 
   Services.prefs.setBoolPref("browser.ml.enable", true);
@@ -67,8 +73,8 @@ add_task(async function setup() {
   Services.prefs.setCharPref("browser.search.region", "US");
   // MockMLEngine mimics the static embeddings engine.
   Services.prefs.setStringPref(
-    "places.semanticHistory.embeddingType",
-    "static"
+    "browser.ml.embedGen.preferredEmbeddingEngines",
+    JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE)
   );
 
   await PlacesUtils.history.clear();

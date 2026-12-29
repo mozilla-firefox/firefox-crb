@@ -7,6 +7,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  EMBEDDING_TEXT_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   getPlacesSemanticHistoryManager:
     "resource://gre/modules/PlacesSemanticHistoryManager.sys.mjs",
@@ -404,6 +405,7 @@ async function searchBrowsingHistorySemantic({
   // Embed search term
   let tensor = await semanticManager.embedder.embed(searchTerm, {
     purpose: "tool-browsing-history:query",
+    textType: lazy.EMBEDDING_TEXT_TYPE.QUERY,
   });
   const vec = extractVectorFromTensor(tensor);
   const vector = lazy.PlacesUtils.tensorToSQLBindable(vec);
