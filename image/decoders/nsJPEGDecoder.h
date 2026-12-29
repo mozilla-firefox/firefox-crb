@@ -50,6 +50,10 @@ class nsJPEGDecoder : public Decoder {
 
   DecoderType GetType() const override { return DecoderType::JPEG; }
 
+  uint32_t GetIntermediatePassCount() const override {
+    return mIntermediatePassCount;
+  }
+
   void NotifyDone();
 
  protected:
@@ -100,6 +104,8 @@ class nsJPEGDecoder : public Decoder {
   uint32_t mProfileLength;
 
   uint32_t* mCMSLine;
+
+  uint32_t mIntermediatePassCount = 0;
 
   bool mReading;
 
