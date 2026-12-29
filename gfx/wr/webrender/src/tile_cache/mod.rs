@@ -464,15 +464,21 @@ impl Tile {
         state: &mut TileUpdateDirtyState,
         frame_context: &FrameVisibilityContext,
     ) {
-        // Ensure peek-poke constraint is met, that `dep_data` is large enough
-        ensure_red_zone::<PrimitiveDependency>(&mut self.cached_surface.current_descriptor.dep_data);
-
         // If tile is not visible, just early out from here - we don't update dependencies
         // so don't want to invalidate, merge, split etc. The tile won't need to be drawn
         // (and thus updated / invalidated) until it is on screen again.
         if !self.is_visible {
             return;
         }
+
+        // Ensure peek-poke constraint is met: `dep_data` is large enough.
+        // Keep this below the visibility early-out: `ensure_red_zone` appends
+        // padding on every call, and `CachedSurface::pre_update` only clears
+        // `dep_data` for visible tiles, so padding invisible tiles here grows
+        // their `dep_data` every frame without bound (bug 2095655). Only
+        // visible tiles are compared, and a tile's previous descriptor was
+        // padded on its last visible frame.
+        ensure_red_zone::<PrimitiveDependency>(&mut self.cached_surface.current_descriptor.dep_data);
 
         // Calculate the overall valid rect for this tile.
         self.cached_surface.current_descriptor.local_valid_rect = self.cached_surface.local_valid_rect;
