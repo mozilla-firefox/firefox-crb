@@ -25,6 +25,7 @@
 #include "mozilla/widget/linux-dmabuf-unstable-v1-client-protocol.h"
 #include "mozilla/widget/pointer-constraints-unstable-v1-client-protocol.h"
 #include "mozilla/widget/pointer-gestures-unstable-v1-client-protocol.h"
+#include "mozilla/widget/pointer-warp-v1-client-protocol.h"
 #include "mozilla/widget/primary-selection-unstable-v1-client-protocol.h"
 #include "mozilla/widget/relative-pointer-unstable-v1-client-protocol.h"
 #include "mozilla/widget/viewporter-client-protocol.h"
@@ -65,6 +66,7 @@ class nsWaylandDisplay {
   void Init();
 
   static uint32_t GetLastEventSerial();
+  static uint32_t GetLastPointerEnterSerial();
   wl_display* GetDisplay() { return mDisplay; };
   wl_compositor* GetCompositor() { return mCompositor; };
   wl_subcompositor* GetSubcompositor() { return mSubcompositor; };
@@ -88,6 +90,7 @@ class nsWaylandDisplay {
   zwp_pointer_constraints_v1* GetPointerConstraints() {
     return mPointerConstraints;
   }
+  wp_pointer_warp_v1* GetPointerWarp() { return mPointerWarp; }
   zwp_linux_dmabuf_v1* GetDmabuf() { return mDmabuf; };
   xdg_activation_v1* GetXdgActivation() { return mXdgActivation; };
   org_kde_kwin_appmenu_manager* GetAppMenuManager() { return mAppMenuManager; }
@@ -132,6 +135,7 @@ class nsWaylandDisplay {
   void SetRelativePointerManager(
       zwp_relative_pointer_manager_v1* aRelativePointerManager);
   void SetPointerConstraints(zwp_pointer_constraints_v1* aPointerConstraints);
+  void SetPointerWarp(wp_pointer_warp_v1* aPointerWarp);
   void SetPointerGestures(zwp_pointer_gestures_v1* aPointerGestures);
   void SetDmabuf(zwp_linux_dmabuf_v1* aDmabufFeedback, int aVersion);
   void SetXdgActivation(xdg_activation_v1* aXdgActivation);
@@ -257,6 +261,7 @@ class nsWaylandDisplay {
   zwp_idle_inhibit_manager_v1* mIdleInhibitManager = nullptr;
   zwp_relative_pointer_manager_v1* mRelativePointerManager = nullptr;
   zwp_pointer_constraints_v1* mPointerConstraints = nullptr;
+  wp_pointer_warp_v1* mPointerWarp = nullptr;
   zwp_pointer_gestures_v1* mPointerGestures = nullptr;
   zwp_pointer_gesture_hold_v1* mPointerGestureHold = nullptr;
   wp_viewporter* mViewporter = nullptr;
