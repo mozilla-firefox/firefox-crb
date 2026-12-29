@@ -96,8 +96,8 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
- webrtc.gni                                    | 28 ++++++----
- 29 files changed, 285 insertions(+), 87 deletions(-)
+ webrtc.gni                                    | 25 +++++----
+ 29 files changed, 282 insertions(+), 87 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
@@ -1307,17 +1307,7 @@ index 03f665b607..1977e59258 100644
  
    # Set this to true to enable the avx2 support in webrtc.
    # TODO: Make sure that AVX2 works also for non-clang compilers.
-@@ -349,6 +356,9 @@ declare_args() {
-   }
- }
- 
-+# Enable liboam only on non-mozilla builds.
-+enable_libaom = !build_with_mozilla
-+
- # Make it possible to provide custom locations for some libraries (move these
- # up into declare_args should we need to actually use them for the GN build).
- rtc_libvpx_dir = "//third_party/libvpx"
-@@ -1300,7 +1310,7 @@ if (is_mac || is_ios) {
+@@ -1300,7 +1307,7 @@ if (is_mac || is_ios) {
    }
  }
  
