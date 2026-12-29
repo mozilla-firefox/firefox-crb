@@ -110,7 +110,6 @@ class AudioLevelExtension {
   static bool Write(std::span<uint8_t> data, const AudioLevel& extension);
 };
 
-#if !defined(WEBRTC_MOZILLA_BUILD)
 class CsrcAudioLevel {
  public:
   static constexpr RTPExtensionType kId = kRtpExtensionCsrcAudioLevel;
@@ -125,7 +124,6 @@ class CsrcAudioLevel {
   static bool Write(std::span<uint8_t> data,
                     std::span<const uint8_t> csrc_audio_levels);
 };
-#endif
 
 class TransmissionOffset {
  public:
@@ -310,24 +308,6 @@ class ColorSpaceExtension {
                                   const HdrMasteringMetadata::Chromaticity& p);
   static size_t WriteLuminance(uint8_t* data, float f, int denominator);
 };
-
-#if defined(WEBRTC_MOZILLA_BUILD)
-class CsrcAudioLevel {
- public:
-  static constexpr RTPExtensionType kId = kRtpExtensionCsrcAudioLevel;
-  static constexpr absl::string_view Uri() {
-    return RtpExtension::kCsrcAudioLevelsUri;
-  }
-  static constexpr const char* kUri =
-      "urn:ietf:params:rtp-hdrext:csrc-audio-level";
-
-  static bool Parse(std::span<const uint8_t> data,
-                    CsrcAudioLevelList* csrcAudioLevels);
-  static size_t ValueSize(const CsrcAudioLevelList& csrcAudioLevels);
-  static bool Write(std::span<uint8_t> data,
-                    const CsrcAudioLevelList& csrcAudioLevels);
-};
-#endif
 
 // Base extension class for RTP header extensions which are strings.
 // Subclasses must defined kId and kUri static constexpr members.
