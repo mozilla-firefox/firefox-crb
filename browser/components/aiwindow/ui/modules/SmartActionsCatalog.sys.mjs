@@ -24,13 +24,16 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   a journey headline.
  * @property {(event?: MouseEvent) => ?Promise<?object|void>} run - Runs the
  *   action and defers another activation until a returned promise settles. It
- *   can resolve to what the action did, like {chat_id} for the chat it started.
+ *   can resolve to what the action did, like {chat_id} for the chat it started,
+ *   with a promise for more of it in measured.
  * @property {"local" | "model"} [source] - Whether the browser found it on
  *   the device, from what it knows about the page, or the model suggested
  *   it. The button asking for suggestions has none.
  * @property {Suggestion} [suggestion] - What the model answered, for a model's
  *   action.
  * @property {boolean} [supportsMiddleClick] - Whether middle click runs it.
+ * @property {object} [telemetry] - Extra keys for the click's telemetry that
+ *   are known when it shows, like how many tabs it groups.
  * @property {string} [tooltipId] - Fluent id for a model's action, whose
  *   tooltip says what kind of action it is.
  * @property {string} [type] - The feature the action offers.
@@ -150,14 +153,34 @@ export function jumpAction(win, label, text) {
   return {
     iconSrc: "chrome://global/skin/icons/arrow-down.svg",
     label,
-    run: () => {
+    run: async () => {
       const browser = win.gBrowser.selectedBrowser;
+      /** @type {?Promise<{distance: number, percent: number}>} */
+      let scroll = null;
+      try {
+        // Sent before the jump, so the page is watching by then.
+        scroll = browser.browsingContext.currentWindowGlobal
+          .getActor("SmartActionsPage")
+          .scroll();
+      } catch {
+        // Not a web page it measures.
+      }
       browser.loadURI(
         Services.io.newURI(win.gBrowser.currentURI.specIgnoringRef + fragment),
         { triggeringPrincipal: browser.contentPrincipal }
       );
       // Like a skip link, so keyboard and screen reader users continue there.
       browser.focus();
+      // Apart from the jump, so clicking again meanwhile jumps again.
+      return {
+        measured: scroll?.then(
+          ({ distance, percent }) => ({
+            scroll_percent: percent,
+            scroll_px: distance,
+          }),
+          () => null
+        ),
+      };
     },
     type: "jump",
   };
