@@ -1,4 +1,4 @@
-import("../../webrtc.gni")
+import("//libwebrtc/webrtc.gni")
 
 config("libvpx_include_config") {
   include_dirs = [ "/media/libvpx/libvpx" ]
