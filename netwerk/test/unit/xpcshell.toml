@@ -654,6 +654,9 @@ prefs = [
 
 ["test_dictionary_built_in_root.js"]
 
+["test_dictionary_clear_cookies.js"]
+requesttimeoutfactor = 3 # waits for delayed metadata writes
+
 ["test_dictionary_compression_dcb.js"]
 
 ["test_dictionary_match_dest.js"]
