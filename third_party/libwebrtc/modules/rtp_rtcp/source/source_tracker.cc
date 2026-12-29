@@ -10,6 +10,7 @@
 
 #include "modules/rtp_rtcp/source/source_tracker.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -47,7 +48,11 @@ SourceTracker::SourceChanged SourceTracker::OnFrameDelivered(
   std::vector<uint32_t> prev_csrcs = last_received_csrcs_;
   last_received_csrcs_.clear();
   for (const RtpPacketInfo& packet_info : packet_infos) {
-    for (uint32_t csrc : packet_info.csrcs()) {
+    const std::vector<uint32_t>& csrcs = packet_info.csrcs();
+    const std::vector<uint8_t>& csrc_audio_levels =
+        packet_info.csrc_audio_levels();
+    for (size_t i = 0; i < csrcs.size(); ++i) {
+      const uint32_t csrc = csrcs[i];
       SourceKey key(RtpSourceType::CSRC, csrc);
       SourceEntry& entry = UpdateEntry(key);
       if (!absl::c_linear_search(last_received_csrcs_, csrc)) {
@@ -56,7 +61,10 @@ SourceTracker::SourceChanged SourceTracker::OnFrameDelivered(
 
       const auto packet_time = packet_info.receive_time();
       entry.timestamp = packet_time.ms() ? packet_time : delivery_time;
-      entry.audio_level = packet_info.audio_level();
+      // `packet_info.audio_level()` is the level of the SSRC, not of its CSRCs.
+      entry.audio_level = i < csrc_audio_levels.size()
+                              ? std::make_optional(csrc_audio_levels[i])
+                              : std::nullopt;
       entry.absolute_capture_time = packet_info.absolute_capture_time();
       entry.local_capture_clock_offset =
           packet_info.local_capture_clock_offset();

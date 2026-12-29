@@ -40,6 +40,8 @@ RtpPacketInfo::RtpPacketInfo(const RtpPacketReceived& rtp_packet)
     audio_level_ = audio_level.level();
   }
 
+  rtp_packet.GetExtension<CsrcAudioLevel>(&csrc_audio_levels_);
+
   AbsoluteCaptureTime capture_time;
   if (rtp_packet.GetExtension<AbsoluteCaptureTimeExtension>(&capture_time)) {
     absolute_capture_time_ = std::move(capture_time);
@@ -70,6 +72,8 @@ RtpPacketInfo::RtpPacketInfo(const RTPHeader& rtp_header,
   if (extension.audio_level()) {
     audio_level_ = extension.audio_level()->level();
   }
+
+  csrc_audio_levels_ = extension.csrc_audio_levels;
 
   absolute_capture_time_ = extension.absolute_capture_time;
 }

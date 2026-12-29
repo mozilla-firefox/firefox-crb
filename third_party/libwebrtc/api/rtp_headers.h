@@ -16,6 +16,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "api/units/timestamp.h"
 #include "api/video/color_space.h"
@@ -143,6 +144,11 @@ struct RTPHeaderExtension {
   void set_audio_level(std::optional<AudioLevel> audio_level) {
     audio_level_ = audio_level;
   }
+
+  // Audio levels of the contributing sources, in the same order as
+  // `RTPHeader::arrOfCSRCs`. Empty if the extension isn't present. See:
+  // https://tools.ietf.org/html/rfc6465#section-3
+  std::vector<uint8_t> csrc_audio_levels;
 
   // For Coordination of Video Orientation. See
   // http://www.etsi.org/deliver/etsi_ts/126100_126199/126114/12.07.00_60/

@@ -64,6 +64,9 @@ void RtpPacketReceived::GetHeader(RTPHeader* header) const {
       GetExtension<TransportSequenceNumber>(
           &header->extension.transportSequenceNumber);
   header->extension.set_audio_level(GetExtension<AudioLevelExtension>());
+  if (!GetExtension<CsrcAudioLevel>(&header->extension.csrc_audio_levels)) {
+    header->extension.csrc_audio_levels.clear();
+  }
   header->extension.hasVideoRotation =
       GetExtension<VideoOrientation>(&header->extension.videoRotation);
   header->extension.hasVideoContentType =

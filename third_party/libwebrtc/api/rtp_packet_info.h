@@ -73,6 +73,16 @@ class RTC_EXPORT RtpPacketInfo {
     return *this;
   }
 
+  // Audio levels of the contributing sources, in the same order as `csrcs()`.
+  // Empty if they weren't received.
+  const std::vector<uint8_t>& csrc_audio_levels() const {
+    return csrc_audio_levels_;
+  }
+  RtpPacketInfo& set_csrc_audio_levels(std::vector<uint8_t> value) {
+    csrc_audio_levels_ = std::move(value);
+    return *this;
+  }
+
   const std::optional<AbsoluteCaptureTime>& absolute_capture_time() const {
     return absolute_capture_time_;
   }
@@ -107,6 +117,10 @@ class RTC_EXPORT RtpPacketInfo {
   // Fields from the Audio Level header extension:
   // https://tools.ietf.org/html/rfc6464#section-3
   std::optional<uint8_t> audio_level_;
+
+  // Fields from the Mixer-to-Client Audio Level header extension:
+  // https://tools.ietf.org/html/rfc6465#section-3
+  std::vector<uint8_t> csrc_audio_levels_;
 
   // Fields from the Absolute Capture Time header extension:
   // http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time
