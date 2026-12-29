@@ -1,0 +1,1 @@
+|jit-test| -P wasm_custom_descriptors; skip-if: !wasmCustomDescriptorsEnabled(); include:wasm.js

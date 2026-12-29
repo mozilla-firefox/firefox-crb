@@ -80,8 +80,9 @@ def specTypeToValType(specType):
     if isinstance(specType, dict):
         nullable = cppBool(specType["nullable"])
         if "type" in specType:
+            exact = cppBool(specType["exact"])
             ref = specType["type"]
-            return f"ValType(RefType::fromTypeDef({ref}, {nullable}))"
+            return f"ValType(RefType::fromTypeDef({ref}, {nullable}, {exact}))"
         else:
             code = specType["code"]
             return f"ValType(RefType::fromTypeCode(TypeCode(RefType::{specHeapTypeToTypeCode(code)}), {nullable}))"
