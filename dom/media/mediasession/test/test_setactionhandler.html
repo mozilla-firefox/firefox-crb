@@ -22,32 +22,37 @@ const ACTIONS = [
   "seekforward",
   "seekbackward",
   "stop",
+  "enterpictureinpicture",
 ];
 
 (async function testSetActionHandler() {
   for (const action of ACTIONS) {
-    info(`Test setActionHandler for '${action}'`);
-    generateAction(action);
-    ok(true, "it's ok to do " + action + " without any handler");
-
-    let expectedDetails = generateActionDetails(action);
-
-    let fired = false;
-    await setHandlerAndTakeAction(action, details => {
-      ok(hasSameValue(details, expectedDetails), "get expected details for " + action);
-      fired = !fired;
-      clearActionHandler(action);
-    });
-
-    generateAction(action);
-    ok(fired, "handler of " + action + " is cleared");
+    await testActionHandler(generateActionDetails(action));
   }
 
   SimpleTest.finish();
 })();
 
-function generateAction(action) {
-  let details = generateActionDetails(action);
+async function testActionHandler(expectedDetails) {
+  const action = expectedDetails.action;
+  info(`Test setActionHandler for ${JSON.stringify(expectedDetails)}`);
+  generateAction(expectedDetails);
+  await new Promise(r => SimpleTest.executeSoon(r));
+  ok(true, "it's ok to do " + action + " without any handler");
+
+  let fired = false;
+  await setHandlerAndTakeAction(expectedDetails, details => {
+    ok(hasSameValue(details, expectedDetails), "get expected details for " + action);
+    fired = !fired;
+    clearActionHandler(action);
+  });
+
+  generateAction(expectedDetails);
+  await new Promise(r => SimpleTest.executeSoon(r));
+  ok(fired, "handler of " + action + " is cleared");
+}
+
+function generateAction(details) {
   SpecialPowers.wrap(navigator.mediaSession).notifyHandler(details);
 }
 
@@ -57,18 +62,20 @@ function generateActionDetails(action) {
     details.seekOffset = 3.14159;
   } else if (action == "seekto") {
     details.seekTime = 1.618;
+  } else if (action == "enterpictureinpicture") {
+    details.enterPictureInPictureReason = "useraction";
   }
   return details;
 }
 
-function setHandlerAndTakeAction(action, handler) {
+function setHandlerAndTakeAction(details, handler) {
   let promise = new Promise(resolve => {
-    navigator.mediaSession.setActionHandler(action, details => {
-      handler(details);
+    navigator.mediaSession.setActionHandler(details.action, receivedDetails => {
+      handler(receivedDetails);
       resolve();
     });
   });
-  generateAction(action);
+  generateAction(details);
   return promise;
 }
 
