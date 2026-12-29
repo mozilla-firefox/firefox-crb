@@ -15,6 +15,10 @@ export default {
     createdAt: { control: { type: "text" } },
     title: { control: { type: "text" } },
     refreshing: { control: { type: "boolean" } },
+    canEdit: { control: { type: "boolean" } },
+    editing: { control: { type: "boolean" } },
+    applying: { control: { type: "boolean" } },
+    pendingRequests: { control: { type: "number" } },
   },
   parameters: {
     fluent: `
@@ -35,6 +39,21 @@ aitab-page-delete-dialog-cancel =
     .label = Cancel
 aitab-page-delete-dialog-confirm =
     .label = Delete
+aitab-page-edit =
+    .label = Edit page
+aitab-page-edit-compact =
+    .aria-label = Edit page
+    .title = Edit page
+aitab-page-edit-cancel =
+    .label = Cancel
+aitab-page-edit-save =
+    .label = Save
+aitab-page-edit-apply =
+    .label =
+        { $count ->
+            [one] Apply { $count } change
+           *[other] Apply { $count } changes
+        }
     `,
   },
 };
@@ -62,12 +81,25 @@ const REFERENCES = [
   },
 ];
 
-const Template = ({ createdAt, title, references, refreshing }) => html`
+const Template = ({
+  createdAt,
+  title,
+  references,
+  refreshing,
+  canEdit,
+  editing,
+  applying,
+  pendingRequests,
+}) => html`
   <aitab-header
     .createdAt=${createdAt}
     .title=${title}
     .references=${references}
     ?refreshing=${refreshing}
+    .canEdit=${canEdit}
+    .editing=${editing}
+    .applying=${applying}
+    .pendingRequests=${pendingRequests}
   ></aitab-header>
 `;
 
@@ -77,7 +109,20 @@ Default.args = {
   title: "Three days in Kanazawa",
   references: REFERENCES,
   refreshing: false,
+  canEdit: true,
+  editing: false,
+  applying: false,
+  pendingRequests: 0,
 };
+
+export const Editing = Template.bind({});
+Editing.args = { ...Default.args, editing: true };
+
+export const EditingWithRequests = Template.bind({});
+EditingWithRequests.args = { ...Editing.args, pendingRequests: 2 };
+
+export const ApplyingEdits = Template.bind({});
+ApplyingEdits.args = { ...EditingWithRequests.args, applying: true };
 
 export const Refreshing = Template.bind({});
 Refreshing.args = { ...Default.args, refreshing: true };
