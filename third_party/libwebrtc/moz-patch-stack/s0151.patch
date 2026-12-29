@@ -1,0 +1,142 @@
+From: Michael Froman <mfroman@mozilla.com>
+Date: Mon, 21 Dec 2026 19:55:00 -0600
+Subject: Bug 1771332 - Use the csrc-audio-level header extension for the audio
+ level of CSRCs
+
+---
+ api/rtp_headers.h                              |  6 ++++++
+ api/rtp_packet_info.cc                         |  4 ++++
+ api/rtp_packet_info.h                          | 14 ++++++++++++++
+ modules/rtp_rtcp/source/rtp_packet_received.cc |  3 +++
+ modules/rtp_rtcp/source/source_tracker.cc      | 12 ++++++++++--
+ 5 files changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/api/rtp_headers.h b/api/rtp_headers.h
+index 6ba3292fca..0552c4e4a2 100644
+--- a/api/rtp_headers.h
++++ b/api/rtp_headers.h
+@@ -16,6 +16,7 @@
+ 
+ #include <optional>
+ #include <string>
++#include <vector>
+ 
+ #include "api/units/timestamp.h"
+ #include "api/video/color_space.h"
+@@ -144,6 +145,11 @@ struct RTPHeaderExtension {
+     audio_level_ = audio_level;
+   }
+ 
++  // Audio levels of the contributing sources, in the same order as
++  // `RTPHeader::arrOfCSRCs`. Empty if the extension isn't present. See:
++  // https://tools.ietf.org/html/rfc6465#section-3
++  std::vector<uint8_t> csrc_audio_levels;
++
+   // For Coordination of Video Orientation. See
+   // http://www.etsi.org/deliver/etsi_ts/126100_126199/126114/12.07.00_60/
+   // ts_126114v120700p.pdf
+diff --git a/api/rtp_packet_info.cc b/api/rtp_packet_info.cc
+index 6bbb135a5d..bc5e954ba6 100644
+--- a/api/rtp_packet_info.cc
++++ b/api/rtp_packet_info.cc
+@@ -40,6 +40,8 @@ RtpPacketInfo::RtpPacketInfo(const RtpPacketReceived& rtp_packet)
+     audio_level_ = audio_level.level();
+   }
+ 
++  rtp_packet.GetExtension<CsrcAudioLevel>(&csrc_audio_levels_);
++
+   AbsoluteCaptureTime capture_time;
+   if (rtp_packet.GetExtension<AbsoluteCaptureTimeExtension>(&capture_time)) {
+     absolute_capture_time_ = std::move(capture_time);
+@@ -71,6 +73,8 @@ RtpPacketInfo::RtpPacketInfo(const RTPHeader& rtp_header,
+     audio_level_ = extension.audio_level()->level();
+   }
+ 
++  csrc_audio_levels_ = extension.csrc_audio_levels;
++
+   absolute_capture_time_ = extension.absolute_capture_time;
+ }
+ 
+diff --git a/api/rtp_packet_info.h b/api/rtp_packet_info.h
+index 943975b319..a6815cf513 100644
+--- a/api/rtp_packet_info.h
++++ b/api/rtp_packet_info.h
+@@ -73,6 +73,16 @@ class RTC_EXPORT RtpPacketInfo {
+     return *this;
+   }
+ 
++  // Audio levels of the contributing sources, in the same order as `csrcs()`.
++  // Empty if they weren't received.
++  const std::vector<uint8_t>& csrc_audio_levels() const {
++    return csrc_audio_levels_;
++  }
++  RtpPacketInfo& set_csrc_audio_levels(std::vector<uint8_t> value) {
++    csrc_audio_levels_ = std::move(value);
++    return *this;
++  }
++
+   const std::optional<AbsoluteCaptureTime>& absolute_capture_time() const {
+     return absolute_capture_time_;
+   }
+@@ -108,6 +118,10 @@ class RTC_EXPORT RtpPacketInfo {
+   // https://tools.ietf.org/html/rfc6464#section-3
+   std::optional<uint8_t> audio_level_;
+ 
++  // Fields from the Mixer-to-Client Audio Level header extension:
++  // https://tools.ietf.org/html/rfc6465#section-3
++  std::vector<uint8_t> csrc_audio_levels_;
++
+   // Fields from the Absolute Capture Time header extension:
+   // http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time
+   std::optional<AbsoluteCaptureTime> absolute_capture_time_;
+diff --git a/modules/rtp_rtcp/source/rtp_packet_received.cc b/modules/rtp_rtcp/source/rtp_packet_received.cc
+index 22b1c510fb..0f8a890360 100644
+--- a/modules/rtp_rtcp/source/rtp_packet_received.cc
++++ b/modules/rtp_rtcp/source/rtp_packet_received.cc
+@@ -64,6 +64,9 @@ void RtpPacketReceived::GetHeader(RTPHeader* header) const {
+       GetExtension<TransportSequenceNumber>(
+           &header->extension.transportSequenceNumber);
+   header->extension.set_audio_level(GetExtension<AudioLevelExtension>());
++  if (!GetExtension<CsrcAudioLevel>(&header->extension.csrc_audio_levels)) {
++    header->extension.csrc_audio_levels.clear();
++  }
+   header->extension.hasVideoRotation =
+       GetExtension<VideoOrientation>(&header->extension.videoRotation);
+   header->extension.hasVideoContentType =
+diff --git a/modules/rtp_rtcp/source/source_tracker.cc b/modules/rtp_rtcp/source/source_tracker.cc
+index bd1ab8a5af..7dc6289e4d 100644
+--- a/modules/rtp_rtcp/source/source_tracker.cc
++++ b/modules/rtp_rtcp/source/source_tracker.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "modules/rtp_rtcp/source/source_tracker.h"
+ 
++#include <cstddef>
+ #include <cstdint>
+ #include <optional>
+ #include <utility>
+@@ -47,7 +48,11 @@ SourceTracker::SourceChanged SourceTracker::OnFrameDelivered(
+   std::vector<uint32_t> prev_csrcs = last_received_csrcs_;
+   last_received_csrcs_.clear();
+   for (const RtpPacketInfo& packet_info : packet_infos) {
+-    for (uint32_t csrc : packet_info.csrcs()) {
++    const std::vector<uint32_t>& csrcs = packet_info.csrcs();
++    const std::vector<uint8_t>& csrc_audio_levels =
++        packet_info.csrc_audio_levels();
++    for (size_t i = 0; i < csrcs.size(); ++i) {
++      const uint32_t csrc = csrcs[i];
+       SourceKey key(RtpSourceType::CSRC, csrc);
+       SourceEntry& entry = UpdateEntry(key);
+       if (!absl::c_linear_search(last_received_csrcs_, csrc)) {
+@@ -56,7 +61,10 @@ SourceTracker::SourceChanged SourceTracker::OnFrameDelivered(
+ 
+       const auto packet_time = packet_info.receive_time();
+       entry.timestamp = packet_time.ms() ? packet_time : delivery_time;
+-      entry.audio_level = packet_info.audio_level();
++      // `packet_info.audio_level()` is the level of the SSRC, not of its CSRCs.
++      entry.audio_level = i < csrc_audio_levels.size()
++                              ? std::make_optional(csrc_audio_levels[i])
++                              : std::nullopt;
+       entry.absolute_capture_time = packet_info.absolute_capture_time();
+       entry.local_capture_clock_offset =
+           packet_info.local_capture_clock_offset();
