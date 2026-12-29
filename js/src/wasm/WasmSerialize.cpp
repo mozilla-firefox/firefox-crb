@@ -503,15 +503,16 @@ SerializableTypeCode SerializableTypeCode::serialize(PackedTypeCode ptc,
   stc.typeIndex = ptc.typeDef() ? types.indexOf(*ptc.typeDef())
                                 : SerializableTypeCode::NoTypeIndex;
   stc.nullable = ptc.isNullable();
+  stc.exact = ptc.isExact();
   return stc;
 }
 
 PackedTypeCode SerializableTypeCode::deserialize(const TypeContext& types) {
   if (typeIndex == SerializableTypeCode::NoTypeIndex) {
-    return PackedTypeCode::pack(TypeCode(typeCode), nullable);
+    return PackedTypeCode::pack(TypeCode(typeCode), nullable, exact);
   }
   const TypeDef* typeDef = &types.type(typeIndex);
-  return PackedTypeCode::pack(TypeCode(typeCode), typeDef, nullable);
+  return PackedTypeCode::pack(TypeCode(typeCode), typeDef, nullable, exact);
 }
 
 template <CoderMode mode>
@@ -630,7 +631,7 @@ CoderResult CodeFieldType(Coder<mode>& coder, CoderArg<mode, FieldType> item) {
 template <CoderMode mode>
 CoderResult CodeStructType(Coder<mode>& coder,
                            CoderArg<mode, StructType> item) {
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::StructType, 192);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::StructType, 200);
   MOZ_TRY((CodeVector<mode, FieldType, &CodeFieldType<mode>>(coder,
                                                              &item->fields_)));
   if constexpr (mode == MODE_DECODE) {
@@ -650,10 +651,13 @@ CoderResult CodeArrayType(Coder<mode>& coder, CoderArg<mode, ArrayType> item) {
 
 template <CoderMode mode>
 CoderResult CodeTypeDef(Coder<mode>& coder, CoderArg<mode, TypeDef> item) {
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::TypeDef, 376);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::TypeDef, 400);
   MOZ_TRY(CodeTypeDefRef(coder, &item->superTypeDef_));
   MOZ_TRY(CodePod(coder, &item->subTypingDepth_));
   MOZ_TRY(CodePod(coder, &item->isFinal_));
+  MOZ_TRY(CodeTypeDefRef(coder, &item->descriptorTypeDef_));
+  MOZ_TRY(CodeTypeDefRef(coder, &item->describesTypeDef_));
+
   // TypeDef is a tagged union containing kind = None. This implies that
   // we must manually initialize the variant that we decode.
   if constexpr (mode == MODE_DECODE) {
@@ -664,6 +668,7 @@ CoderResult CodeTypeDef(Coder<mode>& coder, CoderArg<mode, TypeDef> item) {
     case TypeDefKind::Struct: {
       if constexpr (mode == MODE_DECODE) {
         new (&item->structType_) StructType();
+        item->structType_.hasDescribing_ = item->describesTypeDef_;
       }
       MOZ_TRY(CodeStructType(coder, &item->structType_));
       break;

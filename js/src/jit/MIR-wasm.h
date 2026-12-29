@@ -2863,7 +2863,7 @@ class MWasmNewStructObject : public MBinaryInstruction,
     MOZ_ASSERT(typeDef->isStructType());
     setResultType(MIRType::WasmAnyRef);
     setWasmRefType(
-        wasm::MaybeRefType(wasm::RefType::fromTypeDef(typeDef_, false)));
+        wasm::MaybeRefType(wasm::RefType::fromTypeDef(typeDef_, false, false)));
   }
 
  public:
@@ -2932,7 +2932,7 @@ class MWasmNewArrayObject : public MTernaryInstruction,
     MOZ_ASSERT(typeDef->isArrayType());
     setResultType(MIRType::WasmAnyRef);
     setWasmRefType(
-        wasm::MaybeRefType(wasm::RefType::fromTypeDef(typeDef_, false)));
+        wasm::MaybeRefType(wasm::RefType::fromTypeDef(typeDef_, false, false)));
   }
 
  public:

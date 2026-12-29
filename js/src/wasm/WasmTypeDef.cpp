@@ -339,6 +339,14 @@ bool StructType::init() {
   if (!layout.init(payloadOffsetIL_, WasmStructObject_MaxInlineBytes_ASSUMED)) {
     return false;
   }
+  if (hasDescribing_) {
+    FieldAccessPath path;
+    if (!layout.addHeaderField(&path)) {
+      return false;
+    }
+    MOZ_ASSERT(!path.hasOOL());
+    describingShapeField_.emplace(path);
+  }
 
   for (FieldType& field : fields_) {
     // Get a placement decision for the field
