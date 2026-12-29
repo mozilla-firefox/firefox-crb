@@ -4,13 +4,18 @@
 
 do_get_profile();
 
-const { getRecentHistory, _setBlockListManagerForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs"
-  );
+const { getRecentHistory } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs"
+);
+const { BlockListManager } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/Utils.sys.mjs"
+);
+const { sinon } = ChromeUtils.importESModule(
+  "resource://testing-common/Sinon.sys.mjs"
+);
 
 registerCleanupFunction(async () => {
-  _setBlockListManagerForTesting(null);
+  sinon.restore();
   await PlacesUtils.history.clear();
 });
 
@@ -19,10 +24,9 @@ registerCleanupFunction(async () => {
  */
 add_task(async function test_getRecentHistory_filters_blocked_titles() {
   // using stub to block anything containing "blockme" as a whole word boundary.
-  _setBlockListManagerForTesting({
-    matchAtWordBoundary: ({ text }) => /\bblockme\b/.test(text),
-    matchAnywhere: () => false,
-  });
+  sinon
+    .stub(BlockListManager.prototype, "matchAtWordBoundary")
+    .callsFake(({ text }) => /\bblockme\b/.test(text));
 
   const now = Date.now();
   const seeded = [
