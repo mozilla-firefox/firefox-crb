@@ -105,6 +105,43 @@ describe("Smartbar in chat-active state", () => {
   });
 });
 
+describe("Smartbar draft when a chat starts", () => {
+  const page = useSharedAIWindow({ engine: true });
+
+  it("switches a typed prompt from search to chat", async () => {
+    const { aiWindow, browser, starter } = await typeDraft(page.win, "cats");
+    await waitForSmartbarAction(browser, "search");
+
+    await startChatFromStarter(page.engine, starter);
+
+    Assert.ok(aiWindow.classList.contains("chat-active"), "A chat started");
+    Assert.equal(aiWindow.smartbar.value, "cats", "The draft is kept");
+    Assert.equal(
+      aiWindow.smartbar.smartbarAction,
+      "chat",
+      "Submitting the draft continues the chat"
+    );
+  });
+
+  it("keeps navigating to a typed URL", async () => {
+    const { aiWindow, browser, starter } = await typeDraft(
+      page.win,
+      "example.com"
+    );
+    await waitForSmartbarAction(browser, "navigate");
+
+    await startChatFromStarter(page.engine, starter);
+
+    Assert.ok(aiWindow.classList.contains("chat-active"), "A chat started");
+    Assert.equal(aiWindow.smartbar.value, "example.com", "The draft is kept");
+    Assert.equal(
+      aiWindow.smartbar.smartbarAction,
+      "navigate",
+      "Submitting the draft opens the URL"
+    );
+  });
+});
+
 /**
  * Drives the smart window into chat-active state and waits for the streamed
  * response to finish, so the smartbar is permanently suppressed but no longer
@@ -156,4 +193,28 @@ async function finishChatTurn(browser, mockEngineManager) {
   });
   const { detail } = await finished;
   Assert.equal(detail.outcome, "completed", "The follow-up turn completed");
+}
+
+/**
+ * Types a draft on a new tab that shows starters.
+ *
+ * @param {ChromeWindow} win
+ * @param {string} draft
+ * @returns {Promise<{aiWindow: Element, browser: MozBrowser, starter: Element}>}
+ */
+async function typeDraft(win, draft) {
+  const { aiWindow, browser, buttons } = await openStartersPage(win);
+  await typeInSmartbar(browser, draft);
+  return { aiWindow, browser, starter: buttons[0] };
+}
+
+/**
+ * Clicks a starter and answers the chat it starts.
+ *
+ * @param {MockEngineManager} engine
+ * @param {Element} starter
+ */
+async function startChatFromStarter(engine, starter) {
+  starter.click();
+  await engine.respondTo({ purpose: "chat", response: "Hello from mock." });
 }

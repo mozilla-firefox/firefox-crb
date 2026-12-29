@@ -168,6 +168,123 @@ describe("Smartbar context chips in the full page", () => {
     );
   });
 
+  it("defaults to chat until the attached tab is removed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await waitForSmartbarAction(browser, "search");
+
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    smartbar.removeContextMention(chipContainer.websites[0].url);
+    await waitForSmartbarAction(browser, "search");
+  });
+
+  it("asks about a tab attached after typing", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    const aiWindow = browser.contentDocument.querySelector("ai-window");
+    await stubLoadURL(browser, { captureURL: true });
+    await stubOpenSERP(browser);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "search");
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    await submitSmartbar(browser, { action: null });
+
+    await waitForAttribute(
+      aiWindow,
+      "class",
+      () => aiWindow.classList.contains("chat-active"),
+      "Enter starts a chat"
+    );
+    const { called } = await getStubLoadURLResult(browser);
+    Assert.ok(
+      !called && !browser.contentWindow._stubOpenSERPCalled,
+      "Enter does not search with a tab attached"
+    );
+  });
+
+  it("asks when a search row was selected before the dropdown closed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await stubLoadURL(browser, { captureURL: true });
+    await addFirstPanelTab(smartbar);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "chat");
+    const searchResult = smartbar.view.getResultAtIndex(1);
+    smartbar.view.close();
+    smartbar.setResultForCurrentValue(searchResult);
+
+    const committed = BrowserTestUtils.waitForEvent(
+      browser.contentDocument,
+      "smartbar-commit",
+      true
+    );
+    await submitSmartbar(browser, { action: null });
+
+    const { detail } = await committed;
+    Assert.equal(detail.action, "chat", "Enter does what the button shows");
+    const { called } = await getStubLoadURLResult(browser);
+    Assert.ok(!called, "Enter does not search");
+  });
+
+  it("only searches when the search row is clicked with a tab attached", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await stubLoadURL(browser, { captureURL: true });
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "search");
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    const committed = BrowserTestUtils.waitForEvent(
+      browser.contentDocument,
+      "smartbar-commit",
+      true
+    );
+    EventUtils.synthesizeMouseAtCenter(
+      smartbar.querySelector(".urlbarView-row"),
+      {},
+      browser.contentWindow
+    );
+
+    const { detail } = await committed;
+    Assert.equal(detail.action, "search", "The row does what it shows");
+    const { called } = await getStubLoadURLResult(browser);
+    Assert.ok(called, "The row searches");
+  });
+
+  it("searches once a tab attached before typing is removed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await stubOpenSERP(browser);
+    await addFirstPanelTab(smartbar);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "chat");
+    smartbar.removeContextMention(chipContainer.websites[0].url);
+    await waitForSmartbarAction(browser, "search");
+
+    const committed = BrowserTestUtils.waitForEvent(
+      browser.contentDocument,
+      "smartbar-commit",
+      true
+    );
+    await submitSmartbar(browser, { action: null });
+
+    const { detail } = await committed;
+    Assert.equal(detail.action, "search", "Enter does what the button shows");
+    Assert.ok(
+      browser.contentWindow._stubOpenSERPCalled,
+      "Enter searches without the attached tab"
+    );
+  });
+
+  it("still navigates to a URL with a tab attached", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await addFirstPanelTab(smartbar);
+
+    await typeInSmartbar(browser, "example.com");
+
+    await waitForSmartbarAction(browser, "navigate");
+  });
+
   it("adds no chip for an inline @mention", async () => {
     const browser = win.gBrowser.selectedBrowser;
 
