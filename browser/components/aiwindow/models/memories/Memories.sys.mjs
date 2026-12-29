@@ -61,6 +61,7 @@ import {
   GENERATION_RUN_OUTCOME,
   GENERATION_RUN_ERROR_STAGE,
   GENERATION_RUN_ERROR_TYPE,
+  GENERATION_RUN_FORMAT_FAILURE,
 } from "./MemoriesConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -166,6 +167,9 @@ export async function runSessionMemoryPipeline(
   let lastBatchError;
   stats.generation_batches = 0;
   stats.generation_batches_skipped = 0;
+  stats.generation_unparseable = 0;
+  stats.generation_wrong_shape = 0;
+  stats.generation_invalid_items = 0;
 
   // Step 1: Per-batch generation. Accumulate candidates across all batches.
   for (let i = 0; i < sessions.length; i += batchSize) {
@@ -180,9 +184,11 @@ export async function runSessionMemoryPipeline(
     let lastRetryableError;
     for (let attempt = 0; attempt < maxBatchRetries; attempt++) {
       try {
-        const batchMemories = await generateInitialMemoriesList(conversation, {
-          [SESSIONS]: batch,
-        });
+        const batchMemories = await generateInitialMemoriesList(
+          conversation,
+          { [SESSIONS]: batch },
+          stats
+        );
         candidateMemories.push(...batchMemories);
         processedThroughMs = Math.max(processedThroughMs, batchMaxEndMs);
         batchHandled = true;
@@ -248,7 +254,8 @@ export async function runSessionMemoryPipeline(
   try {
     filteredSummaries = await applyQualityAndSensitivityFilter(
       conversation,
-      candidateSummaries
+      candidateSummaries,
+      stats
     );
   } catch (e) {
     setGenerationRunError(stats, GENERATION_RUN_ERROR_STAGE.FILTER, e);
@@ -624,6 +631,7 @@ function attributeSourceIds(evidence, sessions) {
  * Normalizes and validates parsed LLM output into a list of memories to handle LLM output variability
  *
  * @param {*} parsed                JSON-parsed LLM output
+ * @param {MemoriesGenerationRunStats} stats  Stats object to record telemetry information
  * @returns {Array<Map<{
  *  category: string,
  *  intent: string,
@@ -631,7 +639,7 @@ function attributeSourceIds(evidence, sessions) {
  *  score: number,
  * }>>}                             List of sanitized memories
  */
-function normalizeMemoryList(parsed) {
+function normalizeMemoryList(parsed, stats) {
   let list = parsed;
   if (!Array.isArray(list)) {
     // If list isn't an array, check that it's an object with a nested "items" array
@@ -647,10 +655,13 @@ function normalizeMemoryList(parsed) {
     }
   }
   if (!Array.isArray(list)) {
+    stats.generation_wrong_shape++;
     return [];
   }
 
-  return list.map(sanitizeMemory).filter(Boolean);
+  const memories = list.map(sanitizeMemory).filter(Boolean);
+  stats.generation_invalid_items += list.length - memories.length;
+  return memories;
 }
 
 /**
@@ -658,9 +669,14 @@ function normalizeMemoryList(parsed) {
  *
  * @param {Conversation} conversation  Conversation reused across the pipeline (cleared between calls)
  * @param {object} sources  User data source type to aggregrated records (i.e., {history: [domainItems, titleItems, searchItems]})
+ * @param {MemoriesGenerationRunStats} [stats]  Stats object to record telemetry information
  * @returns {Promise<Array<object>>}  Promise resolving the list of generated memories
  */
-export async function generateInitialMemoriesList(conversation, sources) {
+export async function generateInitialMemoriesList(
+  conversation,
+  sources,
+  stats = {}
+) {
   const [{ prompt: systemPrompt }, { prompt: userPromptTemplate }] =
     await Promise.all([
       lazy.loadPrompt(MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM),
@@ -741,7 +757,11 @@ export async function generateInitialMemoriesList(conversation, sources) {
     token: await AuthProvider.getToken(),
   });
 
-  const parsed = parseAndExtractJSON(response, []);
+  const parsed = parseAndExtractJSON(response, undefined);
+  if (parsed === undefined) {
+    stats.generation_unparseable++;
+    return [];
+  }
 
   // Join real source IDs back from the sessions client-side, then drop the
   // transient evidence (never persisted).
@@ -749,7 +769,7 @@ export async function generateInitialMemoriesList(conversation, sources) {
 
   // Add and fill metadata fields for the new memories list
   const now = Date.now();
-  return normalizeMemoryList(parsed).map(memory => {
+  return normalizeMemoryList(parsed, stats).map(memory => {
     const m = {
       // System fields
       type: MEMORY_TYPE_SHORT_TERM_MEMORY,
@@ -793,11 +813,13 @@ export async function generateInitialMemoriesList(conversation, sources) {
  *
  * @param {Conversation} conversation   Conversation reused across the pipeline (cleared between calls)
  * @param {Array<string>} memoriesList  List of memory summary strings to filter
+ * @param {MemoriesGenerationRunStats} [stats]  Stats object to record telemetry information
  * @returns {Promise<Array<string>>}    Promise resolving the list of memory summary strings that are both high quality and non-sensitive
  */
 export async function applyQualityAndSensitivityFilter(
   conversation,
-  memoriesList
+  memoriesList,
+  stats = {}
 ) {
   const { prompt: systemPrompt } = await lazy.loadPrompt(
     MODEL_FEATURES.MEMORIES_QUALITY_AND_SENSITIVITY_FILTER_SYSTEM
@@ -831,20 +853,24 @@ export async function applyQualityAndSensitivityFilter(
     token: await AuthProvider.getToken(),
   });
 
-  const parsed = parseAndExtractJSON(response, { kept_memories: [] });
-
-  if (
-    parsed.kept_memories === undefined ||
-    !Array.isArray(parsed.kept_memories)
-  ) {
+  const parsed = parseAndExtractJSON(response, undefined);
+  if (parsed === undefined) {
+    stats.filter_format_failure = GENERATION_RUN_FORMAT_FAILURE.UNPARSEABLE;
+    return [];
+  }
+  if (!Array.isArray(parsed?.kept_memories)) {
+    stats.filter_format_failure = GENERATION_RUN_FORMAT_FAILURE.WRONG_SHAPE;
     return [];
   }
 
   // Retain input memories and dont let the LLM reword memories
   const inputSet = new Set(memoriesList);
-  return parsed.kept_memories.filter(
+  const keptMemories = parsed.kept_memories.filter(
     item => typeof item === "string" && inputSet.has(item)
   );
+  stats.filter_invalid_items =
+    parsed.kept_memories.length - keptMemories.length;
+  return keptMemories;
 }
 
 /**
@@ -868,9 +894,14 @@ export async function mapFilteredMemoriesToInitialList(
  *
  * @param {Conversation} conversation   Conversation object holding the openAIEngine
  * @param {Array<object>} memories      Array of memories
+ * @param {MemoriesGenerationRunStats} [stats]  Stats object to record telemetry information
  * @returns {Array<object>}             Array of memory merge candidates
  */
-export async function getMergeMemoryCandidates(conversation, memories) {
+export async function getMergeMemoryCandidates(
+  conversation,
+  memories,
+  stats = {}
+) {
   // Gather memory summaries and reasoning and render the prompt
   const memoriesForPrompt = [];
   for (const memory of memories) {
@@ -925,9 +956,17 @@ export async function getMergeMemoryCandidates(conversation, memories) {
     },
     token: await AuthProvider.getToken(),
   });
-  const mergedMemoriesOut = parseAndExtractJSON(response, []);
+  const parsed = parseAndExtractJSON(response, undefined);
+  if (parsed === undefined) {
+    stats.merge_format_failure = GENERATION_RUN_FORMAT_FAILURE.UNPARSEABLE;
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    stats.merge_format_failure = GENERATION_RUN_FORMAT_FAILURE.WRONG_SHAPE;
+    return [];
+  }
 
-  return mergedMemoriesOut;
+  return parsed;
 }
 
 /**
@@ -961,7 +1000,7 @@ export function createMergedMemories(mergedMemoryCandidates, memories) {
   for (const mergedMemory of mergedMemoryCandidates) {
     // Skip a merged memory that's empty or too long
     if (
-      typeof mergedMemory.new_statement !== "string" ||
+      typeof mergedMemory?.new_statement !== "string" ||
       !mergedMemory.new_statement.length ||
       mergedMemory.new_statement.length > MAX_MEMORY_SUMMARY_LENGTH
     ) {

@@ -1237,18 +1237,49 @@ smart_window:
           Number of batches skipped because their request failed in a way that
           retrying will not fix. The run continues with the remaining batches.
           Absent when no session was processed.
+      generation_unparseable:
+        type: quantity
+        unit: count
+        description: >
+          Number of batches whose model response could not be read as JSON.
+          Absent when no session was processed.
+      generation_wrong_shape:
+        type: quantity
+        unit: count
+        description: >
+          Number of batches whose model response was valid JSON but not a list
+          of memories. Absent when no session was processed.
+      generation_invalid_items:
+        type: quantity
+        unit: memories
+        description: >
+          Number of generated memories dropped because a field was missing, had
+          the wrong type, or was too long. Absent when no session was processed.
       generation_candidates:
         type: quantity
         unit: memories
         description: >
-          Number of initial candidate memories generated before filtering.
-          Absent when generation did not finish.
+          Number of initial candidate memories generated before filtering, not
+          counting dropped ones. Absent when generation did not finish.
       filter_dropped:
         type: quantity
         unit: memories
         description: >
           Number of candidate memories dropped by the quality and sensitivity
           filter. Absent when the filter did not run or did not finish.
+      filter_format_failure:
+        type: string
+        description: >
+          Why the filter's model response could not be used, in which case every
+          candidate is dropped. One of: unparseable (not readable as JSON) or
+          wrong_shape (no list of kept memories). Absent otherwise.
+      filter_invalid_items:
+        type: quantity
+        unit: memories
+        description: >
+          Number of memories the filter's model response kept that were not
+          among the candidates, so were ignored. Absent when the filter did not
+          finish or filter_format_failure is set.
       save_new:
         type: quantity
         unit: memories
@@ -1272,13 +1303,20 @@ smart_window:
           error before merging), not_run (no memories were saved, so there was
           nothing new to merge), below_threshold (too few memories to merge),
           or ran (merging was attempted; when it failed, error_stage is merge).
+      merge_format_failure:
+        type: string
+        description: >
+          Why the merge step's model response could not be used, in which case
+          nothing is merged. One of: unparseable (not readable as JSON) or
+          wrong_shape (not a list of groups). Absent otherwise.
       merge_groups_proposed:
         type: quantity
         unit: groups
         description: >
           Number of groups of stored memories the model proposed combining
           before invalid groups were dropped. Absent unless merge_status is
-          ran or when merging failed before the model responded.
+          ran, or when merging failed before the model responded or
+          merge_format_failure is set.
       merge_groups_saved:
         type: quantity
         unit: count
@@ -1315,7 +1353,9 @@ smart_window:
           was made), no_candidates (generation returned no memories), all_filtered
           (the filter dropped every candidate), or error. A failure to read
           browsing history is recorded as error even though the run continues
-          with chats.
+          with chats. A model response that could not be used is not recorded
+          as error; check the unparseable, wrong_shape and format_failure
+          extras.
       error_stage:
         type: string
         description: >
