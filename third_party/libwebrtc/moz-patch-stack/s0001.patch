@@ -322,10 +322,9 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/fc01107426c3adebb
  modules/video_capture/device_info_impl.h      |   1 +
  .../video_capture/linux/device_info_v4l2.cc   | 179 +++++++++++++++++-
  .../video_capture/linux/device_info_v4l2.h    |  18 +-
- modules/video_capture/video_capture.h         |  41 +++-
+ modules/video_capture/video_capture.h         |  36 +++-
  .../video_capture/video_capture_factory.cc    |  14 +-
- modules/video_capture/video_capture_impl.cc   |  34 +++-
- modules/video_capture/video_capture_impl.h    |   6 +-
+ modules/video_capture/video_capture_impl.cc   |   8 +-
  .../codecs/vp9/libvpx_vp9_encoder.cc          |  52 +++++
  .../codecs/vp9/libvpx_vp9_encoder.h           |   4 +
  rtc_base/BUILD.gn                             |   6 +
@@ -334,7 +333,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/fc01107426c3adebb
  test/fuzzers/rtp_packet_fuzzer.cc             |   4 +
  test/vcm_capturer.cc                          |   2 +-
  webrtc.gni                                    |   2 +-
- 35 files changed, 505 insertions(+), 44 deletions(-)
+ 34 files changed, 478 insertions(+), 34 deletions(-)
 
 diff --git a/api/rtp_headers.cc b/api/rtp_headers.cc
 index c272ccae06..0271714c44 100644
@@ -1097,19 +1096,10 @@ index fcde4cbffc..75031bf2df 100644
    };
  
    //   Register capture data callback
-@@ -83,11 +115,16 @@ class VideoCaptureModule : public RefCountInterface {
-       RawVideoSinkInterface* dataCallback) = 0;
- 
-   //  Remove capture data callback
--  virtual void DeRegisterCaptureDataCallback() = 0;
-+  virtual void DeRegisterCaptureDataCallback(
-+      rtc::VideoSinkInterface<VideoFrame> *dataCallback) = 0;
- 
+@@ -88,6 +120,8 @@ class VideoCaptureModule : public RefCountInterface {
    // Start capture device
    virtual int32_t StartCapture(const VideoCaptureCapability& capability) = 0;
  
-+  virtual int32_t StopCaptureIfAllClientsClose() = 0;
-+
 +  virtual bool FocusOnSelectedSource() { return false; }
 +
    virtual int32_t StopCapture() = 0;
@@ -1156,15 +1146,7 @@ diff --git a/modules/video_capture/video_capture_impl.cc b/modules/video_capture
 index 8cf14ab745..cc54e870e3 100644
 --- a/modules/video_capture/video_capture_impl.cc
 +++ b/modules/video_capture/video_capture_impl.cc
-@@ -88,7 +88,6 @@ VideoCaptureImpl::VideoCaptureImpl(Clock* clock)
-       _requestedCapability(),
-       _lastProcessTimeNanos(clock->TimeInMicroseconds() * 1000),
-       _lastFrameRateCallbackTimeNanos(clock->TimeInMicroseconds() * 1000),
--      _dataCallBack(nullptr),
-       _rawDataCallBack(nullptr),
-       _lastProcessFrameTimeNanos(clock->TimeInMicroseconds() * 1000),
-       _rotateFrame(kVideoRotation_0),
-@@ -104,7 +103,6 @@ VideoCaptureImpl::VideoCaptureImpl(Clock* clock)
+@@ -104,7 +104,6 @@ VideoCaptureImpl::VideoCaptureImpl(Clock* clock)
  
  VideoCaptureImpl::~VideoCaptureImpl() {
    RTC_DCHECK_RUN_ON(&api_checker_);
@@ -1172,55 +1154,7 @@ index 8cf14ab745..cc54e870e3 100644
    if (_deviceUniqueId)
      delete[] _deviceUniqueId;
  }
-@@ -113,28 +111,41 @@ void VideoCaptureImpl::RegisterCaptureDataCallback(
-     VideoSinkInterface<VideoFrame>* dataCallBack) {
-   MutexLock lock(&api_lock_);
-   RTC_DCHECK(!_rawDataCallBack);
--  _dataCallBack = dataCallBack;
-+  _dataCallBacks.insert(dataCallBack);
- }
- 
- void VideoCaptureImpl::RegisterCaptureDataCallback(
-     RawVideoSinkInterface* dataCallBack) {
-   MutexLock lock(&api_lock_);
--  RTC_DCHECK(!_dataCallBack);
-+  RTC_DCHECK(_dataCallBacks.empty());
-   _rawDataCallBack = dataCallBack;
- }
- 
--void VideoCaptureImpl::DeRegisterCaptureDataCallback() {
-+void VideoCaptureImpl::DeRegisterCaptureDataCallback(
-+    rtc::VideoSinkInterface<VideoFrame>* dataCallBack) {
-   MutexLock lock(&api_lock_);
--  _dataCallBack = nullptr;
-+  auto it = _dataCallBacks.find(dataCallBack);
-+  if (it != _dataCallBacks.end()) {
-+    _dataCallBacks.erase(it);
-+  }
-   _rawDataCallBack = nullptr;
- }
-+
-+int32_t VideoCaptureImpl::StopCaptureIfAllClientsClose() {
-+  if (_dataCallBacks.empty()) {
-+    return StopCapture();
-+  } else {
-+    return 0;
-+  }
-+}
-+
- int32_t VideoCaptureImpl::DeliverCapturedFrame(VideoFrame& captureFrame) {
-   RTC_CHECK_RUNS_SERIALIZED(&capture_checker_);
- 
-   UpdateFrameCount();  // frame count used for local frame rate callback.
- 
--  if (_dataCallBack) {
--    _dataCallBack->OnFrame(captureFrame);
-+  for (auto dataCallBack : _dataCallBacks) {
-+    dataCallBack->OnFrame(captureFrame);
-   }
- 
-   return 0;
-@@ -247,6 +258,13 @@ int32_t VideoCaptureImpl::IncomingFrame(uint8_t* videoFrame,
+@@ -247,6 +247,13 @@ int32_t VideoCaptureImpl::IncomingFrame(uint8_t* videoFrame,
            .build();
    captureFrame.set_ntp_time_ms(captureTime);
  
@@ -1234,31 +1168,6 @@ index 8cf14ab745..cc54e870e3 100644
    DeliverCapturedFrame(captureFrame);
  
    return 0;
-diff --git a/modules/video_capture/video_capture_impl.h b/modules/video_capture/video_capture_impl.h
-index e5c7b84f60..b6a6790c05 100644
---- a/modules/video_capture/video_capture_impl.h
-+++ b/modules/video_capture/video_capture_impl.h
-@@ -65,8 +65,10 @@ class RTC_EXPORT VideoCaptureImpl : public VideoCaptureModule {
-       VideoSinkInterface<VideoFrame>* dataCallback) override;
-   void RegisterCaptureDataCallback(
-       RawVideoSinkInterface* dataCallback) override;
--  void DeRegisterCaptureDataCallback() override;
-+  void DeRegisterCaptureDataCallback(
-+      rtc::VideoSinkInterface<VideoFrame>* dataCallback) override;
- 
-+  int32_t StopCaptureIfAllClientsClose() override;
-   int32_t SetCaptureRotation(VideoRotation rotation) override;
-   bool SetApplyRotation(bool enable) override;
-   bool GetApplyRotation() override;
-@@ -122,7 +124,7 @@ class RTC_EXPORT VideoCaptureImpl : public VideoCaptureModule {
-   // last time the frame rate callback function was called.
-   int64_t _lastFrameRateCallbackTimeNanos RTC_GUARDED_BY(capture_checker_);
- 
--  VideoSinkInterface<VideoFrame>* _dataCallBack RTC_GUARDED_BY(api_lock_);
-+  std::set<VideoSinkInterface<VideoFrame>*> _dataCallBacks RTC_GUARDED_BY(api_lock_);
-   RawVideoSinkInterface* _rawDataCallBack RTC_GUARDED_BY(api_lock_);
- 
-   int64_t _lastProcessFrameTimeNanos RTC_GUARDED_BY(capture_checker_);
 diff --git a/modules/video_coding/codecs/vp9/libvpx_vp9_encoder.cc b/modules/video_coding/codecs/vp9/libvpx_vp9_encoder.cc
 index 6d7b163135..b4cf4ba3c0 100644
 --- a/modules/video_coding/codecs/vp9/libvpx_vp9_encoder.cc
