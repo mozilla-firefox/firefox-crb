@@ -259,7 +259,10 @@ export class SidebarWidgetStudio extends SidebarPage {
       return;
     }
     this.#about ??= new WidgetAboutOverlay(this.topWindow.document, {
-      onShown: () => this.#aboutCard?.setAttribute("about-open", ""),
+      onShown: () => {
+        this.#aboutCard?.setAttribute("about-open", "");
+        Glean.customWidgets.openWidgetAbout.record();
+      },
       onHidden: reason => this.#onAboutHidden(reason),
     });
     this.#aboutCard = card;

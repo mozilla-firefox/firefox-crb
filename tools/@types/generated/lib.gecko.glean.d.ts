@@ -1745,6 +1745,7 @@ interface GleanImpl {
     menuClick: GleanEventWithExtras<{ item?: string }>;
     moveToNewtab: GleanEventNoExtras;
     moveToSidebar: GleanEventNoExtras;
+    openWidgetAbout: GleanEventNoExtras;
   }
 
   widgetGeneration: {
