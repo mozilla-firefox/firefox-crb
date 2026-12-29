@@ -127,7 +127,6 @@ void VideoCaptureImpl::DeRegisterCaptureDataCallback() {
   _dataCallBack = nullptr;
   _rawDataCallBack = nullptr;
 }
-
 int32_t VideoCaptureImpl::DeliverCapturedFrame(VideoFrame& captureFrame) {
   RTC_CHECK_RUNS_SERIALIZED(&capture_checker_);
 
