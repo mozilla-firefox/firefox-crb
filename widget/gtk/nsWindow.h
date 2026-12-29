@@ -436,6 +436,9 @@ class nsWindow : public nsIWidget {
         nsIWidget::NativeModifiers::NO_MODIFIERS, aCallback);
   }
 
+  bool SupportsPointerWarp() override;
+  nsresult WarpPointer(LayoutDeviceIntPoint aPoint) override;
+
   nsresult SynthesizeNativeMouseScrollEvent(
       LayoutDeviceIntPoint aPoint, uint32_t aNativeMessage, double aDeltaX,
       double aDeltaY, double aDeltaZ, nsIWidget::NativeModifiers aModifierFlags,

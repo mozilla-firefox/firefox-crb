@@ -6937,6 +6937,52 @@ nsresult nsWindow::SynthesizeNativeMouseEvent(
   return NS_ERROR_UNEXPECTED;
 }
 
+bool nsWindow::SupportsPointerWarp() {
+#ifdef MOZ_WAYLAND
+  if (GdkIsWaylandDisplay()) {
+    return mGdkWindow && WaylandDisplayGet()->GetPointerWarp() &&
+           nsWaylandDisplay::GetLastPointerEnterSerial();
+  }
+#endif
+  return !!mGdkWindow;
+}
+
+nsresult nsWindow::WarpPointer(LayoutDeviceIntPoint aPoint) {
+  if (!mGdkWindow) {
+    return NS_ERROR_FAILURE;
+  }
+
+  GdkPoint point = DevicePixelsToGdkPointRoundDown(aPoint);
+#ifdef MOZ_WAYLAND
+  if (GdkIsWaylandDisplay()) {
+    auto* display = WaylandDisplayGet();
+    wp_pointer_warp_v1* pointerWarp = display->GetPointerWarp();
+    wl_pointer* pointer = display->GetPointer();
+    uint32_t serial = nsWaylandDisplay::GetLastPointerEnterSerial();
+    GdkWindow* toplevel = GetToplevelGdkWindow();
+    wl_surface* surface =
+        toplevel ? gdk_wayland_window_get_wl_surface(toplevel) : nullptr;
+    if (!pointerWarp || !pointer || !serial || !surface) {
+      return NS_ERROR_NOT_AVAILABLE;
+    }
+
+    // The compositor rejects positions outside of the surface.
+    gint originX = 0;
+    gint originY = 0;
+    gdk_window_get_origin(toplevel, &originX, &originY);
+    gint x = CLAMP(point.x - originX, 0, gdk_window_get_width(toplevel) - 1);
+    gint y = CLAMP(point.y - originY, 0, gdk_window_get_height(toplevel) - 1);
+    wp_pointer_warp_v1_warp_pointer(pointerWarp, surface, pointer,
+                                    wl_fixed_from_int(x), wl_fixed_from_int(y),
+                                    serial);
+    return NS_OK;
+  }
+#endif
+  gdk_device_warp(GdkGetPointer(), gdk_window_get_screen(mGdkWindow), point.x,
+                  point.y);
+  return NS_OK;
+}
+
 void nsWindow::CreateAndPutGdkScrollEvent(mozilla::LayoutDeviceIntPoint aPoint,
                                           double aDeltaX, double aDeltaY) {
   GdkEvent event;

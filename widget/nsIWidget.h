@@ -1762,6 +1762,22 @@ class nsIWidget : public nsSupportsWeakReference {
   }
 
   /**
+   * Whether WarpPointer() can currently be expected to move the pointer.
+   */
+  virtual bool SupportsPointerWarp() { return false; }
+
+  /**
+   * Moves the real pointer to aPoint, in device pixels in screen coordinates.
+   * Unlike SynthesizeNativeMouseMove, which is for tests and may only fake
+   * the motion, this is for production use and does nothing when the platform
+   * cannot move the pointer. The platform may still decline the request, so
+   * callers must not assume the pointer moved.
+   */
+  virtual nsresult WarpPointer(LayoutDeviceIntPoint aPoint) {
+    return NS_ERROR_NOT_IMPLEMENTED;
+  }
+
+  /**
    * Utility method intended for testing. Dispatching native mouse scroll
    * events may move the mouse cursor.
    *

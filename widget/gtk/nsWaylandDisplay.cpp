@@ -221,14 +221,21 @@ static WaylandPointerEvent sScrollEvent;
 uint32_t gLastSerial = 0;
 uint32_t nsWaylandDisplay::GetLastEventSerial() { return gLastSerial; }
 
+static uint32_t gLastPointerEnterSerial = 0;
+uint32_t nsWaylandDisplay::GetLastPointerEnterSerial() {
+  return gLastPointerEnterSerial;
+}
+
 static void pointer_handle_enter(void* data, struct wl_pointer* pointer,
                                  uint32_t serial, struct wl_surface* surface,
                                  wl_fixed_t sx, wl_fixed_t sy) {
+  gLastPointerEnterSerial = serial;
   sScrollEvent.TakeWindow(surface);
 }
 
 static void pointer_handle_leave(void* data, struct wl_pointer* pointer,
                                  uint32_t serial, struct wl_surface* surface) {
+  gLastPointerEnterSerial = 0;
   sScrollEvent.Clear();
 }
 
@@ -524,6 +531,10 @@ void nsWaylandDisplay::SetRelativePointerManager(
 void nsWaylandDisplay::SetPointerConstraints(
     zwp_pointer_constraints_v1* aPointerConstraints) {
   mPointerConstraints = aPointerConstraints;
+}
+
+void nsWaylandDisplay::SetPointerWarp(wp_pointer_warp_v1* aPointerWarp) {
+  mPointerWarp = aPointerWarp;
 }
 
 void nsWaylandDisplay::SetPointerGestures(
@@ -904,6 +915,10 @@ static void global_registry_handler(void* data, wl_registry* registry,
     auto* pointer_constraints = WaylandRegistryBind<zwp_pointer_constraints_v1>(
         registry, id, &zwp_pointer_constraints_v1_interface, 1);
     display->SetPointerConstraints(pointer_constraints);
+  } else if (iface.EqualsLiteral("wp_pointer_warp_v1")) {
+    auto* pointer_warp = WaylandRegistryBind<wp_pointer_warp_v1>(
+        registry, id, &wp_pointer_warp_v1_interface, 1);
+    display->SetPointerWarp(pointer_warp);
   } else if (iface.EqualsLiteral("wl_compositor") &&
              version >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION) {
     auto* compositor = WaylandRegistryBind<wl_compositor>(
@@ -1034,6 +1049,7 @@ nsWaylandDisplay::~nsWaylandDisplay() {
   g_list_free_full(mAsyncRoundtrips, (GDestroyNotify)wl_callback_destroy);
   MozClearPointer(mBackgroundEffectManager,
                   ext_background_effect_manager_v1_destroy);
+  MozClearPointer(mPointerWarp, wp_pointer_warp_v1_destroy);
   MozClearPointer(mColorManager, wp_color_manager_v1_destroy);
   MozClearPointer(mColorRepresentationManager,
                   wp_color_representation_manager_v1_destroy);
