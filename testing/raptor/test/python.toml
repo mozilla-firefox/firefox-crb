@@ -3,6 +3,8 @@ subsuite = "raptor"
 
 ["test_addon_utils.py"]
 
+["test_base_condprof_support.py"]
+
 ["test_base_python_support.py"]
 
 ["test_benchmark.py"]
