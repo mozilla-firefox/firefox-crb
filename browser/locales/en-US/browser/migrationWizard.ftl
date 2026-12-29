@@ -195,9 +195,10 @@ migration-wizard-import-browser-no-resources = There was an error. { -brand-shor
 
 ## These strings will be used to create a dynamic list of items that can be
 ## imported. The list will be created using Intl.ListFormat(), so it will
-## follow each locale's rules, and the first item will be capitalized by code.
+## follow each locale's rules, and is shown as part of
+## migration-selected-data-summary.
 ## When applicable, the resources should be in their plural form.
-## For example, a possible list could be "Bookmarks, passwords and autofill data".
+## For example, a possible list could be "bookmarks, passwords and autofill data".
 
 migration-list-bookmark-label = bookmarks
 
@@ -209,6 +210,11 @@ migration-list-history-label = history
 migration-list-extensions-label = extensions
 migration-list-autofill-label = autofill data
 migration-list-payment-methods-label = payment methods
+
+# Variables:
+#  $list (String): the list of data types that will be imported, built from
+#  migration-list-* strings in an internationalized list.
+migration-selected-data-summary = Includes: { $list }
 
 ##
 

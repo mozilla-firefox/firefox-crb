@@ -1324,10 +1324,10 @@ export class MigrationWizard extends HTMLElement {
       }
     }
     if (selectedDataArray.length) {
-      selectedDataArray[0] =
-        selectedDataArray[0].charAt(0).toLocaleUpperCase() +
-        selectedDataArray[0].slice(1);
-      selectedData.textContent = formatter.format(selectedDataArray);
+      selectedData.textContent = await document.l10n.formatValue(
+        "migration-selected-data-summary",
+        { list: formatter.format(selectedDataArray) }
+      );
     } else {
       selectedData.textContent = "\u00A0";
     }
