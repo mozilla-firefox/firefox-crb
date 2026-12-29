@@ -129,6 +129,11 @@ p {
     @media not (prefers-contrast) {
       --urlbar-background-color: var(--color-violet-desaturated-70);
       --urlbar-background-color-focus: var(--color-violet-desaturated-70);
+
+      .searchmode-switcher-panel-list {
+        --panel-list-background-color: var(--color-violet-desaturated-70);
+        --panel-list-border-color: var(--color-violet-desaturated-50);
+      }
     }
 
     .urlbar-input {
