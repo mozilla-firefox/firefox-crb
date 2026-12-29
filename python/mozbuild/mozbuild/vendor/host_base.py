@@ -3,9 +3,14 @@
 # file, # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+import re
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import threading
+import time
 import urllib
 
 import mozfile
@@ -19,6 +24,105 @@ class HttpError(Exception):
 
 class TagNotFound(Exception):
     """No matching tag was found in the upstream repository."""
+
+
+# git's errors for an upstream host that failed or couldn't be reached, rather than
+# for something that doesn't exist there
+GIT_TRANSIENT_ERROR = re.compile(
+    r"The requested URL returned error: (429|5\d\d)"
+    r"|Could not resolve host"
+    r"|Failed to connect"
+    r"|Connection (timed out|reset|refused)"
+    r"|Operation timed out"
+    r"|SSL connection timeout"
+    r"|Empty reply from server"
+    r"|timed out after"
+    r"|RPC failed"
+    r"|early EOF"
+    r"|the remote end hung up unexpectedly"
+    r"|unexpected disconnect"
+    r"|TLS connection was non-properly terminated"
+    r"|SSL_ERROR_SYSCALL",
+    re.IGNORECASE,
+)
+# Seconds to wait before each retry, like the backoff of BaseHost's HTTP retries
+NETWORK_RETRY_DELAYS = (2, 4, 8, 16)
+# Seconds a git command talking to the upstream host may take. curl, which git uses,
+# waits up to 5 minutes for a connection, and a host that is down can take all of that.
+GIT_TAG_FETCH_TIMEOUT = 120
+GIT_CLONE_TIMEOUT = 600
+
+
+def _run_git(args, cwd=None, timeout=None):
+    """Run git, with its messages in English for GIT_TRANSIENT_ERROR, showing its
+    error output (such as a clone's progress) as it goes, as well as returning it.
+    Returns the CompletedProcess, and whether git was stopped after timeout seconds."""
+    proc = subprocess.Popen(
+        args,
+        cwd=cwd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        env=dict(os.environ, LC_ALL="C"),
+        # So that stopping it stops the helpers it runs too, which share its stderr
+        start_new_session=True,
+    )
+    chunks = []
+
+    def copy_stderr():
+        for chunk in iter(lambda: proc.stderr.read1(4096), b""):
+            chunks.append(chunk)
+            sys.stderr.write(chunk.decode("utf-8", errors="replace"))
+            sys.stderr.flush()
+
+    copier = threading.Thread(target=copy_stderr, daemon=True)
+    copier.start()
+    timed_out = False
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+        proc.wait()
+    copier.join(timeout=10)
+    stderr = b"".join(chunks).decode("utf-8", errors="replace")
+    if timed_out:
+        stderr += f"`{' '.join(args)}` timed out after {timeout} seconds\n"
+    return (
+        subprocess.CompletedProcess(
+            args, 1 if timed_out else proc.returncode, None, stderr
+        ),
+        timed_out,
+    )
+
+
+def run_git_with_retries(args, cwd=None, before_retry=None, timeout=None):
+    """Run a git command that talks to the upstream host, such as a fetch, and retry
+    it when it fails because the host briefly failed or couldn't be reached, or when
+    it takes longer than timeout seconds. That is only retried once, as a host that
+    takes so long is probably down. before_retry, if given, is called before each
+    retry. Raises CalledProcessError, with git's output, if it still fails."""
+    timeouts = 0
+    for delay in NETWORK_RETRY_DELAYS + (None,):
+        result, timed_out = _run_git(args, cwd, timeout)
+        if result.returncode == 0:
+            return result
+        timeouts += timed_out
+        if (
+            delay is None
+            or timeouts > 1
+            or not (timed_out or GIT_TRANSIENT_ERROR.search(result.stderr))
+        ):
+            break
+        print(f"Retrying `{' '.join(args)}` in {delay} seconds.", file=sys.stderr)
+        time.sleep(delay)
+        if before_retry:
+            before_retry()
+    raise subprocess.CalledProcessError(
+        result.returncode, args, result.stdout, result.stderr
+    )
 
 
 class BaseHost:
@@ -51,12 +155,20 @@ class BaseHost:
             # handles the exceptions raised below would be left sitting in a
             # directory that no longer exists.
             subprocess.check_call(["git", "init", "--quiet"], cwd=repo_clone)
+
+            def start_again():
+                # A fetch stopped part way can leave .git/shallow.lock behind, which
+                # would make the next one fail
+                for name in os.listdir(repo_clone):
+                    mozfile.remove(os.path.join(repo_clone, name))
+                subprocess.check_call(["git", "init", "--quiet"], cwd=repo_clone)
+
             # Sorting tags by creatordate and reading a tag's date only needs the
             # tag objects and the commits they point at, so fetch just those: no
             # history, trees or file contents. HEAD is fetched too because git
             # fails a fetch whose only refspec matches nothing, and a repo without
             # tags should raise TagNotFound below.
-            subprocess.check_call(
+            run_git_with_retries(
                 ["git"]
                 + fetch_config
                 + [
@@ -69,6 +181,8 @@ class BaseHost:
                     "refs/tags/*:refs/tags/*",
                 ],
                 cwd=repo_clone,
+                before_retry=start_again,
+                timeout=GIT_TAG_FETCH_TIMEOUT,
             )
             revision_arg = []
             if revision and revision != "HEAD":
