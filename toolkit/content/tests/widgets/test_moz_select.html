@@ -291,30 +291,28 @@
       // label property. Without a later mutation to correct it, the last
       // option in the list keeps whatever was read too early.
       add_task(async function testFluentLabelOnLastOption() {
-        let l10nReg = new L10nRegistry();
-        l10nReg.registerSources([
-          L10nFileSource.createMock(
-            "test",
-            "app",
-            ["en-US"],
-            "/localization/{locale}",
-            [
-              {
-                path: "/localization/en-US/mock.ftl",
-                source: `
+        let mockSource = L10nFileSource.createMock(
+          "moz-select-test",
+          "app",
+          ["en-US"],
+          "/localization/{locale}/",
+          [
+            {
+              path: "/localization/en-US/moz-select-test.ftl",
+              source: `
 moz-select-first-option =
   .label = First option
 moz-select-last-option =
   .label = Last option
               `,
-              },
-            ]
-          ),
-        ]);
-        let mockL10n = new DOMLocalization(["/mock.ftl"], false, l10nReg, [
-          "en-US",
-        ]);
-        mockL10n.addResourceIds(["/mock.ftl"]);
+            },
+          ]
+        );
+        L10nRegistry.getInstance().registerSources([mockSource]);
+        MozXULElement.insertFTLIfNeeded("moz-select-test.ftl");
+        SimpleTest.registerCleanupFunction(() => {
+          L10nRegistry.getInstance().removeSources([mockSource.name]);
+        });
 
         let target = await testHelpers.renderTemplate(
           testHelpers.html`<moz-select>
@@ -330,12 +328,9 @@ moz-select-last-option =
           "moz-select-first-option",
           "moz-select-last-option",
         ].entries()) {
-          // MozLitElement sets this for its fluent properties once it has a
-          // document.l10n, which this test document does not have.
-          mozOptions[i].dataset.l10nAttrs = "label";
-          mockL10n.setAttributes(mozOptions[i], id);
+          document.l10n.setAttributes(mozOptions[i], id);
         }
-        await mockL10n.translateElements([...mozOptions]);
+        await document.l10n.translateElements([...mozOptions]);
         await TestUtils.waitForTick();
         await mozSelect.updateComplete;
 
