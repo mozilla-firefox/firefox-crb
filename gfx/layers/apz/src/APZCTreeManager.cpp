@@ -1194,6 +1194,12 @@ void APZCTreeManager::NotifyScrollbarDragInitiated(
   }
 }
 
+bool APZCTreeManager::WarpPointer(const ScreenIntPoint& aPoint) const {
+  RefPtr<GeckoContentController> controller =
+      GetContentController(mRootLayersId);
+  return controller && controller->WarpPointer(aPoint);
+}
+
 void APZCTreeManager::NotifyScrollbarDragRejected(
     const ScrollableLayerGuid& aGuid) const {
   RefPtr<GeckoContentController> controller =

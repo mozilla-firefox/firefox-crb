@@ -538,6 +538,13 @@
   value: true
   mirror: always
 
+# Whether to move the pointer onto the scrollbar thumb when the scroll range
+# changes during a thumb drag.
+- name: apz.drag.warp_pointer.enabled
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 - name: apz.enlarge_displayport_when_clipped
   type: RelaxedAtomicBool
   value: @IS_ANDROID@

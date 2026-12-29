@@ -393,10 +393,30 @@ class AsyncPanZoomController {
       const FrameMetrics& aFrameMetrics, const ParentLayerPoint& aVelocity,
       ZoomInProgress aZoomInProgress);
 
+  // Describes how to continue a scrollbar thumb drag after the scroll range
+  // changed during it, provided the pointer is moved to mPointerTarget.
+  struct DragRebase {
+    CSSRect mScrollableRect;
+    OuterCSSCoord mThumbPos;
+    ParentLayerPoint mPointerTarget;
+    ScrollDirection mDirection;
+  };
+
+  // aPointerError is how far, along the drag axis, the pointer is from where
+  // the thumb is meant to be because a pointer warp could only land on a whole
+  // pixel. It is subtracted from the pointer position.
+  // If aOutRebase is non-null and the scroll range changed since the drag
+  // started, it is set to the rebase that keeps the pointer on the thumb.
   nsEventStatus HandleDragEvent(const MouseInput& aEvent,
                                 const AsyncDragMetrics& aDragMetrics,
                                 OuterCSSCoord aInitialThumbPos,
-                                const CSSRect& aInitialScrollableRect);
+                                const CSSRect& aInitialScrollableRect,
+                                float aPointerError = 0.0f,
+                                Maybe<DragRebase>* aOutRebase = nullptr);
+
+  // Returns whether a request to move the pointer to aPoint, which is relative
+  // to the widget, was made.
+  bool RequestPointerWarp(const ScreenIntPoint& aPoint) const;
 
   /**
    * Handler for events which should not be intercepted by the touch listener.

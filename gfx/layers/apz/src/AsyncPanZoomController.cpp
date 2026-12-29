@@ -1059,7 +1059,8 @@ PointerEventsConsumableFlags AsyncPanZoomController::ArePointerEventsConsumable(
 
 nsEventStatus AsyncPanZoomController::HandleDragEvent(
     const MouseInput& aEvent, const AsyncDragMetrics& aDragMetrics,
-    OuterCSSCoord aInitialThumbPos, const CSSRect& aInitialScrollableRect) {
+    OuterCSSCoord aInitialThumbPos, const CSSRect& aInitialScrollableRect,
+    float aPointerError, Maybe<DragRebase>* aOutRebase) {
   // RDM is a special case where touch events will be synthesized in response
   // to mouse events, and APZ will receive both even though RDM prevent-defaults
   // the mouse events. This is because mouse events don't opt into APZ waiting
@@ -1141,11 +1142,18 @@ nsEventStatus AsyncPanZoomController::HandleDragEvent(
   }
 
   RecursiveMutexAutoLock lock(mRecursiveMutex);
+  ParentLayerPoint pointerOrigin = aEvent.mLocalOrigin;
+  if (direction == ScrollDirection::eHorizontal) {
+    pointerOrigin.x -= aPointerError;
+  } else {
+    pointerOrigin.y -= aPointerError;
+  }
+
   OuterCSSCoord thumbPosition;
   if (isMouseAwayFromThumb) {
     thumbPosition = aInitialThumbPos;
   } else {
-    thumbPosition = ConvertScrollbarPoint(aEvent.mLocalOrigin, scrollbarData) -
+    thumbPosition = ConvertScrollbarPoint(pointerOrigin, scrollbarData) -
                     aDragMetrics.mScrollbarDragOffset;
   }
 
@@ -1182,7 +1190,45 @@ nsEventStatus AsyncPanZoomController::HandleDragEvent(
   ClampAndSetVisualScrollOffset(scrollOffset);
   ScheduleCompositeAndMaybeRepaint();
 
+  CSSRect currentScrollableRect = Metrics().GetScrollableRect();
+  if (aOutRebase && StaticPrefs::apz_drag_warp_pointer_enabled() &&
+      !isMouseAwayFromThumb && maxThumbPos.value > 0.0f &&
+      !currentScrollableRect.IsEqualEdges(aInitialScrollableRect)) {
+    CSSCoord currentMin =
+        GetAxisStart(direction, currentScrollableRect.TopLeft());
+    CSSCoord currentMax =
+        GetAxisStart(direction, currentScrollableRect.BottomRight()) -
+        GetAxisLength(direction,
+                      Metrics().CalculateCompositedSizeInCssPixels());
+    if (currentMax > currentMin) {
+      float currentPercent = std::clamp(
+          (float)((scrollPosition - currentMin) / (currentMax - currentMin)),
+          0.0f, 1.0f);
+      OuterCSSCoord newThumbPos = maxThumbPos * currentPercent;
+      ParentLayerCoord pointerDelta = ParentLayerCoord(
+          (newThumbPos - thumbPosition).value /
+          Metrics().GetCSSToOuterCSSScale().scale * Metrics().GetZoom().scale);
+      // Below a pixel, the pointer is still on the thumb.
+      if (std::abs(pointerDelta.value) >= 1.0f) {
+        ParentLayerPoint target = pointerOrigin;
+        if (direction == ScrollDirection::eHorizontal) {
+          target.x += pointerDelta;
+        } else {
+          target.y += pointerDelta;
+        }
+        *aOutRebase = Some(
+            DragRebase{currentScrollableRect, newThumbPos, target, direction});
+      }
+    }
+  }
+
   return nsEventStatus_eConsumeNoDefault;
+}
+
+bool AsyncPanZoomController::RequestPointerWarp(
+    const ScreenIntPoint& aPoint) const {
+  APZCTreeManager* treeManager = GetApzcTreeManager();
+  return treeManager && treeManager->WarpPointer(aPoint);
 }
 
 nsEventStatus AsyncPanZoomController::HandleInputEvent(

@@ -153,6 +153,7 @@ class MockContentController : public GeckoContentController {
   MOCK_METHOD1(NotifyAsyncAutoscrollRejected,
                void(const ScrollableLayerGuid::ViewID&));
   MOCK_METHOD1(CancelAutoscroll, void(const ScrollableLayerGuid&));
+  MOCK_METHOD1(WarpPointer, bool(const ScreenIntPoint&));
   MOCK_METHOD2(NotifyScaleGestureComplete,
                void(const ScrollableLayerGuid&, float aScale));
   MOCK_METHOD4(UpdateOverscrollVelocity,

@@ -151,6 +151,14 @@ class GeckoContentController {
 
   virtual void CancelAutoscroll(const ScrollableLayerGuid& aGuid) = 0;
 
+  /**
+   * Asks the widget to move the real pointer to aPoint, which is relative to
+   * the widget. Returns whether a request was made, which is not a guarantee
+   * that the pointer moved. Only controllers that can reach the widget in the
+   * parent process implement this.
+   */
+  virtual bool WarpPointer(const ScreenIntPoint& aPoint) { return false; }
+
   virtual void NotifyScaleGestureComplete(const ScrollableLayerGuid& aGuid,
                                           float aScale) = 0;
 

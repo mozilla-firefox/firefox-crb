@@ -26,6 +26,12 @@ namespace layers {
 
 static uint64_t sBlockCounter = InputBlockState::NO_BLOCK_ID + 1;
 
+// Warps shorter than this can't be told apart from a pointer that stayed put.
+static constexpr float kMinDistinguishableWarp = 1.0f;
+// Events near the pre-warp position tolerated before concluding that the
+// warp was not honored.
+static constexpr int kMaxStaleEventsAfterWarp = 3;
+
 InputBlockState::InputBlockState(
     const RefPtr<AsyncPanZoomController>& aTargetApzc,
     TargetConfirmationFlags aFlags)
@@ -288,14 +294,77 @@ void DragBlockState::SetDragMetrics(const AsyncDragMetrics& aDragMetrics,
   mInitialScrollableRect = aScrollableRect;
 }
 
+DragBlockState::PendingWarpResult DragBlockState::ResolvePendingWarp(
+    const ParentLayerPoint& aPointer) const {
+  PendingWarp& warp = *mPendingWarp;
+  bool horizontal = warp.mDirection == ScrollDirection::eHorizontal;
+  float at = horizontal ? aPointer.x : aPointer.y;
+  float target = horizontal ? warp.mTarget.x : warp.mTarget.y;
+  float preWarp = horizontal ? warp.mPreWarp.x : warp.mPreWarp.y;
+
+  if (std::abs(target - preWarp) < kMinDistinguishableWarp ||
+      std::abs(at - target) <= std::abs(at - preWarp)) {
+    mPendingWarp.reset();
+    return PendingWarpResult::Landed;
+  }
+  if (++warp.mStaleEvents <= kMaxStaleEventsAfterWarp) {
+    return PendingWarpResult::Stale;
+  }
+  mInitialThumbPos = warp.mPrevThumbPos;
+  mInitialScrollableRect = warp.mPrevScrollableRect;
+  mPointerError = warp.mPrevPointerError;
+  mWarpDeclined = true;
+  mPendingWarp.reset();
+  return PendingWarpResult::Declined;
+}
+
 void DragBlockState::DispatchEvent(const InputData& aEvent) const {
   MouseInput mouseInput = aEvent.AsMouseInput();
   if (!mouseInput.TransformToLocal(mTransformToApzc)) {
     return;
   }
 
-  GetTargetApzc()->HandleDragEvent(mouseInput, mDragMetrics, mInitialThumbPos,
-                                   mInitialScrollableRect);
+  bool stale = false;
+  if (mPendingWarp) {
+    stale =
+        ResolvePendingWarp(mouseInput.mLocalOrigin) == PendingWarpResult::Stale;
+  }
+  OuterCSSCoord thumbPos =
+      stale ? mPendingWarp->mPrevThumbPos : mInitialThumbPos;
+  CSSRect scrollableRect =
+      stale ? mPendingWarp->mPrevScrollableRect : mInitialScrollableRect;
+  float pointerError = stale ? mPendingWarp->mPrevPointerError : mPointerError;
+  bool allowRebase = !stale && !mWarpDeclined;
+
+  Maybe<AsyncPanZoomController::DragRebase> rebase;
+  GetTargetApzc()->HandleDragEvent(mouseInput, mDragMetrics, thumbPos,
+                                   scrollableRect, pointerError,
+                                   allowRebase ? &rebase : nullptr);
+  if (!rebase) {
+    return;
+  }
+
+  Maybe<ParentLayerToScreenMatrix4x4> transformToScreen =
+      mTransformToApzc.MaybeInverse();
+  if (!transformToScreen) {
+    return;
+  }
+  ScreenPoint target =
+      transformToScreen->TransformPoint(rebase->mPointerTarget);
+  ScreenIntPoint warpPoint = ScreenIntPoint::Round(target);
+  bool warped = GetTargetApzc()->RequestPointerWarp(warpPoint);
+  if (warped) {
+    ParentLayerPoint landed =
+        mTransformToApzc.TransformPoint(ScreenPoint(warpPoint));
+    bool horizontal = rebase->mDirection == ScrollDirection::eHorizontal;
+    mPendingWarp = Some(PendingWarp{
+        mouseInput.mLocalOrigin, rebase->mPointerTarget, rebase->mDirection,
+        mInitialThumbPos, mInitialScrollableRect, mPointerError});
+    mPointerError = horizontal ? landed.x - rebase->mPointerTarget.x
+                               : landed.y - rebase->mPointerTarget.y;
+    mInitialScrollableRect = rebase->mScrollableRect;
+    mInitialThumbPos = rebase->mThumbPos;
+  }
 }
 
 bool DragBlockState::MustStayActive() { return !mReceivedMouseUp; }

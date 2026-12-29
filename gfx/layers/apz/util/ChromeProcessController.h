@@ -79,6 +79,7 @@ class ChromeProcessController : public mozilla::layers::GeckoContentController {
   void NotifyAsyncAutoscrollRejected(
       const ScrollableLayerGuid::ViewID& aScrollId) override;
   void CancelAutoscroll(const ScrollableLayerGuid& aGuid) override;
+  bool WarpPointer(const ScreenIntPoint& aPoint) override;
   void NotifyScaleGestureComplete(const ScrollableLayerGuid& aGuid,
                                   float aScale) override;
   void NotifyTouchSwipableDirections(uint64_t aInputBlockId,

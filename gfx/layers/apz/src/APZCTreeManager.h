@@ -421,6 +421,10 @@ class APZCTreeManager : public IAPZCTreeManager, public APZBridge {
 
   void StopAutoscroll(const ScrollableLayerGuid& aGuid) override;
 
+  // Asks the root content controller to warp the pointer to aPoint, which is
+  // relative to the widget. Returns whether a request was made.
+  bool WarpPointer(const ScreenIntPoint& aPoint) const;
+
   /*
    * Build the chain of APZCs that will handle overscroll for a pan starting at
    * |aInitialTarget|.

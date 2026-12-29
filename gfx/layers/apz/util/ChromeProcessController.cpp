@@ -387,6 +387,19 @@ void ChromeProcessController::NotifyTouchSwipableDirections(
   }
 }
 
+bool ChromeProcessController::WarpPointer(const ScreenIntPoint& aPoint) {
+  // mWidget must only be read on mUIThread, and the caller needs to know
+  // synchronously whether the request was made.
+  if (!mUIThread->IsOnCurrentThread() || !mWidget ||
+      !mWidget->SupportsPointerWarp()) {
+    return false;
+  }
+
+  LayoutDeviceIntPoint screenPoint = LayoutDeviceIntPoint(aPoint.x, aPoint.y) +
+                                     mWidget->WidgetToScreenOffset();
+  return NS_SUCCEEDED(mWidget->WarpPointer(screenPoint));
+}
+
 nsIFrame* ChromeProcessController::GetWidgetFrame() const {
   return mWidget ? mWidget->GetFrame() : nullptr;
 }

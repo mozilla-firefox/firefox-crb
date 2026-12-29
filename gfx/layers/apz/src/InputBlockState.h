@@ -367,8 +367,29 @@ class DragBlockState : public CancelableBlockState {
 
  private:
   AsyncDragMetrics mDragMetrics;
-  OuterCSSCoord mInitialThumbPos;
-  CSSRect mInitialScrollableRect;
+  // These are updated from the const DispatchEvent() when the scroll range
+  // changes mid-drag and the pointer is warped to follow the thumb.
+  mutable OuterCSSCoord mInitialThumbPos;
+  mutable CSSRect mInitialScrollableRect;
+  mutable float mPointerError = 0.0f;
+
+  // A requested pointer warp that no event has confirmed yet. The baseline
+  // from before the warp is kept so it can be used for events that were
+  // queued before the warp, or restored if the warp was not honored.
+  struct PendingWarp {
+    ParentLayerPoint mPreWarp;
+    ParentLayerPoint mTarget;
+    ScrollDirection mDirection;
+    OuterCSSCoord mPrevThumbPos;
+    CSSRect mPrevScrollableRect;
+    float mPrevPointerError;
+    int mStaleEvents = 0;
+  };
+  enum class PendingWarpResult { Landed, Stale, Declined };
+  PendingWarpResult ResolvePendingWarp(const ParentLayerPoint& aPointer) const;
+
+  mutable Maybe<PendingWarp> mPendingWarp;
+  mutable bool mWarpDeclined = false;
   bool mReceivedMouseUp;
 };
 
