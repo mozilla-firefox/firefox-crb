@@ -31,13 +31,10 @@ diff --git a/modules/portal/BUILD.gn b/modules/portal/BUILD.gn
 index a91c89d297..83e0301615 100644
 --- a/modules/portal/BUILD.gn
 +++ b/modules/portal/BUILD.gn
-@@ -150,10 +150,10 @@ if (!build_with_mozilla) {
+@@ -150,7 +150,7 @@ if (!build_with_mozilla) {
        deps -= [ ":pipewire_stubs" ]
        defines -= [ "WEBRTC_DLOPEN_PIPEWIRE" ]
        public_deps = [
-         "//third_party/pipewire",
-         "//third_party/drm",
-         "//third_party/gbm",
 -        "//third_party/libepoxy"
 +        "../../third_party/libepoxy"
        ]
