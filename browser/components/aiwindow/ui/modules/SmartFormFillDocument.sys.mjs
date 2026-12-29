@@ -275,6 +275,7 @@ export class SmartFormFillDocument {
    * @type {number | null}
    */
   #formUpdateTimeout;
+  #pendingFormUpdate = null;
 
   /**
    * Creates a manager for a document.
@@ -397,6 +398,8 @@ export class SmartFormFillDocument {
 
     this.#formUpdateTimeout = null;
     this.#formUpdateAffectedGroupsMap = null;
+    this.#pendingFormUpdate?.resolve();
+    this.#pendingFormUpdate = null;
   }
 
   /**
@@ -423,11 +426,17 @@ export class SmartFormFillDocument {
   /**
    * Gets the focused form and its empty field IDs. Null when the focused
    * field belongs to no tracked form, or to one that no longer has enough
-   * fields the user can edit for Smart Form Fill to handle it.
+   * fields the user can edit for Smart Form Fill to handle it. Queued
+   * document changes are applied first.
    *
-   * @returns {FocusedForm | null}
+   * @returns {Promise<FocusedForm | null>}
    */
-  getFocusedForm() {
+  async getFocusedForm() {
+    await this.#pendingFormUpdate?.promise;
+    if (this.#destroyed) {
+      return null;
+    }
+
     const field = this.#getFocusedField();
     if (!field) {
       return null;
@@ -1472,13 +1481,19 @@ export class SmartFormFillDocument {
       ...affectedGroups,
     ]);
 
+    this.#pendingFormUpdate ??= Promise.withResolvers();
     this.#formUpdateTimeout = this.#doc.defaultView.setTimeout(() => {
       const groups = this.#formUpdateAffectedGroupsMap;
+      const pendingUpdate = this.#pendingFormUpdate;
       this.#formUpdateAffectedGroupsMap = null;
-
       this.#formUpdateTimeout = null;
+      this.#pendingFormUpdate = null;
 
-      this.#triggerFormUpdate(groups);
+      try {
+        this.#triggerFormUpdate(groups);
+      } finally {
+        pendingUpdate.resolve();
+      }
     }, 300);
   }
 
