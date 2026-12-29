@@ -152,7 +152,7 @@ if (!build_with_mozilla) {
       deps -= [ ":pipewire_stubs" ]
       defines -= [ "WEBRTC_DLOPEN_PIPEWIRE" ]
       public_deps = [
-        "../../third_party/libepoxy"
+        "//third_party/libepoxy"
       ]
       defines += [ "WEBRTC_USE_PIPEWIRE" ]
     }
