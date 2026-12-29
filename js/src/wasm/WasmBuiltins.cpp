@@ -48,6 +48,7 @@
 #include "wasm/WasmDebugFrame.h"
 #include "wasm/WasmGcObject.h"
 #include "wasm/WasmInstance.h"
+#include "wasm/WasmJSPrototypes.h"
 #include "wasm/WasmPI.h"
 #include "wasm/WasmStacks.h"
 #include "wasm/WasmStubs.h"

@@ -1094,6 +1094,8 @@ enum class BuiltinModuleId {
 
   // Not technically a builtin module, but it uses most of the same machinery.
   JSStringConstants,
+
+  JSPrototypes,
 };
 
 enum class MozOp {
