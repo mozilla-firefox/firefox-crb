@@ -73,10 +73,6 @@ const logger = () => UrlbarShared.getLogger({ prefix: "SmartbarInput" });
 const UNLIMITED_MAX_RESULTS = 99;
 const MAX_INPUT_LENGTH = 32000;
 
-// Default Smartbar action before the user types or picks one. The live guess
-// changes with intent detection.
-const DEFAULT_SMARTBAR_ACTION = "chat";
-
 /**
  * A tab used as chat context.
  *
@@ -224,6 +220,8 @@ ${
   #smartbarAction = "";
   #smartbarActionPending = false;
   #smartbarActionLocked = false;
+  /** @type {SmartbarAction} */
+  #defaultSmartbarAction = "chat";
   #smartbarSearchEngineName = "";
   #detectedIntent = "";
   #smartbarAssistantIsGenerating = false;
@@ -255,7 +253,7 @@ ${
     this.#ensureSmartbarEditor();
 
     this._inputCta = this.querySelector("input-cta");
-    this.smartbarAction = DEFAULT_SMARTBAR_ACTION;
+    this.smartbarAction = this.#defaultSmartbarAction;
     this._inputCta.addEventListener(
       "aiwindow-input-cta:on-action-change",
       this
@@ -554,6 +552,23 @@ ${
     }
   }
 
+  /**
+   * The action before the user types or picks one, which the host sets.
+   *
+   * @type {SmartbarAction}
+   */
+  get defaultSmartbarAction() {
+    return this.#defaultSmartbarAction;
+  }
+
+  set defaultSmartbarAction(action) {
+    this.#defaultSmartbarAction = action;
+    // Before the first connect, sapInit() shows it. A URL still navigates.
+    if (this._inputCta && this.#detectedIntent != "navigate") {
+      this.#updateSmartbarCTAButton();
+    }
+  }
+
   get focusAndSelectionTarget() {
     return this.#smartbarInputController ?? this.inputField;
   }
@@ -711,7 +726,7 @@ ${
   #handleSuppressedNavigation(event) {
     // A manual pick always wins over intent detection.
     if (this.#smartbarActionLocked) {
-      this.#submitLockedAction(event);
+      this.#submitShownAction(event);
       return;
     }
     if (this._resultForCurrentValue?.type == UrlbarShared.RESULT_TYPE.URL) {
@@ -780,32 +795,43 @@ ${
   }
 
   /**
-   * Whether a submission should be routed through the manually locked action
-   * rather than the generic navigation path. A deliberately keyboard-selected
-   * suggestion row (not an auto-selected heuristic) takes precedence over a
-   * manual pick.
+   * Whether a submission should be routed through the shown action rather than
+   * the generic navigation path: when the user locked it, or when the current
+   * result would search instead of chat or the reverse. A deliberately
+   * keyboard-selected suggestion row (not an auto-selected heuristic) takes
+   * precedence.
    *
    * @returns {boolean}
    */
-  #shouldSubmitLockedAction() {
-    if (!this.#smartbarActionLocked || this.isComposing) {
+  #shouldSubmitShownAction() {
+    if (this.isComposing) {
       return false;
     }
     let element = this.view.selectedElement;
     let result = this.view.getResultFromElement(element);
     const hasSelectedSuggestionRow =
       element && result && !result.heuristic && this.isSafeToPickResult(result);
-    return !hasSelectedSuggestionRow;
+    if (hasSelectedSuggestionRow) {
+      return false;
+    }
+    if (this.#smartbarActionLocked) {
+      return true;
+    }
+    const current = result ?? this._resultForCurrentValue;
+    const resultAction = current && this.#actionForResult(current);
+    return (
+      (this.smartbarAction == "chat" && resultAction == "search") ||
+      (this.smartbarAction == "search" && resultAction == "chat")
+    );
   }
 
   /**
-   * Submits the Smartbar honoring a manually locked action, so the user's
-   * explicit choice wins over the live intent guess. Does nothing on an empty
-   * value, and the "Go" guardrail blocks navigation for non-URL text.
+   * Submits the action the button shows. Does nothing on an empty value, and the
+   * "Go" guardrail blocks navigation for non-URL text.
    *
    * @param {Event} event - The event that triggered the submission.
    */
-  #submitLockedAction(event) {
+  #submitShownAction(event) {
     const value = this.untrimmedValue;
     if (!value.trim()) {
       return;
@@ -945,8 +971,8 @@ ${
   }
 
   /**
-   * Submits agent commands, suppressed queries and locked actions to chat or
-   * to the locked action instead of navigating.
+   * Submits agent commands, suppressed queries and shown actions to chat or
+   * to the shown action instead of navigating.
    *
    * @param {Parameters<UrlbarInputBase["handleNavigation"]>[0]} params
    */
@@ -979,16 +1005,45 @@ ${
       return;
     }
 
-    // A keyboard-selected suggestion row wins over a manual action pick, but
-    // an auto-selected heuristic does not: a locked action otherwise
-    // determines the submission, honoring the user's explicit choice over the
-    // live guess.
-    if (this.#shouldSubmitLockedAction()) {
-      this.#submitLockedAction(event);
+    // A keyboard-selected suggestion row wins over the shown action, but an
+    // auto-selected heuristic that disagrees with it does not.
+    if (this.#shouldSubmitShownAction()) {
+      this.#submitShownAction(event);
       return;
     }
 
     super.handleNavigation(params);
+  }
+
+  /**
+   * Without a result yet, the base only ever finds a URL or a search, so chat
+   * right away when the button shows it. This loads no page, so it records the
+   * engagement without tracking a bounce.
+   *
+   * @param {Event} event
+   * @param {string} searchString
+   * @returns {boolean}
+   */
+  sapHandleFallback(event, searchString) {
+    if (
+      this.smartbarAction != "chat" ||
+      (this._resultForCurrentValue && !this.isComposing) ||
+      URL.canParse(searchString) ||
+      lazy.UrlbarProviderHeuristicFallback.matchUnknownUrl(
+        this.#makeQueryContext({ searchString })
+      )
+    ) {
+      return false;
+    }
+    this.controller.session.record(event, {
+      result: null,
+      searchSource: this.getSearchSource(event),
+      searchString: this.value,
+      selType: "none",
+      windowMode: this.windowMode,
+    });
+    this.#submitShownAction(event);
+    return true;
   }
 
   /**
@@ -1010,7 +1065,7 @@ ${
     // Reset to the default action and resume guessing on the next input.
     this.#smartbarActionLocked = false;
     this.#smartbarSearchEngineName = "";
-    this.smartbarAction = DEFAULT_SMARTBAR_ACTION;
+    this.smartbarAction = this.#defaultSmartbarAction;
     this.#detectedIntent = "";
     this.#updateGoGuardrail();
     this.#updateCtaSearchEngineInfo();
@@ -1205,26 +1260,17 @@ ${
   }
 
   /**
-   * Overrides the CTA action when a non-heuristic result is picked. The
-   * heuristic result, and the typed URL loaded without a result, should
-   * respect the CTA mode, so leave `action` undefined to fall back to it.
+   * Commits what the picked result does, which can differ from the CTA. The
+   * typed URL loaded without a result should respect the CTA mode, so leave
+   * `action` undefined to fall back to it.
    *
    * @param {Event} event
    * @param {?UrlbarResult} result
    */
   sapBeforeLoad(event, result) {
     let action;
-    if (result && !result.heuristic) {
-      switch (result.type) {
-        case UrlbarShared.RESULT_TYPE.SEARCH:
-          action = "search";
-          break;
-        case UrlbarShared.RESULT_TYPE.AI_CHAT:
-          action = "chat";
-          break;
-        default:
-          action = "navigate";
-      }
+    if (result) {
+      action = this.#actionForResult(result) ?? "navigate";
     }
     this.#dispatchSmartbarCommitEvent(event, this.untrimmedValue, action);
   }
@@ -2059,6 +2105,7 @@ ${
         UrlbarShared.isPasteEvent(event) &&
         UrlbarPrefs.get("maxCharsForSearchSuggestions") < event.data?.length
       ),
+      defaultSmartbarAction: this.#defaultSmartbarAction,
     };
 
     // Only add gBrowser-dependent properties if we're in a browser window.
@@ -2295,6 +2342,23 @@ ${
   }
 
   /**
+   * @param {UrlbarResult} result
+   * @returns {?SmartbarAction} What picking the result does, if it has a button.
+   */
+  #actionForResult(result) {
+    switch (result.type) {
+      case UrlbarShared.RESULT_TYPE.URL:
+      case UrlbarShared.RESULT_TYPE.KEYWORD:
+        return "navigate";
+      case UrlbarShared.RESULT_TYPE.AI_CHAT:
+        return "chat";
+      case UrlbarShared.RESULT_TYPE.SEARCH:
+        return "search";
+    }
+    return null;
+  }
+
+  /**
    * Updates the smartbar CTA button based on the type of the first result in
    * the given query context.
    *
@@ -2304,22 +2368,17 @@ ${
     /** @type {SmartbarAction} */
     let detectedAction;
     if (!firstResult || !firstResult.heuristic) {
-      detectedAction = this.value ? "chat" : DEFAULT_SMARTBAR_ACTION;
+      // Mentions and agent commands only make sense in chat.
+      detectedAction =
+        this.inputField.hasMention ||
+        this.inputField.isHandlingMentions ||
+        this.inputField.isHandlingCommands ||
+        this.#isAgentCommand
+          ? "chat"
+          : this.#defaultSmartbarAction;
     } else {
-      switch (firstResult.type) {
-        case UrlbarShared.RESULT_TYPE.URL:
-        case UrlbarShared.RESULT_TYPE.KEYWORD:
-          detectedAction = "navigate";
-          break;
-        case UrlbarShared.RESULT_TYPE.AI_CHAT:
-          detectedAction = "chat";
-          break;
-        case UrlbarShared.RESULT_TYPE.SEARCH:
-          detectedAction = "search";
-          break;
-        default:
-          detectedAction = DEFAULT_SMARTBAR_ACTION;
-      }
+      detectedAction =
+        this.#actionForResult(firstResult) ?? this.#defaultSmartbarAction;
     }
     // Always track the live guess, but only let it drive the button while the
     // user hasn't manually locked an action.
