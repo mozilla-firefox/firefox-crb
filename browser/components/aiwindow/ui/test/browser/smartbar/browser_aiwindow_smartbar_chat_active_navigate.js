@@ -105,6 +105,43 @@ describe("Smartbar in chat-active state", () => {
   });
 });
 
+describe("Smartbar draft when a chat starts", () => {
+  const page = useSharedAIWindow({ engine: true });
+
+  for (const [draft, action] of [
+    ["cats", "chat"],
+    ["example.com", "navigate"],
+  ]) {
+    it(`shows ${action} for "${draft}" after a starter is clicked`, async () => {
+      const { browser } = page;
+      await typeInSmartbar(browser, draft);
+      await waitForSmartbarAction(
+        browser,
+        action == "chat" ? "search" : action
+      );
+
+      const [starter] = await TestUtils.waitForCondition(async () => {
+        const buttons = await getPromptButtons(browser);
+        return buttons.length && buttons;
+      }, "Wait for the starters");
+      starter.click();
+      await page.engine.respondTo({
+        purpose: "chat",
+        response: "Hello from mock.",
+      });
+
+      const aiWindow = AIWindowUI.findAiWindow(browser);
+      Assert.ok(aiWindow.classList.contains("chat-active"), "A chat started");
+      Assert.equal(aiWindow.smartbar.value, draft, "The draft is kept");
+      Assert.equal(
+        aiWindow.smartbar.smartbarAction,
+        action,
+        "The button shows what submitting the draft does"
+      );
+    });
+  }
+});
+
 /**
  * Drives the smart window into chat-active state and waits for the streamed
  * response to finish, so the smartbar is permanently suppressed but no longer
