@@ -24,7 +24,7 @@ const {
       getCachedModelsData: () => ({
         1: { shortName: "Gemini 3.1 Flash Lite", brandName: "Gemini" },
         2: { shortName: "Qwen 3 235B", brandName: "Qwen" },
-        3: { shortName: "Mistral Small 4", brandName: "Mistral" },
+        3: { shortName: "Mistral 5 Flash", brandName: "Mistral" },
       }),
       getAllModelsData: async () => getCachedModelsData(),
     }

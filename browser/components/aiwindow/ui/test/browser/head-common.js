@@ -169,13 +169,13 @@ const MOCK_RS_RECORDS = [
     {
       kind: "params",
       feature: "chat",
-      model: "mistral-small-2603",
+      model: "mistral-5-0-flash",
       model_choice_id: "3",
       model_details: {
-        model: "mistral-small-2603",
+        model: "mistral-5-0-flash",
         ownerName: "Mistral",
         labelId: "personal",
-        shortName: "Mistral Small 4",
+        shortName: "Mistral 5 Flash",
         brandName: "Mistral",
       },
       service_type: "ai",

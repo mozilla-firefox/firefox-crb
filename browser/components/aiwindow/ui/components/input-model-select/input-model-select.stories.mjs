@@ -23,10 +23,10 @@ const AVAILABLE_MODELS = {
     brandName: "Qwen",
   },
   3: {
-    model: "mistral-small-2603",
+    model: "mistral-5-0-flash",
     ownerName: "Mistral",
     labelId: "personal",
-    shortName: "Mistral Small 4",
+    shortName: "Mistral 5 Flash",
     brandName: "Mistral",
   },
 };
