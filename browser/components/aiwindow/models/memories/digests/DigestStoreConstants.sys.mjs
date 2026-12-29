@@ -8,6 +8,7 @@ import { MEMORY_FILTER_COMPARATOR } from "moz-src:///browser/components/aiwindow
 const FILTER_EQUALITY_FIELDS = [
   "status",
   "unread",
+  "needs_refresh",
   "memory_id",
   "schedule.type",
 ];

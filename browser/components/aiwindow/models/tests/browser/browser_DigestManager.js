@@ -439,6 +439,11 @@ add_task(async function test_create_digest_rejects_other_fields() {
  */
 add_task(async function test_edit_digest_content() {
   const created = await DigestManager.createDigest(makeDigestPartial());
+  Assert.strictEqual(
+    created.needs_refresh,
+    false,
+    "A new digest was never edited"
+  );
 
   const edits = {
     title: "Food news in Lisbon",
@@ -446,6 +451,7 @@ add_task(async function test_edit_digest_content() {
     domains: ["timeout.com"],
   };
   const edited = await DigestManager.editDigest(created.id, edits);
+  Assert.strictEqual(edited.needs_refresh, true, "It needs a refresh");
   for (const [field, value] of Object.entries(edits)) {
     Assert.deepEqual(edited[field], value, `Edits ${field}`);
     Assert.notDeepEqual(
@@ -463,6 +469,35 @@ add_task(async function test_edit_digest_content() {
     await DigestManager.getDigestById(created.id),
     edited,
     "The edited version is stored"
+  );
+
+  await resetStore();
+});
+
+/**
+ * Tests editDigest sets needs_refresh only for a digest on a schedule after
+ * the edit
+ */
+add_task(async function test_edit_digest_needs_refresh_only_when_scheduled() {
+  const onDemand = await DigestManager.createDigest(
+    makeDigestPartial({ schedule: { type: DIGEST_SCHEDULE_TYPE.ON_DEMAND } })
+  );
+  const edited = await DigestManager.editDigest(onDemand.id, {
+    description: "Only museum news.",
+  });
+  Assert.strictEqual(
+    edited.needs_refresh,
+    false,
+    "An on-demand digest's edit isn't recorded"
+  );
+
+  const scheduled = await DigestManager.editDigest(onDemand.id, {
+    schedule: WEEKLY_SCHEDULE,
+  });
+  Assert.strictEqual(
+    scheduled.needs_refresh,
+    true,
+    "Switching it to a schedule is recorded"
   );
 
   await resetStore();
