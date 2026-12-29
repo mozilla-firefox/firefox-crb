@@ -3,6 +3,11 @@
 
 "use strict";
 
+ChromeUtils.defineESModuleGetters(this, {
+  Interactions: "moz-src:///browser/components/places/Interactions.sys.mjs",
+  UrlbarSession: "moz-src:///browser/components/urlbar/UrlbarSession.sys.mjs",
+});
+
 let expectedModel;
 
 add_setup(async function () {
@@ -12,6 +17,7 @@ add_setup(async function () {
 describe("Smartbar engagement telemetry", () => {
   const page = useSharedAIWindow({ engine: true });
   useTelemetry();
+  const sandbox = useSandbox();
   let browser;
 
   beforeEach(() => {
@@ -24,10 +30,12 @@ describe("Smartbar engagement telemetry", () => {
       await PlacesUtils.history.clear();
     });
 
+    // The sidebar defaults to chat, so Enter picks its Ask row.
     it("carries the Smart Window extra keys for a chat", async () => {
-      await typeInSmartbar(browser, "tell me a joke");
+      const { sidebarBrowser } = await page.openSidebar();
+      await typeInSmartbar(sidebarBrowser, "tell me a joke");
 
-      await submitSmartbar(browser, { action: null });
+      await submitSmartbar(sidebarBrowser, { action: null });
 
       const events = Glean.urlbar.engagement.testGetValue() ?? [];
       const smartbarEvent = events.find(e => e.extra.sap === "smartbar");
@@ -42,7 +50,7 @@ describe("Smartbar engagement telemetry", () => {
       );
       Assert.equal(
         extra.location,
-        "fullpage",
+        "sidebar",
         "engagement has correct location"
       );
       Assert.equal(extra.model, expectedModel, "engagement has correct model");
@@ -53,8 +61,15 @@ describe("Smartbar engagement telemetry", () => {
       );
     });
 
+    // The fallback row only follows an Ask row that a chat default puts first,
+    // so give New Tab that default.
     it("reports the AI search fallback row when it is picked", async () => {
       await stubLoadURL(browser);
+      await SpecialPowers.spawn(browser, [], () => {
+        content.document.querySelector(
+          "ai-window"
+        ).smartbar.defaultSmartbarAction = "chat";
+      });
       await promiseSmartbarSuggestionsOpen(browser, () =>
         typeInSmartbar(browser, "tell me a joke")
       );
@@ -90,6 +105,35 @@ describe("Smartbar engagement telemetry", () => {
         smartbarEvent?.extra.results,
         "ai_chat,ai_search_fallback",
         "smartbar lists the correct results"
+      );
+    });
+
+    it("records no bounce when Enter asks before results arrive", async () => {
+      const { sidebarBrowser } = await page.openSidebar();
+      const { smartbar } =
+        await AIWindowUI.waitForAiWindowReady(sidebarBrowser);
+      sandbox.stub(smartbar.controller, "startQuery").resolves();
+      sandbox
+        .stub(Interactions, "getRecentInteractionsForBrowser")
+        .callsFake(async () => [
+          { created_at: Date.now(), totalViewTime: 1000 },
+        ]);
+      await typeInSmartbar(sidebarBrowser, "tell me a joke");
+
+      const committed = promiseSmartbarCommit(sidebarBrowser);
+      await submitSmartbar(sidebarBrowser, { action: null });
+      const { action } = await committed;
+      await UrlbarSession.handleBounceEventTrigger(
+        page.win.gBrowser.selectedBrowser
+      );
+
+      Assert.equal(action, "chat", "Enter asks");
+      const events = Glean.urlbar.engagement.testGetValue() ?? [];
+      Assert.equal(events.length, 1, "One engagement was recorded");
+      Assert.equal(
+        Glean.urlbar.bounce.testGetValue(),
+        null,
+        "The page beside the sidebar isn't a bounce"
       );
     });
 
@@ -159,7 +203,7 @@ describe("Smartbar engagement telemetry", () => {
       Assert.ok(extra.chat_id, "intent_change_preview has chat_id");
       Assert.equal(
         extra.current_intent,
-        "chat",
+        "search",
         "intent_change_preview has correct current_intent"
       );
       Assert.equal(
