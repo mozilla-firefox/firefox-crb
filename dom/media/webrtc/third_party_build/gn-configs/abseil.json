@@ -1,5 +1,8 @@
 {
   "build_root_dir": "third_party",
+  "build_root_overlay": {
+    "build": "chromium/build"
+  },
   "target_dir": "abseil-cpp",
   "moz_build_flag": "build_mozilla_absl",
   "mozilla_add_override_dir": "",
