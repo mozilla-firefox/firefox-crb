@@ -9,6 +9,8 @@ pub mod attr;
 pub mod env;
 pub mod ident;
 pub mod inherit;
+#[path = "if.rs"]
+pub mod if_;
 pub mod random_item;
 pub mod var;
 
