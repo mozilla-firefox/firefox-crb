@@ -30,6 +30,7 @@
             add_completion_callback(showPointerTypes);
 
             var pointerdown_event = null;
+            var last_pointerevent = null;
             var pointercancel_event = null;
 
             function run() {
@@ -38,7 +39,15 @@
 
                 on_event(target0, "pointerdown", function (event) {
                     pointerdown_event = event;
+                    last_pointerevent = event;
                     detected_pointertypes[event.pointerType] = true;
+                });
+
+                on_event(target0, "pointermove", function (event) {
+                    test_pointerEvent.step(function () {
+                        assert_equals(pointercancel_event, null, "pointercancel was not received");
+                    });
+                    last_pointerevent = event;
                 });
 
                 on_event(target0, "pointercancel", function (event) {
@@ -49,40 +58,34 @@
                             "pointerId", "width", "height",
                             "pressure", "tangentialPressure", "tiltX", "tiltY",
                             "twist", "altitudeAngle", "azimuthAngle",
-                            "pointerType", "isPrimary"
+                            "pointerType", "isPrimary", "clientX", "clientY"
                         ];
-                        for (let property in properties) {
+                        for (let property of properties) {
                             assert_equals(event[property],
-                                    pointerdown_event[property],
-                                    property + " should be the same for pointerdown and pointercancel");
+                                    last_pointerevent[property],
+                                    property + " should be the same for last dispatched pointerevent and pointercancel");
                         }
                     });
                     test_pointerEvent.step(function () {
                         check_PointerEvent(event);
-                    });
-                    test_pointerEvent.step(function () {
-                        assert_equals(event.x, 0, "pointercancel.x must be zero");
-                        assert_equals(event.y, 0, "pointercancel.x must be zero");
-                        assert_equals(event.clientX, 0, "pointercancel.clientX must be zero");
-                        assert_equals(event.clientY, 0, "pointercancel.clientY must be zero");
                     });
                 });
 
                 on_event(target0, "pointerout", function (event) {
                     test_pointerEvent.step(function () {
                         assert_not_equals(pointercancel_event, null, "pointercancel was received before pointerout: ");
-                        assert_equals(event.pointerId, pointerdown_event.pointerId, "pointerId should be the same for pointerout and pointercancel");
-                        assert_equals(event.pointerType, pointerdown_event.pointerType, "pointerType should be the same for pointerout and pointercancel");
-                        assert_equals(event.isPrimary, pointerdown_event.isPrimary, "isPrimary should be the same for pointerout and pointercancel");
+                        assert_equals(event.pointerId, pointercancel_event.pointerId, "pointerId should be the same for pointerout and pointercancel");
+                        assert_equals(event.pointerType, pointercancel_event.pointerType, "pointerType should be the same for pointerout and pointercancel");
+                        assert_equals(event.isPrimary, pointercancel_event.isPrimary, "isPrimary should be the same for pointerout and pointercancel");
                     });
                 });
 
                 on_event(target0, "pointerleave", function (event) {
                     test_pointerEvent.step(function () {
                         assert_not_equals(pointercancel_event, null, "pointercancel was received before pointerleave: ");
-                        assert_equals(event.pointerId, pointerdown_event.pointerId, "pointerId should be the same for pointerleave and pointercancel");
-                        assert_equals(event.pointerType, pointerdown_event.pointerType, "pointerType should be the same for pointerleave and pointercancel");
-                        assert_equals(event.isPrimary, pointerdown_event.isPrimary, "isPrimary should be the same for pointerleave and pointercancel");
+                        assert_equals(event.pointerId, pointercancel_event.pointerId, "pointerId should be the same for pointerleave and pointercancel");
+                        assert_equals(event.pointerType, pointercancel_event.pointerType, "pointerType should be the same for pointerleave and pointercancel");
+                        assert_equals(event.isPrimary, pointercancel_event.isPrimary, "isPrimary should be the same for pointerleave and pointercancel");
                     });
                     // Make sure the test finishes after all the input actions are completed.
                     actions_promise.then( () => {
