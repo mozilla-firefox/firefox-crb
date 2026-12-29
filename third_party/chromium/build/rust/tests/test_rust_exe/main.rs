@@ -3,8 +3,8 @@
 // found in the LICENSE file.
 
 chromium::import! {
-    "//chromium/build/rust/tests/test_rust_static_library";
-    "//chromium/build/rust/tests/test_rust_static_library_non_standard_arrangement:lib" as
+    "//build/rust/tests/test_rust_static_library";
+    "//build/rust/tests/test_rust_static_library_non_standard_arrangement:lib" as
         test_rust_static_library_non_standard_arrangement;
 }
 

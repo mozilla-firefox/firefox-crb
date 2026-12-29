@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 
 chromium::import! {
-    "//chromium/build/rust/tests/test_rust_multiple_dep_versions_exe:transitive_v2";
+    "//build/rust/tests/test_rust_multiple_dep_versions_exe:transitive_v2";
 }
 
 // To mimic third-party, the `test_lib` crate has a short name which does not

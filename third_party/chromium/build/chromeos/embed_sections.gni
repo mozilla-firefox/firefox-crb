@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/toolchain/toolchain.gni")
 
 # Embed elf section information of a binary into the binary's predefined
 # symbols.
@@ -19,7 +19,7 @@ template("embed_sections") {
                            "testonly",
                          ])
   action("${target_name}") {
-    script = "//chromium/build/chromeos/embed_sections.py"
+    script = "//build/chromeos/embed_sections.py"
 
     if (defined(invoker.sections_embedded_binary_output)) {
       sections_embedded_binary_output = invoker.sections_embedded_binary_output

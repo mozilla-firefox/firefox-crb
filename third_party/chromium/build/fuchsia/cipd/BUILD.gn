@@ -6,10 +6,10 @@
 
 assert(is_fuchsia)
 
-import("//chromium/build/cipd/cipd.gni")
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/util/process_version.gni")
+import("//build/cipd/cipd.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/util/process_version.gni")
 import("//third_party/fuchsia-gn-sdk/src/build_id_dir.gni")
 import("//third_party/fuchsia-gn-sdk/src/cipd.gni")
 
@@ -261,7 +261,7 @@ action("strip_chromedriver_binary") {
   prog_name = "${root_out_dir}/clang_x64/chromedriver"
 
   deps = [ "//chrome/test/chromedriver:chromedriver_server($host_toolchain)" ]
-  script = "//chromium/build/gn_run_binary.py"
+  script = "//build/gn_run_binary.py"
   sources = [
     "//buildtools/third_party/eu-strip/bin/eu-strip",
     prog_name,

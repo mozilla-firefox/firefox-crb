@@ -4,7 +4,7 @@
 
 # @generated from build/rust/std/BUILD.gn.hbs by tools/crates/gnrt. Do not edit!
 
-import("//chromium/build/rust/cargo_crate.gni")
+import("//build/rust/cargo_crate.gni")
 
 cargo_crate("addr2line") {
   crate_type = "rlib"
@@ -31,22 +31,22 @@ cargo_crate("addr2line") {
   cargo_pkg_description =
       "A cross-platform symbolication library written in Rust, using `gimli`"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":gimli",
     ":rustc_std_workspace_alloc",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     alloc = ":rustc_std_workspace_alloc"
@@ -89,20 +89,20 @@ cargo_crate("adler2") {
   cargo_pkg_description =
       "A simple clean-room implementation of the Adler-32 checksum"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -209,20 +209,20 @@ cargo_crate("alloc") {
   cargo_pkg_name = "alloc"
   cargo_pkg_description = "The Rust core allocation and collections library"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
@@ -251,20 +251,20 @@ cargo_crate("cfg_if") {
   cargo_pkg_name = "cfg-if"
   cargo_pkg_description = "A macro to ergonomically define an item depending on a large number of #[cfg] parameters. Structured like an if-else chain, the first matching branch is the item that gets emitted."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -518,19 +518,19 @@ cargo_crate("compiler_builtins") {
   cargo_pkg_name = "compiler_builtins"
   cargo_pkg_description = "Compiler intrinsics used by the Rust compiler. Also available for other targets if necessary!"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -1062,20 +1062,20 @@ cargo_crate("core") {
   cargo_pkg_name = "core"
   cargo_pkg_description = "The Rust Core Library"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
   library_configs += [
-    "//chromium/build/config/compiler:no_chromium_code",
-    "//chromium/build/rust:panic_immediate_abort",
+    "//build/config/compiler:no_chromium_code",
+    "//build/rust:panic_immediate_abort",
   ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
-  deps = [ "//chromium/build/rust/std:std_build_deps" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
+  deps = [ "//build/rust/std:std_build_deps" ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
     "STD_ENV_ARCH=$rust_target_arch",
@@ -1106,21 +1106,21 @@ cargo_crate("getopts") {
   cargo_pkg_name = "getopts"
   cargo_pkg_description = "getopts-like option parsing."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":rustc_std_workspace_core",
     ":rustc_std_workspace_std",
     ":unicode_width",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -1203,21 +1203,21 @@ cargo_crate("gimli") {
   cargo_pkg_description =
       "A library for reading and writing the DWARF debugging format."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_alloc",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     alloc = ":rustc_std_workspace_alloc"
@@ -1282,21 +1282,21 @@ cargo_crate("hashbrown") {
   cargo_pkg_name = "hashbrown"
   cargo_pkg_description = "A Rust port of Google's SwissTable hash map"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_alloc",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     alloc = ":rustc_std_workspace_alloc"
@@ -1519,19 +1519,19 @@ cargo_crate("libc") {
   cargo_pkg_name = "libc"
   cargo_pkg_description = "Raw FFI bindings to platform libraries like libc."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:std_build_deps",
   ]
   features = [
     "align",
@@ -1613,20 +1613,20 @@ cargo_crate("memchr") {
   cargo_pkg_name = "memchr"
   cargo_pkg_description = "Provides extremely fast (uses SIMD on x86_64, aarch64 and wasm32) routines for 1, 2 or 3 byte search and single substring search."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -1676,22 +1676,22 @@ cargo_crate("miniz_oxide") {
   cargo_pkg_name = "miniz_oxide"
   cargo_pkg_description = "DEFLATE compression and decompression library rewritten in Rust based on miniz"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":adler2",
     ":compiler_builtins",
     ":rustc_std_workspace_alloc",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     alloc = ":rustc_std_workspace_alloc"
@@ -1811,22 +1811,22 @@ cargo_crate("object") {
   cargo_pkg_description =
       "A unified interface for reading and writing object file formats."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":memchr",
     ":rustc_std_workspace_alloc",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     alloc = ":rustc_std_workspace_alloc"
@@ -1878,22 +1878,22 @@ cargo_crate("panic_abort") {
   cargo_pkg_name = "panic_abort"
   cargo_pkg_description = "Implementation of Rust panics via process aborts"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":alloc",
     ":cfg_if",
     ":compiler_builtins",
     ":core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   if (!is_win) {
     deps += [ ":libc" ]
@@ -1932,23 +1932,23 @@ cargo_crate("panic_unwind") {
   cargo_pkg_name = "panic_unwind"
   cargo_pkg_description = "Implementation of Rust panics via stack unwinding"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":alloc",
     ":cfg_if",
     ":compiler_builtins",
     ":core",
     ":unwind",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   if (!is_win) {
     deps += [ ":libc" ]
@@ -1995,20 +1995,20 @@ cargo_crate("proc_macro") {
   cargo_pkg_version = "0.0.0"
   cargo_pkg_name = "proc_macro"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":core",
     ":std",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
@@ -2035,17 +2035,17 @@ cargo_crate("profiler_builtins") {
   cargo_pkg_version = "0.0.0"
   cargo_pkg_name = "profiler_builtins"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
-  deps = [ "//chromium/build/rust/std:std_build_deps" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
+  deps = [ "//build/rust/std:std_build_deps" ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
     "STD_ENV_ARCH=$rust_target_arch",
@@ -2077,20 +2077,20 @@ cargo_crate("rustc_demangle") {
   cargo_pkg_name = "rustc-demangle"
   cargo_pkg_description = "Rust compiler symbol demangling."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -2126,19 +2126,19 @@ cargo_crate("rustc_std_workspace_alloc") {
   cargo_pkg_name = "rustc-std-workspace-alloc"
   cargo_pkg_description = "Hack for the compiler's own build system"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":alloc",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:std_build_deps",
   ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
@@ -2166,19 +2166,19 @@ cargo_crate("rustc_std_workspace_core") {
   cargo_pkg_name = "rustc-std-workspace-core"
   cargo_pkg_description = "Hack for the compiler's own build system"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":core",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:std_build_deps",
   ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
@@ -2206,19 +2206,19 @@ cargo_crate("rustc_std_workspace_std") {
   cargo_pkg_name = "rustc-std-workspace-std"
   cargo_pkg_description = "Hack for the compiler's own build system"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":std",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
@@ -2890,18 +2890,18 @@ cargo_crate("std") {
   cargo_pkg_name = "std"
   cargo_pkg_description = "The Rust Standard Library"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
   library_configs += [
-    "//chromium/build/config/compiler:no_chromium_code",
-    "//chromium/build/rust:panic_immediate_abort",
+    "//build/config/compiler:no_chromium_code",
+    "//build/rust:panic_immediate_abort",
   ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":alloc",
     ":cfg_if",
@@ -2913,8 +2913,8 @@ cargo_crate("std") {
     ":rustc_demangle",
     ":std_detect",
     ":unwind",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   if (!is_win) {
     deps += [
@@ -3007,22 +3007,22 @@ cargo_crate("std_detect") {
   cargo_pkg_description =
       "`std::detect` - Rust's standard library run-time CPU feature detection."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":cfg_if",
     ":compiler_builtins",
     ":rustc_std_workspace_alloc",
     ":rustc_std_workspace_core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   if (!is_win) {
     deps += [ ":libc" ]
@@ -3065,22 +3065,22 @@ cargo_crate("sysroot") {
   cargo_pkg_version = "0.0.0"
   cargo_pkg_name = "sysroot"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":proc_macro",
     ":profiler_builtins",
     ":std",
     ":test",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   features = [
     "backtrace",
@@ -3145,21 +3145,21 @@ cargo_crate("test") {
   cargo_pkg_version = "0.0.0"
   cargo_pkg_name = "test"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":core",
     ":getopts",
     ":std",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   if (!is_win) {
     deps += [ ":libc" ]
@@ -3195,21 +3195,21 @@ cargo_crate("unicode_width") {
   cargo_pkg_name = "unicode-width"
   cargo_pkg_description = "Determine displayed width of `char` and `str` types according to Unicode Standard Annex #11 rules."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":compiler_builtins",
     ":rustc_std_workspace_core",
     ":rustc_std_workspace_std",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   aliased_deps = {
     core = ":rustc_std_workspace_core"
@@ -3252,21 +3252,21 @@ cargo_crate("unwind") {
   cargo_pkg_version = "0.0.0"
   cargo_pkg_name = "unwind"
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
   deps = [
     ":cfg_if",
     ":compiler_builtins",
     ":core",
-    "//chromium/build/rust/std:profiler_builtins_group",
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:profiler_builtins_group",
+    "//build/rust/std:std_build_deps",
   ]
   if (!is_win) {
     deps += [ ":libc" ]
@@ -3298,17 +3298,17 @@ cargo_crate("windows_targets") {
   cargo_pkg_name = "windows-targets"
   cargo_pkg_description = "A drop-in replacement for the real windows-targets crate for use in std only."
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
+    "//build/config/coverage:default_coverage",
   ]
-  library_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+  library_configs += [ "//build/config/compiler:no_chromium_code" ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
   ]
-  executable_configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
-  deps = [ "//chromium/build/rust/std:std_build_deps" ]
+  executable_configs += [ "//build/config/compiler:no_chromium_code" ]
+  deps = [ "//build/rust/std:std_build_deps" ]
   rustenv = [
     "CFG_DISABLE_UNSTABLE_FEATURES=0",
     "STD_ENV_ARCH=$rust_target_arch",

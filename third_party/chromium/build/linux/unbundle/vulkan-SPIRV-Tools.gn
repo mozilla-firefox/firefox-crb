@@ -1,7 +1,7 @@
 # This shim can only be used if you build Chromium without DAWN
 
-import("//chromium/build/config/linux/pkg_config.gni")
-import("//chromium/build/shim_headers.gni")
+import("//build/config/linux/pkg_config.gni")
+import("//build/shim_headers.gni")
 
 pkg_config("spvtools_internal_config") {
   packages = [ "SPIRV-Tools" ]

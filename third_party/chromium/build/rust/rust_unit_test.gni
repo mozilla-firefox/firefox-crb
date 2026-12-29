@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/rust/rust_unit_tests_group.gni")
+import("//build/config/rust.gni")
+import("//build/rust/rust_unit_tests_group.gni")
 
 # Defines a Rust unit test.
 #
@@ -63,7 +63,7 @@ template("rust_unit_test") {
   if (defined(invoker.edition)) {
     _edition = invoker.edition
   }
-  _configs += [ "//chromium/build/rust:edition_${_edition}" ]
+  _configs += [ "//build/rust:edition_${_edition}" ]
 
   # We require that all source files are listed, even though this is
   # not a requirement for rustc. The reason is to ensure that tools
@@ -132,7 +132,7 @@ template("rust_unit_test") {
     }
     if (!defined(invoker.no_chromium_prelude) || !invoker.no_chromium_prelude) {
       if (enable_chromium_prelude) {
-        deps += [ "//chromium/build/rust/chromium_prelude" ]
+        deps += [ "//build/rust/chromium_prelude" ]
       }
     }
   }

@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/buildflag_header.gni")
-import("//chromium/build/config/chromebox_for_meetings/buildflags.gni")
+import("//build/buildflag_header.gni")
+import("//build/config/chromebox_for_meetings/buildflags.gni")
 
 buildflag_header("buildflags") {
   header = "buildflags.h"

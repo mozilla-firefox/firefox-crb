@@ -2,15 +2,15 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/cast.gni")
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/chromeos/ui_mode.gni")
-import("//chromium/build/config/cronet/config.gni")
-import("//chromium/build/config/dcheck_always_on.gni")
-import("//chromium/build/config/features.gni")
+import("//build/config/cast.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/chromeos/ui_mode.gni")
+import("//build/config/cronet/config.gni")
+import("//build/config/dcheck_always_on.gni")
+import("//build/config/features.gni")
 
 if (is_ios) {
-  import("//chromium/build/config/apple/mobile_config.gni")
+  import("//build/config/apple/mobile_config.gni")
 }
 
 declare_args() {

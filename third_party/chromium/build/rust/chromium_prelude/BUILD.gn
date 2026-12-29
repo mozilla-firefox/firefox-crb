@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_executable.gni")
-import("//chromium/build/rust/rust_macro.gni")
-import("//chromium/build/rust/rust_static_library.gni")
+import("//build/rust/rust_executable.gni")
+import("//build/rust/rust_macro.gni")
+import("//build/rust/rust_static_library.gni")
 
 if (enable_chromium_prelude) {
   rust_static_library("chromium_prelude") {
