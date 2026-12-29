@@ -123,6 +123,26 @@ function writeDataToFile(file, data) {
   fstream.close();
 }
 
+function readDataFromFile(file) {
+  let fstream = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(
+    Ci.nsIFileInputStream
+  );
+  // open, readonly, default permissions
+  fstream.init(file, -1, -1, 0);
+  let istream = Cc["@mozilla.org/intl/converter-input-stream;1"].createInstance(
+    Ci.nsIConverterInputStream
+  );
+  istream.init(fstream, "UTF-8", 0, 0);
+  let str = {};
+  let content = "";
+  while (istream.readString(1024, str) != 0) {
+    content += str.value;
+  }
+  istream.close();
+  fstream.close();
+  return content;
+}
+
 function writeCrashReportFile(dir, uuid, suffix, date, data) {
   let file = dir.clone();
   file.append(uuid + suffix);
