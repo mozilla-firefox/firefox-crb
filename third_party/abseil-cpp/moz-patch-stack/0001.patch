@@ -16,10 +16,9 @@ absl.gni also defines CHECK_INCLUDES_STRICT_PUBLIC_INCLUDES_PRIVATE, which the
 abseil BUILD.gn files reference and chromium provides from
 build/strict_deps_failures.gni, a file our chromium build config does not carry.
 ---
- abseil-cpp/.gn      | 10 +++++
- abseil-cpp/BUILD.gn |  8 ++--
- abseil-cpp/absl.gni | 99 ++++++++++++++++++++++++++++++++++++++-------
- 3 files changed, 99 insertions(+), 18 deletions(-)
+ abseil-cpp/.gn      | 10 ++++++
+ abseil-cpp/absl.gni | 84 +++++++++++++++++++++++++++++++++++++++++----
+ 2 files changed, 87 insertions(+), 7 deletions(-)
  create mode 100644 abseil-cpp/.gn
 
 diff --git a/abseil-cpp/.gn b/abseil-cpp/.gn
@@ -29,7 +28,7 @@ index 00000000000..bd6c38b3762
 +++ b/abseil-cpp/.gn
 @@ -0,0 +1,10 @@
 +# The location of the build configuration file.
-+buildconfig = "//chromium/build/config/BUILDCONFIG.gn"
++buildconfig = "//build/config/BUILDCONFIG.gn"
 +script_executable = "python3"
 +secondary_source = "//abseil-cpp/"
 +
@@ -38,25 +37,6 @@ index 00000000000..bd6c38b3762
 +is_component_build = false
 +}
 +
-diff --git a/abseil-cpp/BUILD.gn b/abseil-cpp/BUILD.gn
-index 3761b75f66a..de7b95f3f92 100644
---- a/abseil-cpp/BUILD.gn
-+++ b/abseil-cpp/BUILD.gn
-@@ -6,10 +6,10 @@
- # opts will be linked together, and in some cases headers compiled with and
- # without these options will be part of the same program.
- 
--import("//build/config/c++/c++.gni")
--import("//build/config/compiler/compiler.gni")
--import("//build/config/sanitizers/sanitizers.gni")
--import("//build/toolchain/toolchain.gni")
-+import("//chromium/build/config/c++/c++.gni")
-+import("//chromium/build/config/compiler/compiler.gni")
-+import("//chromium/build/config/sanitizers/sanitizers.gni")
-+import("//chromium/build/toolchain/toolchain.gni")
- import("//build_overrides/build.gni")
- import("//third_party/abseil-cpp/absl.gni")
- 
 diff --git a/abseil-cpp/absl.gni b/abseil-cpp/absl.gni
 index 5ec01f6d23c..7a684ca2e4a 100644
 --- a/abseil-cpp/absl.gni
@@ -76,21 +56,18 @@ index 5ec01f6d23c..7a684ca2e4a 100644
        not_needed(invoker, "*")
      } else {
        forward_variables_from(invoker, "*")
--      configs -= [ "//build/config/compiler:chromium_code" ]
-+      configs -= [ "//chromium/build/config/compiler:chromium_code" ]
+       configs -= [ "//build/config/compiler:chromium_code" ]
        configs += [
--        "//build/config/compiler:no_chromium_code",
--        "//build/config/compiler:prevent_unsafe_narrowing",
+         "//build/config/compiler:no_chromium_code",
+         "//build/config/compiler:prevent_unsafe_narrowing",
 -        "//third_party/abseil-cpp:absl_default_cflags_cc",
 -        "//third_party/abseil-cpp:absl_define_config",
-+        "//chromium/build/config/compiler:no_chromium_code",
-+        "//chromium/build/config/compiler:prevent_unsafe_narrowing",
 +        "//abseil-cpp:absl_default_cflags_cc",
 +        "//abseil-cpp:absl_define_config",
        ]
  
 +      if (moz_webrtc_build) {
-+        configs -= [ "//chromium/build/config/compiler:prevent_unsafe_narrowing" ]
++        configs -= [ "//build/config/compiler:prevent_unsafe_narrowing" ]
 +
 +        # Silence -Wcomma / -Wtautological-type-limit-compare spam from
 +        # third-party abseil sources. See bug 1965053.
@@ -109,10 +86,8 @@ index 5ec01f6d23c..7a684ca2e4a 100644
        if (is_component_build) {
          defines += [ "ABSL_BUILD_DLL" ]
          if (!is_win && current_os != "aix") {
--          configs -= [ "//build/config/gcc:symbol_visibility_hidden" ]
--          configs += [ "//build/config/gcc:symbol_visibility_default" ]
-+          configs -= [ "//chromium/build/config/gcc:symbol_visibility_hidden" ]
-+          configs += [ "//chromium/build/config/gcc:symbol_visibility_default" ]
+           configs -= [ "//build/config/gcc:symbol_visibility_hidden" ]
+           configs += [ "//build/config/gcc:symbol_visibility_default" ]
          }
        }
  
@@ -124,7 +99,7 @@ index 5ec01f6d23c..7a684ca2e4a 100644
  
        if (!defined(visibility)) {
          # Within Chromium builds, restrict direct visibility of Abseil sources,
-@@ -79,6 +96,45 @@ template("absl_source_set") {
+@@ -79,6 +96,44 @@ template("absl_source_set") {
            visibility = [ "*" ]
          }
        }
@@ -139,7 +114,6 @@ index 5ec01f6d23c..7a684ca2e4a 100644
 +        modified_deps = []
 +        foreach (dep, deps) {
 +          newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-+          newdep = string_replace(newdep, "//build", "//chromium/build")
 +          modified_deps += [ newdep ]
 +        }
 +        deps = []
@@ -170,18 +144,16 @@ index 5ec01f6d23c..7a684ca2e4a 100644
      }
    }
  }
-@@ -90,18 +146,18 @@ template("absl_test") {
+@@ -90,18 +145,18 @@ template("absl_test") {
      } else {
        forward_variables_from(invoker, "*")
        testonly = true
--      configs -= [ "//build/config/compiler:chromium_code" ]
-+      configs -= [ "//chromium/build/config/compiler:chromium_code" ]
+       configs -= [ "//build/config/compiler:chromium_code" ]
        configs += [
--        "//build/config/compiler:no_chromium_code",
+         "//build/config/compiler:no_chromium_code",
 -        "//third_party/abseil-cpp:absl_default_cflags_cc",
 -        "//third_party/abseil-cpp:absl_define_config",
 -        "//third_party/abseil-cpp:absl_test_config",
-+        "//chromium/build/config/compiler:no_chromium_code",
 +        "//abseil-cpp:absl_default_cflags_cc",
 +        "//abseil-cpp:absl_define_config",
 +        "//abseil-cpp:absl_test_config",
@@ -195,7 +167,7 @@ index 5ec01f6d23c..7a684ca2e4a 100644
  
        visibility = [ "//third_party/abseil-cpp/:*" ]
        deps += [
-@@ -109,5 +165,20 @@ template("absl_test") {
+@@ -109,5 +164,20 @@ template("absl_test") {
          "//third_party/googletest:gtest",
        ]
      }
