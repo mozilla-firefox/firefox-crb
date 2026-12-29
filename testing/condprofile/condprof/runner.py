@@ -63,12 +63,21 @@ class Runner:
         self.customization = customization
 
         # early checks to avoid extra work
-        if self.customization != "all":
-            if find_customization(self.customization) is None:
-                raise OSError(f"Cannot find customization {self.customization!r}")
-
         if self.scenario != "all" and self.scenario not in scenarii:
             raise OSError(f"Cannot find scenario {self.scenario!r}")
+
+        self.scenarios = list(scenarii) if self.scenario == "all" else [self.scenario]
+        if self.customization != "all":
+            # A JSON customization without a base resolves against each
+            # scenario's DEFAULT_CUSTOMIZATION, so only the scenarios that
+            # declare one can build it.
+            self.scenarios = [
+                s
+                for s in self.scenarios
+                if find_customization(self.customization, scenario=s)[0]
+            ]
+            if not self.scenarios:
+                raise OSError(f"Cannot find customization {self.customization!r}")
 
         if not self.android and self.firefox is not None:
             logger.info("Verifying Desktop Firefox binary")
@@ -147,16 +156,11 @@ class Runner:
 
     async def run_all(self):
         """Runs the conditioned profile builders"""
-        if self.scenario != "all":
-            selected_scenario = [self.scenario]
-        else:
-            selected_scenario = scenarii.keys()
-
         # this is the loop that generates all combinations of profile
         # for the current platform when "all" is selected
         res = []
         failures = 0
-        for scenario in selected_scenario:
+        for scenario in self.scenarios:
             if self.customization != "all":
                 try:
                     res.append(await self.one_run(scenario, self.customization))
