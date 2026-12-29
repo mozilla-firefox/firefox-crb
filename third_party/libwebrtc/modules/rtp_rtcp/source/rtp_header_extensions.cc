@@ -182,7 +182,6 @@ bool AudioLevelExtension::Write(std::span<uint8_t> data,
   return true;
 }
 
-#if !defined(WEBRTC_MOZILLA_BUILD)
 // An RTP Header Extension for Mixer-to-Client Audio Level Indication
 //
 // https://tools.ietf.org/html/rfc6465
@@ -231,7 +230,6 @@ bool CsrcAudioLevel::Write(std::span<uint8_t> data,
   }
   return true;
 }
-#endif
 
 // From RFC 5450: Transmission Time Offsets in RTP Streams.
 //
@@ -423,47 +421,6 @@ bool PlayoutDelayLimits::Write(std::span<uint8_t> data,
                                           (min_delay << 12) | max_delay);
   return true;
 }
-
-#if defined(WEBRTC_MOZILLA_BUILD)
-// CSRCAudioLevel
-//  Sample Audio Level Encoding Using the One-Byte Header Format
-//  Note that the range of len is 1 to 15 which is encoded as 0 to 14
-//  0                   1                   2                   3
-//  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-// |  ID   | len=2 |0|   level 1   |0|   level 2   |0|   level 3   |
-// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-
-
-constexpr RTPExtensionType CsrcAudioLevel::kId;
-constexpr const char* CsrcAudioLevel::kUri;
-
-bool CsrcAudioLevel::Parse(std::span<const uint8_t> data,
-                           CsrcAudioLevelList* csrcAudioLevels) {
-  if (data.size() < 1 || data.size() > kRtpCsrcSize)
-    return false;
-  csrcAudioLevels->numAudioLevels = data.size();
-  for(uint8_t i = 0; i < csrcAudioLevels->numAudioLevels; i++) {
-    // Ensure range is 0 to 127 inclusive
-    csrcAudioLevels->arrOfAudioLevels[i] = 0x7f & data[i];
-  }
-  return true;
-}
-
-size_t CsrcAudioLevel::ValueSize(const CsrcAudioLevelList& csrcAudioLevels) {
-  return csrcAudioLevels.numAudioLevels;
-}
-
-bool CsrcAudioLevel::Write(std::span<uint8_t> data,
-                           const CsrcAudioLevelList& csrcAudioLevels) {
-  RTC_DCHECK_GE(csrcAudioLevels.numAudioLevels, 0);
-  for(uint8_t i = 0; i < csrcAudioLevels.numAudioLevels; i++) {
-    data[i] = csrcAudioLevels.arrOfAudioLevels[i] & 0x7f;
-  }
-  // This extension if used must have at least one audio level
-  return csrcAudioLevels.numAudioLevels;
-}
-#endif
 
 // Video Content Type.
 //
