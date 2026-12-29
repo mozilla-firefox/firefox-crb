@@ -298,7 +298,7 @@ fun TabsTray(
                     Page.SyncedTabs -> {
                         SyncedTabsPage(
                             state = state.sync,
-                            isPerDeviceSyncCopyEnabled = state.config.isPerDeviceSyncCopyEnabled,
+                            config = state.config,
                             onTabClick = onSyncedTabClick,
                             onTabClose = onSyncedTabClose,
                             onSignInClick = onSignInClick,
