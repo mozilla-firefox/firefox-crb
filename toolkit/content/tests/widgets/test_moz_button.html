@@ -614,6 +614,73 @@
         );
       });
 
+      function finishTransitions(button) {
+        return Promise.all(
+          button.shadowRoot.getAnimations().map(a => a.finished)
+        );
+      }
+
+      add_task(async function testMenuIconButtonMotion() {
+        await SpecialPowers.pushPrefEnv({
+          set: [["ui.prefersReducedMotion", 0]],
+        });
+        let button = document.querySelector(".eight");
+        let panelList = document.querySelector("#panel-list");
+        let img = button.shadowRoot.querySelector("img");
+
+        is(
+          getComputedStyle(img).transitionProperty,
+          "all",
+          "An icon button without a menu has no press motion"
+        );
+
+        button.menuId = "panel-list";
+        await button.updateComplete;
+        await BrowserTestUtils.waitForMutationCondition(
+          button.buttonEl,
+          { attributes: true },
+          () => button.buttonEl.ariaHasPopup == "menu"
+        );
+        is(
+          getComputedStyle(button.backgroundEl).transitionProperty,
+          "background-color",
+          "The background fades"
+        );
+        is(
+          getComputedStyle(img).transitionProperty,
+          "scale",
+          "The icon scales"
+        );
+
+        let shown = BrowserTestUtils.waitForEvent(panelList, "shown");
+        synthesizeMouseAtCenter(button, { type: "mousemove" });
+        synthesizeMouseAtCenter(button, { type: "mousedown" });
+        await shown;
+        await finishTransitions(button);
+        ok(panelList.open, "The menu is open while the mouse is held");
+        is(
+          getComputedStyle(img).scale,
+          getComputedStyle(img).getPropertyValue(
+            "--toolbarbutton-motion-scale"
+          ),
+          "The icon stays shrunk while the mouse is held"
+        );
+        assertButtonPropertiesMatch(button, {
+          backgroundColor: "--button-background-color-active",
+        });
+
+        synthesizeMouseAtCenter(button, { type: "mouseup" });
+        await finishTransitions(button);
+        is(getComputedStyle(img).scale, "none", "The icon grows on release");
+
+        let hidden = BrowserTestUtils.waitForEvent(panelList, "hidden");
+        synthesizeKey("Escape", {});
+        await hidden;
+        button.menuId = "";
+        await button.updateComplete;
+        await SpecialPowers.popPrefEnv();
+      });
+
       add_task(async function testMenuButton() {
         const PANEL_LIST_ID = "panel-list";
         let menuButton = document.querySelector(".four");
@@ -655,6 +722,7 @@
           "open attribute is not set on host when the panel-list is hidden"
         );
 
+        await finishTransitions(menuButton);
         assertButtonPropertiesMatch(menuButton, {
           backgroundColor: "--button-background-color",
           color: "--button-text-color",
@@ -679,6 +747,7 @@
           "open attribute is set on host when the panel-list is open"
         );
 
+        await finishTransitions(menuButton);
         assertButtonPropertiesMatch(menuButton, {
           backgroundColor: "--button-background-color-selected",
           color: "--button-text-color-selected",

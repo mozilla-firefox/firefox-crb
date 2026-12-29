@@ -156,7 +156,9 @@ $ds-card-image-gradient-solid: rgba(0, 0, 0, 100%);
   // due to transparency issues over images.
   .context-menu-button {
     position: static;
-    transition: none;
+    // @backward-compat { version 164 }
+    // The --toolbarbutton-motion-* tokens are only defined from Firefox 164.
+    transition: background-color var(--toolbarbutton-motion-duration-hover, 100ms) var(--toolbarbutton-motion-easing, var(--motion-easing-standard));
     border-radius: var(--border-radius-small);
     background-color: var(--newtab-button-static-background);
 
@@ -186,6 +188,7 @@ $ds-card-image-gradient-solid: rgba(0, 0, 0, 100%);
       .context-menu-button {
         opacity: 1;
         transform: scale(1);
+        transition-delay: 0s;
       }
     }
 
