@@ -29,9 +29,9 @@ template("private_code_test") {
   _collect_sources_output = "$target_gen_dir/$target_name.json"
   _collect_sources_target_name = "${target_name}__parse_ninja"
   action(_collect_sources_target_name) {
-    script = "//chromium/build/private_code_test/ninja_parser.py"
+    script = "//build/private_code_test/ninja_parser.py"
     outputs = [ _collect_sources_output ]
-    inputs = [ "//chromium/build/action_helpers.py" ]
+    inputs = [ "//build/action_helpers.py" ]
     depfile = "$target_gen_dir/$target_name.d"
 
     # The script does not read this file, so the dep is not really required.
@@ -51,13 +51,13 @@ template("private_code_test") {
   }
 
   isolated_script_test(target_name) {
-    script = "//chromium/build/private_code_test/private_code_test.py"
+    script = "//build/private_code_test/private_code_test.py"
     if (defined(invoker.private_paths_dep)) {
       _private_paths_dep = invoker.private_paths_dep
       _private_paths_file = invoker.private_paths_file
     } else {
       _private_paths_dep =
-          "//chromium/build/private_code_test:private_paths($default_toolchain)"
+          "//build/private_code_test:private_paths($default_toolchain)"
       _private_paths_file =
           get_label_info(_private_paths_dep, "target_gen_dir") +
           "/private_paths.txt"

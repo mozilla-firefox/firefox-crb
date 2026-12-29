@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/util/lastchange.gni")
+import("//build/util/lastchange.gni")
 
 action("chromium_git_revision") {
   script = "version.py"
@@ -33,15 +33,15 @@ action("chromium_git_revision") {
 group("test_results") {
   data = [
     "//.vpython3",
-    "//chromium/build/util/lib/__init__.py",
-    "//chromium/build/util/lib/results/",
+    "//build/util/lib/__init__.py",
+    "//build/util/lib/results/",
   ]
 }
 
 group("proto") {
   data = [
     "//.vpython3",
-    "//chromium/build/util/lib/__init__.py",
-    "//chromium/build/util/lib/proto/",
+    "//build/util/lib/__init__.py",
+    "//build/util/lib/proto/",
   ]
 }

@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 {
   include: [
-    "//chromium/build/config/fuchsia/test/sysmem.shard.test-cml",
+    "//build/config/fuchsia/test/sysmem.shard.test-cml",
   ],
   children: [
     {

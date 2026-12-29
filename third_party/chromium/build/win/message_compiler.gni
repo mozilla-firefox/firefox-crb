@@ -40,7 +40,7 @@ template("message_compiler") {
       forward_variables_from(invoker, [ "visibility" ])
     }
 
-    script = "//chromium/build/win/message_compiler.py"
+    script = "//build/win/message_compiler.py"
 
     outputs = [
       "$target_gen_dir/{{source_name_part}}.h",

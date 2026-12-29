@@ -3,8 +3,8 @@
 # found in the LICENSE file.
 
 default_nacl_bootstrap_compiler = "g++"
-if (default_toolchain == "//chromium/build/toolchain/cros:target") {
-  import("//chromium/build/toolchain/cros_toolchain.gni")
+if (default_toolchain == "//build/toolchain/cros:target") {
+  import("//build/toolchain/cros_toolchain.gni")
   if (target_cpu == "arm64" && target_cpu == "arm") {
     default_nacl_bootstrap_compiler = cros_nacl_helper_arm32_cxx
   } else {

@@ -2,13 +2,13 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/android/config.gni")
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/ozone.gni")
-import("//chromium/build/config/sysroot.gni")  # Imports android/config.gni.
-import("//chromium/build/toolchain/gcc_toolchain.gni")
+import("//build/config/android/config.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/ozone.gni")
+import("//build/config/sysroot.gni")  # Imports android/config.gni.
+import("//build/toolchain/gcc_toolchain.gni")
 if (build_with_chromium) {
   import("//third_party/jni_zero/jni_zero.gni")
 }

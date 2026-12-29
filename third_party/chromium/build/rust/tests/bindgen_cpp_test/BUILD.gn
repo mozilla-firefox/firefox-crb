@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_bindgen.gni")
-import("//chromium/build/rust/rust_executable.gni")
+import("//build/rust/rust_bindgen.gni")
+import("//build/rust/rust_executable.gni")
 
 source_set("cpp_lib") {
   sources = [

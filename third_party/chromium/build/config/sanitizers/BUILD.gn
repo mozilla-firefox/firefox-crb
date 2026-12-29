@@ -2,16 +2,16 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/cast.gni")
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/config/cast.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/rust.gni")
+import("//build/config/sanitizers/sanitizers.gni")
+import("//build/toolchain/toolchain.gni")
 import("//build_overrides/build.gni")
 
 if (is_ios) {
-  import("//chromium/build/config/apple/mobile_config.gni")
+  import("//build/config/apple/mobile_config.gni")
 }
 
 declare_args() {
@@ -125,7 +125,7 @@ if ((is_apple || is_win) && (is_asan || is_ubsan_any)) {
     # On iOS, the runtime library need to be code signed (adhoc signature)
     # starting with Xcode 8, so use an action instead of a copy on iOS.
     action("copy_sanitizer_runtime") {
-      script = "//chromium/build/config/apple/codesign.py"
+      script = "//build/config/apple/codesign.py"
       sources = [ _clang_rt_dso_full_path ]
       outputs = [ "$root_out_dir/" + get_path_info(sources[0], "file") ]
       args = [
@@ -161,30 +161,30 @@ static_library("options_sources") {
     ":deps",
     "//:gn_all",
   ]
-  sources = [ "//chromium/build/sanitizers/sanitizer_options.cc" ]
+  sources = [ "//build/sanitizers/sanitizer_options.cc" ]
 
   # Don't compile this target with any sanitizer code. It can be called from
   # the sanitizer runtimes, so instrumenting these functions could cause
   # recursive calls into the runtime if there is an error.
-  configs -= [ "//chromium/build/config/sanitizers:default_sanitizer_flags" ]
+  configs -= [ "//build/config/sanitizers:default_sanitizer_flags" ]
 
   if (is_asan) {
     if (!defined(asan_suppressions_file)) {
-      asan_suppressions_file = "//chromium/build/sanitizers/asan_suppressions.cc"
+      asan_suppressions_file = "//build/sanitizers/asan_suppressions.cc"
     }
     sources += [ asan_suppressions_file ]
   }
 
   if (is_lsan) {
     if (!defined(lsan_suppressions_file)) {
-      lsan_suppressions_file = "//chromium/build/sanitizers/lsan_suppressions.cc"
+      lsan_suppressions_file = "//build/sanitizers/lsan_suppressions.cc"
     }
     sources += [ lsan_suppressions_file ]
   }
 
   if (is_tsan) {
     if (!defined(tsan_suppressions_file)) {
-      tsan_suppressions_file = "//chromium/build/sanitizers/tsan_suppressions.cc"
+      tsan_suppressions_file = "//build/sanitizers/tsan_suppressions.cc"
     }
     sources += [ tsan_suppressions_file ]
   }
@@ -192,7 +192,7 @@ static_library("options_sources") {
 
 if (use_dlcloseshim) {
   source_set("dlclose_shim") {
-    sources = [ "//chromium/build/sanitizers/dlcloseshim.c" ]
+    sources = [ "//build/sanitizers/dlcloseshim.c" ]
   }
 } else {
   group("dlclose_shim") {
@@ -679,7 +679,7 @@ config("not_fuzzed") {
     # optimize_for_fuzzing (-O1). When given multiple optimization flags, clang
     # obeys the last one, so as long as this flag comes after -O1, it should work.
     # Since this config will always be depended on after
-    # "//chromium/build/config/compiler:default_optimization" (which adds -O1 when
+    # "//build/config/compiler:default_optimization" (which adds -O1 when
     # optimize_for_fuzzing is true), -O2 should always be the second flag. Even
     # though this sounds fragile, it isn't a big deal if it breaks, since proto
     # fuzzers will still work, they will just be slightly slower.

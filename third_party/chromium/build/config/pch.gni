@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/toolchain/cc_wrapper.gni")
-import("//chromium/build/toolchain/rbe.gni")
-import("//chromium/build/toolchain/siso.gni")
+import("//build/toolchain/cc_wrapper.gni")
+import("//build/toolchain/rbe.gni")
+import("//build/toolchain/siso.gni")
 
 declare_args() {
   # Precompiled header file support is by default available, except on the
