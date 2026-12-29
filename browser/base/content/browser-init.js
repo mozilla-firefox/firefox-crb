@@ -897,6 +897,11 @@ var gBrowserInit = {
       // We don't check if uriToLoad is a XULElement because this case has
       // already been handled before first paint, and the argument cleared.
       if (Array.isArray(uriToLoad)) {
+        let extraOptions = window.arguments[1];
+        let fromExternal =
+          extraOptions instanceof Ci.nsIPropertyBag2 &&
+          extraOptions.hasKey("fromExternal") &&
+          extraOptions.getPropertyAsBool("fromExternal");
         // This function throws for certain malformed URIs, so use exception handling
         // so that we don't disrupt startup
         try {
@@ -910,7 +915,7 @@ var gBrowserInit = {
               Services.scriptSecurityManager.getSystemPrincipal(),
             allowInheritPrincipal: window.arguments[9],
             policyContainer: window.arguments[10],
-            fromExternal: true,
+            fromExternal,
           });
         } catch (e) {}
       } else if (window.arguments.length >= 3) {

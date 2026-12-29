@@ -337,7 +337,11 @@ function openBrowserWindow(
       sstring.data = uri;
       uriArray.appendElement(sstring);
     });
-    args = [uriArray];
+    let extraOptions = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
+      Ci.nsIWritablePropertyBag2
+    );
+    extraOptions.setPropertyAsBool("fromExternal", true);
+    args = [uriArray, extraOptions];
   } else {
     let extraOptions = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
       Ci.nsIWritablePropertyBag2
@@ -391,7 +395,7 @@ function openBrowserWindow(
     }
   } else {
     // Otherwise, pass an nsIArray.
-    if (args.length > 1) {
+    if (typeof args[0] == "string") {
       let string = Cc["@mozilla.org/supports-string;1"].createInstance(
         Ci.nsISupportsString
       );

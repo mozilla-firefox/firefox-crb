@@ -240,9 +240,10 @@ add_task(async function testWindowCreate() {
   await extension.unload();
   await pageExt.unload();
 
+  // One prompt per protocol URL: two single-URL windows and two in an array.
   Assert.equal(
     dialogCount,
-    2,
+    4,
     "Expected to see the right number of permission prompts."
   );
 
