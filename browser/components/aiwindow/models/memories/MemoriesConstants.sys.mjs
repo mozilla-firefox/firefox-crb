@@ -281,6 +281,22 @@ export const PREF_GENERATE_MEMORIES_FROM_HISTORY =
   "browser.smartwindow.memories.generateFromHistory";
 export const PREF_GENERATE_MEMORIES_FROM_CONVERSATION =
   "browser.smartwindow.memories.generateFromConversation";
+export const PREF_MEMORIES_ON_DEVICE_ENABLED =
+  "browser.smartwindow.memories.onDevice.enabled";
+export const ON_DEVICE_MAX_OUTPUT_TOKENS = 4096;
+export const ON_DEVICE_GENERATION_OPTIONS = Object.freeze({
+  backend: "llama.cpp",
+  taskName: "text-generation",
+  modelId: "mozilla/gemma4",
+  modelFile: "gemma-4-E2B-it-Q4_0.gguf",
+  modelRevision: "v1.0.0",
+  modelHubRootUrl: "https://model-hub.mozilla.org",
+  modelHubUrlTemplate: "{model}/{revision}",
+  device: { kinds: ["gpu", "cpu"] },
+  numBatch: 512,
+  kvCacheDtype: "q8_0",
+  flashAttn: true,
+});
 
 // Important! Changing or removing this value requires a security review.
 //

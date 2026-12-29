@@ -630,6 +630,7 @@ add_task(async function test_buildConversation_on_device_options() {
     Assert.equal(options.modelId, onDeviceOptions.modelId);
     Assert.equal(options.flowId, "local-flow");
     Assert.equal(options.featureId, feature);
+    Assert.equal(options.purpose, "memory-generation");
     Assert.ok(!("apiKey" in options), "Cloud credentials stay out");
     Assert.equal(run.firstCall.args[0].inferenceParams.max_tokens, 8);
     Assert.equal(

@@ -109,11 +109,11 @@ export class openAIEngine {
   #apiKey = null;
 
   /**
-   * Whether the engine runs on device, where the token retry doesn't apply.
+   * Options the on-device engine is created with, null for a cloud engine.
    *
-   * @type {boolean}
+   * @type {Partial<PipelineOptions> | null}
    */
-  #onDevice = false;
+  #onDeviceOptions = null;
 
   /**
    * Number of retry attempts the API client makes.
@@ -147,7 +147,7 @@ export class openAIEngine {
    * @returns {"mlpa"|"custom"|"on_device"}
    */
   get backend() {
-    if (this.#onDevice) {
+    if (this.#onDeviceOptions) {
       return BACKEND.ON_DEVICE;
     }
     return this.isCustomEndpoint ? BACKEND.CUSTOM : BACKEND.MLPA;
@@ -226,19 +226,18 @@ export class openAIEngine {
     engine.#flowId = flowId ?? null;
     engine.#baseURL = baseURL;
     engine.#apiKey = apiKey;
-    engine.#onDevice = !!onDeviceOptions;
     engine.#maxRetries = maxRetries;
+    if (onDeviceOptions) {
+      engine.#onDeviceOptions = {
+        engineId,
+        featureId: feature,
+        flowId,
+        purpose,
+        ...onDeviceOptions,
+      };
+    }
     engine.engineInstance = onDeviceOptions
-      ? await openAIEngine._createEngine(
-          {
-            engineId,
-            featureId: feature,
-            flowId,
-            ...onDeviceOptions,
-          },
-          null,
-          signal
-        )
+      ? await openAIEngine._createEngine(engine.#onDeviceOptions, null, signal)
       : await openAIEngine.#createOpenAIEngine(
           engineId,
           serviceType,
@@ -252,6 +251,19 @@ export class openAIEngine {
           signal
         );
     return engine;
+  }
+
+  /**
+   * Replaces the on-device engine with a new one, for example after its process
+   * crashed.
+   *
+   * @returns {Promise<void>}
+   */
+  async reloadOnDeviceEngine() {
+    await this.engineInstance.terminate();
+    this.engineInstance = await openAIEngine._createEngine(
+      this.#onDeviceOptions
+    );
   }
 
   /**

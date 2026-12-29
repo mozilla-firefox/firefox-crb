@@ -551,6 +551,8 @@ async function resolveInferenceModel(feature, config, opts = {}) {
  * @param {object} [opts]
  * @param {Partial<PipelineOptions>} [opts.onDeviceOptions] - Runs on device
  *   with llama.cpp instead of the cloud endpoint.
+ * @param {inferenceParams} [opts.parameters] - Added to the record's inference
+ *   parameters, replacing any it also sets.
  * @param {AbortSignal} [opts.signal] - Abandons creating the engine, for
  *   example when the window that asked for it closes
  * @param {number} [opts.maxRetries] - Retries the API client makes on its own
@@ -593,7 +595,7 @@ export async function buildEngineForFeature(feature, opts = {}) {
     signal: opts.signal,
   });
 
-  return { engine, parameters };
+  return { engine, parameters: { ...parameters, ...opts.parameters } };
 }
 
 /**

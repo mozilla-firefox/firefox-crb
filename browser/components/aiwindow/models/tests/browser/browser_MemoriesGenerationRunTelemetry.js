@@ -408,6 +408,54 @@ add_task(async function test_full_run() {
 });
 
 /**
+ * Tests a run on device: its backend is recorded and the model is unloaded.
+ */
+add_task(async function test_on_device_run() {
+  const sandbox = sinon.createSandbox();
+  sandbox.stub(MemoriesManager, "shouldGenerateOnDevice").returns(true);
+  const release = sandbox.spy(MemoriesManager, "releaseGenerationEngine");
+  const ensure = sandbox.spy(
+    MemoriesManager,
+    "ensureConversationForGeneration"
+  );
+  let conversation, engine;
+  try {
+    await withGenerationRun({}, async ({ startScheduler }) => {
+      await seedSession(Date.now() - HOUR_MS, { visits: 11 });
+
+      const scheduler = startScheduler();
+      await runTick(scheduler, async () => {
+        await answerGeneration(["Plans beginner hikes near Denver"]);
+        conversation = await ensure.returnValues[0];
+        engine = conversation.engine.engineInstance;
+        // Setting "ready" directly on the mock engine, so we can check terminate() works later
+        engine.engineStatus = "ready";
+        engine.terminate = sandbox.stub().resolves();
+        await answerFilter(["Plans beginner hikes near Denver"]);
+      });
+
+      Assert.equal(conversation.engine.backend, "on_device");
+
+      const [event] = Glean.smartWindow.memoriesGenerationRun.testGetValue();
+      Assert.equal(event.extra.inference_backend, "on_device");
+      Assert.equal(event.extra.outcome, "success");
+      Assert.ok(release.called, "The run unloads the model");
+      Assert.ok(engine.terminate.calledOnce, "The engine is terminated");
+      Assert.notEqual(
+        await MemoriesManager.ensureConversationForGeneration(),
+        conversation,
+        "The unloaded conversation is no longer cached"
+      );
+    });
+  } finally {
+    // The mock engine is shared with later tests.
+    delete engine?.engineStatus;
+    delete engine?.terminate;
+    sandbox.restore();
+  }
+});
+
+/**
  * Test stats record session size counts, min, and max.
  */
 add_task(async function test_session_sizes() {

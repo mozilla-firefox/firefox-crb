@@ -581,6 +581,7 @@ export class MemoriesSchedulers {
         }
       }
     } finally {
+      await lazy.MemoriesManager.releaseGenerationEngine();
       if (runStats) {
         // Gather final telemetry stats before wrapping up
         runStats.merge_status ??= lazy.GENERATION_RUN_MERGE_STATUS.NOT_REACHED;
