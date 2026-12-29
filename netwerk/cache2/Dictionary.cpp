@@ -1074,27 +1074,41 @@ NS_IMETHODIMP DictionaryOriginReader::OnCacheEntryAvailable(
       ("DictionaryOriginReader::OnCacheEntryAvailable this=%p for entry %p",
        this, aCacheEntry));
 
-  if (!aCacheEntry) {
+  nsCOMPtr<nsICacheEntry> cacheEntry(aCacheEntry);
+  if (cacheEntry && !mCache->HasOrigin(mOrigin)) {
+    // The origin was cleared while we were reading it.  It didn't have the
+    // entry yet, so the entry hasn't been doomed.
+    cacheEntry->AsyncDoom(nullptr);
+    cacheEntry = nullptr;
+  }
+
+  if (!cacheEntry) {
     // Didn't have any dictionaries for this origin, and must have been readonly
+    RefPtr<DictionaryOriginReader> safety(this);
     for (auto& reader : mOrigin->mWaitingCacheRead) {
       (reader->mCallback)(true, nullptr);
     }
     mOrigin->mWaitingCacheRead.Clear();
+    // The entry may have been evicted after we found it in the index.  Forget
+    // the origin, so that AddEntry() creates a new entry for it.
+    if (mOrigin->IsEmpty()) {
+      mCache->RemoveOrigin(mOrigin);
+    }
     AUTO_PROFILER_TERMINATING_FLOW_MARKER(
         "DictionaryOriginReader::OnCacheEntryAvailable", NETWORK,
         Flow::FromPointer(this));
     return NS_OK;
   }
 
-  mOrigin->SetCacheEntry(aCacheEntry);
+  mOrigin->SetCacheEntry(cacheEntry);
   AUTO_PROFILER_FLOW_MARKER("DictionaryOriginReader::VisitMetaData", NETWORK,
                             Flow::FromPointer(this));
   bool empty = false;
-  aCacheEntry->GetIsEmpty(&empty);
+  cacheEntry->GetIsEmpty(&empty);
   if (!empty) {
     // There's no data in the cache entry, just metadata
     nsCOMPtr<nsICacheEntryMetaDataVisitor> metadata(mOrigin);
-    aCacheEntry->VisitMetaData(metadata);
+    cacheEntry->VisitMetaData(metadata);
   }  // else new cache entry
 
   // This list is the only thing keeping us alive
@@ -1238,43 +1252,46 @@ already_AddRefed<DictionaryCacheEntry> DictionaryCache::AddEntry(
   aDictEntry->SetLoadContextInfo(aLoadContextInfo);
   // create for the origin if it doesn't exist
   RefPtr<DictionaryCacheEntry> newEntry;
+  RefPtr<DictionaryOrigin> newOrigin;
   (void)mDictionaryCache.WithEntryHandle(mapKey, [&](auto&& entry) {
     auto& origin = entry.OrInsertWith([&] {
-      RefPtr<DictionaryOrigin> origin =
-          new DictionaryOrigin(prepath, nullptr, aLoadContextInfo);
-      origin->SetMapKey(mapKey);
-      // Create a cache entry for this if it doesn't exist.  Note
-      // that the entry we're adding will need to be saved later once
-      // we have the cache entry
-
+      newOrigin = new DictionaryOrigin(prepath, nullptr, aLoadContextInfo);
+      newOrigin->SetMapKey(mapKey);
       // This creates a cycle until the dictionary is removed from the cache
-      aDictEntry->SetOrigin(origin);
-      DICTIONARY_LOG(("Creating cache entry for origin %s", mapKey.get()));
-
-      // Open (and parse metadata) or create
-      RefPtr<DictionaryOriginReader> reader = new DictionaryOriginReader();
-      // the type is irrelevant; we won't be calling Match()
-      reader->Start(
-          true, origin, prepath, aURI, ExtContentPolicy::TYPE_OTHER,
-          aLoadContextInfo, this,
-          [entry = RefPtr(aDictEntry)](
-              bool, DictionaryCacheEntry* aDict) {  // XXX avoid so many lambdas
-                                                    // which cause allocations
-            // Write the dirty entry we couldn't write before once
-            // we get the hash
-            entry->WriteOnHash();
-            return NS_OK;
-          });
-      // Since this is read asynchronously, we need to either add the entry
-      // async once the read is done and it's populated, or we have to handle
-      // collisions on the read
-      return origin;
+      aDictEntry->SetOrigin(newOrigin);
+      return newOrigin;
     });
 
     newEntry = origin->AddEntry(aDictEntry, aNewEntry);
     DICTIONARY_LOG(("AddEntry: added %s", mapKey.get()));
     return NS_OK;
   });
+
+  if (newOrigin) {
+    // Create a cache entry for this if it doesn't exist.  Note
+    // that the entry we're adding will need to be saved later once
+    // we have the cache entry
+    DICTIONARY_LOG(("Creating cache entry for origin %s", mapKey.get()));
+
+    // Open (and parse metadata) or create.  This can call back synchronously,
+    // and the callback uses mDictionaryCache.
+    RefPtr<DictionaryOriginReader> reader = new DictionaryOriginReader();
+    // the type is irrelevant; we won't be calling Match()
+    reader->Start(
+        true, newOrigin, prepath, aURI, ExtContentPolicy::TYPE_OTHER,
+        aLoadContextInfo, this,
+        [entry = RefPtr(aDictEntry)](
+            bool, DictionaryCacheEntry* aDict) {  // XXX avoid so many lambdas
+                                                  // which cause allocations
+          // Write the dirty entry we couldn't write before once
+          // we get the hash
+          entry->WriteOnHash();
+          return NS_OK;
+        });
+    // Since this is read asynchronously, we need to either add the entry
+    // async once the read is done and it's populated, or we have to handle
+    // collisions on the read
+  }
   return newEntry.forget();
 }
 
@@ -1301,6 +1318,11 @@ void DictionaryCache::Clear() {
 
   // This can be used to make the cache return to the state it has at
   // startup, especially useful for tests.
+  for (auto& origin : mDictionaryCache.Values()) {
+    // The entries reference the origin, which would keep its cache entry alive.
+    origin->mEntries.Clear();
+    origin->mPendingEntries.Clear();
+  }
   mDictionaryCache.Clear();
 }
 
@@ -1455,6 +1477,17 @@ void DictionaryCache::RemoveOriginForInternal(
 // Remove the entry for the map key given (see DictionaryOrigin::mMapKey)
 void DictionaryCache::RemoveOrigin(const nsACString& aMapKey) {
   mDictionaryCache.Remove(aMapKey);
+}
+
+bool DictionaryCache::HasOrigin(DictionaryOrigin* aOrigin) const {
+  return mDictionaryCache.Get(aOrigin->GetMapKey()) == aOrigin;
+}
+
+void DictionaryCache::RemoveOrigin(DictionaryOrigin* aOrigin) {
+  if (auto origin = mDictionaryCache.Lookup(aOrigin->GetMapKey());
+      origin && origin.Data() == aOrigin) {
+    origin.Remove();
+  }
 }
 
 // Remove a dictionary if it exists for the key given.  Mainthread only.
@@ -1764,7 +1797,7 @@ already_AddRefed<DictionaryCacheEntry> DictionaryOrigin::AddEntry(
         oldEntry->CopyFrom(aDictEntry);
         // write the entry back if something changed
         // XXX Check if something changed
-        oldEntry->Write(mEntry);
+        Write(oldEntry);
 
         // We don't need to reference the entry
         return nullptr;

@@ -1564,6 +1564,26 @@ nsresult CacheIndex::GetIterator(nsILoadContextInfo* aInfo, bool aAddNew,
 }
 
 // static
+nsTArray<RefPtr<CacheIndexRecordWrapper>> CacheIndex::GetRecordsByContentType(
+    uint8_t aContentType) {
+  nsTArray<RefPtr<CacheIndexRecordWrapper>> records;
+
+  StaticMutexAutoLock lock(sLock);
+
+  RefPtr<CacheIndex> index = gInstance;
+  if (!index || !index->IsIndexUsable()) {
+    return records;
+  }
+
+  for (const auto& item : index->mFrecencyStorage.mRecs) {
+    if (CacheIndexEntry::GetContentType(item.GetKey()->Get()) == aContentType) {
+      records.AppendElement(item.GetKey());
+    }
+  }
+  return records;
+}
+
+// static
 nsresult CacheIndex::IsUpToDate(bool* _retval) {
   LOG(("CacheIndex::IsUpToDate()"));
 
