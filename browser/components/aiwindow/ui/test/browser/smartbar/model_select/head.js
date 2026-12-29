@@ -9,11 +9,7 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const {
-  _clearModelsDataCacheForTesting,
-  AUTO_MODEL_CHOICE_ID,
-  FALLBACK_MODELS,
-} = ChromeUtils.importESModule(
+const { AUTO_MODEL_CHOICE_ID, FALLBACK_MODELS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
@@ -59,18 +55,13 @@ function useModelChoiceWindow({
     ["browser.smartwindow.firstrun.modelChoice", modelChoice],
   ]);
 
-  beforeEach(() => {
-    _setRemoteClientForTesting({
-      get: async () =>
-        autoRecord ? [...MOCK_RS_RECORDS, autoRecord] : MOCK_RS_RECORDS,
-    });
-    _clearModelsDataCacheForTesting();
-  });
+  beforeEach(() =>
+    PromptRecordsTestUtils.serve(
+      autoRecord ? [...MOCK_RS_RECORDS, autoRecord] : MOCK_RS_RECORDS
+    )
+  );
 
-  afterEach(() => {
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-    _clearModelsDataCacheForTesting();
-  });
+  afterEach(() => PromptRecordsTestUtils.serve(MOCK_RS_RECORDS));
 
   return useAIWindowPerTest({ engine });
 }
@@ -137,15 +128,14 @@ const MODEL_ONLY_ACTION_LOG = [
 function useRoutedAutoModel() {
   useFilePrefs([[AUTO_MODEL_PREF, true]]);
 
-  add_setup(() => {
-    _setRemoteClientForTesting({
-      get: async () => [...MOCK_RS_RECORDS, ROUTED_AUTO_RS_RECORD],
-    });
-    _clearModelsDataCacheForTesting();
-    registerCleanupFunction(() => {
-      _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-      _clearModelsDataCacheForTesting();
-    });
+  add_setup(async () => {
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ROUTED_AUTO_RS_RECORD,
+    ]);
+    registerCleanupFunction(() =>
+      PromptRecordsTestUtils.serve(MOCK_RS_RECORDS)
+    );
   });
 }
 

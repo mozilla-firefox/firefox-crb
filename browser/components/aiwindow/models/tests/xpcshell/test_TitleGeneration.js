@@ -10,12 +10,7 @@ const { AuthProvider } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs"
 );
 
-const {
-  openAIEngine,
-  MODEL_FEATURES,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
+const { openAIEngine, MODEL_FEATURES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
@@ -74,20 +69,16 @@ registerCleanupFunction(() => {
  * @param {sinon.SinonSandbox} [existingSb] - Reuse an existing sandbox instead of creating one.
  * @returns {{ sb: sinon.SinonSandbox, fakeEngineInstance: object }}
  */
-function setupStubs(engineRunStub, existingSb) {
+async function setupStubs(engineRunStub, existingSb) {
   const sb = existingSb ?? sinon.createSandbox();
   const fakeEngineInstance = { run: engineRunStub };
 
-  _setRemoteClientForTesting({
-    get: sb.stub().resolves(FAKE_RECORDS),
-  });
+  await PromptRecordsTestUtils.serve(FAKE_RECORDS);
   sb.stub(openAIEngine, "build").resolves(fakeEngineInstance);
   sb.stub(AuthProvider, "getToken").resolves(null);
 
   return { sb, fakeEngineInstance };
 }
-
-registerCleanupFunction(() => _clearRemoteClientForTesting());
 
 /**
  * Test that generateChatTitle successfully generates a title
@@ -104,7 +95,7 @@ add_task(async function test_generateChatTitle_success() {
       finalOutput: "Weather Forecast Query",
     };
 
-    const { fakeEngineInstance } = setupStubs(
+    const { fakeEngineInstance } = await setupStubs(
       sb.stub().resolves(mockResponse),
       sb
     );
@@ -188,7 +179,7 @@ add_task(async function test_generateChatTitle_no_tab_info() {
       finalOutput: "General Question",
     };
 
-    const { fakeEngineInstance } = setupStubs(
+    const { fakeEngineInstance } = await setupStubs(
       sb.stub().resolves(mockResponse),
       sb
     );
@@ -226,7 +217,7 @@ add_task(async function test_generateChatTitle_empty_tab_fields() {
       finalOutput: "Untitled Chat",
     };
 
-    const { fakeEngineInstance } = setupStubs(
+    const { fakeEngineInstance } = await setupStubs(
       sb.stub().resolves(mockResponse),
       sb
     );
@@ -260,7 +251,7 @@ add_task(async function test_generateChatTitle_engine_error() {
 
   const sb = sinon.createSandbox();
   try {
-    setupStubs(sb.stub().rejects(new Error("Engine failed")), sb);
+    await setupStubs(sb.stub().rejects(new Error("Engine failed")), sb);
 
     const message = "Test message for error handling";
     const currentTab = {
@@ -292,7 +283,7 @@ add_task(async function test_generateChatTitle_malformed_response() {
   // Test with missing finalOutput
   let sb = sinon.createSandbox();
   try {
-    setupStubs(sb.stub().resolves({}), sb);
+    await setupStubs(sb.stub().resolves({}), sb);
     let title = await generateChatTitle("test message one two", null);
     Assert.equal(
       title,
@@ -306,7 +297,7 @@ add_task(async function test_generateChatTitle_malformed_response() {
   // Test with empty string finalOutput
   sb = sinon.createSandbox();
   try {
-    setupStubs(sb.stub().resolves({ finalOutput: "" }), sb);
+    await setupStubs(sb.stub().resolves({ finalOutput: "" }), sb);
     let title = await generateChatTitle("another test message here", null);
     Assert.equal(
       title,
@@ -320,7 +311,7 @@ add_task(async function test_generateChatTitle_malformed_response() {
   // Test with null finalOutput
   sb = sinon.createSandbox();
   try {
-    setupStubs(sb.stub().resolves({ finalOutput: null }), sb);
+    await setupStubs(sb.stub().resolves({ finalOutput: null }), sb);
     let title = await generateChatTitle("short test here", null);
     Assert.equal(
       title,
@@ -342,7 +333,7 @@ add_task(async function test_generateChatTitle_trim_whitespace() {
 
   const sb = sinon.createSandbox();
   try {
-    setupStubs(
+    await setupStubs(
       sb.stub().resolves({ finalOutput: "  Title With Spaces  \n\n" }),
       sb
     );
@@ -369,7 +360,7 @@ add_task(async function test_generateChatTitle_short_message() {
 
   const sb = sinon.createSandbox();
   try {
-    setupStubs(sb.stub().rejects(new Error("Engine failed")), sb);
+    await setupStubs(sb.stub().rejects(new Error("Engine failed")), sb);
 
     // Test with three words
     let title = await generateChatTitle("Hello there friend", null);
@@ -413,7 +404,7 @@ add_task(async function test_generateChatTitle_with_assistant_response() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance } = setupStubs(
+    const { fakeEngineInstance } = await setupStubs(
       sb.stub().resolves({ finalOutput: "Firefox Memories Location" }),
       sb
     );
@@ -468,7 +459,7 @@ add_task(async function test_generateChatTitle_long_message() {
 
   const sb = sinon.createSandbox();
   try {
-    setupStubs(sb.stub().rejects(new Error("Engine failed")), sb);
+    await setupStubs(sb.stub().rejects(new Error("Engine failed")), sb);
 
     const message = "This is a very long message with many words";
     const title = await generateChatTitle(message, null);

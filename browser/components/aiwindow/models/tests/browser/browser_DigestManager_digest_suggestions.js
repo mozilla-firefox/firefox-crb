@@ -23,12 +23,7 @@ const { ChatStore, ChatConversation, ChatMessage, MESSAGE_ROLE } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
   );
-const {
-  MODEL_FEATURES,
-  PURPOSES,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
+const { MODEL_FEATURES, PURPOSES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 const { loadPrompt } = ChromeUtils.importESModule(
@@ -868,7 +863,7 @@ add_task(
       const engineBuilds = openAIEngine._createEngine.callCount;
       const addSpy = sinon.spy(DigestStore, "addDigest");
       const updateSpy = sinon.spy(DigestStore, "updateDigest");
-      _setRemoteClientForTesting({ get: async () => [] });
+      await PromptRecordsTestUtils.serve([]);
       try {
         Assert.deepEqual(
           await DigestManager.generateAndPersistDigestSuggestions({
@@ -886,7 +881,7 @@ add_task(
         Assert.ok(updateSpy.notCalled, "No digest is updated");
         Assert.deepEqual(await DigestManager.getDigests(), [], "Saves nothing");
       } finally {
-        _clearRemoteClientForTesting();
+        await PromptRecordsTestUtils.restore();
         addSpy.restore();
         updateSpy.restore();
       }
