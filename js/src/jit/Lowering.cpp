@@ -9270,6 +9270,32 @@ void LIRGenerator::visitWasmNewStructObject(MWasmNewStructObject* ins) {
   assignWasmSafepoint(lir);
 }
 
+void LIRGenerator::visitWasmNewDescribedStructObject(
+    MWasmNewDescribedStructObject* ins) {
+  auto* lir = new (alloc()) LWasmNewDescribedStructObject(
+      useFixed(ins->instance(), InstanceReg), useRegister(ins->allocSite()),
+      useRegister(ins->descriptor()), temp());
+  define(lir, ins);
+  assignWasmSafepoint(lir);
+}
+
+void LIRGenerator::visitWasmRefGetDesc(MWasmRefGetDesc* ins) {
+  define(new (alloc()) LWasmRefGetDesc(useRegisterAtStart(ins->ref())), ins);
+}
+
+void LIRGenerator::visitWasmRefTestDescEq(MWasmRefTestDescEq* ins) {
+  define(new (alloc()) LWasmRefTestDescEq(
+             useRegister(ins->ref()), useRegister(ins->descriptor()), temp()),
+         ins);
+}
+
+void LIRGenerator::visitWasmRefCastDescEq(MWasmRefCastDescEq* ins) {
+  defineReuseInput(
+      new (alloc()) LWasmRefCastDescEq(useRegisterAtStart(ins->ref()),
+                                       useRegister(ins->descriptor()), temp()),
+      ins, 0);
+}
+
 void LIRGenerator::visitWasmNewArrayObject(MWasmNewArrayObject* ins) {
   LWasmNewArrayObject* lir = new (alloc())
       LWasmNewArrayObject(useFixed(ins->instance(), InstanceReg),

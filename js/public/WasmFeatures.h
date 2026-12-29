@@ -178,7 +178,7 @@
     /* capitalized name   */ CustomDescriptors,                         \
     /* lower case name    */ customDescriptors,                         \
     /* compile predicate  */ WASM_CUSTOM_DESCRIPTORS_ENABLED,           \
-    /* compiler predicate */ BaselineAvailable(cx),                     \
+    /* compiler predicate */ AnyCompilerAvailable(cx),                  \
     /* flag predicate     */ true,                                      \
     /* flag force enable  */ false,                                     \
     /* preference name    */ custom_descriptors)
