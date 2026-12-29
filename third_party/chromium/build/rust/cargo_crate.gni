@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_executable.gni")
-import("//chromium/build/rust/rust_macro.gni")
-import("//chromium/build/rust/rust_static_library.gni")
+import("//build/rust/rust_executable.gni")
+import("//build/rust/rust_macro.gni")
+import("//build/rust/rust_static_library.gni")
 
 # This template allows for building Cargo crates within gn.
 #
@@ -363,7 +363,7 @@ template("cargo_crate") {
     action("${_build_script_name}_write_rustflags") {
       _rustflags_txt = "$_build_script_env_out_dir/rustflags.txt"
       outputs = [ _rustflags_txt ]
-      script = rebase_path("//chromium/build/rust/write_rustflags.py")
+      script = rebase_path("//build/rust/write_rustflags.py")
       args = [
         "--output",
         rebase_path(_rustflags_txt, root_build_dir),
@@ -382,13 +382,13 @@ template("cargo_crate") {
 
     # Extra targets required to make build script work
     action("${_build_script_name}_output") {
-      script = rebase_path("//chromium/build/rust/run_build_script.py")
+      script = rebase_path("//build/rust/run_build_script.py")
       _write_rustflags_outputs =
           get_target_outputs(":${_build_script_name}_write_rustflags")
       _rustflags_txt = _write_rustflags_outputs[0]
       inputs = [
-        "//chromium/build/action_helpers.py",
-        "//chromium/build/gn_helpers.py",
+        "//build/action_helpers.py",
+        "//build/gn_helpers.py",
         _rustflags_txt,
       ]
       build_script_target = ":${_build_script_name}($rust_macro_toolchain)"
@@ -499,7 +499,7 @@ template("cargo_crate") {
                                  "rustflags",
                                ])
         configs -= [
-          "//chromium/build/config/compiler:chromium_code",
+          "//build/config/compiler:chromium_code",
 
           # Avoid generating profiling data for build scripts.
           #
@@ -511,9 +511,9 @@ template("cargo_crate") {
           # If we do include build script output in test metrics, it could be
           # misleading: exercising some code from a build script doesn't give us
           # the same signal as an actual test.
-          "//chromium/build/config/coverage:default_coverage",
+          "//build/config/coverage:default_coverage",
         ]
-        configs += [ "//chromium/build/config/compiler:no_chromium_code" ]
+        configs += [ "//build/config/compiler:no_chromium_code" ]
       }
     } else {
       not_needed(invoker,

@@ -2,10 +2,10 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/zip.gni")
+import("//build/config/zip.gni")
 
 if (is_ios) {
-  import("//chromium/build/config/ios/ios_sdk_overrides.gni")
+  import("//build/config/ios/ios_sdk_overrides.gni")
 }
 
 # Compile a xib or storyboard file and add it to a bundle_data so that it is
@@ -56,7 +56,7 @@ template("bundle_data_ib_file") {
                              "bundle_files",
                            ])
 
-    script = "//chromium/build/config/apple/compile_ib_files.py"
+    script = "//build/config/apple/compile_ib_files.py"
     args = [
       "--input",
       rebase_path(invoker.source, root_build_dir),

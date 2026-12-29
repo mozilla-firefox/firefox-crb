@@ -1,1 +1,1 @@
-mixins: "//chromium/build/android/COMMON_METADATA"
+mixins: "//build/android/COMMON_METADATA"

@@ -2,10 +2,10 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sysroot.gni")
-import("//chromium/build/rust/mixed_static_library.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/rust.gni")
+import("//build/config/sysroot.gni")
+import("//build/rust/mixed_static_library.gni")
 
 # Template to generate and build Rust bindings for a set of C++ headers using
 # Crubit's `rs_bindings_from_cc` tool.
@@ -55,8 +55,8 @@ import("//chromium/build/rust/mixed_static_library.gni")
 # Usage example:
 #
 #   BUILD.gn:
-#       import("//chromium/build/rust/rs_bindings_from_cc.gni")
-#       import("//chromium/build/rust/rust_executable.gni")
+#       import("//build/rust/rs_bindings_from_cc.gni")
+#       import("//build/rust/rust_executable.gni")
 #
 #       rust_executable("my_target") {
 #         crate_root = "main.rs"
@@ -247,7 +247,7 @@ template("rs_bindings_from_cc") {
       visibility = _visibility
     }
 
-    script = "//chromium/build/rust/run_rs_bindings_from_cc.py"
+    script = "//build/rust/run_rs_bindings_from_cc.py"
     inputs = [ "//third_party/rust-toolchain/bin/rs_bindings_from_cc" ]
     sources = invoker.public_headers
     outputs = [

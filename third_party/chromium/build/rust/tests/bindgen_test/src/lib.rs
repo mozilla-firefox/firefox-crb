@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 
 chromium::import! {
-    "//chromium/build/rust/tests/bindgen_test:c_lib_bindgen";
+    "//build/rust/tests/bindgen_test:c_lib_bindgen";
 }
 
 pub fn add_two_numbers_in_c(a: u32, b: u32) -> u32 {

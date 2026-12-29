@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/fuchsia/generate_runner_scripts.gni")
-import("//chromium/build/config/fuchsia/gn_configs.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/fuchsia/generate_runner_scripts.gni")
+import("//build/config/fuchsia/gn_configs.gni")
 
 assert(is_fuchsia)
 assert(!is_posix, "Fuchsia is not POSIX.")
@@ -26,8 +26,8 @@ config("compiler") {
 # Files required to run on Fuchsia on isolated swarming clients.
 group("deployment_resources") {
   data = [
-    "//chromium/build/fuchsia/",
-    "//chromium/build/util/lib/",
+    "//build/fuchsia/",
+    "//build/util/lib/",
     "//third_party/fuchsia-sdk/sdk/.build-id/",
     "//third_party/fuchsia-sdk/sdk/meta/manifest.json",
     "//third_party/fuchsia-sdk/sdk/tools/${test_host_cpu}/",

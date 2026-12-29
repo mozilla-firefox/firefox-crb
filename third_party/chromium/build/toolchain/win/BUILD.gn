@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/win/visual_studio_version.gni")
-import("//chromium/build/toolchain/win/toolchain.gni")
+import("//build/config/win/visual_studio_version.gni")
+import("//build/toolchain/win/toolchain.gni")
 
 assert(is_win, "Should only be running on Windows")
 
@@ -71,7 +71,7 @@ if (target_os == "winuwp") {
   # as the UWP toolchain requires the `environment.store_$CPU` variable, instead
   # of the usual `environment.$CPU`.
   store_cpu_toolchain_data =
-      exec_script("//chromium/build/toolchain/win/setup_toolchain.py",
+      exec_script("//build/toolchain/win/setup_toolchain.py",
                   [
                     visual_studio_path,
                     windows_sdk_path,

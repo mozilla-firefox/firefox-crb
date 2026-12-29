@@ -4,7 +4,7 @@
 
 assert(is_fuchsia)
 
-import("//chromium/build/util/generate_wrapper.gni")
+import("//build/util/generate_wrapper.gni")
 
 template("compute_fuchsia_package_sizes") {
   generate_wrapper(target_name) {
@@ -14,7 +14,7 @@ template("compute_fuchsia_package_sizes") {
                              "data_deps",
                            ])
     testonly = true
-    executable = "//chromium/build/fuchsia/binary_sizes.py"
+    executable = "//build/fuchsia/binary_sizes.py"
     wrapper_script = "$root_out_dir/bin/run_${target_name}"
 
     assert(target_cpu == "arm64" || target_cpu == "x64",
@@ -32,7 +32,7 @@ template("compute_fuchsia_package_sizes") {
     # swarming test client. Note, fuchsia-arm64 is also running binary-sizes,
     # so the arm64 tools are included.
     data += [
-      "//chromium/build/fuchsia/",
+      "//build/fuchsia/",
       "//tools/fuchsia/size_tests/",
       "//third_party/fuchsia-sdk/sdk/tools/arm64/",
       "//third_party/fuchsia-sdk/sdk/tools/x64/",

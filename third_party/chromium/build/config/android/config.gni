@@ -26,14 +26,14 @@ assert(!(incremental_install && !is_java_debug),
        "Cannot have incremental_install without is_java_debug")
 
 # Toolchain used to create native libraries for robolectric_binary() targets.
-robolectric_toolchain = "//chromium/build/toolchain/android:robolectric_$host_cpu"
+robolectric_toolchain = "//build/toolchain/android:robolectric_$host_cpu"
 
 if (is_android) {
-  import("//chromium/build/config/android/channel.gni")
-  import("//chromium/build/config/clang/clang.gni")
-  import("//chromium/build/config/dcheck_always_on.gni")
-  import("//chromium/build/config/sanitizers/sanitizers.gni")
-  import("//chromium/build/toolchain/siso.gni")
+  import("//build/config/android/channel.gni")
+  import("//build/config/clang/clang.gni")
+  import("//build/config/dcheck_always_on.gni")
+  import("//build/config/sanitizers/sanitizers.gni")
+  import("//build/toolchain/siso.gni")
   import("//build_overrides/build.gni")
   import("abi.gni")
 
@@ -41,7 +41,7 @@ if (is_android) {
     # Some non-chromium projects (e.g. WebRTC) use our build configs
     # heavily but don't write gclient args files.
 
-    import("//chromium/build/config/gclient_args.gni")
+    import("//build/config/gclient_args.gni")
     if (defined(checkout_android)) {
       n = "$0x0A"  # Newline
       assert(checkout_android,
@@ -113,7 +113,7 @@ if (is_android) {
   if (enable_chrome_android_internal) {
     import("//clank/config.gni")
   } else {
-    import("//chromium/build/config/android/sdk.gni")
+    import("//build/config/android/sdk.gni")
     declare_args() {
       # Which Android SDK to use.
       android_sdk_release = default_android_sdk_release
@@ -158,7 +158,7 @@ if (is_android) {
   }
 
   if (!defined(default_android_keystore_path)) {
-    default_android_keystore_path = "//chromium/build/android/chromium-debug.keystore"
+    default_android_keystore_path = "//build/android/chromium-debug.keystore"
     default_android_keystore_name = "chromiumdebugkey"
     default_android_keystore_password = "chromium"
   }

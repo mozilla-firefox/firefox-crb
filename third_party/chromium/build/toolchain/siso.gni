@@ -1,6 +1,6 @@
 # Defines the configuration of siso (next-gen build system)
 
-import("//chromium/build/config/gclient_args.gni")
+import("//build/config/gclient_args.gni")
 
 # use_siso_default is default value of use_siso.
 # need to match with autoninja's logic.
@@ -15,7 +15,7 @@ if (path_exists("/usr/bin/gcert") ||  # linux
 
 _is_ninja_used = path_exists(rebase_path(".ninja_deps", root_build_dir))
 
-if (path_exists("//chromium/build/config/siso/.sisoenv") &&
+if (path_exists("//build/config/siso/.sisoenv") &&
     defined(build_with_chromium) && build_with_chromium &&
     _is_google_corp_machine && !_is_ninja_used) {
   use_siso_default = true

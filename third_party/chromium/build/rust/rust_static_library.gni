@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_target.gni")
+import("//build/rust/rust_target.gni")
 
 # Defines a Rust static library which can be used by downstream Rust or C++
 # targets. This is a single Rust compilation unit consisting of potentially
@@ -208,7 +208,7 @@ template("rust_static_library") {
       }
     }
     _all_dependent_configs += [ ":${target_name}_alwayslink" ]
-    _configs += [ "//chromium/build/rust:is_gtest_unittests" ]
+    _configs += [ "//build/rust:is_gtest_unittests" ]
   }
 
   rust_target(_target_name) {

@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/rust/rust_executable.gni")
-import("//chromium/build/rust/rust_static_library.gni")
+import("//build/config/rust.gni")
+import("//build/rust/rust_executable.gni")
+import("//build/rust/rust_static_library.gni")
 
 rust_executable("test_aliased_deps_exe") {
   crate_root = "main.rs"

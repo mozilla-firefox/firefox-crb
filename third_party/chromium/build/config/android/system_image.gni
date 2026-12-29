@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/android/rules.gni")
+import("//build/config/android/rules.gni")
 
 # Creates a stub .apk suitable for use with compressed system APKs.
 #
@@ -39,7 +39,7 @@ template("system_image_stub_apk") {
   }
   action_with_pydeps("$_manifest_target_name") {
     outputs = [ _manifest_path ]
-    script = "//chromium/build/android/gyp/create_stub_manifest.py"
+    script = "//build/android/gyp/create_stub_manifest.py"
     args = [
       "--output",
       rebase_path(_manifest_path, root_build_dir),
@@ -73,7 +73,7 @@ template("system_image_stub_apk") {
   }
 
   action_with_pydeps(_resource_apk_target_name) {
-    script = "//chromium/build/android/gyp/compile_resources.py"
+    script = "//build/android/gyp/compile_resources.py"
     inputs = [
       _manifest_path,
       android_sdk_tools_bundle_aapt2,
@@ -234,7 +234,7 @@ template("system_image_apks") {
   }
 
   action_with_pydeps(target_name) {
-    script = "//chromium/build/android/gyp/system_image_apks.py"
+    script = "//build/android/gyp/system_image_apks.py"
     deps = [ invoker.apk_or_bundle_target ]
     inputs = [ invoker.input_apk_or_bundle ]
     if (defined(invoker.stub_output)) {
@@ -259,7 +259,7 @@ template("system_image_apks") {
         rebase_path(_wrapper_path, root_out_dir),
       ]
       inputs += [ _wrapper_path ]
-      deps += [ "//chromium/build/android:apk_operations_py" ]
+      deps += [ "//build/android:apk_operations_py" ]
       if (defined(invoker.fuse_apk) && invoker.fuse_apk) {
         args += [ "--fuse-apk" ]
       }
