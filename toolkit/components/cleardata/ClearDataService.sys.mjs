@@ -296,8 +296,10 @@ const CookieCleaner = {
     Services.cache2.clearOriginDictionary(httpsURI);
   },
 
-  deleteByRange(aFrom) {
-    return Services.cookies.removeAllSince(aFrom);
+  async deleteByRange(aFrom) {
+    await Services.cookies.removeAllSince(aFrom);
+    // Dictionaries can't be cleared by range, so clear all of them.
+    Services.cache2.clearAllOriginDictionaries();
   },
 
   deleteByOriginAttributes(aOriginAttributesString) {

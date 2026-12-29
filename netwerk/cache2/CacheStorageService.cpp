@@ -924,14 +924,20 @@ nsresult CacheStorageService::ClearOriginInternal(
 NS_IMETHODIMP CacheStorageService::ClearOriginDictionary(nsIURI* aURI) {
   LOG(("CacheStorageService::ClearOriginDictionary"));
   // Note: due to cookie samesite rules, we need to clean for all ports
+  nsAutoCString host;
+  nsresult rv = aURI->GetHost(host);
+  NS_ENSURE_SUCCESS(rv, rv);
+  // An empty host would evict the dictionaries of all hosts.
+  NS_ENSURE_FALSE(host.IsEmpty(), NS_ERROR_INVALID_ARG);
+
   DictionaryCache::RemoveDictionariesForOrigin(aURI);
-  return NS_OK;
+  return CacheFileIOManager::EvictDictionaries(host);
 }
 
 NS_IMETHODIMP CacheStorageService::ClearAllOriginDictionaries() {
   LOG(("CacheStorageService::ClearAllOriginDictionaries"));
   DictionaryCache::RemoveAllDictionaries();
-  return NS_OK;
+  return CacheFileIOManager::EvictDictionaries(""_ns);
 }
 
 NS_IMETHODIMP CacheStorageService::PurgeFromMemory(uint32_t aWhat) {
