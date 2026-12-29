@@ -900,3 +900,38 @@ class TestPageLoadStrategy(BaseNavigationTestCase):
         self.assertFalse(self.is_remote_tab, "Tab has remoteness flag set")
         self.marionette.navigate(self.test_page_slow_resource)
         self.assertEqual(self.ready_state, "interactive")
+
+
+class PageLoadEventsTestCase(MarionetteTestCase):
+    """Track navigations via page load events instead of a web progress listener.
+
+    Has to be listed after the test class to restart the session before any
+    window handles are retrieved.
+    """
+
+    def setUp(self):
+        super().setUp()
+
+        # The preference is only read when a new session gets created.
+        self.marionette.set_pref("marionette.navigate-listener.enabled", False)
+        self.marionette.delete_session()
+        self.marionette.start_session()
+
+    def tearDown(self):
+        self.marionette.clear_pref("marionette.navigate-listener.enabled")
+
+        super().tearDown()
+
+
+class TestNavigatePageLoadEvents(TestNavigate, PageLoadEventsTestCase):
+    pass
+
+
+class TestBackForwardNavigationPageLoadEvents(
+    TestBackForwardNavigation, PageLoadEventsTestCase
+):
+    pass
+
+
+class TestRefreshPageLoadEvents(TestRefresh, PageLoadEventsTestCase):
+    pass

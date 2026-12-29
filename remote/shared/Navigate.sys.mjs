@@ -136,6 +136,7 @@ export async function waitForInitialNavigationCompleted(
  */
 export class ProgressListener {
   #expectNavigation;
+  #ignoreSubframes;
   #resolveWhenCommitted;
   #resolveWhenCommittedError;
   #resolveWhenStarted;
@@ -143,6 +144,7 @@ export class ProgressListener {
   #waitForExplicitStart;
   #webProgress;
 
+  #committedURI;
   #deferredNavigation;
   #errorName;
   #errorStatus;
@@ -165,6 +167,10 @@ export class ProgressListener {
    *     When set to `true`, the ProgressListener will ignore options.unloadTimeout
    *     and will only resolve when the expected navigation happens.
    *     Defaults to `false`.
+   * @param {boolean=} options.ignoreSubframes
+   *     Flag to indicate that state changes of subframes have to be ignored.
+   *     Only needed by Marionette's fallback to wait for a navigation after
+   *     a click. Defaults to `false`.
    * @param {NavigationManager=} options.navigationManager
    *     The NavigationManager where navigations for the current session are
    *     monitored.
@@ -194,6 +200,7 @@ export class ProgressListener {
   constructor(webProgress, options = {}) {
     const {
       expectNavigation = false,
+      ignoreSubframes = false,
       navigationManager = null,
       resolveWhenCommitted = false,
       resolveWhenStarted = false,
@@ -203,12 +210,14 @@ export class ProgressListener {
     } = options;
 
     this.#expectNavigation = expectNavigation;
+    this.#ignoreSubframes = ignoreSubframes;
     this.#resolveWhenCommitted = resolveWhenCommitted;
     this.#resolveWhenStarted = resolveWhenStarted;
     this.#unloadTimeout = unloadTimeout * lazy.UNLOAD_TIMEOUT_MULTIPLIER;
     this.#waitForExplicitStart = waitForExplicitStart;
     this.#webProgress = webProgress;
 
+    this.#committedURI = null;
     this.#deferredNavigation = null;
     this.#errorName = null;
     this.#errorStatus = null;
@@ -266,6 +275,16 @@ export class ProgressListener {
 
   get browsingContext() {
     return this.#webProgress.browsingContext;
+  }
+
+  /**
+   * The URI of the document committed by the current navigation, after all
+   * redirects, or null if no document has been committed yet.
+   *
+   * @returns {nsIURI|null}
+   */
+  get committedURI() {
+    return this.#committedURI;
   }
 
   get currentURI() {
@@ -449,6 +468,13 @@ export class ProgressListener {
   }
 
   onStateChange(progress, request, flag, status) {
+    if (
+      this.#ignoreSubframes &&
+      progress.browsingContext !== this.#webProgress.browsingContext
+    ) {
+      return;
+    }
+
     this.#checkLoadingState(request, {
       isStart: !!(flag & STATE_START),
       isStop: !!(flag & STATE_STOP),
@@ -498,6 +524,9 @@ export class ProgressListener {
       }
 
       stop("sameDocument");
+    } else {
+      this.#committedURI = location;
+      this.#trace(lazy.truncate`Location=committed: ${location.spec}`);
     }
   }
 
@@ -521,6 +550,14 @@ export class ProgressListener {
     if (this.#deferredNavigation) {
       throw new Error(`Progress listener already started`);
     }
+
+    this.#committedURI = null;
+    this.#errorName = null;
+    this.#errorStatus = null;
+    this.#resolveWhenCommittedError = null;
+    this.#seenNavigationCommitted = false;
+    this.#seenStartFlag = false;
+    this.#unloadTimerId = null;
 
     this.#trace(
       `Start: expectNavigation=${this.#expectNavigation} resolveWhenStarted=${

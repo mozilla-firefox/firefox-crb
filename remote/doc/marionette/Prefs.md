@@ -32,3 +32,14 @@ Check for a potential navigation after a click event was dispatched via
 
 Defines the amount of milliseconds to wait for a potential navigation after a
 click event was dispatched via "WebDriver:ElementClick". Defaults to 50ms.
+
+## `marionette.navigate-listener.enabled`
+
+Track navigations via a web progress listener. If set to `false`, page load
+events like `DOMContentLoaded` and `pageshow` are used instead, as it was the
+case in earlier versions of Firefox. Has to be set before a session is created,
+changing it during a session is not supported. Defaults to `true`.
+
+When enabled, a navigation that ends on a page blocked by Firefox, like
+`about:blocked` for Safe Browsing, fails with an `unknown error` similar to
+other error pages and WebDriver BiDi.

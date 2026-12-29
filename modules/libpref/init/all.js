@@ -3871,6 +3871,9 @@ pref("services.common.log.logger.tokenserverclient", "Debug");
   pref("marionette.navigate-after-click.enabled", true);
   pref("marionette.navigate-after-click.timeout", 50);
 
+  // Track navigations via a web progress listener instead of page load events.
+  pref("marionette.navigate-listener.enabled", true);
+
   // Enable WebDriver BiDi experimental commands and events.
   #if defined(NIGHTLY_BUILD)
     pref("remote.experimental.enabled", true);

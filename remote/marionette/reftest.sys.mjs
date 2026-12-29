@@ -159,13 +159,17 @@ reftest.Runner = class {
     if (lazy.AppInfo.isAndroid) {
       lazy.logger.debug("Using current window");
       reftestWin = this.parentWindow;
-      await lazy.navigate.waitForNavigationCompleted(this.driver, () => {
-        // The reftest harness controls the window and the content it loads.
-        const browsingContext = this.driver.getBrowsingContext({
-          skipPrivilegeCheck: true,
-        });
-        lazy.navigate.navigateTo(browsingContext, lazy.aboutBlankURI);
+
+      // The reftest harness controls the window and the content it loads.
+      const browsingContext = this.driver.getBrowsingContext({
+        skipPrivilegeCheck: true,
       });
+
+      await lazy.navigate.waitForNavigationCompleted(
+        this.driver,
+        browsingContext.webProgress,
+        () => lazy.navigate.navigateTo(browsingContext, lazy.aboutBlankURI)
+      );
     } else {
       lazy.logger.debug("Using separate window");
       if (this.reftestWin && !this.reftestWin.closed) {
@@ -672,9 +676,13 @@ reftest.Runner = class {
     lazy.logger.debug(`Starting load of ${url}`);
     if (this.lastURL === url) {
       lazy.logger.debug(`Refreshing page`);
-      await lazy.navigate.waitForNavigationCompleted(this.driver, () => {
-        lazy.navigate.refresh(browsingContext);
-      });
+      await lazy.navigate.waitForNavigationCompleted(
+        this.driver,
+        browsingContext.webProgress,
+        () => {
+          lazy.navigate.refresh(browsingContext);
+        }
+      );
     } else {
       // HACK: DocumentLoadListener currently doesn't know how to
       // process-switch loads in a non-tabbed <browser>. We need to manually

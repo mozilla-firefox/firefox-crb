@@ -666,6 +666,12 @@ export class GeckoDriver {
 
     const actor = this.#getActor();
 
+    // Only observe potential navigations for content browsing contexts.
+    if (!browsingContext.isContent) {
+      await actor.clickElement(webEl, this.currentSession.capabilities);
+      return;
+    }
+
     const loadEventExpected = lazy.navigate.isLoadEventExpected(
       this._getCurrentURL(),
       {
@@ -676,6 +682,7 @@ export class GeckoDriver {
 
     await lazy.navigate.waitForNavigationCompleted(
       this,
+      browsingContext.webProgress,
       () => actor.clickElement(webEl, this.currentSession.capabilities),
       {
         loadEventExpected,
@@ -2224,9 +2231,13 @@ export class GeckoDriver {
       }
     }
 
-    await lazy.navigate.waitForNavigationCompleted(this, () => {
-      browsingContext.goBack();
-    });
+    await lazy.navigate.waitForNavigationCompleted(
+      this,
+      browsingContext.webProgress,
+      () => {
+        browsingContext.goBack();
+      }
+    );
   }
 
   /**
@@ -2274,9 +2285,13 @@ export class GeckoDriver {
       }
     }
 
-    await lazy.navigate.waitForNavigationCompleted(this, () => {
-      browsingContext.goForward();
-    });
+    await lazy.navigate.waitForNavigationCompleted(
+      this,
+      browsingContext.webProgress,
+      () => {
+        browsingContext.goForward();
+      }
+    );
   }
 
   installAddon(cmd) {
@@ -2626,6 +2641,7 @@ export class GeckoDriver {
 
     await lazy.navigate.waitForNavigationCompleted(
       this,
+      browsingContext.webProgress,
       () => lazy.navigate.navigateTo(browsingContext, targetURL.URI),
       { loadEventExpected }
     );
@@ -3173,8 +3189,12 @@ export class GeckoDriver {
     // Switch to the top-level browsing context before navigating
     this.currentSession.contentBrowsingContext = browsingContext;
 
-    await lazy.navigate.waitForNavigationCompleted(this, () =>
-      lazy.navigate.refresh(browsingContext)
+    await lazy.navigate.waitForNavigationCompleted(
+      this,
+      browsingContext.webProgress,
+      () => {
+        lazy.navigate.refresh(browsingContext);
+      }
     );
   }
 

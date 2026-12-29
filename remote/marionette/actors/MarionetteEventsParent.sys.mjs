@@ -8,6 +8,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   EventEmitter: "resource://gre/modules/EventEmitter.sys.mjs",
 
   Log: "chrome://remote/content/shared/Log.sys.mjs",
+  navigate: "chrome://remote/content/marionette/navigate.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "logger", () =>
@@ -97,6 +98,10 @@ export function enableEventsActor() {
   // sharedData is replicated across processes and will be checked by
   // MarionetteEventsChild before forward events to the parent actor.
   Services.ppmm.sharedData.set("MARIONETTE_EVENTS_ENABLED", true);
+  Services.ppmm.sharedData.set(
+    "MARIONETTE_NAVIGATE_LISTENER_ENABLED",
+    lazy.navigate.isNavigateListenerEnabled()
+  );
   // Request to immediately flush the data to the content processes to avoid races.
   Services.ppmm.sharedData.flush();
 

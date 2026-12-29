@@ -37,12 +37,26 @@ export class MarionetteEventsChild extends JSWindowActorChild {
       return;
     }
 
+    // When navigations are tracked via a web progress listener only the
+    // beforeunload and DOMContentLoaded events are needed.
+    const navigateListenerEnabled = Services.cpmm.sharedData.get(
+      "MARIONETTE_NAVIGATE_LISTENER_ENABLED"
+    );
+    if (
+      navigateListenerEnabled &&
+      type !== "beforeunload" &&
+      type !== "DOMContentLoaded"
+    ) {
+      return;
+    }
+
     // Ignore invalid combinations of load events and document's readyState.
     if (
-      (type === "DOMContentLoaded" &&
+      !navigateListenerEnabled &&
+      ((type === "DOMContentLoaded" &&
         target.readyState != "interactive" &&
         !target.isInitialDocument) ||
-      (type === "pageshow" && target.readyState != "complete")
+        (type === "pageshow" && target.readyState != "complete"))
     ) {
       lazy.logger.warn(
         `Ignoring event '${type}' because document has an invalid ` +

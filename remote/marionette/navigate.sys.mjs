@@ -5,6 +5,9 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+
   error: "chrome://remote/content/shared/webdriver/Errors.sys.mjs",
   EventDispatcher:
     "chrome://remote/content/marionette/actors/MarionetteEventsParent.sys.mjs",
@@ -194,6 +197,16 @@ navigate.refresh = function (browsingContext) {
 };
 
 /**
+ * Check if navigations are tracked via a web progress listener.
+ *
+ * @returns {boolean}
+ *     False if page load events are used instead.
+ */
+navigate.isNavigateListenerEnabled = function () {
+  return lazy.MarionettePrefs.navigateListenerEnabled;
+};
+
+/**
  * Execute a callback and wait for a possible navigation to complete
  *
  * @param {GeckoDriver} driver
@@ -210,7 +223,7 @@ navigate.refresh = function (browsingContext) {
  *     If false and no beforeunload event is fired, abort waiting
  *     for the navigation. Defaults to true.
  */
-navigate.waitForNavigationCompleted = async function waitForNavigationCompleted(
+async function waitForNavigationCompletedWithEvents(
   driver,
   callback,
   options = {}
@@ -485,5 +498,297 @@ navigate.waitForNavigationCompleted = async function waitForNavigationCompleted(
     unloadTimer?.cancel();
 
     lazy.EventDispatcher.off("page-load", onNavigation);
+  });
+}
+
+/**
+ * Execute a callback and wait for a possible navigation to complete
+ *
+ * If the `marionette.navigate-listener.enabled` preference is set to false,
+ * page load events are observed instead of using a web progress listener.
+ *
+ * @param {GeckoDriver} driver
+ *     Reference to driver instance.
+ * @param {WebProgress} webProgress
+ *     The web progress to attach the listener to.
+ * @param {Function} callback
+ *     Callback to execute that might trigger a navigation.
+ * @param {object} options
+ * @param {boolean=} options.loadEventExpected
+ *     If false, return immediately and don't wait for
+ *     the navigation to be completed. Defaults to true.
+ * @param {boolean=} options.requireBeforeUnload
+ *     If false and no beforeunload event is fired, abort waiting
+ *     for the navigation. Defaults to true.
+ */
+navigate.waitForNavigationCompleted = async function waitForNavigationCompleted(
+  driver,
+  webProgress,
+  callback,
+  options = {}
+) {
+  if (!navigate.isNavigateListenerEnabled()) {
+    return waitForNavigationCompletedWithEvents(driver, callback, options);
+  }
+
+  const { loadEventExpected = true, requireBeforeUnload = true } = options;
+
+  // Return immediately if no load event is expected
+  if (!loadEventExpected) {
+    await callback();
+    return Promise.resolve();
+  }
+
+  // Track if the monitored browsing context or its chrome window was closed.
+  let browsingContextDiscarded = false;
+  const chromeWindow = webProgress.browsingContext.topChromeWindow;
+  const pageLoadStrategy = driver.currentSession.pageLoadStrategy;
+
+  // Don't let the listener give up on its own while the callback is still
+  // running. Commands that may not navigate handle that via a click timer.
+  const listener = new lazy.ProgressListener(webProgress, {
+    expectNavigation: true,
+    // TODO: Remove when the click-and-wait fallback is gone (bug 1961138).
+    ignoreSubframes: !requireBeforeUnload,
+    resolveWhenStarted: pageLoadStrategy === lazy.PageLoadStrategy.None,
+    // In case the webprogress is already navigating, always wait for an
+    // explicit start flag.
+    waitForExplicitStart: true,
+  });
+
+  const onNavigation = (eventName, data) => {
+    // Ignore events from other browsing contexts than the selected one.
+    if (data.browsingContext != webProgress.browsingContext) {
+      return;
+    }
+
+    if (data.type === "DOMContentLoaded") {
+      // Ignore DOMContentLoaded events for a document that wasn't committed
+      // by the current navigation (e.g. from a navigation that was aborted
+      // and replaced by another one). The committed URI already reflects
+      // redirects, while the target URI doesn't.
+      if (data.documentURI !== listener.committedURI?.spec) {
+        return;
+      }
+
+      listener.stopIfStarted();
+    }
+  };
+
+  // In the case when the currently selected frame is closed,
+  // there will be no further load events. Stop listening immediately.
+  const onBrowsingContextDiscarded = (subject, topic, why) => {
+    // If the BrowsingContext is being discarded to be replaced by another
+    // context, we don't want to stop waiting for the pageload to complete, as
+    // we will continue listening to the newly created context.
+    if (subject == webProgress.browsingContext && why != "replace") {
+      lazy.logger.trace(
+        "Canceled page load listener " +
+          `because browsing context with id ${subject.id} has been removed`
+      );
+      browsingContextDiscarded = true;
+      if (listener.isStarted) {
+        listener.stop();
+      }
+    }
+  };
+
+  if (driver.currentSession.pageLoadStrategy === lazy.PageLoadStrategy.Eager) {
+    lazy.EventDispatcher.on("page-load", onNavigation);
+  }
+
+  const onPromptClosed = (_, data) => {
+    if (data.detail.promptType === "beforeunload" && !data.detail.accepted) {
+      // If a beforeunload prompt is dismissed there will be no navigation.
+      lazy.logger.trace(
+        `Canceled page load listener because a beforeunload prompt was dismissed`
+      );
+      if (listener.isStarted) {
+        listener.stop();
+      }
+    }
+  };
+
+  const onPromptOpened = (_, data) => {
+    if (data.prompt.promptType === "beforeunload") {
+      // WebDriver HTTP basically doesn't know anything about beforeunload
+      // prompts. As such we always ignore the prompt opened event.
+      return;
+    }
+
+    lazy.logger.trace(
+      `[${webProgress.browsingContext.id}] Canceled waiting for page loaded because a dialog opened`
+    );
+    if (listener.isStarted) {
+      listener.stop();
+    }
+  };
+
+  const onUnload = () => {
+    lazy.logger.trace(
+      "Canceled page load listener " +
+        "because the top-browsing context has been closed"
+    );
+
+    browsingContextDiscarded = true;
+    if (listener.isStarted) {
+      listener.stop();
+    }
+  };
+
+  chromeWindow.addEventListener("TabClose", onUnload);
+  chromeWindow.addEventListener("unload", onUnload);
+  driver.promptListener.on("closed", onPromptClosed);
+  driver.promptListener.on("opened", onPromptOpened);
+  Services.obs.addObserver(
+    onBrowsingContextDiscarded,
+    "browsing-context-discarded"
+  );
+
+  // Commands like ElementClick may or may not navigate. A beforeunload event
+  // indicates an upcoming navigation, which could still be canceled. As such
+  // wait a bit longer for it to start before giving up.
+  let clickTimerId = null;
+  let onPageLoad = null;
+  let seenBeforeUnload = false;
+
+  const setClickTimer = timeout => {
+    lazy.clearTimeout(clickTimerId);
+    clickTimerId = lazy.setTimeout(checkClickNavigation, timeout);
+  };
+
+  const checkClickNavigation = () => {
+    clickTimerId = null;
+
+    if (seenBeforeUnload) {
+      seenBeforeUnload = false;
+      setClickTimer(TIMEOUT_UNLOAD_EVENT);
+      return;
+    }
+
+    if (listener.isStarted && !listener.isLoadingDocument) {
+      lazy.logger.trace(
+        "Canceling page load listener because no navigation has been detected"
+      );
+      listener.stop();
+    }
+  };
+
+  if (!requireBeforeUnload) {
+    onPageLoad = (_, data) => {
+      if (
+        data.browsingContext === webProgress.browsingContext &&
+        data.type === "beforeunload"
+      ) {
+        seenBeforeUnload = true;
+      }
+    };
+    lazy.EventDispatcher.on("page-load", onPageLoad);
+  }
+
+  const navigateCallback = async (resolve, reject) => {
+    try {
+      let navigated = listener.start();
+      await callback();
+
+      if (!requireBeforeUnload) {
+        if (lazy.MarionettePrefs.navigateAfterClickEnabled) {
+          setClickTimer(
+            lazy.MarionettePrefs.navigateAfterClickTimeout *
+              lazy.getTimeoutMultiplier()
+          );
+        } else {
+          // Only handle a navigation that has already been started.
+          checkClickNavigation();
+        }
+      }
+
+      // NS_BINDING_ABORTED means this navigation was interrupted by another
+      // one. Restart the listener to wait for the replacing load to complete.
+      while (true) {
+        try {
+          await navigated;
+          break;
+        } catch (e) {
+          if (e?.isNavigationError) {
+            if (browsingContextDiscarded) {
+              // The browsing context was closed during navigation.
+              break;
+            } else if (e.isBindingAborted) {
+              // The replacing load might have already been started.
+              navigated = listener.start(undefined, {
+                waitForExplicitStart: false,
+              });
+
+              if (!requireBeforeUnload) {
+                // Give a replacing load some time to start.
+                setClickTimer(TIMEOUT_UNLOAD_EVENT);
+              }
+            } else {
+              throw e;
+            }
+          } else {
+            throw e;
+          }
+        }
+      }
+
+      resolve();
+    } catch (e) {
+      if (e?.isNavigationError) {
+        if (e.isCertError) {
+          reject(new lazy.error.InsecureCertificateError());
+        } else {
+          reject(
+            new lazy.error.UnknownError(`Reached error page: ${e.message}`)
+          );
+        }
+      } else if (lazy.error.isWebDriverError(e)) {
+        reject(e);
+      } else {
+        reject(
+          new lazy.error.UnknownError(
+            `Navigation failed with error: ${e.message}`
+          )
+        );
+      }
+    }
+  };
+
+  let navigatePromise;
+  if (driver.currentSession.timeouts.pageLoad === null) {
+    navigatePromise = new Promise(navigateCallback);
+  } else {
+    navigatePromise = new lazy.TimedPromise(navigateCallback, {
+      errorMessage: "Navigation timed out",
+      timeout: driver.currentSession.timeouts.pageLoad,
+    });
+  }
+
+  return navigatePromise.finally(() => {
+    if (
+      driver.currentSession.pageLoadStrategy === lazy.PageLoadStrategy.Eager
+    ) {
+      lazy.EventDispatcher.off("page-load", onNavigation);
+    }
+
+    Services.obs.removeObserver(
+      onBrowsingContextDiscarded,
+      "browsing-context-discarded"
+    );
+    chromeWindow.removeEventListener("TabClose", onUnload);
+    chromeWindow.removeEventListener("unload", onUnload);
+    driver.promptListener?.off("closed", onPromptClosed);
+    driver.promptListener?.off("opened", onPromptOpened);
+
+    lazy.clearTimeout(clickTimerId);
+    if (onPageLoad) {
+      lazy.EventDispatcher.off("page-load", onPageLoad);
+    }
+
+    if (listener.isStarted) {
+      listener.stop();
+    }
+    listener.destroy();
   });
 };

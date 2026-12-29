@@ -137,6 +137,17 @@ class MarionetteBranch extends Branch {
   }
 
   /**
+   * The `marionette.navigate-listener.enabled` preference enables tracking
+   * of navigations via a web progress listener. If disabled, page load events
+   * are used instead. Has to be set before a session is created.
+   *
+   * @returns {boolean}
+   */
+  get navigateListenerEnabled() {
+    return this.get("navigate-listener.enabled", true);
+  }
+
+  /**
    * The `marionette.port` preference, detailing which port
    * the TCP server should listen on.
    *

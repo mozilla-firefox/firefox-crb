@@ -4,7 +4,7 @@
 
 import time
 
-from marionette_driver import By, Wait, expected
+from marionette_driver import By, Wait, errors, expected
 from marionette_harness import MarionetteTestCase, WindowManagerMixin
 
 
@@ -12,13 +12,22 @@ class TestSafeBrowsingWarningPages(WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
         super().setUp()
 
-        self.urls = [
+        self.test_data = [
             # Unwanted software URL
-            "https://www.itisatrap.org/firefox/unwanted.html",
-            # Phishing URL
-            "https://www.itisatrap.org/firefox/its-a-trap.html",
-            # Malware URL
-            "https://www.itisatrap.org/firefox/its-an-attack.html",
+            {
+                "error": "NS_ERROR_UNWANTED_URI",
+                "unsafe_page": "https://www.itisatrap.org/firefox/unwanted.html",
+            },
+            # Phishing URL info
+            {
+                "error": "NS_ERROR_PHISHING_URI",
+                "unsafe_page": "https://www.itisatrap.org/firefox/its-a-trap.html",
+            },
+            # Malware URL object
+            {
+                "error": "NS_ERROR_MALWARE_URI",
+                "unsafe_page": "https://www.itisatrap.org/firefox/its-an-attack.html",
+            },
         ]
 
         self.default_homepage = self.marionette.get_pref("browser.startup.homepage")
@@ -53,24 +62,39 @@ class TestSafeBrowsingWarningPages(WindowManagerMixin, MarionetteTestCase):
             super().tearDown()
 
     def test_warning_pages(self):
-        for unsafe_page in self.urls:
+        for item in self.test_data:
+            error = item["error"]
+            unsafe_page = item["unsafe_page"]
+
             # Load a test page, then test the get me out button
-            self.marionette.navigate(unsafe_page)
+            self.navigate_to_unsafe_page(unsafe_page, error)
+
             # Wait for the DOM to receive events for about:blocked
             time.sleep(1)
             self.check_get_me_out_of_here_button(unsafe_page)
 
             # Load the test page again, then test the report button
-            self.marionette.navigate(unsafe_page)
+            self.navigate_to_unsafe_page(unsafe_page, error)
+
             # Wait for the DOM to receive events for about:blocked
             time.sleep(1)
             self.check_report_link(unsafe_page)
 
             # Load the test page again, then test the ignore warning button
-            self.marionette.navigate(unsafe_page)
+            self.navigate_to_unsafe_page(unsafe_page, error)
+
             # Wait for the DOM to receive events for about:blocked
             time.sleep(1)
             self.check_ignore_warning_button(unsafe_page)
+
+    def navigate_to_unsafe_page(self, url, error):
+        # Navigations to blocked pages only fail when tracked via a web
+        # progress listener.
+        if self.marionette.get_pref("marionette.navigate-listener.enabled"):
+            with self.assertRaisesRegex(errors.UnknownException, error):
+                self.marionette.navigate(url)
+        else:
+            self.marionette.navigate(url)
 
     def get_final_url(self, url):
         self.marionette.navigate(url)
