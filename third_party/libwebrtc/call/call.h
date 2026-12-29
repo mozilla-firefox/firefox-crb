@@ -66,9 +66,9 @@ class Call {
     std::optional<int64_t> ccfb_messages_sent;
     std::optional<int64_t> ccfb_messages_received;
     flat_map<uint32_t, SentCongestionControllerFeedbackStats>
-      sent_ccfb_stats_per_ssrc;
+        sent_ccfb_stats_per_ssrc;
     flat_map<uint32_t, ReceivedCongestionControlFeedbackStats>
-      received_ccfb_stats_per_ssrc;
+        received_ccfb_stats_per_ssrc;
   };
 
   static std::unique_ptr<Call> Create(CallConfig config);
