@@ -4480,10 +4480,14 @@ class MacroAssembler : public MacroAssemblerSpecific {
 
   // `typeDefData` will be preserved. `instance` and `result` may be the same
   // register, in which case `instance` will be clobbered.
+  // The objects shape will be selected based on the defaultShape value:
+  // - true: cached in the typeDefData structure;
+  // - false: specified in instance::baselineScratchWords_[0].
   void wasmNewStructObject(Register instance, Register result,
                            Register allocSite, Register temp1,
                            size_t offsetOfTypeDefData, Label* fail,
-                           gc::AllocKind allocKind, bool zeroFields);
+                           gc::AllocKind allocKind, bool zeroFields,
+                           bool defaultShape);
   // Allocates a wasm array with a dynamic number of elements.
   //
   // `numElements` and `typeDefData` will be preserved. `instance` and `result`
@@ -4521,6 +4525,18 @@ class MacroAssembler : public MacroAssemblerSpecific {
   void wasmBumpPointerAllocateDynamic(Register instance, Register result,
                                       Register allocSite, Register size,
                                       Register temp1, Label* fail);
+
+  FaultingCodeRange wasmStructGetDescriptor(Register object, Register result);
+
+  // Branches to `fail` unless `ref` is a struct with the descriptor
+  // `descriptor`, which must not be null, or is null and `destType` is
+  // nullable.
+  // This is the whole check for the *_desc_eq casts: validation makes subtype
+  // relations between descriptors mirror those between described types, so a
+  // matching descriptor implies the cast's destination type.
+  void branchWasmRefLacksDescriptor(Register ref, wasm::MaybeRefType sourceType,
+                                    wasm::RefType destType, Register descriptor,
+                                    Register scratch, Label* fail);
 
   // Compute ptr += (indexTemp32 << shift) where shift can be any value < 32.
   // May destroy indexTemp32.  The value of indexTemp32 must be positive, and it

@@ -74,6 +74,16 @@ struct TaggedPtr<wasm::AnyRef> {
   static wasm::AnyRef empty() { return wasm::AnyRef(); }
 };
 
+template <>
+struct TaggedPtr<ShapeCachePtr> {
+  static ShapeCachePtr wrap(JSObject* obj) {
+    ShapeCachePtr ptr;
+    ptr.setWasmGcObject(reinterpret_cast<WasmGcObject*>(obj));
+    return ptr;
+  }
+  static ShapeCachePtr empty() { return ShapeCachePtr(); }
+};
+
 template <typename T>
 struct MightBeForwarded {
   static_assert(std::is_base_of_v<Cell, T>);
