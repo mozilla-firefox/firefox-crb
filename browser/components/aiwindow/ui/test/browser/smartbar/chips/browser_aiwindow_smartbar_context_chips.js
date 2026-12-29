@@ -10,6 +10,11 @@
 
 "use strict";
 
+ChromeUtils.defineESModuleGetters(this, {
+  ProvidersManager:
+    "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
+});
+
 const DEFAULT_PROVIDER_STUB_RETURN = [
   {
     url: "https://example.com/1",
@@ -58,6 +63,7 @@ add_setup(async function () {
 
 describe("Smartbar context chips in the full page", () => {
   useMockEngine();
+  const sandbox = useSandbox();
   let smartbar;
   let chipContainer;
 
@@ -166,6 +172,142 @@ describe("Smartbar context chips in the full page", () => {
       0,
       "Context mention should be removed from smartbar header"
     );
+  });
+
+  it("defaults to chat until the attached tab is removed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await waitForSmartbarAction(browser, "search");
+
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    smartbar.removeContextMention(chipContainer.websites[0].url);
+    await waitForSmartbarAction(browser, "search");
+  });
+
+  it("asks about a tab attached after typing", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    const aiWindow = browser.contentDocument.querySelector("ai-window");
+    await stubLoadURL(browser, { captureURL: true });
+    await stubOpenSERP(browser);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "search");
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    await submitSmartbar(browser, { action: null });
+
+    await waitForAttribute(
+      aiWindow,
+      "class",
+      () => aiWindow.classList.contains("chat-active"),
+      "Enter starts a chat"
+    );
+    const { called } = await getStubLoadURLResult(browser);
+    Assert.ok(
+      !called && !browser.contentWindow._stubOpenSERPCalled,
+      "Enter does not search with a tab attached"
+    );
+  });
+
+  it("keeps chat when results arrive after a tab is attached", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    const releaseResults = holdHeuristicResults(sandbox);
+    const applied = BrowserTestUtils.waitForEvent(smartbar.inputField, "input");
+    const typed = typeInSmartbar(browser, "summarize this");
+    await applied;
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    releaseResults();
+    await typed;
+
+    Assert.equal(
+      smartbar.smartbarAction,
+      "chat",
+      "Results of a query with the old default don't change the button"
+    );
+  });
+
+  it("asks when a search row was selected before the dropdown closed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await stubLoadURL(browser, { captureURL: true });
+    await addFirstPanelTab(smartbar);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "chat");
+    const searchResult = smartbar.view.getResultAtIndex(1);
+    smartbar.view.close();
+    smartbar.setResultForCurrentValue(searchResult);
+
+    const committed = BrowserTestUtils.waitForEvent(
+      browser.contentDocument,
+      "smartbar-commit",
+      true
+    );
+    await submitSmartbar(browser, { action: null });
+
+    const { detail } = await committed;
+    Assert.equal(detail.action, "chat", "Enter does what the button shows");
+    const { called } = await getStubLoadURLResult(browser);
+    Assert.ok(!called, "Enter does not search");
+  });
+
+  it("only searches when the search row is clicked with a tab attached", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await stubLoadURL(browser, { captureURL: true });
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "search");
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    const committed = BrowserTestUtils.waitForEvent(
+      browser.contentDocument,
+      "smartbar-commit",
+      true
+    );
+    EventUtils.synthesizeMouseAtCenter(
+      smartbar.querySelector(".urlbarView-row"),
+      {},
+      browser.contentWindow
+    );
+
+    const { detail } = await committed;
+    Assert.equal(detail.action, "search", "The row does what it shows");
+    const { called } = await getStubLoadURLResult(browser);
+    Assert.ok(called, "The row searches");
+  });
+
+  it("searches once a tab attached before typing is removed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await stubOpenSERP(browser);
+    await addFirstPanelTab(smartbar);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "chat");
+    smartbar.removeContextMention(chipContainer.websites[0].url);
+    await waitForSmartbarAction(browser, "search");
+
+    const committed = BrowserTestUtils.waitForEvent(
+      browser.contentDocument,
+      "smartbar-commit",
+      true
+    );
+    await submitSmartbar(browser, { action: null });
+
+    const { detail } = await committed;
+    Assert.equal(detail.action, "search", "Enter does what the button shows");
+    Assert.ok(
+      browser.contentWindow._stubOpenSERPCalled,
+      "Enter searches without the attached tab"
+    );
+  });
+
+  it("still navigates to a URL with a tab attached", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await addFirstPanelTab(smartbar);
+
+    await typeInSmartbar(browser, "example.com");
+
+    await waitForSmartbarAction(browser, "navigate");
   });
 
   it("adds no chip for an inline @mention", async () => {
@@ -348,4 +490,23 @@ async function addFirstPanelTab(smartbar) {
     smartbar,
     "panel-list panel-item:not(.panel-section-header)"
   );
+}
+
+/**
+ * Holds back the Smartbar's search and URL results, as when a query is slow.
+ *
+ * @param {object} sandbox - The sinon sandbox that restores the provider.
+ * @returns {Function} Lets the results through.
+ */
+function holdHeuristicResults(sandbox) {
+  const provider = ProvidersManager.getInstanceForSap("smartbar").getProvider(
+    "UrlbarProviderHeuristicFallback"
+  );
+  const { startQuery } = provider;
+  const { promise, resolve } = Promise.withResolvers();
+  sandbox.stub(provider, "startQuery").callsFake(async (...args) => {
+    await promise;
+    return startQuery.apply(provider, args);
+  });
+  return resolve;
 }
