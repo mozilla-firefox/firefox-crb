@@ -458,11 +458,10 @@ add_task(async function test_context_menu_username_login_fill() {
 });
 
 /**
- * Check event telemetry is correctly recorded when opening the saved logins / management UI
- * from the context menu
+ * Check that clicking "Manage Passwords" in the context menu of a password or
+ * username field opens about:logins and records event telemetry.
  */
 add_task(async function test_context_menu_open_management() {
-  Services.fog.testResetFOG();
   Services.prefs.setBoolPref("signon.schemeUpgrades", false);
   await BrowserTestUtils.withNewTab(
     {
@@ -470,22 +469,36 @@ add_task(async function test_context_menu_open_management() {
       url: TEST_ORIGIN + MULTIPLE_FORMS_PAGE_PATH,
     },
     async function (browser) {
-      await openPasswordContextMenu(browser, "#test-password-1");
+      for (let inputSelector of ["#test-password-1", "#test-username-3"]) {
+        info("Testing field: " + inputSelector);
+        Services.fog.testResetFOG();
+        await openPasswordContextMenu(browser, inputSelector);
 
-      let openingFunc = () => gContextMenu.openPasswordManager();
-      // wait until the management UI opens
-      let passwordManager = await openPasswordManager(openingFunc);
-      info("Management UI dialog was opened");
+        let manageItem = document.getElementById("manage-saved-logins");
+        Assert.ok(
+          BrowserTestUtils.isVisible(manageItem),
+          "Manage Passwords item is visible"
+        );
 
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pwmgr.openManagementContextmenu.testGetValue().length,
-        1,
-        "One contextmenu event"
-      );
+        let menuHidden = BrowserTestUtils.waitForPopupEvent(
+          CONTEXT_MENU,
+          "hidden"
+        );
+        let openingFunc = () => CONTEXT_MENU.activateItem(manageItem);
+        // wait until the management UI opens
+        let passwordManager = await openPasswordManager(openingFunc);
+        info("Management UI dialog was opened");
+        await menuHidden;
 
-      await passwordManager.close();
-      await closePopup(CONTEXT_MENU);
+        await Services.fog.testFlushAllChildren();
+        Assert.equal(
+          Glean.pwmgr.openManagementContextmenu.testGetValue().length,
+          1,
+          "One contextmenu event"
+        );
+
+        await passwordManager.close();
+      }
     }
   );
 });
