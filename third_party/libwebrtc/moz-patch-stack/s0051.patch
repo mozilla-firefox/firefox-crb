@@ -21,8 +21,8 @@ index 75031bf2df..9f018e55f2 100644
 +#include "rtc_base/thread_annotations.h"
  #include <set>
  
- #if defined(ANDROID)
-@@ -43,15 +45,18 @@ class VideoCaptureModule : public RefCountInterface {
+ namespace webrtc {
+@@ -39,15 +41,18 @@ class VideoCaptureModule : public RefCountInterface {
      virtual uint32_t NumberOfDevices() = 0;
      virtual int32_t Refresh() = 0;
      virtual void DeviceChange() {
@@ -41,7 +41,7 @@ index 75031bf2df..9f018e55f2 100644
        auto it = _inputCallBacks.find(callBack);
        if (it != _inputCallBacks.end()) {
          _inputCallBacks.erase(it);
-@@ -105,7 +110,8 @@ class VideoCaptureModule : public RefCountInterface {
+@@ -101,7 +106,8 @@ class VideoCaptureModule : public RefCountInterface {
  
      virtual ~DeviceInfo() {}
     private:
