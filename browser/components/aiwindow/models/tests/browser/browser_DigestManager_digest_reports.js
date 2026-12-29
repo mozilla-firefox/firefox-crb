@@ -951,7 +951,7 @@ add_task(async function test_generate_digest_report_unknown_id() {
 add_task(async function test_generate_digest_report() {
   await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
     for (const [overrides, scheduled] of [
-      [{ status: DIGEST_STATUS.ENABLED }, true],
+      [{ status: DIGEST_STATUS.ENABLED, edited_at: 500 }, true],
       [
         {
           status: DIGEST_STATUS.ENABLED,
@@ -1004,6 +1004,11 @@ add_task(async function test_generate_digest_report() {
         updated.ai_tab_slug,
         [{ slug: page.slug, ran_at: updated.last_run_time }],
         "The digest links the page, ran at its last_run_time"
+      );
+      Assert.strictEqual(
+        updated.edited_at,
+        null,
+        "No edit is waiting for a report"
       );
       Assert.equal(
         updated.unread,
@@ -1092,6 +1097,7 @@ add_task(async function test_generate_digest_report_empty_pull() {
           status: DIGEST_STATUS.ENABLED,
           ai_tab_slug: previousReports,
           last_run_time: 1000,
+          edited_at: 500,
         })
       );
 
@@ -1134,6 +1140,7 @@ add_task(async function test_generate_digest_report_empty_pull() {
         "The digest is scheduled for its next run"
       );
       Assert.ok(!updated.unread, "The digest is still read");
+      Assert.strictEqual(updated.edited_at, null, "The edit has had its run");
       Assert.deepEqual(
         updated.ai_tab_slug,
         previousReports,
@@ -1153,6 +1160,7 @@ add_task(async function test_generate_digest_report_generation_failure() {
       makeDigestPartial({
         status: DIGEST_STATUS.ENABLED,
         ai_tab_slug: [SUGGESTED_SLUG],
+        edited_at: 500,
       })
     );
     createReportAITab.resolves(null);
