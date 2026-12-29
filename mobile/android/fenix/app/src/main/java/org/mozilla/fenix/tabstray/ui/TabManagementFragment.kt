@@ -749,6 +749,7 @@ class TabManagementFragment : Fragment() {
                             Config.channel.isDebug || requireComponents.settings.showSecretDebugMenuThisSession,
                         showTabAutoCloseBanner =
                             settings.shouldShowAutoCloseTabsBanner && settings.canShowCfr && settings.cfrPopupsEnabled,
+                        showNewSyncPageState = settings.syncDecouplingEnabled,
                     ),
             )
 
