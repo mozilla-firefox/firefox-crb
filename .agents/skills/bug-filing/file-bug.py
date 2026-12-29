@@ -18,7 +18,8 @@ there is nothing to update here when a bug needs an extra field. Examples:
 
 Beyond the core fields (product, component, bug_type, short_desc, comment), any
 ``enter_bug.cgi`` field works -- e.g. ``blocked`` (blocks), ``dependson`` (depends
-on), ``see_also``. The same key may repeat to pass multiple values.
+on), ``see_also``. A key may repeat to pass multiple values: they are joined with
+commas, since Bugzilla reads only the first of a repeated field.
 
 A prefilled form carries the whole description percent-encoded in its query
 string, which puts the URL past the length at which a terminal stops linkifying
@@ -77,16 +78,15 @@ class CallbackHandler(BaseHTTPRequestHandler):
 
 
 def build_url(pairs, callback=None):
-    fields = []
+    fields = {}
     for arg in pairs:
         key, sep, value = arg.partition("=")
         if not sep:
             sys.exit(f"argument is not a field=value pair: {arg!r}")
-        fields.append((key, value))
-    if not any(key == "format" for key, _ in fields):
-        fields.append(("format", "__default__"))
+        fields[key] = f"{fields[key]},{value}" if key in fields else value
+    fields.setdefault("format", "__default__")
     if callback:
-        fields.append(("creation_callback", callback))
+        fields["creation_callback"] = callback
     query = urllib.parse.urlencode(fields, quote_via=urllib.parse.quote)
     return f"{BUGZILLA}/enter_bug.cgi?{query}"
 
