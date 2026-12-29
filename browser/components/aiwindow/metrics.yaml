@@ -4787,9 +4787,9 @@ smart_window:
         type: string
         description: >
           The step it failed at, for an error result: page_info (reading what
-          the page declares), prompt (filling it in with the page's data),
-          engine (creating it), token (getting the account's) or model (asking
-          it)
+          the page declares), prompt (loading it and filling it in with the
+          page's data), engine (creating it), token (getting the account's) or
+          model (asking it)
       filename:
         type: string
         description: >
@@ -4810,8 +4810,9 @@ smart_window:
       prompt_version:
         type: string
         description: >
-          The Remote Settings version of the prompt. Empty for a custom prompt
-          or when the model wasn't asked.
+          The version of the Remote Settings params record naming the prompt's
+          modules. Empty for a custom prompt or when the request ended before
+          loading one.
       result:
         type: string
         description: >
