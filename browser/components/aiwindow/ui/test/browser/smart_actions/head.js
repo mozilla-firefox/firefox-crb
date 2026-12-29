@@ -187,6 +187,39 @@ function suggestionLabels(win) {
   return suggestionButtons(win).map(button => button.label);
 }
 
+/**
+ * @param {string} name - The smart_window event, like actionsToolbarShown.
+ * @returns {object[]} Its recorded extras.
+ */
+function recorded(name) {
+  return (
+    Glean.smartWindow[name].testGetValue()?.map(({ extra }) => extra) ?? []
+  );
+}
+
+/**
+ * @param {string} type - The clicked button's type.
+ * @returns {Promise<object>} The extras of its last click, once recorded.
+ */
+function waitForClick(type) {
+  return TestUtils.waitForCondition(
+    () => recorded("actionsToolbarClick").findLast(click => click.type == type),
+    `Waiting for the ${type} click to be recorded`
+  );
+}
+
+/**
+ * @param {string} types - The types of the buttons, in order.
+ * @returns {Promise<object>} The extras of the last set recorded as shown, once
+ *   it's of these. The bar measures its buttons first.
+ */
+function waitForShown(types) {
+  return TestUtils.waitForCondition(() => {
+    const shown = recorded("actionsToolbarShown").at(-1);
+    return shown?.types == types && shown;
+  }, `Waiting for ${types} to be recorded as shown`);
+}
+
 function loadInTab(tab, uriString) {
   return BrowserTestUtils.loadURIString({
     browser: tab.linkedBrowser,
