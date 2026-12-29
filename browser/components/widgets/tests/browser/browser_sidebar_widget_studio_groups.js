@@ -18,16 +18,6 @@ registerCleanupFunction(() => {
   Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
 });
 
-function cardMenuItem(menu, l10nId) {
-  return menu.querySelector(`:scope > panel-item[data-l10n-id="${l10nId}"]`);
-}
-
-async function clickCardMenuItem(menu, item) {
-  let hidden = BrowserTestUtils.waitForEvent(menu, "hidden");
-  EventUtils.synthesizeMouseAtCenter(item, {}, item.documentGlobal);
-  await hidden;
-}
-
 add_task(async function test_groups_visibility() {
   await uninstallGeneratedWidgets();
   try {

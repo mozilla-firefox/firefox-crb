@@ -11,6 +11,8 @@ support-files = ["head.js"]
 
 ["browser_generated_widgets_prefs.js"]
 
+["browser_sidebar_widget_about.js"]
+
 ["browser_sidebar_widget_studio.js"]
 
 ["browser_sidebar_widget_studio_groups.js"]

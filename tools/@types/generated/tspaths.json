@@ -631,6 +631,9 @@
       "chrome://browser/content/widgets/moz-widget.mjs": [
         "../../../browser/components/widgets/content/moz-widget.mjs"
       ],
+      "chrome://browser/content/widgets/widget-about-overlay.mjs": [
+        "../../../browser/components/widgets/content/widget-about-overlay.mjs"
+      ],
       "chrome://browser/content/widgets/widget-composer.mjs": [
         "../../../browser/components/widgets/content/widget-composer.mjs"
       ],
