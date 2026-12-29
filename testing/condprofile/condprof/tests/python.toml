@@ -28,6 +28,8 @@ subsuite = "condprof"
 
 ["test_metadata.py"]
 
+["test_origin_server.py"]
+
 ["test_patch.py"]
 
 ["test_progress.py"]
