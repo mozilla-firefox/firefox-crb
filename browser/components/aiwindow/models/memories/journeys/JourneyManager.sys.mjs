@@ -6,8 +6,6 @@
 /** @typedef {import("../MemoriesConstants.sys.mjs").JourneysGenerationRunStats} JourneysGenerationRunStats */
 /** @typedef {import("../MemoriesConstants.sys.mjs").JourneysMaintenanceRunStats} JourneysMaintenanceRunStats */
 
-const JOURNEY_SUPPORTED_LOCALES = ["en"];
-
 // Suggest extra journeys so dismissals can reveal replacements.
 const MAX_NUM_JOURNEY_SUGGESTIONS = 6;
 // Max number of memories sent in a single journey metadata generation request.
@@ -83,6 +81,8 @@ const lazy = XPCOMUtils.declareLazy({
   isAllowedURLProtocol:
     "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+  SmartWindowAvailability:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "JourneyManager",
@@ -959,10 +959,7 @@ export const JourneyManager = {
   },
 
   _isJourneyLocaleSupported() {
-    const appLocale = Services.locale.appLocale.toLowerCase();
-    return JOURNEY_SUPPORTED_LOCALES.some(
-      locale => appLocale === locale || appLocale.startsWith(`${locale}-`)
-    );
+    return lazy.SmartWindowAvailability.isAvailable("journeys");
   },
 
   _setLoadPromptForTesting(fn) {

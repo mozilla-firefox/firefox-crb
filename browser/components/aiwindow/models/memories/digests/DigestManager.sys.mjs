@@ -77,6 +77,8 @@ const lazy = XPCOMUtils.declareLazy({
   Schedule:
     "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  SmartWindowAvailability:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "DigestManager",
@@ -226,6 +228,10 @@ export const DigestManager = {
    */
   _reportRuns: new Map(),
 
+  _isDigestLocaleSupported() {
+    return lazy.SmartWindowAvailability.isAvailable("digests");
+  },
+
   /**
    * Get all digests, optionally filtered.
    *
@@ -282,11 +288,15 @@ export const DigestManager = {
    * pregenerated. Until then, as when pregeneration failed, it is in `other`.
    *
    * @returns {Promise<{best: Digest[], other: Digest[]}>} `best` holds at most
-   *   one digest; `other` holds the rest, in stored order.
+   *   one digest; `other` holds the rest, in stored order. Both are empty for
+   *   unsupported locales.
    */
   async getSuggestedDigests() {
     const best = [];
     const other = [];
+    if (!this._isDigestLocaleSupported()) {
+      return { best, other };
+    }
     for (const digest of await this._getAllSuggestedDigests()) {
       const hasReport = digest.ai_tab_slug.some(
         ({ ran_at }) => ran_at !== null
@@ -316,9 +326,13 @@ export const DigestManager = {
   /**
    * Return all enabled-type digests.
    *
-   * @returns {Promise<Digest[]>} Enabled digests, in stored order.
+   * @returns {Promise<Digest[]>} Enabled digests, in stored order. Empty for
+   *   unsupported locales.
    */
   async getEnabledDigests() {
+    if (!this._isDigestLocaleSupported()) {
+      return [];
+    }
     return lazy.DigestStore.getDigests({
       attributeFilters: [
         {
@@ -334,8 +348,12 @@ export const DigestManager = {
    * Return all enabled digests flagged as unread.
    *
    * @returns {Promise<Digest[]>} Unread enabled digests, in stored order.
+   *   Empty for unsupported locales.
    */
   async getUnreadDigests() {
+    if (!this._isDigestLocaleSupported()) {
+      return [];
+    }
     return lazy.DigestStore.getDigests({
       attributeFilters: [
         {
@@ -899,6 +917,9 @@ export const DigestManager = {
    * @throws {Error} Errors from {@link DigestManager._fetchDigestContent}.
    */
   async _generateDigestReport(id, signal) {
+    if (!this._isDigestLocaleSupported()) {
+      return null;
+    }
     const digest = await this.getDigestById(id);
     if (!digest || signal.aborted) {
       return null;
@@ -1051,6 +1072,9 @@ export const DigestManager = {
     maxAttempts = DIGEST_SUGGESTION_MAX_ATTEMPTS,
     retryDelayMs = DIGEST_SUGGESTION_RETRY_DELAY_MS,
   } = {}) {
+    if (!this._isDigestLocaleSupported()) {
+      return [];
+    }
     const memories = await this._getDigestCandidateMemories();
     if (!memories.length) {
       lazy.console.debug("No candidate memories for digest suggestions");

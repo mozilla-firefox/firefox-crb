@@ -2606,6 +2606,12 @@ pref("browser.smartwindow.aitab.ai-scheme.enabled", false);
 // Off until the model's use of manage_tabs' include_chat_tab is evaluated.
 pref("browser.smartwindow.manageTabs.includeChatTab", false);
 
+// Markets digests are offered in, as RegionLocaleMap JSON
+pref("browser.smartwindow.memories.dailyDigest.supportedRegions", '[["*",["en-*"]]]');
+
+// Markets Journeys are offered in, as RegionLocaleMap JSON
+pref("browser.smartwindow.memories.journeys.supportedRegions", '[["*",["en-*"]]]');
+
 // Smart Window Agent
 pref("browser.smartwindow.agent.enabled", true);
 pref("browser.smartwindow.agent.supportedRegions", '[["US",["*"]],["CA",["en-*"]],["GB",["en-*"]],["FR",["fr-*","en-*"]]]');

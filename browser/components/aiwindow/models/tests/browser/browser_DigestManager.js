@@ -1421,3 +1421,82 @@ add_task(async function test_mark_digest_read() {
 
   await resetStore();
 });
+
+add_task(async function test_digests_unsupported_locale() {
+  const originalAvailable = Services.locale.availableLocales;
+  const originalRequested = Services.locale.requestedLocales;
+  await resetStore();
+  const enabled = await DigestManager.createDigest(makeDigestPartial(), {
+    enableNow: true,
+  });
+  await DigestStore.updateDigest(enabled.id, { unread: true });
+  await DigestManager.createDigest(makeDigestPartial());
+
+  try {
+    Services.locale.availableLocales = ["en-US", "de"];
+
+    // Check first with a supported locale set
+    // All gets should return lists
+    Services.locale.requestedLocales = ["en-US"];
+
+    Assert.equal(
+      (await DigestManager.getEnabledDigests()).length,
+      1,
+      "A supported locale should list the enabled digest"
+    );
+    Assert.equal(
+      (await DigestManager.getUnreadDigests()).length,
+      1,
+      "A supported locale should list the unread digest"
+    );
+    Assert.equal(
+      (await DigestManager.getSuggestedDigests()).other.length,
+      1,
+      "A supported locale should list the suggested digest"
+    );
+
+    // Flip to an unsupported locale
+    // Nothing should be returned
+    Services.locale.requestedLocales = ["de"];
+
+    Assert.deepEqual(
+      await DigestManager.getEnabledDigests(),
+      [],
+      "An unsupported locale should list no enabled digests"
+    );
+    Assert.deepEqual(
+      await DigestManager.getUnreadDigests(),
+      [],
+      "An unsupported locale should list no unread digests"
+    );
+    Assert.deepEqual(
+      await DigestManager.getSuggestedDigests(),
+      { best: [], other: [] },
+      "An unsupported locale should list no suggested digests"
+    );
+    Assert.deepEqual(
+      await DigestManager.generateAndPersistDigestSuggestions(),
+      [],
+      "An unsupported locale should generate no suggestions"
+    );
+    Assert.equal(
+      await DigestManager.generateDigestReport(enabled.id),
+      null,
+      "An unsupported locale should generate no report"
+    );
+    Assert.equal(
+      (await DigestManager.getDigestById(enabled.id)).last_run_time,
+      null,
+      "A blocked report should not count as a run"
+    );
+    Assert.equal(
+      (await DigestManager.getDigests()).length,
+      2,
+      "Stored digests should be kept"
+    );
+  } finally {
+    Services.locale.requestedLocales = originalRequested;
+    Services.locale.availableLocales = originalAvailable;
+    await resetStore();
+  }
+});

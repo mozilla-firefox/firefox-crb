@@ -47,6 +47,12 @@ export const SMART_WINDOW_FEATURES = Object.freeze({
     enabledPref: "browser.smartwindow.autoTabGrouping.enabled",
     regionsPref: "browser.smartwindow.autoTabGrouping.supportedRegions",
   },
+  digests: {
+    regionsPref: "browser.smartwindow.memories.dailyDigest.supportedRegions",
+  },
+  journeys: {
+    regionsPref: "browser.smartwindow.memories.journeys.supportedRegions",
+  },
   smartformfill: {
     enabledPref: "browser.smartwindow.smartformfill.enabled",
     regionsPref: "browser.smartwindow.smartformfill.supportedRegions",
