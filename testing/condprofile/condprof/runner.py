@@ -32,7 +32,7 @@ class Runner:
         force_new,
         visible,
         skip_logs=False,
-        remote_test_root="/sdcard/test_root/",
+        remote_test_root=None,
     ):
         self.force_new = force_new
         self.profile = profile
