@@ -1,0 +1,12 @@
+[DEFAULT]
+apps = "fenix"
+# Cold only. geckodriver replaces the on-device profile with the host template
+# before every session, so a second iteration would measure another cold start.
+browser_cycles = 1
+measure = "loadQuotaMs-cold"
+# geckodriver pushes the profile to the device file by file for every
+# browsertime run, which takes minutes at 100 origins, so 1000 origins would
+# not fit in the start timeout.
+customization_overrides = '{"max_urls": 100}'
+
+["include:browsertime-storage-initialization-common.toml"]
