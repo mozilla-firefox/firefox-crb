@@ -65,6 +65,7 @@ const DIGEST_STORE_VERSION = 1;
  * @property {number|null} last_read_time - When unread last changed from true to false, in milliseconds since Unix epoch or null if the user has never read the digest.
  * @property {number|null} next_run_time - When the digest is next due to run, in milliseconds since Unix epoch or null if it has no scheduled run.
  * @property {number|null} enabled_at - When the digest was last enabled, in milliseconds since Unix epoch or null if it is not enabled.
+ * @property {boolean} needs_refresh - Whether a scheduled digest was edited since its last finished report, so the next time it is opened it gets a new report.
  * @property {number} created_at - When the digest was created, in milliseconds since Unix epoch.
  * @property {number} updated_at - When the digest was last updated, in milliseconds since Unix epoch.
  */
@@ -142,6 +143,7 @@ const FIELD_VALIDATORS = new Map([
   ["last_read_time", value => value === null || timestamp(value)],
   ["next_run_time", value => value === null || timestamp(value)],
   ["enabled_at", value => value === null || timestamp(value)],
+  ["needs_refresh", value => typeof value === "boolean"],
   ["created_at", timestamp],
   ["updated_at", timestamp],
 ]);
@@ -154,6 +156,8 @@ const LOAD_MIGRATIONS = new Map([
   ["length", value => (value === undefined ? null : value)],
   // best_suggestion was added after DIGEST_STORE_VERSION 1
   ["best_suggestion", value => (value === undefined ? false : value)],
+  // needs_refresh was added after DIGEST_STORE_VERSION 1
+  ["needs_refresh", value => (value === undefined ? false : value)],
   // ai_tab_slug was a single slug or null before it listed every run's page.
   // A digest without a last run falls back to updated_at, the latest time the
   // slug could have been set.
@@ -473,6 +477,7 @@ export class DigestStoreImpl extends JSONFileStoreBase {
       last_read_time: null,
       next_run_time: null,
       enabled_at: null,
+      needs_refresh: false,
       created_at: now,
       updated_at: now,
       ...prepareFieldsToStore(fields),
