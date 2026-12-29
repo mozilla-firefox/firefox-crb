@@ -210,7 +210,12 @@ async def test_interrupted_navigation(
         result = await bidi_session.browsing_context.navigate(
             context=new_tab["context"], url=url_before, wait=wait
         )
+        assert result["url"] == url_before
+
         # Wait until we received the load event for the final URL.
-        load_events = await waiter.get_events(
-            lambda events: any(event["url"] == url_after for [name, event] in events)
+        await waiter.get_events(
+            lambda events: any(event["url"] == url_after for [_, event] in events)
         )
+
+    contexts = await bidi_session.browsing_context.get_tree(root=new_tab["context"])
+    assert contexts[0]["url"] == url_after
