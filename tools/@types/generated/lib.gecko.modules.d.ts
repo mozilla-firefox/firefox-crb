@@ -309,6 +309,7 @@ export interface Modules {
   "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/aitab/AITabChecklist.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/aitab/AITabChecklist.sys.mjs"),
+  "moz-src:///browser/components/aiwindow/models/aitab/AITabExpress.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/aitab/AITabExpress.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/aitab/AITabSurface.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/aitab/AITabSurface.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs"),
