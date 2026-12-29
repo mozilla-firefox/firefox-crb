@@ -36,6 +36,47 @@ def test_multi_line_link(session, inline, url):
     assert session.url == url(link)
 
 
+def test_navigation_after_slow_click_handler(session, inline):
+    target_page = inline("<div id='target'>target</div>")
+    session.url = inline(f"""
+        <button>click me</button>
+        <script>
+          document.querySelector("button").addEventListener("click", () => {{
+            const start = Date.now();
+            while (Date.now() - start < 1000) {{}}
+            location.href = "{target_page}";
+          }});
+        </script>""")
+    element = session.find.css("button", all=False)
+
+    response = element_click(session, element)
+    assert_success(response)
+
+    assert session.url == target_page
+    session.find.css("#target", all=False)
+
+
+def test_iframe_removed_while_loading(session, inline, url):
+    slow_page = url("/webdriver/tests/support/html/default.html",
+                    query="pipe=trickle(d2)")
+    page = session.url = inline(f"""
+        <button>click me</button>
+        <iframe></iframe>
+        <script>
+          document.querySelector("button").addEventListener("click", () => {{
+            const iframe = document.querySelector("iframe");
+            iframe.src = "{slow_page}";
+            setTimeout(() => iframe.remove(), 20);
+          }});
+        </script>""")
+    element = session.find.css("button", all=False)
+
+    response = element_click(session, element)
+    assert_success(response)
+
+    assert session.url == page
+
+
 def test_navigation_retains_input_state(session, url, server_config, inline):
     link = "/webdriver/tests/classic/element_click/support/input.html"
     session.url = inline(f"""

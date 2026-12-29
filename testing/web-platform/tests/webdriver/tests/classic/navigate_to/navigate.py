@@ -3,6 +3,7 @@
 # Longer timeout required due to a large number of navigation, frame, or browser lifecycle subtests.
 
 import time
+from urllib.parse import urlencode
 
 import pytest
 from webdriver import error
@@ -83,6 +84,54 @@ def test_seen_nodes(session, get_test_page, protocol, parameters):
         shadow_root.find_element("css selector", "in-shadow-dom")
 
     session.find.css("#custom-element", all=False)
+
+
+@pytest.mark.parametrize(
+    "page_load_strategy, expected_ready_states",
+    [
+        pytest.param(
+            "eager",
+            ["interactive", "complete"],
+            marks=pytest.mark.capabilities({"pageLoadStrategy": "eager"}),
+            id="eager",
+        ),
+        pytest.param(
+            "normal",
+            ["complete"],
+            marks=pytest.mark.capabilities({"pageLoadStrategy": "normal"}),
+            id="normal",
+        ),
+    ],
+)
+def test_interrupted_navigation(
+    session, inline, page_load_strategy, expected_ready_states
+):
+    target_page = inline("<div id='target'>target</div>")
+
+    # Navigate to a page that immediately redirects via script, interrupting
+    # the initial page load and starting a new navigation.
+    page = inline(f"<script>window.location = '{target_page}';</script>")
+    response = navigate_to(session, page)
+    assert_success(response)
+
+    assert session.url == target_page
+    assert session.execute_script("return document.readyState") in expected_ready_states
+
+
+@pytest.mark.capabilities({"pageLoadStrategy": "eager"})
+def test_redirect_with_eager_page_load_strategy(session, inline, url):
+    slow_image = url("/webdriver/tests/support/html/default.html", query="pipe=trickle(d10)")
+    target_page = inline(f"<img src='{slow_image}'>")
+    page = url(
+        "/webdriver/tests/support/http_handlers/redirect.py",
+        query=urlencode({"location": target_page}),
+    )
+
+    response = navigate_to(session, page)
+    assert_success(response)
+
+    assert session.url == target_page
+    assert session.execute_script("return document.readyState") == "interactive"
 
 
 @pytest.mark.capabilities({"pageLoadStrategy": "eager"})
