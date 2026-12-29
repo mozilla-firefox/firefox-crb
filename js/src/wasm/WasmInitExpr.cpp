@@ -106,8 +106,14 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     if (!instance().getExportedFunction(cx, funcIndex, &func)) {
       return false;
     }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    bool exact = instance().codeMeta().customDescriptorsEnabled() &&
+                 instance().codeMeta().isFuncTypeExact(funcIndex);
+#else
+    const bool exact = false;
+#endif
     const TypeDef& t = instance().codeMeta().getFuncTypeDef(funcIndex);
-    return pushFuncRef(RefType::fromTypeDef(&t, false, false),
+    return pushFuncRef(RefType::fromTypeDef(&t, false, exact),
                        FuncRef::fromJSFunction(func.get()));
   }
   bool evalRefNull(RefType type) { return pushRef(type, AnyRef::null()); }
