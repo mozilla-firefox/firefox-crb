@@ -1628,7 +1628,7 @@ add_task(async function getUserMonthlyActivity() {
   ]);
 
   Assert.deepEqual(
-    await NewTabUtils.activityStreamProvider.getUserMonthlyActivity(),
+    await NewTabUtils.activityStreamProvider.getUserMonthlyActivity(28),
     [
       [1, localDate(threeDaysAgo)],
       [2, localDate(today)],
