@@ -1843,6 +1843,7 @@ interface GleanImpl {
   }
 
   webNotificationPermission: {
+    centerPermissionChanged: GleanEventWithExtras<{ new_state?: string, previous_state?: string, site_category?: string }>;
     iconClicked: GleanEventWithExtras<{ site_category?: string }>;
     iconShown: GleanEventWithExtras<{ site_category?: string }>;
     permissionRevokedPreferences: GleanEventWithExtras<{ site_category?: string }>;
