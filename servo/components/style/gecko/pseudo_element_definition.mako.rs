@@ -10,7 +10,7 @@ type AtomThinVec = thin_vec::ThinVec<Atom>;
 ///
 /// We intentionally double-box legacy ::-moz-tree pseudo-elements to keep the
 /// size of PseudoElement (and thus selector components) small.
-#[derive(Clone, Debug, Eq, Hash, MallocSizeOf, PartialEq, ToShmem)]
+#[derive(Clone, Debug, Eq, MallocSizeOf, PartialEq, ToShmem)]
 #[repr(u8)]
 pub enum PseudoElement {
     % for pseudo in PSEUDOS:
@@ -159,6 +159,11 @@ impl PseudoElement {
             PseudoStyleType::${pseudo.capitalized} => functional_pseudo_parameter.map(|p| {
                 PseudoElement::${pseudo.capitalized}(PtNameAndClassSelector::from_name(p.0))
             }),
+            % elif pseudo.argument == "CueSelector":
+            PseudoStyleType::${pseudo.capitalized} => {
+                debug_assert!(functional_pseudo_parameter.is_none());
+                Some(PseudoElement::${pseudo.capitalized}(CueSelector(None)))
+            },
             % elif pseudo.argument == "HighlightNameSelector":
             PseudoStyleType::${pseudo.capitalized} => functional_pseudo_parameter.map(|p| {
                 PseudoElement::${pseudo.capitalized}(HighlightNameSelector::Name(p))
@@ -222,7 +227,7 @@ impl PseudoElement {
     pub fn from_slice(name: &str) -> Option<Self> {
         // We don't need to support tree pseudos because functional
         // pseudo-elements needs arguments, and thus should be created
-        // via other methods.
+        // via other methods. ::cue is the exception, its argument is optional.
         cssparser::ascii_case_insensitive_phf_map! {
             pseudo -> PseudoElement = {
                 % for pseudo in PSEUDOS:
@@ -230,6 +235,7 @@ impl PseudoElement {
                 "${pseudo.name}" => ${pseudo_element_variant(pseudo)},
                 % endif
                 % endfor
+                "cue" => PseudoElement::Cue(CueSelector(None)),
                 // Alias some legacy prefixed pseudos to their standardized name at parse time:
                 "-moz-selection" => PseudoElement::Selection,
                 "-moz-placeholder" => PseudoElement::Placeholder,
@@ -280,17 +286,35 @@ impl PseudoElement {
     }
 
     /// Returns true if this pseudo-element matches the given selector.
+    ///
+    /// `context` is given only when `element` is the pseudo-element itself,
+    /// not its originating element. Without it, any `::cue()` selector matches
+    /// `::cue`, because its argument can match some cue node of `element`.
     pub fn matches(
         &self,
         pseudo_selector: &PseudoElement,
         element: &super::wrapper::GeckoElement,
+        context: Option<&mut MatchingContext<SelectorImpl>>,
     ) -> bool {
-        if *self == *pseudo_selector {
-            return true;
-        }
-
         if std::mem::discriminant(self) != std::mem::discriminant(pseudo_selector) {
             return false;
+        }
+
+        // https://w3c.github.io/webvtt/#the-cue-pseudo-element
+        if let PseudoElement::Cue(argument) = pseudo_selector {
+            let Some(context) = context else {
+                return true;
+            };
+            return match argument.0 {
+                Some(ref list) => context.nest(|context| {
+                    selectors::matching::matches_selector_list(list, *element, context)
+                }),
+                None => element.is_cue_root(),
+            };
+        }
+
+        if *self == *pseudo_selector {
+            return true;
         }
 
         if matches!(pseudo_selector, PseudoElement::Highlight(HighlightNameSelector::Universal)) {
@@ -321,6 +345,16 @@ impl ToCss for PseudoElement {
                 }
                 Ok(())
             },
+            % elif pseudo.argument == "CueSelector":
+                PseudoElement::${pseudo.capitalized}(ref arg) => {
+                    dest.write_str("::${pseudo.name}")?;
+                    let Some(ref list) = arg.0 else {
+                        return Ok(());
+                    };
+                    dest.write_char('(')?;
+                    list.to_css(dest)?;
+                    dest.write_char(')')
+                }
             % elif pseudo.argument:
                 PseudoElement::${pseudo.capitalized}(ref arg) => {
                     dest.write_str("::${pseudo.name}(")?;
