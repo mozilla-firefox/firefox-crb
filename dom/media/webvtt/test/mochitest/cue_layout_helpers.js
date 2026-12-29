@@ -6,9 +6,9 @@
 const VIDEO_WIDTH = 320;
 const VIDEO_HEIGHT = 180;
 
-function createVideo() {
+function createVideo(src = "seek.webm") {
   const video = document.createElement("video");
-  video.src = "seek.webm";
+  video.src = src;
   video.width = VIDEO_WIDTH;
   video.height = VIDEO_HEIGHT;
   document.body.appendChild(video);
