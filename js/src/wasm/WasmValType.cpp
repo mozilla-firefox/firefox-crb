@@ -100,12 +100,16 @@ RefType RefType::leastUpperBound(RefType a, RefType b) {
   }
 
   // Concrete types may share a concrete parent type. We can test b against all
-  // of a's parent types to see if this is true.
+  // of a's parent types to see if this is true. When a is exact, its own type
+  // definition is also a candidate: b can be a subtype of it without being a
+  // subtype of the exact reference, which the tests above have already ruled
+  // out.
   if (a.isTypeRef() && b.isTypeRef()) {
-    const TypeDef* aSuper = a.typeDef()->superTypeDef();
+    const TypeDef* aSuper =
+        a.isExact() ? a.typeDef() : a.typeDef()->superTypeDef();
     while (aSuper) {
       if (TypeDef::isSubTypeOf(b.typeDef(), aSuper)) {
-        return RefType(aSuper, nullable);
+        return RefType(aSuper, nullable, /* exact = */ false);
       }
       aSuper = aSuper->superTypeDef();
     }
@@ -435,10 +439,16 @@ UniqueChars wasm::ToString(RefType type, const TypeContext* types) {
     case RefType::TypeRef: {
       if (types) {
         uint32_t typeIndex = types->indexOf(*type.typeDef());
-        return JS_smprintf("(ref %s%d)", type.isNullable() ? "null " : "",
-                           typeIndex);
+        if (type.isExact()) {
+          return JS_smprintf("(ref %s(exact %d))",
+                             type.isNullable() ? "null " : "", typeIndex);
+        } else {
+          return JS_smprintf("(ref %s%d)", type.isNullable() ? "null " : "",
+                             typeIndex);
+        }
       }
-      return JS_smprintf("(ref %s?)", type.isNullable() ? "null " : "");
+      return JS_smprintf("(ref %s%s)", type.isNullable() ? "null " : "",
+                         type.isExact() ? "(exact ?)" : "?");
     }
   }
   return JS_smprintf("(ref %s%s)", type.isNullable() ? "null " : "", heapType);

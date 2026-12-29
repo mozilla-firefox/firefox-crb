@@ -281,8 +281,14 @@ bool CheckArrayRefValue(JSContext* cx, HandleValue v, MutableHandleAnyRef vp) {
   return false;
 }
 
-bool CheckTypeRefValue(JSContext* cx, const TypeDef* typeDef, HandleValue v,
+bool CheckTypeRefValue(JSContext* cx, RefType type, HandleValue v,
                        MutableHandleAnyRef vp) {
+  const TypeDef* typeDef = type.typeDef();
+  auto matches = [&](const TypeDef* actual) {
+    return type.isExact() ? actual == typeDef
+                          : TypeDef::isSubTypeOf(actual, typeDef);
+  };
+
 #ifdef ENABLE_WASM_JSPI
   if (typeDef->isContType()) {
     JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
@@ -298,14 +304,13 @@ bool CheckTypeRefValue(JSContext* cx, const TypeDef* typeDef, HandleValue v,
 
   if (v.isObject()) {
     JSObject& obj = v.toObject();
-    if (obj.is<WasmGcObject>() &&
-        obj.as<WasmGcObject>().isRuntimeSubtypeOf(typeDef)) {
+    if (obj.is<WasmGcObject>() && matches(&obj.as<WasmGcObject>().typeDef())) {
       vp.set(AnyRef::fromJSObject(obj.as<WasmGcObject>()));
       return true;
     }
     if (obj.is<JSFunction>() && obj.as<JSFunction>().isWasm()) {
       JSFunction& funcObj = obj.as<JSFunction>();
-      if (TypeDef::isSubTypeOf(funcObj.wasmTypeDef(), typeDef)) {
+      if (matches(funcObj.wasmTypeDef())) {
         vp.set(AnyRef::fromJSObject(funcObj));
         return true;
       }
@@ -361,7 +366,7 @@ bool wasm::CheckRefType(JSContext* cx, RefType targetType, HandleValue v,
     case RefType::Array:
       return CheckArrayRefValue(cx, v, vp);
     case RefType::TypeRef:
-      return CheckTypeRefValue(cx, targetType.typeDef(), v, vp);
+      return CheckTypeRefValue(cx, targetType, v, vp);
   }
 
   MOZ_ASSERT(!ValType(targetType).isExposable());
@@ -676,10 +681,10 @@ bool ToWebAssemblyValue_arrayref(JSContext* cx, HandleValue val, void** loc,
 }
 
 template <typename Debug = NoDebug>
-bool ToWebAssemblyValue_typeref(JSContext* cx, const TypeDef* typeDef,
-                                HandleValue val, void** loc, bool mustWrite64) {
+bool ToWebAssemblyValue_typeref(JSContext* cx, RefType type, HandleValue val,
+                                void** loc, bool mustWrite64) {
   RootedAnyRef result(cx, AnyRef::null());
-  if (!CheckTypeRefValue(cx, typeDef, val, &result)) {
+  if (!CheckTypeRefValue(cx, type, val, &result)) {
     return false;
   }
   loc[0] = result.get().forCompiledCode();
@@ -782,7 +787,7 @@ bool wasm::ToWebAssemblyValue(JSContext* cx, HandleValue val, ValType type,
           return ToWebAssemblyValue_arrayref<Debug>(cx, val, (void**)loc,
                                                     mustWrite64);
         case RefType::TypeRef:
-          return ToWebAssemblyValue_typeref<Debug>(cx, type.typeDef(), val,
+          return ToWebAssemblyValue_typeref<Debug>(cx, type.refType(), val,
                                                    (void**)loc, mustWrite64);
       }
   }
