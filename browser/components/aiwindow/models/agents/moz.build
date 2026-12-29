@@ -12,5 +12,6 @@ MOZ_SRC_FILES += [
     "MonitorStore.sys.mjs",
     "Research.sys.mjs",
     "ResearchAgent.sys.mjs",
+    "ResearchStore.sys.mjs",
     "Schedule.sys.mjs",
 ]
