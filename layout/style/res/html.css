@@ -897,6 +897,16 @@ video > .caption-box:-moz-native-anonymous {
   background: rgba(0, 0, 0, 0.8);
 }
 
+::cue(b) {
+  font-weight: bold;
+}
+
+/* The background shorthand property on the WebVTT cue background box and on
+ * WebVTT Ruby Text Objects must be set to rgba(0,0,0,0.8). */
+::cue(rt) {
+  background: rgba(0, 0, 0, 0.8);
+}
+
 /* <dialog> element styles */
 
 dialog {
