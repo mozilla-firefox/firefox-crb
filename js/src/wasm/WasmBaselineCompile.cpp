@@ -8289,13 +8289,73 @@ bool BaseCompiler::emitGcArraySet(RegRef object, RegPtr data, RegI32 index,
   return true;
 }
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+template <typename NullCheckPolicy>
+RegRef BaseCompiler::emitStructGetDescriptor(RegRef object) {
+  StackMap* debugOnlyStackMap =
+      NullCheckPolicy::createDebugOnlyStackMapForNonResumingTrap(
+          this, Trap::NullPointerDereference);
+  RegRef descriptor = needRef();
+  FaultingCodeRange fcr = masm.wasmStructGetDescriptor(object, descriptor);
+  NullCheckPolicy::emitTrapSite(this, fcr, TrapMachineInsnForLoadWord(),
+                                debugOnlyStackMap);
+  return descriptor;
+}
+
+// Stashes the shape held by `descriptor` for the struct.new instance call.
+void BaseCompiler::emitStashDescriptorShape(const TypeDef* descriptorType,
+                                            const Stk& descriptor) {
+  StackMap* debugOnlyStackMap =
+      SignalNullCheck::createDebugOnlyStackMapForNonResumingTrap(
+          this, Trap::NullPointerDereference);
+  RegRef scratch = needRef();
+  loadRef(descriptor, scratch);
+
+  FieldAccessPath path =
+      descriptorType->structType().describingShapeField_.value();
+  FaultingCodeRange fcr =
+      masm.loadPtr(Address(scratch, path.ilOffset()), scratch);
+  SignalNullCheck::emitTrapSite(this, fcr, TrapMachineInsnForLoadWord(),
+                                debugOnlyStackMap);
+
+  // Set up a pointer to the Instance, so we can do manual spills/reloads
+#  ifdef RABALDR_PIN_INSTANCE
+  RegPtr instancePtr = RegPtr(InstanceReg);
+#  else
+  RegPtr instancePtr = needPtr();
+  fr.loadInstancePtr(instancePtr);
+#  endif
+
+  stashWord(instancePtr, 0, RegPtr(scratch));
+
+#  ifndef RABALDR_PIN_INSTANCE
+  freePtr(instancePtr);
+#  endif
+  freeRef(scratch);
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
 template <bool ZeroFields>
 bool BaseCompiler::emitStructAlloc(uint32_t typeIndex, RegRef* object,
                                    bool* isOutlineStruct, RegPtr* outlineBase,
-                                   uint32_t allocSiteIndex) {
+                                   uint32_t allocSiteIndex,
+                                   const Stk* descriptor) {
   const TypeDef& typeDef = (*codeMeta_.types)[typeIndex];
   const StructType& structType = typeDef.structType();
   gc::AllocKind allocKind = structType.allocKind_;
+
+  bool defaultShape = true;
+  if (descriptor) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    MOZ_RELEASE_ASSERT(typeDef.descriptor());
+    emitStashDescriptorShape(typeDef.descriptor(), *descriptor);
+    defaultShape = false;
+#else
+    MOZ_CRASH("Unexpected descriptor");
+#endif
+  } else {
+    MOZ_RELEASE_ASSERT(!typeDef.descriptor());
+  }
 
   *isOutlineStruct = structType.hasOOL();
 
@@ -8344,7 +8404,7 @@ bool BaseCompiler::emitStructAlloc(uint32_t typeIndex, RegRef* object,
 
       masm.wasmNewStructObject(instance, *object, allocSite, scratch,
                                offsetOfTypeDefData, &fail, allocKind,
-                               ZeroFields);
+                               ZeroFields, defaultShape);
     }
     masm.jump(&success);
 
@@ -8373,6 +8433,97 @@ bool BaseCompiler::emitStructAlloc(uint32_t typeIndex, RegRef* object,
   return true;
 }
 
+template <bool ZeroFields>
+bool BaseCompiler::emitStructNewCommon(uint32_t typeIndex,
+                                       uint32_t allocSiteIndex,
+                                       bool hasDescriptor) {
+  const TypeDef& typeDef = (*codeMeta_.types)[typeIndex];
+  const Stk* descriptor = hasDescriptor ? &peek(0) : nullptr;
+
+  RegRef object;
+  RegPtr outlineBase;
+  bool isOutlineStruct;
+  if (!emitStructAlloc<ZeroFields>(typeIndex, &object, &isOutlineStruct,
+                                   &outlineBase, allocSiteIndex, descriptor)) {
+    return false;
+  }
+
+  if (hasDescriptor) {
+    freeRef(popRef());
+  }
+
+  if constexpr (!ZeroFields) {
+    const StructType& structType = typeDef.structType();
+
+    // Optimization opportunity: Iterate backward to pop arguments off the
+    // stack.  This will generate more instructions than we want, since we
+    // really only need to pop the stack once at the end, not for every element,
+    // but to do better we need a bit more machinery to load elements off the
+    // stack into registers.
+
+    // Optimization opportunity: when the value being stored is a known
+    // zero/null we need store nothing.  This case may be somewhat common
+    // because struct.new forces a value to be specified for every field.
+
+    // Optimization opportunity: this loop reestablishes the outline base
+    // pointer every iteration, which really isn't very clever.  It would be
+    // better to establish it once before we start, then re-set it if/when we
+    // transition from the out-of-line area back to the in-line area.  That
+    // would however require making ::emitGcStructSet preserve that register,
+    // which it currently doesn't.
+
+    uint32_t fieldIndex = structType.fields_.length();
+    while (fieldIndex-- > 0) {
+      const FieldType& field = structType.fields_[fieldIndex];
+      StorageType type = field.type;
+      FieldAccessPath path = structType.fieldAccessPaths_[fieldIndex];
+
+      // Reserve the barrier reg if we might need it for this store
+      if (type.isRefRepr()) {
+        needPtr(RegPtr(PreBarrierReg));
+      }
+      AnyReg value = popAny();
+      // Free the barrier reg now that we've loaded the value
+      if (type.isRefRepr()) {
+        freePtr(RegPtr(PreBarrierReg));
+      }
+
+      if (path.hasOOL()) {
+        // Load the outline data pointer.
+        // The path has two components, of which the first (the IL component) is
+        // the offset where the OOL pointer is stored.  Hence `path.ilOffset()`.
+        masm.loadPtr(Address(object, path.ilOffset()), outlineBase);
+
+        // Consumes value and outline data, object is preserved by this call.
+        if (!emitGcStructSet<NoNullCheck>(object, outlineBase, path.oolOffset(),
+                                          type, value, PreBarrierKind::None)) {
+          return false;
+        }
+      } else {
+        // Consumes value. object is unchanged by this call.
+        if (!emitGcStructSet<NoNullCheck>(object, RegPtr(object),
+                                          path.ilOffset(), type, value,
+                                          PreBarrierKind::None)) {
+          return false;
+        }
+      }
+    }
+  }
+
+  if (isOutlineStruct) {
+    freePtr(outlineBase);
+  }
+  pushRef(object);
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (!emitInitDescriptorShape(typeDef, object)) {
+    return false;
+  }
+#endif
+
+  return true;
+}
+
 bool BaseCompiler::emitStructNew() {
   uint32_t typeIndex;
   BaseNothingVector args{};
@@ -8389,76 +8540,8 @@ bool BaseCompiler::emitStructNew() {
     return true;
   }
 
-  const TypeDef& typeDef = (*codeMeta_.types)[typeIndex];
-  const StructType& structType = typeDef.structType();
-
-  RegRef object;
-  RegPtr outlineBase;
-  bool isOutlineStruct;
-  if (!emitStructAlloc<false>(typeIndex, &object, &isOutlineStruct,
-                              &outlineBase, allocSiteIndex)) {
-    return false;
-  }
-
-  // Optimization opportunity: Iterate backward to pop arguments off the
-  // stack.  This will generate more instructions than we want, since we
-  // really only need to pop the stack once at the end, not for every element,
-  // but to do better we need a bit more machinery to load elements off the
-  // stack into registers.
-
-  // Optimization opportunity: when the value being stored is a known
-  // zero/null we need store nothing.  This case may be somewhat common
-  // because struct.new forces a value to be specified for every field.
-
-  // Optimization opportunity: this loop reestablishes the outline base pointer
-  // every iteration, which really isn't very clever.  It would be better to
-  // establish it once before we start, then re-set it if/when we transition
-  // from the out-of-line area back to the in-line area.  That would however
-  // require making ::emitGcStructSet preserve that register, which it
-  // currently doesn't.
-
-  uint32_t fieldIndex = structType.fields_.length();
-  while (fieldIndex-- > 0) {
-    const FieldType& field = structType.fields_[fieldIndex];
-    StorageType type = field.type;
-    FieldAccessPath path = structType.fieldAccessPaths_[fieldIndex];
-
-    // Reserve the barrier reg if we might need it for this store
-    if (type.isRefRepr()) {
-      needPtr(RegPtr(PreBarrierReg));
-    }
-    AnyReg value = popAny();
-    // Free the barrier reg now that we've loaded the value
-    if (type.isRefRepr()) {
-      freePtr(RegPtr(PreBarrierReg));
-    }
-
-    if (path.hasOOL()) {
-      // Load the outline data pointer.
-      // The path has two components, of which the first (the IL component) is
-      // the offset where the OOL pointer is stored.  Hence `path.ilOffset()`.
-      masm.loadPtr(Address(object, path.ilOffset()), outlineBase);
-
-      // Consumes value and outline data, object is preserved by this call.
-      if (!emitGcStructSet<NoNullCheck>(object, outlineBase, path.oolOffset(),
-                                        type, value, PreBarrierKind::None)) {
-        return false;
-      }
-    } else {
-      // Consumes value. object is unchanged by this call.
-      if (!emitGcStructSet<NoNullCheck>(object, RegPtr(object), path.ilOffset(),
-                                        type, value, PreBarrierKind::None)) {
-        return false;
-      }
-    }
-  }
-
-  if (isOutlineStruct) {
-    freePtr(outlineBase);
-  }
-  pushRef(object);
-
-  return true;
+  return emitStructNewCommon<false>(typeIndex, allocSiteIndex,
+                                    /*hasDescriptor=*/false);
 }
 
 bool BaseCompiler::emitStructNewDefault() {
@@ -8476,20 +8559,8 @@ bool BaseCompiler::emitStructNewDefault() {
     return true;
   }
 
-  RegRef object;
-  bool isOutlineStruct;
-  RegPtr outlineBase;
-  if (!emitStructAlloc<true>(typeIndex, &object, &isOutlineStruct, &outlineBase,
-                             allocSiteIndex)) {
-    return false;
-  }
-
-  if (isOutlineStruct) {
-    freePtr(outlineBase);
-  }
-  pushRef(object);
-
-  return true;
+  return emitStructNewCommon<true>(typeIndex, allocSiteIndex,
+                                   /*hasDescriptor=*/false);
 }
 
 bool BaseCompiler::emitStructGet(FieldWideningOp wideningOp) {
@@ -9653,6 +9724,224 @@ bool BaseCompiler::emitExternConvertAny() {
   Nothing nothing;
   return iter_.readRefConversion(RefType::any(), RefType::extern_(), &nothing);
 }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+// Objects that describe other objects carry the shape of the described type,
+// which has to be created once the object itself exists.
+bool BaseCompiler::emitInitDescriptorShape(const TypeDef& typeDef,
+                                           RegRef object) {
+  if (!typeDef.describes()) {
+    return true;
+  }
+  RegRef ref = needRef();
+  moveRef(object, ref);
+  pushRef(ref);
+  return emitInstanceCall(SASigStructInitDescriptor);
+}
+
+bool BaseCompiler::emitStructNewDesc() {
+  uint32_t typeIndex;
+  BaseNothingVector args{};
+  Nothing nothing;
+  if (!iter_.readStructNewDesc(&typeIndex, &args, &nothing)) {
+    return false;
+  }
+
+  uint32_t allocSiteIndex;
+  if (!readAllocSiteIndex(&allocSiteIndex)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  return emitStructNewCommon<false>(typeIndex, allocSiteIndex,
+                                    /*hasDescriptor=*/true);
+}
+
+bool BaseCompiler::emitStructNewDefaultDesc() {
+  uint32_t typeIndex;
+  Nothing nothing;
+  if (!iter_.readStructNewDefaultDesc(&typeIndex, &nothing)) {
+    return false;
+  }
+
+  uint32_t allocSiteIndex;
+  if (!readAllocSiteIndex(&allocSiteIndex)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  return emitStructNewCommon<true>(typeIndex, allocSiteIndex,
+                                   /*hasDescriptor=*/true);
+}
+
+bool BaseCompiler::emitRefGetDesc() {
+  Nothing nothing;
+  RefType destType;
+  if (!iter_.readRefGetDesc(&destType, &nothing)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  RegRef object = popRef();
+  RegRef descriptor = emitStructGetDescriptor<SignalNullCheck>(object);
+  freeRef(object);
+
+  pushRef(descriptor);
+
+  return true;
+}
+
+bool BaseCompiler::emitRefCastDescEq(bool nullable) {
+  Nothing nothing;
+  RefType sourceType;
+  RefType destType;
+  if (!iter_.readRefCastDescEq(nullable, &sourceType, &destType, &nothing,
+                               &nothing)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  RegRef descriptor = popRef();
+  RegRef ref = popRef();
+
+  Label descriptor_ok;
+  masm.branchWasmAnyRefIsNull(false, descriptor, &descriptor_ok);
+  trap(Trap::NullPointerDereference);
+  masm.bind(&descriptor_ok);
+
+  Label success, fail;
+  RegRef scratch = needRef();
+  masm.branchWasmRefLacksDescriptor(ref, MaybeRefType(sourceType), destType,
+                                    descriptor, scratch, &fail);
+  masm.jump(&success);
+  masm.bind(&fail);
+  trap(Trap::BadCast);
+  masm.bind(&success);
+  freeRef(scratch);
+  freeRef(descriptor);
+  pushRef(ref);
+  return true;
+}
+
+bool BaseCompiler::emitBrOnCastDescEqCommon(bool onSuccess,
+                                            uint32_t labelRelativeDepth,
+                                            const ResultType& labelType,
+                                            MaybeRefType sourceType,
+                                            RefType destType) {
+  Control& target = controlItem(labelRelativeDepth);
+  target.bceSafeOnExit &= bceSafe_;
+
+  // 3. br_if $l : [T*, ref] -> [T*, ref]
+  BranchState b(&target.label, target.stackHeight, InvertBranch(false),
+                labelType);
+
+  // Don't allocate the result register used in the branch
+  if (b.hasBlockResults()) {
+    needIntegerResultRegisters(b.resultType);
+  }
+
+  RegRef descriptor = popRef();
+
+  Label descriptor_ok;
+  masm.branchWasmAnyRefIsNull(false, descriptor, &descriptor_ok);
+  trap(Trap::NullPointerDereference);
+  masm.bind(&descriptor_ok);
+
+  // Get the ref from the top of the stack
+  RegRef object = popRef();
+
+  // Create a copy of the ref for passing to the on_cast label,
+  // the original ref is used in the condition.
+  RegRef ref = needRef();
+  moveRef(object, ref);
+  pushRef(ref);
+
+  if (b.hasBlockResults()) {
+    freeIntegerResultRegisters(b.resultType);
+  }
+
+  // Temporarily take the result registers so that the scratch register isn't
+  // one of them.
+  needIntegerResultRegisters(b.resultType);
+  RegRef scratch = needRef();
+  freeIntegerResultRegisters(b.resultType);
+
+  Label takeBranch, notTaken;
+  auto branchIfNotMatching = [&](Label* l) {
+    masm.branchWasmRefLacksDescriptor(object, sourceType, destType, descriptor,
+                                      scratch, l);
+  };
+  auto releaseRefs = mozilla::MakeScopeExit([&] {
+    freeRef(scratch);
+    freeRef(descriptor);
+    freeRef(object);
+  });
+
+  StackHeight resultsBase(0);
+  bool shuffle = false;
+  if (b.hasBlockResults()) {
+    if (!topBranchParams(b.resultType, &resultsBase)) {
+      return false;
+    }
+    shuffle = b.stackHeight != resultsBase;
+  }
+
+  if (onSuccess) {
+    branchIfNotMatching(&notTaken);
+  } else if (shuffle) {
+    branchIfNotMatching(&takeBranch);
+    masm.jump(&notTaken);
+    masm.bind(&takeBranch);
+  } else {
+    branchIfNotMatching(b.label);
+    return true;
+  }
+
+  // Shuffle stack args.
+  if (shuffle) {
+    shuffleStackResultsBeforeBranch(resultsBase, b.stackHeight, b.resultType);
+  }
+  masm.jump(b.label);
+  masm.bind(&notTaken);
+
+  return true;
+}
+
+bool BaseCompiler::emitBrOnCastDescEq(bool onSuccess) {
+  MOZ_ASSERT(!hasLatentOp());
+
+  uint32_t labelRelativeDepth;
+  RefType sourceType;
+  RefType destType;
+  ResultType labelType;
+  BaseNothingVector unused_values{};
+  Nothing nothing;
+  if (!iter_.readBrOnCastDescEq(onSuccess, &labelRelativeDepth, &sourceType,
+                                &destType, &labelType, &unused_values,
+                                &nothing)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  return emitBrOnCastDescEqCommon(onSuccess, labelRelativeDepth, labelType,
+                                  MaybeRefType(sourceType), destType);
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -11902,6 +12191,43 @@ bool BaseCompiler::emitBody() {
             CHECK_NEXT(emitAnyConvertExtern());
           case uint16_t(GcOp::ExternConvertAny):
             CHECK_NEXT(emitExternConvertAny());
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+          case uint32_t(GcOp::StructNewDesc):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitStructNewDesc());
+          case uint32_t(GcOp::StructNewDefaultDesc):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitStructNewDefaultDesc());
+          case uint32_t(GcOp::RefGetDesc):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitRefGetDesc());
+          case uint32_t(GcOp::RefCastDescEq):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitRefCastDescEq(/*nullable=*/false));
+          case uint32_t(GcOp::RefCastDescEqNull):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitRefCastDescEq(/*nullable=*/true));
+          case uint32_t(GcOp::BrOnCastDescEq):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitBrOnCastDescEq(/*onSuccess=*/true));
+          case uint32_t(GcOp::BrOnCastDescEqFail):
+            if (!codeMeta_.customDescriptorsEnabled()) {
+              return iter_.unrecognizedOpcode(&op);
+            }
+            CHECK_NEXT(emitBrOnCastDescEq(/*onSuccess=*/false));
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
           default:
             break;
         }  // switch (op.b1)

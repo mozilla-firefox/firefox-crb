@@ -38,7 +38,7 @@ namespace js {
 template <bool ZeroFields>
 MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructIL(
     JSContext* cx, wasm::TypeDefInstanceData* typeDefData,
-    gc::AllocSite* allocSite, js::gc::Heap initialHeap) {
+    gc::AllocSite* allocSite, js::gc::Heap initialHeap, WasmGCShape* shape) {
   // It is up to our caller to ensure that `typeDefData` refers to a type that
   // doesn't need OOL storage.
   MOZ_ASSERT(typeDefData->cached.strukt.totalSizeOOL == 0);
@@ -48,7 +48,8 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructIL(
   MOZ_ASSERT(!IsFinalizedKind(typeDefData->cached.strukt.allocKind));
 
   AutoSetNewObjectMetadata metadata(cx);
-  debugCheckNewObject(typeDefData->shape, typeDefData->cached.strukt.allocKind,
+  Rooted<WasmGCShape*> rootedShape(cx, shape);
+  debugCheckNewObject(rootedShape, typeDefData->cached.strukt.allocKind,
                       initialHeap);
 
   mozilla::DebugOnly<const wasm::TypeDef*> typeDef = typeDefData->typeDef;
@@ -64,7 +65,7 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructIL(
     return nullptr;
   }
 
-  structObj->initShape(typeDefData->shape);
+  structObj->initShape(rootedShape);
   structObj->superTypeVector_ = typeDefData->superTypeVector;
   if constexpr (ZeroFields) {
     size_t headerSize = typeDefData->cached.strukt.payloadOffsetIL;
@@ -85,7 +86,7 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructIL(
 template <bool ZeroFields>
 MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructOOL(
     JSContext* cx, wasm::TypeDefInstanceData* typeDefData,
-    gc::AllocSite* allocSite, js::gc::Heap initialHeap) {
+    gc::AllocSite* allocSite, js::gc::Heap initialHeap, WasmGCShape* shape) {
   // It is up to our caller to ensure that `typeDefData` refers to a type that
   // needs OOL storage.
   MOZ_ASSERT(typeDefData->cached.strukt.totalSizeOOL > 0);
@@ -94,8 +95,9 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructOOL(
   MOZ_ASSERT(!typeDefData->clasp->isNativeObject());
   MOZ_ASSERT(!IsFinalizedKind(typeDefData->cached.strukt.allocKind));
 
+  Rooted<WasmGCShape*> rootedShape(cx, shape);
   AutoSetNewObjectMetadata metadata(cx);
-  debugCheckNewObject(typeDefData->shape, typeDefData->cached.strukt.allocKind,
+  debugCheckNewObject(rootedShape, typeDefData->cached.strukt.allocKind,
                       initialHeap);
 
   mozilla::DebugOnly<const wasm::TypeDef*> typeDef = typeDefData->typeDef;
@@ -113,7 +115,7 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructOOL(
     return nullptr;
   }
 
-  structObj->initShape(typeDefData->shape);
+  structObj->initShape(rootedShape);
   structObj->superTypeVector_ = typeDefData->superTypeVector;
 
   uint8_t* outlineData = AllocateCellBuffer<uint8_t>(
