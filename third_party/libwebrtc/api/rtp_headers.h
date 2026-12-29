@@ -113,19 +113,6 @@ inline bool operator!=(const AbsoluteCaptureTime& lhs,
   return !(lhs == rhs);
 }
 
-enum { kRtpCsrcSize = 15 };  // RFC 3550 page 13
-
-// Audio level of CSRCs See:
-// https://tools.ietf.org/html/rfc6465
-struct CsrcAudioLevelList {
-  CsrcAudioLevelList() : numAudioLevels(0) { }
-  CsrcAudioLevelList(const CsrcAudioLevelList&) = default;
-  CsrcAudioLevelList& operator=(const CsrcAudioLevelList&) = default;
-  uint8_t numAudioLevels;
-  // arrOfAudioLevels has the same ordering as RTPHeader.arrOfCSRCs
-  uint8_t arrOfAudioLevels[kRtpCsrcSize];
-};
-
 struct RTPHeaderExtension {
   RTPHeaderExtension();
   RTPHeaderExtension(const RTPHeaderExtension& other);
@@ -184,11 +171,11 @@ struct RTPHeaderExtension {
 
   std::optional<ColorSpace> color_space;
 
-  CsrcAudioLevelList csrcAudioLevels;
-
  private:
   std::optional<AudioLevel> audio_level_;
 };
+
+enum { kRtpCsrcSize = 15 };  // RFC 3550 page 13
 
 struct RTC_EXPORT RTPHeader {
   RTPHeader();
