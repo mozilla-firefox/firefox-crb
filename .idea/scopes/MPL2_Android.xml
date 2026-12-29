@@ -1,0 +1,3 @@
+<component name="DependencyValidationManager">
+  <scope name="MPL2 Android" pattern="(file[*.components*]:*//*||file[*.fenix*]:*//*||file[*.focus-android*]:*//*)&amp;&amp;(file:*.kt||file:*.java||file:*.xml)" />
+</component>

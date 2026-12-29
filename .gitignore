@@ -167,8 +167,11 @@ parser/html/java/translator.jar
 .cproject
 .settings/
 
-# Ignore the files and directory that JetBrains IDEs create.
-**/.idea/
+# Ignore the files and directory that JetBrains IDEs create, except the shared copyright profiles
+# and scopes.
+**/.idea/*
+!/.idea/copyright/
+!/.idea/scopes/
 *.iml
 
 # Android Monitor in Android Studio creates a captures/ directory.
