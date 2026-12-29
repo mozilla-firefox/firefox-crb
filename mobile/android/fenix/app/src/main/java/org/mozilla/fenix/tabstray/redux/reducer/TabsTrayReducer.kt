@@ -49,6 +49,9 @@ internal object TabsTrayReducer {
                 is TabsTrayAction.SyncCompleted -> state.copy(sync = state.sync.copy(isSyncing = false))
                 is TabsTrayAction.UpdateSyncedTabs -> handleSyncedTabUpdate(state, action)
                 is TabsTrayAction.SyncedTabsHeaderToggled -> handleSyncedTabHeaderToggle(state, action)
+                is TabsTrayAction.UpdateSyncConnectionState -> {
+                    state.copy(sync = state.sync.copy(syncConnectionState = action.syncConnectionState))
+                }
 
                 // Navigation Actions
                 is TabsTrayAction.TabSearchClicked -> {

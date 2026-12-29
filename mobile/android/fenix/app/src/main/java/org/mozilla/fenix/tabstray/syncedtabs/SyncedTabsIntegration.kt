@@ -5,8 +5,13 @@
 package org.mozilla.fenix.tabstray.syncedtabs
 
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import mozilla.components.browser.storage.sync.SyncedDeviceTabs
 import mozilla.components.feature.syncedtabs.SyncedTabsFeature
 import mozilla.components.feature.syncedtabs.commands.SyncedTabsCommands
@@ -28,19 +33,22 @@ import org.mozilla.fenix.tabstray.redux.store.TabsTrayStore
  * @param store An instance of [TabsTrayStore] used to manage the tabs tray state.
  * @param context Fragment context.
  * @param navController The controller used to handle any navigation necessary for error scenarios.
+ * @param accountManager An instance of [FxaAccountManager] used for synced tabs authentication and to observe the sync
+ *   connection state.
+ * @param scope The [CoroutineScope] used to observe the sync connection state.
  * @param storage An instance of [SyncedTabsStorage] used for retrieving synced tabs.
  * @param commands An instance of [SyncedTabsCommands] used to send synced tabs commands to other devices.
- * @param accountManager An instance of [FxaAccountManager] used for synced tabs authentication.
  * @param lifecycleOwner View lifecycle owner used to determine when to cancel UI jobs.
  */
 class SyncedTabsIntegration(
     private val store: TabsTrayStore,
     private val context: Context,
     private val navController: NavController,
+    private val accountManager: FxaAccountManager,
+    private val scope: LifecycleCoroutineScope,
     storage: SyncedTabsStorage,
     commands: SyncedTabsCommands,
-    accountManager: FxaAccountManager,
-    lifecycleOwner: LifecycleOwner,
+    private val lifecycleOwner: LifecycleOwner,
 ) : LifecycleAwareFeature, SyncedTabsView, Observable<SyncedTabsView.Listener> by ObserverRegistry() {
 
     private val syncedTabsFeature by lazy {
@@ -67,6 +75,14 @@ class SyncedTabsIntegration(
     override fun start() {
         syncedTabsFeature.start()
         syncButtonBinding.start()
+
+        scope.launch {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                accountManager.syncConnectionState.collect { state ->
+                    store.dispatch(TabsTrayAction.UpdateSyncConnectionState(state))
+                }
+            }
+        }
     }
 
     override fun stop() {

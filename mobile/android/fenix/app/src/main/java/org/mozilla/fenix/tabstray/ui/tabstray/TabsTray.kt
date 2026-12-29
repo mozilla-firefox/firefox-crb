@@ -83,6 +83,7 @@ import org.mozilla.fenix.theme.FirefoxTheme
  * @param onSyncedTabClick Invoked when the user clicks on a synced tab.
  * @param onSyncedTabClose Invoked when the user clicks on a synced tab's close button.
  * @param onSignInClick Invoked when an unauthenticated user clicks to sign-in.
+ * @param onReauthenticateClick Invoked when a user whose account needs to be re-authenticated clicks to sign in.
  * @param onShareSelectedTabsClick Invoked when the user clicks on the share button from the multi select banner.
  * @param onTabSettingsClick Invoked when the user clicks on the tab settings banner menu item.
  * @param onRecentlyClosedClick Invoked when the user clicks on the recently closed banner menu item.
@@ -133,6 +134,7 @@ fun TabsTray(
     onSyncedTabClick: OnSyncedTabClick,
     onSyncedTabClose: OnSyncedTabClose,
     onSignInClick: () -> Unit,
+    onReauthenticateClick: () -> Unit,
     onShareSelectedTabsClick: () -> Unit,
     onTabSettingsClick: () -> Unit,
     onRecentlyClosedClick: () -> Unit,
@@ -302,6 +304,8 @@ fun TabsTray(
                             onTabClick = onSyncedTabClick,
                             onTabClose = onSyncedTabClose,
                             onSignInClick = onSignInClick,
+                            onAccountSettingsClick = onAccountSettingsClick,
+                            onReauthenticateClick = onReauthenticateClick,
                             onSectionExpansionToggled = { i ->
                                 onAction(TabsTrayAction.SyncedTabsHeaderToggled(i))
                             },
@@ -443,6 +447,7 @@ private fun TabsTrayPreview(
                 }
             },
             onSignInClick = {},
+            onReauthenticateClick = {},
             onShareSelectedTabsClick = {},
             onTabSettingsClick = {},
             onRecentlyClosedClick = {},

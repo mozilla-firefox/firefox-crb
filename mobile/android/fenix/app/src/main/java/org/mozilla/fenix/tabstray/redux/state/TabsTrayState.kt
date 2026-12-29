@@ -8,6 +8,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import mozilla.components.feature.syncedtabs.view.SyncedTabsView
 import mozilla.components.lib.state.State
+import mozilla.components.service.fxa.sync.SyncConnectionState
 import org.mozilla.fenix.tabgroups.TabGroupTelemetry
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.navigation.TabManagerNavDestination
@@ -159,6 +160,7 @@ data class TabsTrayState(
      * @property syncedTabs The list of tabs retrieved from other synced devices.
      * @property expandedSyncedTabs A list of booleans representing the expansion state of each device section.
      * @property syncError The reason synced tabs could not be retrieved, or null if they were retrieved.
+     * @property syncConnectionState Whether sync is connected on this device.
      */
     @Immutable
     data class SyncState(
@@ -167,6 +169,7 @@ data class TabsTrayState(
         val syncedTabs: List<SyncedTabsListItem> = emptyList(),
         val expandedSyncedTabs: List<Boolean> = emptyList(),
         val syncError: SyncedTabsView.ErrorType? = null,
+        val syncConnectionState: SyncConnectionState = SyncConnectionState.Uninitialized,
     )
 
     /**

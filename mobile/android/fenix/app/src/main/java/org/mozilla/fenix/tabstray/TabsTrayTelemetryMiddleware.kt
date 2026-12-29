@@ -136,6 +136,7 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
             is TabsTrayAction.RemoveSelectTab,
             TabsTrayAction.SyncNow,
             TabsTrayAction.SyncCompleted,
+            is TabsTrayAction.UpdateSyncConnectionState,
             is TabsTrayAction.UpdateInactiveExpanded,
             is TabsTrayAction.UpdateSyncedTabs,
             is TabsTrayAction.UpdateSelectedTabId,

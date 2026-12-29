@@ -6,6 +6,7 @@ package org.mozilla.fenix.tabstray.redux.action
 
 import mozilla.components.feature.syncedtabs.view.SyncedTabsView
 import mozilla.components.lib.state.Action
+import mozilla.components.service.fxa.sync.SyncConnectionState
 import org.mozilla.fenix.tabstray.data.TabStorageUpdate
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.redux.state.Page
@@ -77,6 +78,13 @@ sealed interface TabsTrayAction : Action {
         val tabs: List<SyncedTabsListItem>,
         val error: SyncedTabsView.ErrorType? = null,
     ) : TabsTrayAction
+
+    /**
+     * Updates the sync connection state in [org.mozilla.fenix.tabstray.redux.state.TabsTrayState.SyncState].
+     *
+     * @property syncConnectionState Whether sync is connected on this device.
+     */
+    data class UpdateSyncConnectionState(val syncConnectionState: SyncConnectionState) : TabsTrayAction
 
     /**
      * Updates the selected tab id.
