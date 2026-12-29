@@ -131,6 +131,8 @@ class CodeGenerator final : public CodeGeneratorSpecific {
   void visitOutOfLineCallPostWriteElementBarrier(
       OutOfLineCallPostWriteElementBarrier* ool);
 
+  template <typename LIR>
+  void emitWasmNewStructObject(LIR* lir, bool defaultShape);
   void callWasmStructAllocFun(LInstruction* lir, wasm::SymbolicAddress fun,
                               Register typeDefData, Register allocSite,
                               Register output,
