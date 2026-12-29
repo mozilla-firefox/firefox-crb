@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import asyncio
+import itertools
 import logging
 
 import mozunit
@@ -179,10 +180,10 @@ def test_prepare_pushes_profile_and_config_then_launches_app(
         "push " + fake.pushed[yml_on_device],
         "chmod " + yml_on_device,
         "stop_application " + APP,
-        "launch_application " + APP,
         "forward tcp:2828",
+        "launch_application " + APP,
     ]
-    assert fake.calls[-2][2:] == (
+    assert fake.calls[-1][2:] == (
         device.activity,
         "android.intent.action.VIEW",
         "about:blank",
@@ -214,7 +215,7 @@ def test_prepare_continues_when_shell_uid_grant_fails(tmp_path, make_device):
     android.AndroidDevice(APP).prepare(str(tmp_path), None)
     names = _names(fake)
     assert "shell_output appops set --uid shell MANAGE_EXTERNAL_STORAGE allow" in names
-    assert names[-1] == "forward tcp:2828"
+    assert names[-1] == "launch_application " + APP
 
 
 def test_prepare_rooted_skips_shell_grant(tmp_path, make_device):
@@ -451,6 +452,56 @@ def test_env_check_session_leaves_session_open(env):
     session = Session()
     env.check_session(session)
     assert asyncio.run(session.close()) is None
+
+
+def test_relaunch_pushes_user_js_and_launches(tmp_path, no_sleep):
+    device = android.AndroidDevice(APP)
+    device.device = FakeDevice()
+    device.profile = str(tmp_path)
+    device.remote_profile = "/sdcard/Download/profile"
+    user_js = tmp_path / "user.js"
+    user_js.write_text('user_pref("a", 1);\n')
+    device.relaunch_browser()
+    assert device.device.calls == [
+        ("push", str(user_js), "/sdcard/Download/profile/user.js"),
+        (
+            "launch_application",
+            APP,
+            device.activity,
+            "android.intent.action.VIEW",
+            "about:blank",
+        ),
+    ]
+    assert no_sleep == [30]
+
+
+@pytest.fixture
+def no_async_sleep(monkeypatch):
+    async def sleep(seconds):
+        pass
+
+    monkeypatch.setattr(android.asyncio, "sleep", sleep)
+
+
+def test_quit_waits_for_the_process_to_exit(no_async_sleep):
+    device = android.AndroidDevice(APP)
+    device.device = FakeDevice()
+    device.device.running = [True, False]
+    session = fakearsenic.FakeSession()
+    asyncio.run(device.quit_browser(session))
+    assert ("/execute/async", "POST") in [
+        (url, method) for url, method, _ in session.requests
+    ]
+    assert device.device.running == [False]
+
+
+def test_quit_raises_when_the_process_stays(monkeypatch, no_async_sleep):
+    clock = itertools.count(0, 100)
+    monkeypatch.setattr(android.time, "monotonic", lambda: next(clock))
+    device = android.AndroidDevice(APP)
+    device.device = FakeDevice()
+    with pytest.raises(Exception, match="still running"):
+        asyncio.run(device.quit_browser(fakearsenic.FakeSession()))
 
 
 if __name__ == "__main__":
