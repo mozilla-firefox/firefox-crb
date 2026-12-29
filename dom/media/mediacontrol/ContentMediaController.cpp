@@ -421,6 +421,14 @@ void ContentMediaController::HandleMediaKey(
         receiver->HandleMediaKey(aKey, aParams);
       }
       return;
+    case MediaControlKey::Enterpictureinpicture:
+      for (auto& receiver : Reversed(mControllableReceivers)) {
+        if (receiver->CanEnterPictureInPicture()) {
+          receiver->HandleMediaKey(aKey, aParams);
+          return;
+        }
+      }
+      return;
     default:
       MOZ_ASSERT_UNREACHABLE("Not supported media key for default handler");
   }

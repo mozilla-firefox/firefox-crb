@@ -307,11 +307,26 @@ void MediaController::UpdateMediaControlActionToContentMediaIfNeeded(
   // For some actions which have default action handler, we want to propagate
   // them on all contexts in order to trigger the default handler on each
   // context separately. Otherwise, other action should only be propagated to
-  // the context where active media session exists.
+  // the context where active media session exists, except
+  // enterpictureinpicture, see below.
   const bool propateToAll = ShouldPropagateActionToAllContexts(aAction);
-  const uint64_t targetContextId = propateToAll || !mActiveMediaSessionContextId
-                                       ? Id()
-                                       : *mActiveMediaSessionContextId;
+  const bool isEnterPictureInPicture =
+      aAction.mKey == Some(MediaControlKey::Enterpictureinpicture);
+  uint64_t targetContextId = Id();
+  if (!propateToAll) {
+    if (mActiveMediaSessionContextId &&
+        (!isEnterPictureInPicture ||
+         IsActiveSessionActionSupported(
+             MediaSessionAction::Enterpictureinpicture))) {
+      targetContextId = *mActiveMediaSessionContextId;
+    } else if (isEnterPictureInPicture) {
+      // The default handler only sees the media of the context it runs in.
+      targetContextId = GetPictureInPictureContextId().valueOr(Id());
+    }
+  }
+  LOG("Send action {} to {} context {}",
+      aAction.mKey ? GetEnumString(*aAction.mKey).get() : "none",
+      propateToAll ? "all contexts from" : "only", targetContextId);
   RefPtr<BrowsingContext> context = BrowsingContext::Get(targetContextId);
   if (!context || context->IsDiscarded()) {
     return;
@@ -598,8 +613,10 @@ void MediaController::NotifyPictureInPictureCapabilityChanged(
   }
   const PictureInPictureCapableMedia media{aBrowsingContextId, aMediaId};
   if (aCanEnter) {
-    if (mPictureInPictureCapableMedia.Contains(media)) {
-      LOG("Media {} in BC {} is already able to enter Picture-in-Picture",
+    // Keep the media in the order where it started playing.
+    if (mPictureInPictureCapableMedia.RemoveElement(media)) {
+      mPictureInPictureCapableMedia.AppendElement(media);
+      LOG("Media {} in BC {} that can enter Picture-in-Picture plays again",
           aMediaId.ToString().get(), aBrowsingContextId);
       return;
     }
@@ -615,6 +632,13 @@ void MediaController::NotifyPictureInPictureCapabilityChanged(
     return;
   }
   HandleSupportedMediaSessionActionsChanged(GetSupportedActions());
+}
+
+Maybe<uint64_t> MediaController::GetPictureInPictureContextId() const {
+  if (mPictureInPictureCapableMedia.IsEmpty()) {
+    return Nothing();
+  }
+  return Some(mPictureInPictureCapableMedia.LastElement().mBrowsingContextId);
 }
 
 void MediaController::ClearPictureInPictureCapabilityFor(

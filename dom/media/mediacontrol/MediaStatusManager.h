@@ -109,7 +109,7 @@ class IMediaInfoUpdater {
 
   // Use this method when controlled media starts or stops being able to enter
   // Picture-in-Picture by the default enterpictureinpicture action handler.
-  // Do not notify the same state twice for the same media.
+  // Notify `true` again each time media that can enter starts playing.
   virtual void NotifyPictureInPictureCapabilityChanged(
       uint64_t aBrowsingContextId, const nsID& aMediaId, bool aCanEnter) = 0;
 

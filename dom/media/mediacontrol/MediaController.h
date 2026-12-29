@@ -258,6 +258,10 @@ class MediaController final : public DOMEventTargetHelper,
   // Append the keys that a default handler supports without a page handler.
   void GetDefaultSupportedKeys(nsTArray<MediaControlKey>& aKeys) const;
 
+  // The context of the media that started playing last among the media that
+  // can enter Picture-in-Picture.
+  Maybe<uint64_t> GetPictureInPictureContextId() const;
+
   bool mIsActive = false;
   bool mShutdown = false;
   bool mIsMuted = false;
@@ -270,7 +274,8 @@ class MediaController final : public DOMEventTargetHelper,
     bool operator==(const PictureInPictureCapableMedia&) const = default;
   };
   // The media that can enter Picture-in-Picture by the default
-  // enterpictureinpicture action handler.
+  // enterpictureinpicture action handler, in the order where it started
+  // playing. The newest is the last.
   nsTArray<PictureInPictureCapableMedia> mPictureInPictureCapableMedia;
 
   // We would monitor the change of media session actions and convert them to
