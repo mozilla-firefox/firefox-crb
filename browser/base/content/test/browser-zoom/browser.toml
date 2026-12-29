@@ -48,3 +48,5 @@ skip-if = [
 ["browser_tooltip_zoom.js"]
 
 ["browser_zoom_commands.js"]
+
+["browser_zoom_from_menus.js"]
