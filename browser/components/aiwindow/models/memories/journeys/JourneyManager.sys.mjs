@@ -534,13 +534,16 @@ export const JourneyManager = {
    *   telemetry keeps the chat_id of the conversation the pill was clicked in.
    *   A new id is generated when omitted.
    * @param {?URL} [pageUrl] - Page the journey is resumed from.
+   * @param {string} [followup] - Clicked follow-up, sent as the user message
+   *   in place of the headline.
    * @returns {Promise<ChatConversation|null>} ChatConversation instance initialized
    *   with the journey context, or null for invalid suggestion inputs
    */
   async constructConversationToResumeJourney(
     journeySuggestion,
     conversationId,
-    pageUrl = null
+    pageUrl = null,
+    followup = undefined
   ) {
     if (
       !journeySuggestion ||
@@ -605,10 +608,11 @@ export const JourneyManager = {
         `headline: ${journeySuggestion.content.headline}`,
         `status: ${journeySuggestion.content.status}`,
       ].join("\n"),
+      followup,
     });
 
     const userMessage = conversation.addUserMessage(
-      journeySuggestion.content.headline,
+      followup ?? journeySuggestion.content.headline,
       pageUrl,
       undefined,
       {

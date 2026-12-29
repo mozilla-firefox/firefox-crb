@@ -1535,6 +1535,70 @@ add_task(async function test_constructConversationToResumeJourney() {
   }
 });
 
+add_task(async function test_constructConversationToResumeJourney_followup() {
+  const FOLLOWUP_INSTRUCTIONS = "Focus on the next message.";
+  const addedMemories = await addJourneyTestMemories([
+    makeMemory("Test memory"),
+  ]);
+  const mockEngineManager = new MockEngineManager();
+  JourneyManager._setLoadPromptForTesting(async (feature, options) => {
+    const result = await loadPrompt(feature, options);
+    if (options?.module !== "user-data") {
+      return result;
+    }
+    return {
+      ...result,
+      prompt: `${result.prompt}\n{#followup}\n${FOLLOWUP_INSTRUCTIONS}\n{/followup}`,
+    };
+  });
+
+  try {
+    const journeySuggestion = {
+      memory: addedMemories[0],
+      content: {
+        headline: "Test headline",
+        status: "Test status",
+        previewTabs: [{ url: "https://example.com/test", title: "Test page" }],
+      },
+    };
+
+    for (const followup of [undefined, "Test follow-up"]) {
+      const conversation =
+        await JourneyManager.constructConversationToResumeJourney(
+          journeySuggestion,
+          undefined,
+          null,
+          followup
+        );
+      const { body, userContext } = conversation.messages.at(-1).content;
+
+      Assert.equal(
+        conversation.title,
+        "Test headline",
+        `The title should be only the headline (case follow-up=${followup})`
+      );
+      Assert.equal(
+        body,
+        followup ?? "Test headline",
+        `The user message should be the follow-up, else the headline (case follow-up=${followup})`
+      );
+      Assert.equal(
+        userContext.resumeActivityContext.includes(FOLLOWUP_INSTRUCTIONS),
+        !!followup,
+        `The follow-up section should render only with a follow-up (case follow-up=${followup})`
+      );
+      Assert.ok(
+        !userContext.resumeActivityContext.includes("{#followup}"),
+        `No section tags should be left (case follow-up=${followup})`
+      );
+    }
+  } finally {
+    JourneyManager._setLoadPromptForTesting(null);
+    await mockEngineManager.cleanupMocks();
+    await cleanupJourneyTestMemories(addedMemories);
+  }
+});
+
 add_task(
   async function test_constructConversationToResumeJourney_invalidInput() {
     const memory = makeMemory("Test memory");
