@@ -2,14 +2,14 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/linux/pkg_config.gni")
-import("//chromium/build/shim_headers.gni")
+import("//build/config/linux/pkg_config.gni")
+import("//build/shim_headers.gni")
 
 config("encoder_cfi_flags") {
   cflags = []
   if (current_toolchain == default_toolchain && is_clang) {
     openh264_cfi_ignorelist_path =
-        rebase_path("//chromium/build/linux/unbundle/openh264_encoder_cfi_ignores.txt",
+        rebase_path("//build/linux/unbundle/openh264_encoder_cfi_ignores.txt",
                     root_build_dir)
     cflags += [ "-fsanitize-ignorelist=$openh264_cfi_ignorelist_path" ]
   }

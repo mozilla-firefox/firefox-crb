@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/android/rules.gni")
+import("//build/config/android/rules.gni")
 
 unwind_table_asset_v2_filename = "unwind_cfi_32_v2"
 
@@ -26,7 +26,7 @@ template("unwind_table_v2") {
                        "")
     _library_path = "$root_out_dir/lib.unstripped/$shlib_prefix$_library_name$shlib_extension"
 
-    script = "//chromium/build/android/gyp/create_unwind_table.py"
+    script = "//build/android/gyp/create_unwind_table.py"
     outputs = [ _output_path ]
     inputs = [
       _dump_syms,

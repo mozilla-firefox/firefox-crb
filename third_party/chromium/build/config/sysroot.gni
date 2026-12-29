@@ -11,7 +11,7 @@ declare_args() {
   target_sysroot = ""
 
   # The path to directory containing linux sysroot images.
-  target_sysroot_dir = "//chromium/build/linux"
+  target_sysroot_dir = "//build/linux"
 
   # The path of the sysroot for the current toolchain. If empty, default
   # sysroot is used.
@@ -30,7 +30,7 @@ if (sysroot == "") {
       target_sysroot != "") {
     sysroot = target_sysroot
   } else if (is_android) {
-    import("//chromium/build/config/android/config.gni")
+    import("//build/config/android/config.gni")
 
     # Android uses unified headers, and thus a single compile time sysroot
     sysroot = "$android_toolchain_root/sysroot"
@@ -65,13 +65,13 @@ if (sysroot == "") {
       #    "Missing sysroot ($sysroot). To fix, run: build/linux/sysroot_scripts/install-sysroot.py --arch=$_script_arch")
     }
   } else if (is_mac) {
-    import("//chromium/build/config/mac/mac_sdk.gni")
+    import("//build/config/mac/mac_sdk.gni")
     sysroot = mac_sdk_path
   } else if (is_ios) {
-    import("//chromium/build/config/ios/ios_sdk.gni")
+    import("//build/config/ios/ios_sdk.gni")
     sysroot = ios_sdk_path
   } else if (is_fuchsia) {
-    import("//chromium/build/config/fuchsia/gn_configs.gni")
+    import("//build/config/fuchsia/gn_configs.gni")
     sysroot = "${fuchsia_arch_root}/sysroot"
   }
 }

@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/buildflag_header.gni")
-import("//chromium/build/config/coverage/coverage.gni")
-import("//chromium/build/config/rust.gni")
+import("//build/buildflag_header.gni")
+import("//build/config/coverage/coverage.gni")
+import("//build/config/rust.gni")
 
 config("default_coverage") {
   if (use_clang_coverage) {
@@ -22,7 +22,7 @@ config("default_coverage") {
       # instead), and thus the linker ends up not pulling in the profile
       # library. So we add an edge to it directly.
       if (toolchain_has_rust) {
-        configs += [ "//chromium/build/config/clang:compiler_profile" ]
+        configs += [ "//build/config/clang:compiler_profile" ]
       }
     }
 

@@ -1,6 +1,6 @@
 # This shim can only be used if you build Chromium without DAWN
 
-import("//chromium/build/shim_headers.gni")
+import("//build/shim_headers.gni")
 
 shim_headers("vulkan-SPIRV-Headers_shim") {
   root_path = "include"

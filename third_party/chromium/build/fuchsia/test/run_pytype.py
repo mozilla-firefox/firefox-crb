@@ -27,7 +27,7 @@ FILES_AND_DIRECTORIES_TO_CHECK = [
     os.path.join(FUCHSIA_TEST_DIR, f) for f in COVERED_FILES
 ]
 TEST_NAME = 'fuchsia_pytype'
-TEST_LOCATION = "//chromium/build/fuchsia/test/run_pytype.py"
+TEST_LOCATION = "//build/fuchsia/test/run_pytype.py"
 
 
 def main() -> int:

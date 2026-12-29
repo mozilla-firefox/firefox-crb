@@ -1,6 +1,6 @@
-import("//chromium/build/buildflag_header.gni")
-import("//chromium/build/config/linux/pkg_config.gni")
-import("//chromium/build/shim_headers.gni")
+import("//build/buildflag_header.gni")
+import("//build/config/linux/pkg_config.gni")
+import("//build/shim_headers.gni")
 import("//third_party/libaom/options.gni")
 
 buildflag_header("libaom_buildflags") {

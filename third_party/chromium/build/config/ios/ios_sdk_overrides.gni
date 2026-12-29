@@ -5,7 +5,7 @@
 # This file contains arguments that subprojects may choose to override. It
 # asserts that those overrides are used, to prevent unused args warnings.
 
-import("//chromium/build/config/features.gni")
+import("//build/config/features.gni")
 
 declare_args() {
   # Version of iOS that we're targeting.

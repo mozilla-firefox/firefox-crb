@@ -2,12 +2,12 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/android/rules.gni")
+import("//build/config/android/rules.gni")
 
 # Approved by chrome-security@ only for use by incremental install.
 visibility = [
   ":*",
-  "//chromium/build/android/incremental_install:*",
+  "//build/android/incremental_install:*",
 ]
 
 android_library("stub_java") {

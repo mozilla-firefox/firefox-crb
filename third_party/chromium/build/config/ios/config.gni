@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/apple/mobile_config.gni")
+import("//build/config/apple/mobile_config.gni")
 
 declare_args() {
   # Generate orderfile at application startup and then exit.

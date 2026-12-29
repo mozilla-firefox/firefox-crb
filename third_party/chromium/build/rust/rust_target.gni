@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/rust/rust_unit_test.gni")
+import("//build/config/rust.gni")
+import("//build/rust/rust_unit_test.gni")
 
 # The //build directory is re-used for non-Chromium projects. Do not support
 # cxx bindings in such contexts by default, because //third_party may be
@@ -142,13 +142,13 @@ template("rust_target") {
   }
 
   assert(!defined(configs))
-  _configs = [ "//chromium/build/rust:edition_${_edition}" ]
+  _configs = [ "//build/rust:edition_${_edition}" ]
   _test_configs = []
   if (invoker.target_type == "executable") {
     _configs += invoker.executable_configs
   } else if (invoker.target_type == "rust_proc_macro") {
     _configs += invoker.proc_macro_configs
-    _test_configs += [ "//chromium/build/rust:proc_macro_extern" ]
+    _test_configs += [ "//build/rust:proc_macro_extern" ]
   } else if (invoker.target_type == "shared_library") {
     _configs += invoker.shared_library_configs
   } else {
@@ -289,11 +289,11 @@ template("rust_target") {
         # implementation of these types are provided in the cxx_cppdeps target.
         # The C++ targets depending on this Rust target need the headers, while
         # the Rust target needs the implementation.
-        "//chromium/build/rust:cxx_cppdeps",
+        "//build/rust:cxx_cppdeps",
       ]
       _cxx_generated_deps_for_rust = [
         # The implementation of the Cxx library needs to be in the Rust target.
-        "//chromium/build/rust:cxx_cppdeps",
+        "//build/rust:cxx_cppdeps",
       ]
     }
 
@@ -325,18 +325,18 @@ template("rust_target") {
     # `no_chromium_prelude`.
     if (!defined(invoker.no_chromium_prelude) || !invoker.no_chromium_prelude) {
       if (enable_chromium_prelude) {
-        _rust_deps += [ "//chromium/build/rust/chromium_prelude" ]
+        _rust_deps += [ "//build/rust/chromium_prelude" ]
       }
     }
 
     if (_cxx_bindings != []) {
       # The Rust target (and unit tests) need the Cxx crate when using it to
       # generate bindings.
-      _rust_deps += [ "//chromium/build/rust:cxx_rustdeps" ]
+      _rust_deps += [ "//build/rust:cxx_rustdeps" ]
     }
 
     if (!defined(invoker.no_std) || !invoker.no_std) {
-      _rust_deps += [ "//chromium/build/rust/std" ]
+      _rust_deps += [ "//build/rust/std" ]
     }
 
     if (_build_unit_tests) {
@@ -379,7 +379,7 @@ template("rust_target") {
         rustenv = _rustenv
 
         if (!_allow_unsafe) {
-          configs += [ "//chromium/build/rust:forbid_unsafe" ]
+          configs += [ "//build/rust:forbid_unsafe" ]
         }
       }
     } else {
@@ -470,7 +470,7 @@ template("rust_target") {
       }
 
       if (!_allow_unsafe) {
-        configs += [ "//chromium/build/rust:forbid_unsafe" ]
+        configs += [ "//build/rust:forbid_unsafe" ]
       }
     }
 

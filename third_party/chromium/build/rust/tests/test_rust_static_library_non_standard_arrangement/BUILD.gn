@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_static_library.gni")
+import("//build/rust/rust_static_library.gni")
 
 rust_static_library("lib") {
   sources = [ "foo.rs" ]

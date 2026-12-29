@@ -2,11 +2,11 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/rust/cargo_crate.gni")
-import("//chromium/build/rust/rust_executable.gni")
-import("//chromium/build/rust/rust_static_library.gni")
-import("//chromium/build/rust/rust_unit_test.gni")
+import("//build/config/rust.gni")
+import("//build/rust/cargo_crate.gni")
+import("//build/rust/rust_executable.gni")
+import("//build/rust/rust_static_library.gni")
+import("//build/rust/rust_unit_test.gni")
 
 # This target depends on two variants of the same crate: one directly, and one
 # transitively. With correct metadata handling, this will work.
