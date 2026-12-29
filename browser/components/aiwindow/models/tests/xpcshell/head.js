@@ -3,6 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* Any shared setup for these tests lives here. */
+ChromeUtils.defineESModuleGetters(this, {
+  PromptRecordsTestUtils:
+    "resource://testing-common/PromptRecordsTestUtils.sys.mjs",
+});
 const { SecurityProperties } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs"
 );
