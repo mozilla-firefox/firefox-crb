@@ -716,12 +716,22 @@ inline ValType Decoder::uncheckedReadValType(const TypeContext& types) {
 
       if ((nextByte & SLEB128SignMask) == SLEB128SignBit) {
         uint8_t code = uncheckedReadFixedU8();
-        return RefType::fromTypeCode(TypeCode(code), nullable);
+        switch (code) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+          case uint8_t(TypeCode::ExactType): {
+            // Matches the u32 index read by Decoder::readHeapType.
+            uint32_t typeIndex = uncheckedReadVarU32();
+            return RefType::fromTypeDef(&types.type(typeIndex), nullable, true);
+          }
+#endif
+          default:
+            return RefType::fromTypeCode(TypeCode(code), nullable);
+        }
       }
 
       int32_t x = uncheckedReadVarS32();
       const TypeDef* typeDef = &types.type(x);
-      return RefType::fromTypeDef(typeDef, nullable);
+      return RefType::fromTypeDef(typeDef, nullable, false);
     }
     default:
       return ValType::fromNonRefTypeCode(TypeCode(code));
@@ -855,6 +865,21 @@ inline bool Decoder::readHeapType(const TypeContext& types,
       case uint8_t(TypeCode::NullAnyRef):
         *type = RefType::fromTypeCode(TypeCode(code), nullable);
         return true;
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+      case uint8_t(TypeCode::ExactType): {
+        if (!features.customDescriptors) {
+          return fail("custom descriptors not enabled");
+        }
+        // The exact form encodes the type index as a u32 rather than an s33,
+        // which is what makes an exact abstract heap type unspellable.
+        uint32_t typeIndex;
+        if (!readVarU32(&typeIndex) || typeIndex >= types.length()) {
+          return fail("invalid heap type index");
+        }
+        *type = RefType::fromTypeDef(&types.type(typeIndex), nullable, true);
+        return true;
+      }
+#endif
       default:
         return fail("invalid heap type");
     }
@@ -865,7 +890,7 @@ inline bool Decoder::readHeapType(const TypeContext& types,
     return fail("invalid heap type index");
   }
   const TypeDef* typeDef = &types.type(x);
-  *type = RefType::fromTypeDef(typeDef, nullable);
+  *type = RefType::fromTypeDef(typeDef, nullable, false);
   return true;
 }
 
