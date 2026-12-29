@@ -927,6 +927,19 @@ ${
   sapBeforeLoad(_event, _result) {}
 
   /**
+   * Hook called in handleNavigation() before falling back to the typed value,
+   * when no selected result was picked. An override that returns true records
+   * the engagement itself. Default lets the base record and load the value.
+   *
+   * @param {Event} _event
+   * @param {string} _searchString
+   * @returns {boolean} Whether the override handled the submission.
+   */
+  sapHandleFallback(_event, _searchString) {
+    return false;
+  }
+
+  /**
    * Whether picking and deleting autofilled values record and clear adaptive
    * history autofill entries.
    *
@@ -2018,6 +2031,10 @@ ${
     }
     openParams.allowInheritPrincipal = false;
     url = this._maybeCanonizeURL(event, url) || url.trim();
+
+    if (this.sapHandleFallback(event, url)) {
+      return;
+    }
 
     let selectedResult = result || this.view.selectedResult;
     this.#recordEngagementAndTrackBounce(event, {
