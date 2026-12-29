@@ -96,8 +96,8 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
- webrtc.gni                                    | 30 +++++++----
- 29 files changed, 290 insertions(+), 88 deletions(-)
+ webrtc.gni                                    | 28 ++++++----
+ 29 files changed, 289 insertions(+), 87 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
@@ -1293,15 +1293,6 @@ index 03f665b607..1977e59258 100644
  
    # Setting this to false will require the API user to pass in their own
    # SSLCertificateVerifier to verify the certificates presented from a
-@@ -106,7 +116,7 @@ declare_args() {
- 
-   # Used to specify an external OpenSSL include path when not compiling the
-   # library that comes with WebRTC (i.e. rtc_build_ssl == 0).
--  rtc_ssl_root = ""
-+  rtc_ssl_root = "unused"
- 
-   # Selects whether debug dumps for the audio processing module
-   # should be generated.
 @@ -116,10 +126,10 @@ declare_args() {
    rtc_exclude_audio_processing_module = false
  
