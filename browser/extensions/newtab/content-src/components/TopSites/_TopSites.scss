@@ -43,6 +43,14 @@ $hover-transition-duration: 150ms;
           transition: opacity 100ms ease-out 50ms;
         }
       }
+
+      .context-menu-button {
+        @media (prefers-reduced-motion: no-preference) {
+          transition:
+            opacity 100ms ease-out 50ms,
+            background-color var(--toolbarbutton-motion-duration-hover, 100ms) var(--toolbarbutton-motion-easing, var(--motion-easing-standard));
+        }
+      }
     }
   }
 
@@ -228,8 +236,12 @@ $hover-transition-duration: 150ms;
   // The "..." menu trigger stays a plain button while Bug 2062844 is pending,
   // so it carries its own icon and hover/focus styling rather than inheriting
   // moz-button's. See the comment on the button in TopSite.jsx.
+  // @backward-compat { version 164 }
+  // The --toolbarbutton-motion-* tokens are only defined from Firefox 164.
   .context-menu-button {
-    background-image: url("chrome://global/skin/icons/more.svg");
+    display: grid;
+    place-content: center;
+    padding: 0;
     border: var(--border-width) solid var(--button-border-color-ghost);
     border-radius: var(--border-radius-circle);
     color: var(--button-text-color-ghost);
@@ -242,6 +254,22 @@ $hover-transition-duration: 150ms;
     inset-block-start: var(--space-xxsmall);
     position: absolute;
     opacity: 0;
+    transition: background-color var(--toolbarbutton-motion-duration-hover, 100ms) var(--toolbarbutton-motion-easing, var(--motion-easing-standard));
+
+    &::before {
+      content: "";
+      width: var(--icon-size);
+      height: var(--icon-size);
+      background: url("chrome://global/skin/icons/more.svg") center / contain no-repeat;
+      transition: scale var(--toolbarbutton-motion-duration-release, 100ms) var(--toolbarbutton-motion-easing, var(--motion-easing-standard));
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      &:hover:active::before {
+        scale: var(--toolbarbutton-motion-scale, 0.95);
+        transition-duration: var(--toolbarbutton-motion-duration-press, 60ms);
+      }
+    }
 
     &:hover {
       background-color: var(--button-background-color-ghost-hover);
