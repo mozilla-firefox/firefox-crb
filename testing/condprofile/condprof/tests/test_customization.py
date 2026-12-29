@@ -15,7 +15,12 @@ from condprof.customization import apply_overrides, get_customization
 
 def test_get_customizations_lists_bundled_files():
     names = sorted(Path(path).name for path in customization.get_customizations())
-    assert names == ["default.json", "webext.json", "youtube.json"]
+    assert names == [
+        "default.json",
+        "qm_init.json",
+        "webext.json",
+        "youtube.json",
+    ]
 
 
 def test_find_customization_by_name():
