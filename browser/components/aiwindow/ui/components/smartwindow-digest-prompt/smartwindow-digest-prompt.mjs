@@ -5,8 +5,6 @@
 import { html, classMap } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://global/content/elements/moz-button.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/smartwindow-panel-list.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/smartwindow-digest-modal.mjs";
@@ -16,8 +14,6 @@ import "chrome://browser/content/aiwindow/components/smartwindow-digest-delete-m
 const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
-// Storybook's XPCOMUtils stub returns an empty object, so every lazy value is
-// undefined there.
 const lazy = XPCOMUtils.declareLazy({
   DIGEST_HIGHLIGHT_CLEARED:
     "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
@@ -37,8 +33,10 @@ const MENU_ITEM = Object.freeze({
 
 /**
  * A digest conversation starter prompt, rendered inside smartwindow-prompts.
- * Clicking it fires "prompt-selected" and ends its highlight in every window.
- * It is otherwise highlighted until highlightExpiresAt.
+ * It is a link to the digest's latest report. Clicking it opens the report
+ * and ends its highlight in every window. It is otherwise highlighted until
+ * highlightExpiresAt. An on-demand digest, a new digest, or a scheduled one
+ * with an edit waiting starts a new report first.
  *
  * Its delete button asks for confirmation in a modal for an enabled digest.
  * For a suggested digest, it sets the status to "disabled" and fires "prompt-dismissed".
@@ -50,9 +48,10 @@ const MENU_ITEM = Object.freeze({
  * - For a suggested digest, Dismiss sets the status to "disabled", like the
  *   delete button.
  *
- * @property {{id: string, title: string, status: string}} prompt - The
- *   digest's ID, title (the prompt's label) and status from DIGEST_STATUS. The
- *   status picks the delete button's accessible name.
+ * @property {{id: string, title: string, status: string, url: string}} prompt -
+ *   The digest's ID, title (the prompt's label), status from DIGEST_STATUS and
+ *   the URL of its latest report. The status picks the delete button's
+ *   accessible name.
  * @property {number} highlightExpiresAt - Epoch milliseconds when the
  *   highlight ends, or 0 for no highlight.
  */
@@ -143,12 +142,15 @@ export class SmartWindowDigestPrompt extends MozLitElement {
     );
   }
 
-  #onSelected() {
-    this.#clearHighlightTimer();
-    this.highlighted = false;
-    const { id, title } = this.prompt;
-    lazy.DigestActivity?.clearHighlight(id);
-    this.#dispatch("prompt-selected", { text: title, type: "digest", id });
+  #onClick(event) {
+    lazy.DigestActivity?.clearHighlight(this.prompt.id);
+    lazy.DigestActivity?.runDigestGeneration(event, this.prompt.id);
+  }
+
+  #onAuxClick(event) {
+    if (event.button == 1) {
+      this.#onClick(event);
+    }
   }
 
   async #onDismissClick(e) {
@@ -187,7 +189,7 @@ export class SmartWindowDigestPrompt extends MozLitElement {
     const menu = this.querySelector("smartwindow-panel-list");
     if (event.inputSource == MouseEvent.MOZ_SOURCE_KEYBOARD) {
       // Pass a keyboard source so focus moves into the menu.
-      const anchor = this.querySelector(".sw-prompt-button");
+      const anchor = this.querySelector(".sw-prompt-link");
       menu.anchor = anchor;
       menu.show({
         inputSource: MouseEvent.MOZ_SOURCE_KEYBOARD,
@@ -274,20 +276,21 @@ export class SmartWindowDigestPrompt extends MozLitElement {
     if (!this.prompt) {
       return html``;
     }
-    const { title } = this.prompt;
+    const { title, url } = this.prompt;
     const enabled = this.#isEnabled(this.prompt);
     return html`
       <span class="sw-prompt">
-        <moz-button
+        <a
           class=${classMap({
-            "sw-prompt-button": true,
+            "sw-prompt-link": true,
             "sw-digest-highlighted": this.highlighted,
           })}
-          @click=${this.#onSelected}
+          href=${url}
+          @click=${this.#onClick}
+          @auxclick=${this.#onAuxClick}
           @contextmenu=${this.#onContextMenu}
           @mouseenter=${this.#hasInteracted}
           @focusin=${this.#hasInteracted}
-          aria-label=${title}
         >
           <img
             class="sw-digest-prompt-icon"
@@ -295,7 +298,7 @@ export class SmartWindowDigestPrompt extends MozLitElement {
             role="presentation"
           />
           <span class="sw-digest-prompt-title">${title}</span>
-        </moz-button>
+        </a>
         <button
           class="sw-prompt-dismiss"
           @click=${this.#onDismissClick}
