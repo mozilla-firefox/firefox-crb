@@ -4,18 +4,18 @@
 
 # Do not add any imports to non-//build directories here.
 # Some projects (e.g. V8) do not have non-build directories DEPS'ed in.
-import("//chromium/build/config/android/channel.gni")
-import("//chromium/build/config/android/config.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/compute_inputs_for_analyze.gni")
-import("//chromium/build/config/coverage/coverage.gni")
-import("//chromium/build/config/python.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
-import("//chromium/build/toolchain/kythe.gni")
-import("//chromium/build/util/generate_wrapper.gni")
+import("//build/config/android/channel.gni")
+import("//build/config/android/config.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/compute_inputs_for_analyze.gni")
+import("//build/config/coverage/coverage.gni")
+import("//build/config/python.gni")
+import("//build/config/sanitizers/sanitizers.gni")
+import("//build/toolchain/kythe.gni")
+import("//build/util/generate_wrapper.gni")
 import("//build_overrides/build.gni")
 if (current_toolchain == default_toolchain) {
-  import("//chromium/build/toolchain/concurrent_links.gni")
+  import("//build/toolchain/concurrent_links.gni")
 }
 assert(is_android)
 
@@ -160,7 +160,7 @@ template("write_build_config") {
       deps += [ invoker.android_manifest_dep ]
     }
 
-    script = "//chromium/build/android/gyp/write_build_config.py"
+    script = "//build/android/gyp/write_build_config.py"
     depfile = "$target_gen_dir/$target_name.d"
     inputs = []
     outputs = [ invoker.build_config ]
@@ -679,11 +679,11 @@ template("generate_android_wrapper") {
   generate_wrapper(target_name) {
     forward_variables_from(invoker, "*", TESTONLY_AND_VISIBILITY)
     forward_variables_from(invoker, TESTONLY_AND_VISIBILITY)
-    generator_script = "//chromium/build/android/gyp/generate_android_wrapper.py"
+    generator_script = "//build/android/gyp/generate_android_wrapper.py"
     sources = [
-      "//chromium/build/android/gyp/util/build_utils.py",
-      "//chromium/build/gn_helpers.py",
-      "//chromium/build/util/generate_wrapper.py",
+      "//build/android/gyp/util/build_utils.py",
+      "//build/gn_helpers.py",
+      "//build/util/generate_wrapper.py",
     ]
   }
 }
@@ -695,7 +695,7 @@ template("generate_r_java") {
     inputs = [ invoker.build_config ]
     outputs = [ invoker.srcjar_path ]
     _rebased_build_config = rebase_path(invoker.build_config, root_build_dir)
-    script = "//chromium/build/android/gyp/create_r_java.py"
+    script = "//build/android/gyp/create_r_java.py"
     args = [
       "--depfile",
       rebase_path(depfile, root_build_dir),
@@ -782,7 +782,7 @@ template("test_runner_script") {
     if (defined(invoker.android_test_runner_script)) {
       _runner_script = invoker.android_test_runner_script
     } else {
-      _runner_script = "//chromium/build/android/test_runner.py"
+      _runner_script = "//build/android/test_runner.py"
     }
 
     deps = []
@@ -790,11 +790,11 @@ template("test_runner_script") {
       deps = invoker.deps
     }
     data_deps = [
-      "//chromium/build/android:test_runner_core_py",
+      "//build/android:test_runner_core_py",
       "//testing:test_scripts_shared",
     ]
     if (_test_type != "junit") {
-      data_deps += [ "//chromium/build/android:test_runner_device_support" ]
+      data_deps += [ "//build/android:test_runner_device_support" ]
     }
     if (defined(invoker.data_deps)) {
       data_deps += invoker.data_deps
@@ -1072,9 +1072,9 @@ if (enable_java_templates) {
 
       # https://crbug.com/1098752 Fix for bot OOM (https://crbug.com/1098333).
       if (defined(java_cmd_pool_size)) {
-        pool = "//chromium/build/config/android:java_cmd_pool($default_toolchain)"
+        pool = "//build/config/android:java_cmd_pool($default_toolchain)"
       } else {
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
       }
 
       # Lint requires generated sources and generated resources from the build.
@@ -1124,7 +1124,7 @@ if (enable_java_templates) {
       }
       _backported_methods = "//third_party/r8/backported_methods.txt"
 
-      script = "//chromium/build/android/gyp/lint.py"
+      script = "//build/android/gyp/lint.py"
       depfile = "$target_gen_dir/$target_name.d"
       inputs = java_paths_for_inputs + [
                  _lint_jar_path,
@@ -1211,7 +1211,7 @@ if (enable_java_templates) {
         _stamp_path = "$target_out_dir/$target_name/build.lint.stamp"
         deps += [ invoker.build_config_dep ]
         if (!_use_custom_cache_dir) {
-          deps += [ "//chromium/build/android:prepare_android_lint_cache" ]
+          deps += [ "//build/android:prepare_android_lint_cache" ]
           inputs += [ _create_cache_stamp_path ]
         }
         inputs += [ invoker.build_config ]
@@ -1247,7 +1247,7 @@ if (enable_java_templates) {
     action_with_pydeps(target_name) {
       forward_variables_from(invoker,
                              TESTONLY_AND_VISIBILITY + [ "public_deps" ])
-      script = "//chromium/build/android/gyp/tracereferences.py"
+      script = "//build/android/gyp/tracereferences.py"
       inputs = java_paths_for_inputs + [
                  _r8_path,
                  invoker.tracerefs_json,
@@ -1273,7 +1273,7 @@ if (enable_java_templates) {
 
   template("proguard") {
     forward_variables_from(invoker, TESTONLY_AND_VISIBILITY)
-    _script = "//chromium/build/android/gyp/proguard.py"
+    _script = "//build/android/gyp/proguard.py"
     _deps = invoker.deps
 
     _inputs = java_paths_for_inputs + [
@@ -1505,9 +1505,9 @@ if (enable_java_templates) {
 
       # http://crbug.com/725224. Fix for bots running out of memory.
       if (defined(java_cmd_pool_size)) {
-        pool = "//chromium/build/config/android:java_cmd_pool($default_toolchain)"
+        pool = "//build/config/android:java_cmd_pool($default_toolchain)"
       } else {
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
       }
     }
 
@@ -1541,7 +1541,7 @@ if (enable_java_templates) {
         _max_heap_size = "1G"
       }
 
-      script = "//chromium/build/android/gyp/create_java_binary_script.py"
+      script = "//build/android/gyp/create_java_binary_script.py"
       inputs = [ _build_config ]
       _java_script = "$root_build_dir/bin/$_script_name"
       outputs = [ _java_script ]
@@ -1684,7 +1684,7 @@ if (enable_java_templates) {
                                      "data",
                                      "data_deps",
                                    ])
-        script = "//chromium/build/android/gyp/dex.py"
+        script = "//build/android/gyp/dex.py"
         deps = _deps
         depfile = "$target_gen_dir/$target_name.d"
         outputs = [ invoker.output ]
@@ -1704,9 +1704,9 @@ if (enable_java_templates) {
         if (!_is_library) {
           # http://crbug.com/725224. Fix for bots running out of memory.
           if (defined(java_cmd_pool_size)) {
-            pool = "//chromium/build/config/android:java_cmd_pool($default_toolchain)"
+            pool = "//build/config/android:java_cmd_pool($default_toolchain)"
           } else {
-            pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+            pool = "//build/toolchain:link_pool($default_toolchain)"
           }
         }
 
@@ -1827,7 +1827,7 @@ if (enable_java_templates) {
       _sources_json_file = "$target_out_dir/${target_name}__jacoco_sources.json"
       _jacococli_jar = "//third_party/jacoco/cipd/lib/jacococli.jar"
 
-      script = "//chromium/build/android/gyp/jacoco_instr.py"
+      script = "//build/android/gyp/jacoco_instr.py"
       inputs = invoker.source_files + java_paths_for_inputs + [
                  _jacococli_jar,
                  invoker.input_jar_path,
@@ -1861,7 +1861,7 @@ if (enable_java_templates) {
 
   template("filter_jar") {
     action_with_pydeps(target_name) {
-      script = "//chromium/build/android/gyp/filter_zip.py"
+      script = "//build/android/gyp/filter_zip.py"
       forward_variables_from(invoker,
                              TESTONLY_AND_VISIBILITY + [
                                    "deps",
@@ -1947,7 +1947,7 @@ if (enable_java_templates) {
                                    "data_deps",
                                    "deps",
                                  ])
-      script = "//chromium/build/android/gyp/check_for_missing_direct_deps.py"
+      script = "//build/android/gyp/check_for_missing_direct_deps.py"
       inputs = java_paths_for_inputs + [
                  invoker.build_config,
                  invoker.input_jar,
@@ -1992,7 +1992,7 @@ if (enable_java_templates) {
           invoker.min_sdk_version >= min_supported_sdk_version,
           get_label_info(":$target_name", "label_no_toolchain") + " has an unsupported min_sdk_version of ${invoker.min_sdk_version} (min is $min_supported_sdk_version)")
       forward_variables_from(invoker, TESTONLY_AND_VISIBILITY + [ "deps" ])
-      script = "//chromium/build/android/gyp/merge_manifest.py"
+      script = "//build/android/gyp/merge_manifest.py"
       depfile = "$target_gen_dir/$target_name.d"
 
       inputs = java_paths_for_inputs + [
@@ -2072,7 +2072,7 @@ if (enable_java_templates) {
                                    "public_deps",
                                    "sources",
                                  ])
-      script = "//chromium/build/android/gyp/prepare_resources.py"
+      script = "//build/android/gyp/prepare_resources.py"
 
       depfile = "$target_gen_dir/${invoker.target_name}.d"
       outputs = [
@@ -2223,7 +2223,7 @@ if (enable_java_templates) {
     }
     _final_srcjar_path = "${target_gen_dir}/${target_name}.srcjar"
 
-    _script = "//chromium/build/android/gyp/compile_resources.py"
+    _script = "//build/android/gyp/compile_resources.py"
 
     _target_sdk_version = invoker.target_sdk_version
     if (defined(invoker.override_target_sdk)) {
@@ -2607,7 +2607,7 @@ if (enable_java_templates) {
     forward_variables_from(invoker, TESTONLY_AND_VISIBILITY)
     action_with_pydeps(target_name) {
       forward_variables_from(invoker, [ "deps" ])
-      script = "//chromium/build/android/gyp/optimize_resources.py"
+      script = "//build/android/gyp/optimize_resources.py"
       inputs = [
         android_sdk_tools_bundle_aapt2,
         invoker.r_text_path,
@@ -2669,7 +2669,7 @@ if (enable_java_templates) {
   template("unused_resources") {
     action_with_pydeps(target_name) {
       forward_variables_from(invoker, TESTONLY_AND_VISIBILITY + [ "deps" ])
-      script = "//chromium/build/android/gyp/unused_resources.py"
+      script = "//build/android/gyp/unused_resources.py"
       depfile = "$target_gen_dir/${target_name}.d"
       _unused_resources_script = "$root_build_dir/bin/helper/unused_resources"
       inputs = [ _unused_resources_script ] + java_paths_for_inputs
@@ -2677,7 +2677,7 @@ if (enable_java_templates) {
       if (!defined(deps)) {
         deps = []
       }
-      deps += [ "//chromium/build/android/unused_resources:unused_resources" ]
+      deps += [ "//build/android/unused_resources:unused_resources" ]
       _rebased_build_config = rebase_path(invoker.build_config, root_build_dir)
       args = [
         "--script",
@@ -2736,7 +2736,7 @@ if (enable_java_templates) {
   template("create_size_info_files") {
     action_with_pydeps(target_name) {
       forward_variables_from(invoker, TESTONLY_AND_VISIBILITY + [ "deps" ])
-      script = "//chromium/build/android/gyp/create_size_info_files.py"
+      script = "//build/android/gyp/create_size_info_files.py"
       _jar_info_path = "$root_build_dir/size-info/${invoker.name}.jar.info"
       _pak_info_path = "$root_build_dir/size-info/${invoker.name}.pak.info"
       _res_info_path = "$root_build_dir/size-info/${invoker.name}.res.info"
@@ -2830,7 +2830,7 @@ if (enable_java_templates) {
           invoker.secondary_native_lib_placeholders
     }
 
-    _script = "//chromium/build/android/gyp/apkbuilder.py"
+    _script = "//build/android/gyp/apkbuilder.py"
 
     _inputs = [ invoker.packaged_resources_path ]
 
@@ -3103,16 +3103,16 @@ if (enable_java_templates) {
 
     action_with_pydeps(target_name) {
       if (invoker.use_turbine) {
-        script = "//chromium/build/android/gyp/turbine.py"
+        script = "//build/android/gyp/turbine.py"
         inputs = [
           "//third_party/jdk/current/bin/java",
           android_sdk_jar,
         ]
       } else if (invoker.enable_errorprone) {
-        script = "//chromium/build/android/gyp/errorprone.py"
+        script = "//build/android/gyp/errorprone.py"
         inputs = javac_paths_for_inputs
       } else {
-        script = "//chromium/build/android/gyp/compile_java.py"
+        script = "//build/android/gyp/compile_java.py"
         inputs = javac_paths_for_inputs
       }
 
@@ -3329,7 +3329,7 @@ if (enable_java_templates) {
     }
 
     action_with_pydeps(target_name) {
-      script = "//chromium/build/android/gyp/compile_kt.py"
+      script = "//build/android/gyp/compile_kt.py"
       depfile = "$target_gen_dir/$target_name.d"
       deps = _srcjar_deps
       if (defined(invoker.deps)) {
@@ -3399,7 +3399,7 @@ if (enable_java_templates) {
                                    "data_deps",
                                    "public_deps",
                                  ])
-      script = "//chromium/build/android/gyp/ijar.py"
+      script = "//build/android/gyp/ijar.py"
       deps = [ _ijar_target ]
       if (defined(invoker.deps)) {
         deps += invoker.deps
@@ -3591,8 +3591,8 @@ if (enable_java_templates) {
       }
     }
 
-    if (_chromium_code && _has_sources && _target_dir != "//chromium/build/android") {
-      _default_deps = [ "//chromium/build/android:build_java" ]
+    if (_chromium_code && _has_sources && _target_dir != "//build/android") {
+      _default_deps = [ "//build/android:build_java" ]
     } else {
       _default_deps = []
     }
@@ -4149,7 +4149,7 @@ if (enable_java_templates) {
                        get_label_info(invoker.bytecode_rewriter_target, "name")
       _rebased_build_config = rebase_path(_build_config, root_build_dir)
       action_with_pydeps(_rewritten_jar_target_name) {
-        script = "//chromium/build/android/gyp/bytecode_rewriter.py"
+        script = "//build/android/gyp/bytecode_rewriter.py"
         inputs = java_paths_for_inputs + [
                    _rewriter_path,
                    _build_config,
@@ -4536,7 +4536,7 @@ template("create_android_app_bundle_module") {
 
   forward_variables_from(invoker, TESTONLY_AND_VISIBILITY)
   _deps = invoker.deps
-  _script = "//chromium/build/android/gyp/apkbuilder.py"
+  _script = "//build/android/gyp/apkbuilder.py"
 
   # NOTE: Compared to the inputs of the "package_apk" template action,
   #       this list is much smaller, since finalize_apk is never called
@@ -4664,7 +4664,7 @@ template("rename_jar_classes") {
                              "deps",
                              "public_deps",
                            ])
-    script = "//chromium/build/android/gyp/rename_java_classes.py"
+    script = "//build/android/gyp/rename_java_classes.py"
     inputs = [
       _r8_path,
       invoker.input,

@@ -2,11 +2,11 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/fuchsia/config.gni")
-import("//chromium/build/config/fuchsia/fuchsia_package_metadata.gni")
-import("//chromium/build/config/gclient_args.gni")
-import("//chromium/build/config/sysroot.gni")
-import("//chromium/build/util/generate_wrapper.gni")
+import("//build/config/fuchsia/config.gni")
+import("//build/config/fuchsia/fuchsia_package_metadata.gni")
+import("//build/config/gclient_args.gni")
+import("//build/config/sysroot.gni")
+import("//build/util/generate_wrapper.gni")
 
 assert(is_fuchsia)
 
@@ -90,7 +90,7 @@ template("fuchsia_run_script_with_packages") {
     if (!defined(data_deps)) {
       data_deps = []
     }
-    data_deps += [ "//chromium/build/config/fuchsia:deployment_resources" ]
+    data_deps += [ "//build/config/fuchsia:deployment_resources" ]
 
     _combined_package_list = [ invoker.package ]
 
@@ -169,7 +169,7 @@ template("fuchsia_package_installer") {
                            "*",
                            TESTONLY_AND_VISIBILITY + [ "executable_args" ])
     forward_variables_from(invoker, TESTONLY_AND_VISIBILITY)
-    executable = rebase_path("//chromium/build/fuchsia/test/deploy_to_fuchsia.py")
+    executable = rebase_path("//build/fuchsia/test/deploy_to_fuchsia.py")
     executable_args = [
       "--out-dir",
       "@WrappedPath(.)",
@@ -196,7 +196,7 @@ template("fuchsia_test_runner") {
                                  "package_deps",
                                ])
 
-    _test_runner_py = "//chromium/build/fuchsia/test/run_test.py"
+    _test_runner_py = "//build/fuchsia/test/run_test.py"
 
     executable = rebase_path(_test_runner_py)
 

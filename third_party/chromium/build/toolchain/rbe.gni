@@ -4,8 +4,8 @@
 
 # Defines the configuration of Remote Build Execution (RBE).
 
-import("//chromium/build/toolchain/remoteexec_defaults.gni")
-import("//chromium/build/toolchain/siso.gni")
+import("//build/toolchain/remoteexec_defaults.gni")
+import("//build/toolchain/siso.gni")
 
 declare_args() {
   # Deprecated: Please use reclient_bin_dir instead.
@@ -135,7 +135,7 @@ if (use_reclient_cfgs && current_toolchain == default_toolchain) {
   # it doesn't.
   if (!path_exists(reclient_cc_cfg_file)) {
     # Use exec_script() to show a good error message.
-    exec_script(rebase_path("//chromium/build/toolchain/check_rewrapper_cfg.py"),
+    exec_script(rebase_path("//build/toolchain/check_rewrapper_cfg.py"),
                 [ reclient_cc_cfg_file ],
                 "",
                 [ rebase_path(reclient_cc_cfg_file, ".", root_build_dir) ])

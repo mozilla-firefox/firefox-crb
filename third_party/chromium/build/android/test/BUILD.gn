@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/android/android_nocompile.gni")
+import("//build/config/android/android_nocompile.gni")
 import("missing_symbol_test.gni")
 import("nocompile_gn/nocompile_sources.gni")
 
@@ -21,7 +21,7 @@ group("android_nocompile_tests") {
 
 android_nocompile_test_suite("android_lint_tests") {
   # Depend on lint script so that the action is re-run whenever the script is  modified.
-  pydeps = [ "//chromium/build/android/gyp/lint.pydeps" ]
+  pydeps = [ "//build/android/gyp/lint.pydeps" ]
 
   tests = [
     {
@@ -54,12 +54,12 @@ android_nocompile_test_suite("android_lookup_dep_tests") {
           rebase_path(import_child_missing_symbol_test_nocompile_sources,
                       "",
                       "nocompile_gn")
-      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:import_child_missing_symbol_test_java\n *\"//chromium/build/android/test/nocompile_gn:sub_b_java\""
+      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:import_child_missing_symbol_test_java\n *\"//build/android/test/nocompile_gn:sub_b_java\""
     },
     {
       target = "nocompile_gn:import_parent_missing_symbol_test_java"
       nocompile_sources = []
-      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:import_parent_missing_symbol_test_java\n *\"//chromium/build/android/test/nocompile_gn:b_java\""
+      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:import_parent_missing_symbol_test_java\n *\"//build/android/test/nocompile_gn:b_java\""
     },
     {
       target = "nocompile_gn:import_turbine_missing_symbol_test_java"
@@ -67,17 +67,17 @@ android_nocompile_test_suite("android_lookup_dep_tests") {
           rebase_path(import_turbine_missing_symbol_test_nocompile_sources,
                       "",
                       "nocompile_gn")
-      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:import_turbine_missing_symbol_test_java\n *\"//chromium/build/android/test/nocompile_gn:b_java\""
+      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:import_turbine_missing_symbol_test_java\n *\"//build/android/test/nocompile_gn:b_java\""
     },
     {
       target = "nocompile_gn:prebuilt_missing_symbol_test_java"
       nocompile_sources = []
-      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:prebuilt_missing_symbol_test_java\n *\"//chromium/build/android/test/nocompile_gn:c_prebuilt_java\""
+      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:prebuilt_missing_symbol_test_java\n *\"//build/android/test/nocompile_gn:c_prebuilt_java\""
     },
     {
       target = "nocompile_gn:cpp_template_missing_symbol_test_java"
       nocompile_sources = []
-      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:cpp_template_missing_symbol_test_java\n *\"//chromium/build/android/test/nocompile_gn:d_java\""
+      expected_compile_output_regex = "Hint: Try adding the following to //build/android/test/nocompile_gn:cpp_template_missing_symbol_test_java\n *\"//build/android/test/nocompile_gn:d_java\""
     },
   ]
 }

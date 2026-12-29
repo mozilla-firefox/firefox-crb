@@ -2,14 +2,14 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/python.gni")
-import("//chromium/build/util/process_version.gni")
+import("//build/config/python.gni")
+import("//build/util/process_version.gni")
 
 python_library("lacros_resource_sizes_py") {
   pydeps_file = "lacros_resource_sizes.pydeps"
   data = [ "//buildtools/third_party/eu-strip/bin/eu-strip" ]
   data_deps = [
-    "//chromium/build/util:test_results",
+    "//build/util:test_results",
     "//third_party/catapult/tracing:convert_chart_json",
   ]
 }

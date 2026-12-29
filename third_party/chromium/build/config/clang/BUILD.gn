@@ -2,20 +2,20 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/pch.gni")
-import("//chromium/build/config/rust.gni")
+import("//build/config/pch.gni")
+import("//build/config/rust.gni")
 import("clang.gni")
 
 if (is_ios) {
   # For `target_environment` and `target_platform`.
-  import("//chromium/build/config/apple/mobile_config.gni")
+  import("//build/config/apple/mobile_config.gni")
 }
 
 _use_cros_sysroot_libs =
     is_chromeos_device && current_toolchain == default_toolchain
 
 if (_use_cros_sysroot_libs) {
-  import("//chromium/build/toolchain/cros_toolchain.gni")  # For `cros_target_cc`
+  import("//build/toolchain/cros_toolchain.gni")  # For `cros_target_cc`
 }
 
 # Helper function for adding cflags to use a clang plugin.

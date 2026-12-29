@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rs_bindings_from_cc.gni")
-import("//chromium/build/rust/rust_executable.gni")
+import("//build/rust/rs_bindings_from_cc.gni")
+import("//build/rust/rust_executable.gni")
 
 rust_executable("test_rs_bindings_from_cc") {
   crate_root = "main.rs"

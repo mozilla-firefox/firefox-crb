@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/rust.gni")
+import("//build/config/rust.gni")
 
 if (toolchain_has_rust) {
   config("edition_2024") {
@@ -89,7 +89,7 @@ config("forbid_unsafe") {
 }
 
 config("panic_immediate_abort") {
-  visibility = [ "//chromium/build/rust/std/rules:*" ]
+  visibility = [ "//build/rust/std/rules:*" ]
   if (is_official_build) {
     rustflags = [
       "--cfg",

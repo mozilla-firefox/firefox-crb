@@ -2,16 +2,16 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/buildflag_header.gni")
-import("//chromium/build/config/cast.gni")
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/chromeos/args.gni")
-import("//chromium/build/config/features.gni")
-import("//chromium/build/util/process_version.gni")
+import("//build/buildflag_header.gni")
+import("//build/config/cast.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/chromeos/args.gni")
+import("//build/config/features.gni")
+import("//build/util/process_version.gni")
 import("//build_overrides/build.gni")
 
 if (is_ios) {
-  import("//chromium/build/config/ios/ios_sdk.gni")
+  import("//build/config/ios/ios_sdk.gni")
 }
 
 source_set("buildflag_header_h") {
@@ -125,7 +125,7 @@ if (build_with_chromium) {
   group("gold_common_pytype") {
     testonly = true
 
-    data = [ "//chromium/build/skia_gold_common/" ]
+    data = [ "//build/skia_gold_common/" ]
 
     data_deps = [ "//testing:pytype_dependencies" ]
   }

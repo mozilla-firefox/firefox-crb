@@ -15,11 +15,11 @@
 # allocator functions to PartitionAlloc when `use_partition_alloc_as_malloc` is
 # true, so that Rust and C++ use the same allocator backend.
 
-import("//chromium/build/buildflag_header.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/coverage/coverage.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
+import("//build/buildflag_header.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/coverage/coverage.gni")
+import("//build/config/rust.gni")
+import("//build/config/sanitizers/sanitizers.gni")
 
 rust_allocator_uses_partition_alloc = false
 if (build_with_chromium) {

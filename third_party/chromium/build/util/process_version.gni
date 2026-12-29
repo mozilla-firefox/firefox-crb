@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/util/lastchange.gni")
+import("//build/util/lastchange.gni")
 
 # Runs the version processing script over the given template file to produce
 # an output file. This is used for generating various forms of files that
@@ -67,9 +67,9 @@ template("process_version") {
   }
 
   action(action_name) {
-    script = "//chromium/build/util/version.py"
+    script = "//build/util/version.py"
 
-    sources = [ "//chromium/build/util/android_chrome_version.py" ]
+    sources = [ "//build/util/android_chrome_version.py" ]
 
     inputs = [ lastchange_file ]
     if (defined(invoker.inputs)) {
