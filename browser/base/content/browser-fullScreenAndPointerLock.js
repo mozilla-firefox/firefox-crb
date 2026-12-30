@@ -961,8 +961,19 @@ var FullScreen = {
     listener._suppressEnter = false;
   },
 
+  // A launcher expanded on hover floats over tabpanels without resizing it, so
+  // the part it covers has to be left out here (bug 2088874).
   getMouseTargetRect() {
-    return this._mouseTargetRect;
+    let rect = this._mouseTargetRect;
+    let launcher = window.windowUtils.getBoundsWithoutFlushing(
+      SidebarController.sidebarContainer
+    );
+    if (!launcher.width) {
+      return rect;
+    }
+    return SidebarController.positionStart == RTL_UI
+      ? { ...rect, right: Math.min(rect.right, launcher.left) }
+      : { ...rect, left: Math.max(rect.left, launcher.right) };
   },
 
   // The region that hides the nav toolbox when the pointer enters it: the given
