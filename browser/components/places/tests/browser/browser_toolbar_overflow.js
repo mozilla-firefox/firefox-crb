@@ -94,6 +94,44 @@ add_task(async function test_overflow() {
   );
 });
 
+add_task(async function test_overflow_changes_while_chevron_popup_opens() {
+  let popup = document.getElementById("PlacesChevronPopup");
+  let view = document.getElementById("PlacesToolbar")._placesView;
+  let children = getPlacesChildren();
+  let visibleCount = children.filter(
+    node => getComputedStyle(node).visibility == "visible"
+  ).length;
+  Assert.less(visibleCount, children.length, "Some nodes should overflow");
+
+  info("Open the popup before the overflow is known, then update it midway");
+  view._applyChildVisibility(children.length);
+  popup.addEventListener(
+    "popuppositioned",
+    () => {
+      Assert.equal(popup.state, "showing", "The popup should still be opening");
+      view._applyChildVisibility(visibleCount);
+    },
+    { once: true }
+  );
+  let shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  gChevron.open = true;
+  await shown;
+
+  let items = [...popup.children].filter(node => node._placesNode);
+  Assert.ok(
+    BrowserTestUtils.isHidden(items[visibleCount - 1]),
+    "The last bookmark that fits the toolbar should not be in the popup"
+  );
+  Assert.ok(
+    BrowserTestUtils.isVisible(items[visibleCount]),
+    "The first overflowed bookmark should be in the popup"
+  );
+
+  let hidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+  popup.hidePopup();
+  await hidden;
+});
+
 add_task(async function test_separator_first() {
   await toggleToolbar(false);
   // Check that if a separator is the first node, we still calculate overflow

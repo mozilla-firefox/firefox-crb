@@ -1466,7 +1466,8 @@ class PlacesToolbar extends PlacesViewBase {
       }
     }
 
-    if (!this._chevron.collapsed && this._chevron.open) {
+    // The chevron isn't `open` until its popup has finished opening.
+    if (!this._chevron.collapsed && this._chevronPopup.state != "closed") {
       this._updateChevronPopupNodesVisibility();
     }
 
