@@ -10,6 +10,15 @@ const LABS_PREF = "browser.widgets.generated.enabled";
 const PROVIDER_PREF = "extensions.widgets.generated.enabled";
 const NEWTAB_PREF =
   "browser.newtabpage.activity-stream.widgets.generated.enabled";
+const BADGE_PREF = "sidebar.notification.badge.widgets";
+
+function updateSidebarBadge() {
+  if (Services.prefs.getBoolPref(LABS_PREF, false)) {
+    Services.prefs.setBoolPref(BADGE_PREF, true);
+  } else {
+    Services.prefs.clearUserPref(BADGE_PREF);
+  }
+}
 
 function flipPrefs() {
   if (!Services.prefs.getBoolPref(LABS_PREF, false)) {
@@ -30,12 +39,15 @@ function flipPrefs() {
 export class GeneratedWidgetsFeature extends AIFeature {
   /**
    * Called at idle startup. Turns on the provider and New Tab prefs while
-   * LABS_PREF is true, now and whenever it changes. Passing the same function
-   * each time registers it once.
+   * LABS_PREF is true, now and whenever it changes. Each later change to
+   * LABS_PREF also sets the Custom Widgets sidebar badge when it turns on and
+   * clears the badge when it turns off. Startup leaves the badge alone.
+   * Passing the same function each time registers it once.
    */
   static init() {
     flipPrefs();
     Services.prefs.addObserver(LABS_PREF, flipPrefs);
+    Services.prefs.addObserver(LABS_PREF, updateSidebarBadge);
   }
 
   /**
