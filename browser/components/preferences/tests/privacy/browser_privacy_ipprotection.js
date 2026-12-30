@@ -52,6 +52,8 @@ const IPP_PANEL_HAS_OPENED_PREF = "browser.ipProtection.everOpenedPanel";
 const IPP_CACHE_DISABLED_PREF = "browser.ipProtection.cacheDisabled";
 const maxBytes = BANDWIDTH.MAX_IN_GB * BANDWIDTH.BYTES_IN_GB;
 const UPGRADE_NOT_AVAILABLE_PREF = "browser.ipProtection.upgradeNotAvailable";
+const PROMO_FEATURE_PREF = "browser.ipProtection.features.promo";
+const USER_ENABLE_COUNT_PREF = "browser.ipProtection.userEnableCount";
 
 add_setup(async function ippSetup() {
   await SpecialPowers.pushPrefEnv({
@@ -76,6 +78,8 @@ async function setupVpnPrefs({
   entitlementCache = "",
   usageCache = "",
   upgradeNotAvailable = false,
+  promo = false,
+  userEnableCount = 0,
 }) {
   let prefs = [
     [FEATURE_PREF, feature],
@@ -87,6 +91,8 @@ async function setupVpnPrefs({
     [ENTITLEMENT_CACHE_PREF, entitlementCache],
     [USAGE_CACHE_PREF, usageCache],
     [UPGRADE_NOT_AVAILABLE_PREF, upgradeNotAvailable],
+    [PROMO_FEATURE_PREF, promo],
+    [USER_ENABLE_COUNT_PREF, userEnableCount],
   ];
 
   return SpecialPowers.pushPrefEnv({
@@ -641,6 +647,170 @@ add_task(
     );
   }
 );
+
+// Test that the new users promo replaces the "not opted in" section when the
+// promo feature is enabled and the user has never enabled the VPN.
+add_task(async function test_not_opted_in_promo_section_visible() {
+  await setupVpnPrefs({
+    feature: true,
+    entitlementCache: "",
+    promo: true,
+    userEnableCount: 0,
+  });
+
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:preferences#privacy" },
+    async function (browser) {
+      let settingGroup = testSettingsGroupVisible(browser);
+      let promoSection = settingGroup?.querySelector(
+        "#ipProtectionNotOptedInSectionPromo"
+      );
+      is_element_visible(promoSection, "Promo section is shown");
+      Assert.equal(
+        promoSection.dataset.l10nId,
+        "ipprotection-not-opted-in-new-users-promo",
+        "Promo section uses the promo string"
+      );
+
+      is_element_visible(
+        settingGroup.querySelector("#getStartedButtonPromo"),
+        "Promo Get started button is shown"
+      );
+
+      let message = settingGroup.querySelector("#ipProtectionPromoMessage");
+      is_element_visible(message, "Promo message is shown");
+      Assert.equal(
+        message.closest("[slot]").getAttribute("slot"),
+        "message",
+        "Promo message is in the promo message slot"
+      );
+
+      let learnMoreLink = message.querySelector(
+        "a[data-l10n-name='promo-learn-more']"
+      );
+      is_element_visible(
+        learnMoreLink,
+        "Learn more link is shown inline in the message"
+      );
+      Assert.ok(learnMoreLink.href, "Learn more link has an href");
+
+      is_element_hidden(
+        settingGroup.querySelector("#ipProtectionNotOptedInSection"),
+        "Default not opted in section is hidden while the promo is shown"
+      );
+      is_element_hidden(
+        settingGroup.querySelector("#ipProtectionNotOptedInV2"),
+        "Not opted in section version two is hidden while the promo is shown"
+      );
+    }
+  );
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// Test that the new users promo is hidden when either of its gating prefs
+// doesn't match.
+add_task(async function test_not_opted_in_promo_section_hidden() {
+  for (let { promo, userEnableCount } of [
+    { promo: false, userEnableCount: 0 },
+    { promo: true, userEnableCount: 1 },
+  ]) {
+    await setupVpnPrefs({
+      feature: true,
+      entitlementCache: "",
+      promo,
+      userEnableCount,
+    });
+
+    await BrowserTestUtils.withNewTab(
+      { gBrowser, url: "about:preferences#privacy" },
+      async function (browser) {
+        let settingGroup = testSettingsGroupVisible(browser);
+        is_element_hidden(
+          settingGroup.querySelector("#ipProtectionNotOptedInSectionPromo"),
+          `Promo section is hidden with promo=${promo}, userEnableCount=${userEnableCount}`
+        );
+        is_element_visible(
+          settingGroup.querySelector("#ipProtectionNotOptedInSection"),
+          `Default not opted in section is shown with promo=${promo}, userEnableCount=${userEnableCount}`
+        );
+      }
+    );
+
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+// Test that the new users promo is hidden once the user has opted in.
+add_task(async function test_not_opted_in_promo_section_hidden_when_opted_in() {
+  await setupVpnPrefs({
+    feature: true,
+    entitlementCache: '{"some":"data"}',
+    promo: true,
+    userEnableCount: 0,
+  });
+
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:preferences#privacy" },
+    async function (browser) {
+      let settingGroup = testSettingsGroupVisible(browser);
+      is_element_hidden(
+        settingGroup.querySelector("#ipProtectionNotOptedInSectionPromo"),
+        "Promo section is hidden when opted in"
+      );
+    }
+  );
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// Test that clicking the promo "Get started" button starts the optin flow.
+add_task(async function test_not_opted_in_promo_get_started_button() {
+  let sandbox = sinon.createSandbox();
+  sandbox.stub(lazy.SpecialMessageActions, "fxaSignInFlow").resolves(true);
+  let enrollSpy = sandbox.spy(IPPDummyAuthProvider, "enroll");
+
+  await setupVpnPrefs({
+    feature: true,
+    entitlementCache: "",
+    promo: true,
+    userEnableCount: 0,
+  });
+
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:preferences#privacy" },
+    async function (browser) {
+      let settingGroup = testSettingsGroupVisible(browser);
+      let getStartedButton = settingGroup?.querySelector(
+        "#getStartedButtonPromo"
+      );
+      is_element_visible(getStartedButton, "Promo Get started button is shown");
+
+      const waitForPanelShown = BrowserTestUtils.waitForEvent(
+        browser.documentGlobal.document,
+        "popupshown",
+        false,
+        event => event.target.getAttribute("viewId") === "PanelUI-ipprotection"
+      );
+
+      getStartedButton.click();
+      await waitForPanelShown;
+
+      Assert.ok(
+        lazy.SpecialMessageActions.fxaSignInFlow.calledOnce,
+        "fxaSignInFlow should be called once when the promo Get started button is clicked"
+      );
+      Assert.ok(
+        enrollSpy.calledOnce,
+        "enroll should be called once when the promo Get started button is clicked"
+      );
+    }
+  );
+
+  EventUtils.synthesizeKey("KEY_Escape");
+  sandbox.restore();
+  await SpecialPowers.popPrefEnv();
+});
 
 // Test that clicking the "Get started" button start the optin flow.
 add_task(async function test_get_started_button() {

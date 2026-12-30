@@ -19,3 +19,9 @@ ipprotection-panel-bandwidth-usage-mb =
 # Alt text for the warning icon shown when the user is close to their monthly VPN data limit
 ipprotection-panel-bandwidth-warning-icon =
   .alt = Getting close to your VPN limit
+
+## Signed out view in settings
+
+ipprotection-not-opted-in-new-users-promo =
+  .heading = VPN data limits? Not this year.
+ipprotection-not-opted-in-new-users-promo-message = Start by January 13 and get unlimited VPN data through December 31, 2027. <a data-l10n-name="promo-learn-more">Learn more</a>

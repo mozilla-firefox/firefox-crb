@@ -17,12 +17,14 @@ window.MozXULElement?.insertFTLIfNeeded("toolkit/global/mozPromo.ftl");
  *
  * @tagname moz-promo
  * @slot image - Content rendered in place of the image when imageSrc is not set.
+ * @slot message - Content rendered in place of the message, e.g. text with an inline link.
  * @fires promo:user-dismissed
  *  Custom event indicating that the promo was dismissed by the user.
  */
 export class MozPromo extends MozLitElement {
   static queries = {
     actionsSlot: "slot[name=actions]",
+    messageSlot: "slot[name=message]",
     supportLinkSlot: "slot[name=support-link]",
     imageSlot: "slot[name=image]",
     actionsSupportWrapper: ".actions-and-support-link-wrapper",
@@ -151,7 +153,8 @@ export class MozPromo extends MozLitElement {
         <div class="text-container">
           ${this.headingTemplate()}
           <p class="message">
-            ${this.message}<span class="actions-and-support-link-wrapper">
+            <slot name="message">${this.message}</slot
+            ><span class="actions-and-support-link-wrapper">
               <slot name="actions" @slotchange=${this.handleSlotChange}></slot>
               <slot
                 name="support-link"
