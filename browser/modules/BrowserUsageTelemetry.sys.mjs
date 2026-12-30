@@ -28,6 +28,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  countNotificationSites:
+    "chrome://browser/content/preferences/config/notification-permissions.mjs",
+  isClosedDeliveryAvailable:
+    "chrome://browser/content/preferences/config/notification-permissions.mjs",
 });
 
 // This pref is in seconds!
@@ -548,6 +552,7 @@ export let BrowserUsageTelemetry = {
 
     this._recordUITelemetry();
     this._recordPrefValues();
+    ChromeUtils.idleDispatch(() => this._recordNotificationSiteCounts());
     this.recordPinnedTabsCount();
 
     this._onTabsOpenedTask = new lazy.DeferredTask(
@@ -650,6 +655,7 @@ export let BrowserUsageTelemetry = {
         break;
       case IDLE_DAILY_TOPIC:
         this._recordPrefValues();
+        this._recordNotificationSiteCounts();
         break;
       case "nsPref:changed":
         switch (data) {
@@ -1293,6 +1299,21 @@ export let BrowserUsageTelemetry = {
   _recordPrefValues() {
     this._recordOpenNextToActiveTabSettingValue();
     this._recordThemePickerValues();
+  },
+
+  _recordNotificationSiteCounts() {
+    let counts = lazy.countNotificationSites();
+    Glean.webNotificationPermission.sitesAlways.set(counts.always);
+    Glean.webNotificationPermission.sitesWhenOpen.set(counts.when_open);
+    Glean.webNotificationPermission.sitesBlocked.set(counts.never);
+    if (lazy.isClosedDeliveryAvailable()) {
+      Glean.webNotificationPermission.closedDeliveryEnabled.set(
+        Services.prefs.getBoolPref(
+          "app.backgroundNotifications.helper.enabled",
+          false
+        )
+      );
+    }
   },
 
   /**

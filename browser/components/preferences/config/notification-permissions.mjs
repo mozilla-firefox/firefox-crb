@@ -105,9 +105,10 @@ export function getNotificationPermissions() {
 }
 
 /**
- * @returns {NotificationSite[]} Sorted by display host, locale-aware.
+ * @returns {Set<string>} Origins stored as "When Firefox is open", empty while
+ *   that state isn't offered.
  */
-export function getNotificationSites() {
+function getWhenOpenOrigins() {
   let whenOpenOrigins = new Set();
   if (isWhenOpenOffered()) {
     let perms = Services.perms.getAllByTypes([CLOSED_DELIVERY_PERMISSION]);
@@ -117,20 +118,49 @@ export function getNotificationSites() {
       }
     }
   }
+  return whenOpenOrigins;
+}
 
+/**
+ * @param {nsIPermission} perm
+ * @param {Set<string>} whenOpenOrigins
+ * @returns {NotificationState}
+ */
+function stateFor(perm, whenOpenOrigins) {
+  if (perm.capability === Services.perms.DENY_ACTION) {
+    return "never";
+  }
+  if (whenOpenOrigins.has(perm.principal.origin)) {
+    return "when_open";
+  }
+  return "always";
+}
+
+/**
+ * @returns {Record<NotificationState, number>} How many sites are in each state.
+ */
+export function countNotificationSites() {
+  let counts = { always: 0, when_open: 0, never: 0 };
+  let whenOpenOrigins = getWhenOpenOrigins();
+  for (let perm of getNotificationPermissions()) {
+    let state = stateFor(perm, whenOpenOrigins);
+    counts[state]++;
+  }
+  return counts;
+}
+
+/**
+ * @returns {NotificationSite[]} Sorted by display host, locale-aware.
+ */
+export function getNotificationSites() {
+  let whenOpenOrigins = getWhenOpenOrigins();
   let sites = [];
   for (let perm of getNotificationPermissions()) {
     let siteOrigin = perm.principal.origin;
-    let state = "always";
-    if (perm.capability === Services.perms.DENY_ACTION) {
-      state = "never";
-    } else if (whenOpenOrigins.has(siteOrigin)) {
-      state = "when_open";
-    }
     sites.push({
       origin: siteOrigin,
       displayHost: displayHostFor(perm.principal),
-      state,
+      state: stateFor(perm, whenOpenOrigins),
       locked: perm.expireType === Services.perms.EXPIRE_POLICY,
     });
   }
