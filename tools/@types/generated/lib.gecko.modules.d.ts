@@ -482,6 +482,7 @@ export interface Modules {
   "moz-src:///browser/components/nimbus/Heartbeat.sys.mjs": typeof import("moz-src:///browser/components/nimbus/Heartbeat.sys.mjs"),
   "moz-src:///browser/components/nimbus/HeartbeatSurvey.sys.mjs": typeof import("moz-src:///browser/components/nimbus/HeartbeatSurvey.sys.mjs"),
   "moz-src:///browser/components/nimbus/LegacyHeartbeatFeature.sys.mjs": typeof import("moz-src:///browser/components/nimbus/LegacyHeartbeatFeature.sys.mjs"),
+  "moz-src:///browser/components/notificationhistory/SharedNotificationHistory.sys.mjs": typeof import("moz-src:///browser/components/notificationhistory/SharedNotificationHistory.sys.mjs"),
   "moz-src:///browser/components/pagedata/OpenGraphPageData.sys.mjs": typeof import("moz-src:///browser/components/pagedata/OpenGraphPageData.sys.mjs"),
   "moz-src:///browser/components/pagedata/PageDataSchema.sys.mjs": typeof import("moz-src:///browser/components/pagedata/PageDataSchema.sys.mjs"),
   "moz-src:///browser/components/pagedata/PageDataService.sys.mjs": typeof import("moz-src:///browser/components/pagedata/PageDataService.sys.mjs"),
