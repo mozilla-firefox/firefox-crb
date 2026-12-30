@@ -104,6 +104,76 @@ add_task(async function test_unload_collapsed_site_container() {
 });
 
 /**
+ * Add a visit to the expanded first container and ensure rediscovery reuses it.
+ *
+ * @param {string} sortOption
+ */
+async function testUpdateExpandedContainer(sortOption) {
+  await PlacesUtils.history.clear();
+  const now = new Date();
+  const visitDate = new Date(now.getFullYear(), now.getMonth() - 1, 15, 12);
+  const initialURL = "https://example.com/initial";
+  const addedURL = "https://example.com/added";
+  const initialVisitDate = new Date(visitDate.getTime() - 1000);
+  const addedVisitDate = new Date(visitDate.getTime() + 1000);
+
+  info("Add the initial visit.");
+  await PlacesUtils.history.insert({
+    url: initialURL,
+    visits: [{ date: initialVisitDate }],
+  });
+
+  const { component, contentWindow } = await showHistorySidebar();
+  await sortBy(component, sortOption);
+
+  const initialRow = component.controller.historyVisits[0];
+  const container = initialRow.container;
+  const card = component.cards[0];
+  await expandCard(card, contentWindow);
+
+  const list = card.querySelector("sidebar-tab-list");
+  await BrowserTestUtils.waitForMutationCondition(
+    list.shadowRoot,
+    { childList: true, subtree: true },
+    () => list.rowEls.length === 1,
+    { msg: "The expanded card has loaded and rendered its visit" }
+  );
+
+  info("Add the new visit.");
+  await PlacesUtils.history.insert({
+    url: addedURL,
+    visits: [{ date: addedVisitDate }],
+  });
+  await BrowserTestUtils.waitForMutationCondition(
+    list.shadowRoot,
+    { childList: true, subtree: true },
+    () => list.rowEls.length === 2,
+    { msg: "The expanded card has the new visit" }
+  );
+
+  Assert.deepEqual(
+    container.children.map(({ url }) => url).sort(),
+    [initialURL, addedURL].sort(),
+    "The original container now holds both visits"
+  );
+  Assert.strictEqual(
+    component.controller.historyVisits[0].container,
+    container,
+    "Rediscovery preserves the container instance"
+  );
+
+  SidebarTestUtils.closePanel(window);
+}
+
+add_task(async function test_live_update_expanded_date_container() {
+  await testUpdateExpandedContainer("date");
+});
+
+add_task(async function test_live_update_expanded_site_container() {
+  await testUpdateExpandedContainer("site");
+});
+
+/**
  * When the sort option is changed, or a search query is entered, existing
  * containers from the previously selected option should be unloaded.
  */
