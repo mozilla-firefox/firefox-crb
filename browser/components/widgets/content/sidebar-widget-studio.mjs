@@ -28,6 +28,14 @@ const CUSTOM_WIDGETS_FEEDBACK_URL =
 const DELETE_DIALOG_URL =
   "chrome://browser/content/widgets/delete-widget-dialog.xhtml";
 
+const { GENERATION_ERRORS } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
+);
+
+const FOOTER_ERRORS = new Set([GENERATION_ERRORS.BLOCKED]);
+
+const FOOTER_MESSAGES = new Set(["sign-in", "blocked"]);
+
 const SIZE_L10N_IDS = {
   medium: "widget-studio-card-menu-size-medium",
   large: "widget-studio-card-menu-size-large",
@@ -83,6 +91,8 @@ export class SidebarWidgetStudio extends SidebarPage {
     blockedSettingsButton: "#blocked-settings-button",
     composeButton: "#compose-button",
     composer: "widget-composer",
+    footerMessageButton: ".footer-message > .footer-message-button",
+    footerMessageText: ".footer-message > .footer-message-text",
     homepageEmptyState: '.empty-state[data-group="homepage"]',
     placeholder: "widget-placeholder",
     sidebarEmptyState: '.empty-state[data-group="sidebar"]',
@@ -98,6 +108,19 @@ export class SidebarWidgetStudio extends SidebarPage {
   widgets = new lazy.WidgetsController(this);
 
   #hadFocus = false;
+  /**
+   * @type {?Element} The focused composer, compose button or placeholder that
+   *   a footer message is about to hide.
+   */
+  #focusLeavesForFooter = null;
+  /**
+   * @type {?string|undefined} The footer message that hid the composer at the
+   *   last update, null for none, or undefined before the first update with a
+   *   known sign-in status.
+   */
+  #shownFooterMessage = undefined;
+  /** @type {?string} The footer message announced since it last appeared. */
+  #announcedFooterMessage = null;
   #movingFocus = 0;
   #focusNewPlaceholder = false;
   #focusWhenStatusKnown = false;
@@ -355,8 +378,13 @@ export class SidebarWidgetStudio extends SidebarPage {
     if (placeholder && !placeholder.checkVisibility()) {
       placeholder = placeholder.closest(".widget-group")?.summaryEl;
     }
+    let shown = element => (element?.checkVisibility() ? element : null);
     return (
-      this.composer ?? placeholder ?? this.composeButton ?? this.signInButton
+      shown(this.composer) ??
+      placeholder ??
+      shown(this.composeButton) ??
+      this.footerMessageButton ??
+      this.signInButton
     );
   }
 
@@ -374,6 +402,15 @@ export class SidebarWidgetStudio extends SidebarPage {
   willUpdate(changes) {
     super.willUpdate(changes);
     this.#hadFocus = this.#focusIsInside();
+    let active = this.ownerDocument.hasFocus() && this.renderRoot.activeElement;
+    this.#focusLeavesForFooter =
+      active &&
+      this.authentication.authenticated &&
+      FOOTER_MESSAGES.has(this.#footerState) &&
+      !this.#shownFooterMessage &&
+      [this.composer, this.composeButton, this.placeholder].includes(active)
+        ? active
+        : null;
     this.#showComposerFailure();
     let spot = this.#placeholderSpot;
     let failed = !!this.#placeholderFailure;
@@ -396,7 +433,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     }
     if (
       this.editing &&
-      (!this.authentication.authenticated ||
+      (this.authentication.authenticated === false ||
         !this.widgets.all.some(({ id }) => id == this.editing.id))
     ) {
       this.editing = null;
@@ -404,8 +441,8 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   /**
-   * Reopens the composer with the prompt of a request that failed with an
-   * error the composer shows, once per failure.
+   * Saves the failed prompt for the composer once per failure, unless it has a
+   * draft.
    */
   #showComposerFailure() {
     let failure = this.widgets.failed;
@@ -413,7 +450,7 @@ export class SidebarWidgetStudio extends SidebarPage {
       return;
     }
     this.#seenFailure = failure;
-    if (!this.#composerFailure || this.#hasDraft) {
+    if ((!this.#composerFailure && !this.#footerFailure) || this.#hasDraft) {
       return;
     }
     this.#filledFailure = failure;
@@ -439,6 +476,21 @@ export class SidebarWidgetStudio extends SidebarPage {
     composer.edited = true;
     if (!this.#hadFocus || this.#focusIsInside()) {
       composer.announceError();
+    }
+  }
+
+  /**
+   * Dismisses a footer failure after its message goes away and the composer
+   * shows the prompt it filled, so a sidebar opened later doesn't fill it again.
+   */
+  #dismissRestoredFooterFailure() {
+    let failure = this.#footerFailure;
+    if (
+      failure &&
+      failure == this.#filledFailure &&
+      this.#footerState == "composer"
+    ) {
+      this.widgets.dismiss();
     }
   }
 
@@ -468,6 +520,13 @@ export class SidebarWidgetStudio extends SidebarPage {
 
   async updated() {
     this.#fillPendingPrompt();
+    this.#dismissRestoredFooterFailure();
+    this.#announceFooterChange();
+    let leaving = this.#focusLeavesForFooter;
+    if (leaving && !leaving.checkVisibility()) {
+      await this.#focusFooterMessageButton();
+      return;
+    }
     if (this.#focusWhenStatusKnown && !this.authentication.isStatusPending) {
       this.#focusWhenStatusKnown = false;
       await this.handleSidebarFocusedEvent();
@@ -626,7 +685,23 @@ export class SidebarWidgetStudio extends SidebarPage {
     this.editing = { id: widget.id, name: widget.name };
     this.composing = true;
     await this.updateComplete;
-    this.composer.focus();
+    await this.#focusComposerOrFooterMessage();
+  }
+
+  async #focusComposerOrFooterMessage() {
+    let state = this.#footerState;
+    if (state == "composer") {
+      this.composer.focus();
+    } else if (FOOTER_MESSAGES.has(state)) {
+      await this.#focusFooterMessageButton();
+    }
+  }
+
+  async #focusFooterMessageButton() {
+    let button = this.footerMessageButton;
+    // moz-button ignores focus() until it has rendered.
+    await button.updateComplete;
+    button.focus();
   }
 
   #removeEditedWidget() {
@@ -649,13 +724,11 @@ export class SidebarWidgetStudio extends SidebarPage {
     this.composing = true;
     await this.updateComplete;
     let { composer } = this;
-    if (composer) {
-      if (!draft) {
-        composer.value = placeholder.prompt;
-        composer.edited = true;
-      }
-      composer.focus();
+    if (composer && !draft) {
+      composer.value = placeholder.prompt;
+      composer.edited = true;
     }
+    await this.#focusComposerOrFooterMessage();
   }
 
   widgetCardTemplate(widget) {
@@ -917,10 +990,19 @@ export class SidebarWidgetStudio extends SidebarPage {
    */
   get #placeholderFailure() {
     let failure = this.widgets.failed;
-    if (!failure || this.#composerFailure) {
+    if (!failure || this.#composerFailure || this.#footerFailure) {
       return null;
     }
     return failure;
+  }
+
+  /**
+   * @type {?{prompt: string, error: string, widgetId: ?string}} The last
+   *   failure handled by the footer, or null.
+   */
+  get #footerFailure() {
+    let failure = this.widgets.failed;
+    return FOOTER_ERRORS.has(failure?.error) ? failure : null;
   }
 
   /**
@@ -965,6 +1047,53 @@ export class SidebarWidgetStudio extends SidebarPage {
       return "composer";
     }
     return this.#placeholderFailure ? null : "compose-button";
+  }
+
+  /**
+   * Announces a footer message once each time it appears in place of the
+   * composer or the placeholder, except on the first update with a known
+   * sign-in status. A blocked message is announced only while the sidebar has
+   * focus, unless a request from this sidebar failed.
+   */
+  #announceFooterChange() {
+    if (this.authentication.isStatusPending) {
+      return;
+    }
+    let state = this.#footerState;
+    let message =
+      this.authentication.authenticated && FOOTER_MESSAGES.has(state)
+        ? state
+        : null;
+    let previous = this.#shownFooterMessage;
+    this.#shownFooterMessage = message;
+    if (!message) {
+      this.#announcedFooterMessage = null;
+      return;
+    }
+    if (previous === undefined || message == this.#announcedFooterMessage) {
+      return;
+    }
+    let failedHere = !!this.#creation && !!this.#footerFailure;
+    if (
+      !failedHere &&
+      (message == previous ||
+        (message == "blocked" && !this.ownerDocument.hasFocus()))
+    ) {
+      return;
+    }
+    this.#announcedFooterMessage = message;
+    this.#announceFooter(this.footerMessageText, state);
+  }
+
+  async #announceFooter(element, state) {
+    await document.l10n.translateElements([element]);
+    if (!element.isConnected || state != this.#footerState) {
+      return;
+    }
+    let text = element.text ?? element.textContent;
+    if (text) {
+      this.ariaNotify(text, { priority: "high" });
+    }
   }
 
   composerTemplate(state) {
