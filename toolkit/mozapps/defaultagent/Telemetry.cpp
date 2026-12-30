@@ -157,6 +157,46 @@ static TelemetryFieldResult GetAndUpdatePreviousIsPinned(
   return oldIsPinned;
 }
 
+// This both retrieves a value from the registry and writes new data
+// (`currentDefault`) to the same value. If there is no value stored,
+// `prevDefault` is returned instead.
+//
+// `prevDefault` comes from the agent's own cache, which is updated on every
+// run, including runs that don't send a ping. The value we retrieve here will
+// only be updated when we are sending a ping to ensure that pings don't miss a
+// default browser transition. It is also not updated when `currentDefault` is
+// an error, so the next ping compares against the last default that was read
+// successfully.
+static TelemetryFieldResult GetAndUpdateLastReportedBrowser(
+    const std::string& currentDefault, const std::string& prevDefault) {
+  // Not `PingCurrentDefault`, which the removed legacy ping used and which is
+  // stale on clients that have run versions without it.
+  const wchar_t* registryValueName = L"PingCurrentDefaultV2";
+
+  MaybeStringResult readResult =
+      RegistryGetValueString(IsPrefixed::Unprefixed, registryValueName);
+  if (readResult.isErr()) {
+    HRESULT hr = readResult.unwrapErr().AsHResult();
+    LOG_ERROR_MESSAGE(L"Unable to read registry: %#X", hr);
+    return TelemetryFieldResult(mozilla::WindowsError::FromHResult(hr));
+  }
+  mozilla::Maybe<std::string> maybeValue = readResult.unwrap();
+  std::string lastReported = maybeValue.valueOr(prevDefault);
+
+  if (currentDefault == GetStringForBrowser(Browser::Error)) {
+    return lastReported;
+  }
+
+  mozilla::WindowsErrorResult<mozilla::Ok> writeResult = RegistrySetValueString(
+      IsPrefixed::Unprefixed, registryValueName, currentDefault.c_str());
+  if (writeResult.isErr()) {
+    HRESULT hr = writeResult.unwrapErr().AsHResult();
+    LOG_ERROR_MESSAGE(L"Unable to write registry: %#X", hr);
+    return TelemetryFieldResult(mozilla::WindowsError::FromHResult(hr));
+  }
+  return lastReported;
+}
+
 HRESULT SendDefaultAgentPing(const DefaultBrowserInfo& browserInfo,
                              const DefaultPdfInfo& pdfInfo,
                              const NotificationActivities& activitiesPerformed,
@@ -229,6 +269,20 @@ HRESULT SendDefaultAgentPing(const DefaultBrowserInfo& browserInfo,
         GetStringForBrowser(browserInfo.previousDefaultBrowser);
     mozilla::glean::system_default::previous_browser.Set(
         nsDependentCString(previousDefaultBrowser.c_str()));
+
+    std::string previousDefaultBrowserV2 =
+        GetAndUpdateLastReportedBrowser(currentDefaultBrowser,
+                                        previousDefaultBrowser)
+            .orElse([](auto e) -> TelemetryFieldResult {
+              HRESULT hr = e.AsHResult();
+              LOG_ERROR_MESSAGE(L"Unable to read last reported browser: %#X",
+                                hr);
+              return GetStringForBrowser(Browser::Error);
+            })
+            .unwrap();
+    mozilla::glean::system_default::previous_browser_v2.Set(
+        nsDependentCString(previousDefaultBrowserV2.c_str()));
+
     mozilla::glean::system_default::pdf_handler.Set(
         nsDependentCString(currentDefaultPdf.c_str()));
     mozilla::glean::defaultagent::days_since_last_app_launch.Set(

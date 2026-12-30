@@ -8074,6 +8074,7 @@ interface GleanImpl {
     browser: GleanString;
     pdfHandler: GleanString;
     previousBrowser: GleanString;
+    previousBrowserV2: GleanString;
   }
 
   systemPin: {
