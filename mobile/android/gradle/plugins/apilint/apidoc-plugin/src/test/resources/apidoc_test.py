@@ -38,6 +38,35 @@ sp.check_call([
     output,
 ])
 
+# The list options are optional. Leaving one out has to mean "skip nothing": an empty regex would
+# match every class name and silently produce an empty api file.
+unfiltered = args.out_dir + "/api-unfiltered.txt"
+
+sp.check_call([
+    args.javadoc,
+    "-doclet",
+    "org.mozilla.doclet.ApiDoclet",
+    "-docletpath",
+    args.doclet_jar,
+    "-subpackages",
+    "org.mozilla.test",
+    "-sourcepath",
+    args.java_root,
+    "-root-dir",
+    args.java_root,
+    "-output",
+    unfiltered,
+])
+
+with open(unfiltered) as f:
+    unfiltered_text = f.read()
+
+for expected in ["class TestClass ", "TestSkippedClass"]:
+    if expected not in unfiltered_text:
+        print("")
+        print(f"ERROR: {expected!r} is missing when no skip options are passed.")
+        sys.exit(1)
+
 result = sp.call([
     sys.executable,
     "../apilint/src/main/resources/diff.py",

@@ -96,9 +96,27 @@ public class ApiDoclet implements Doclet {
   private Options buildOptions() {
     return new Options(
         mOptions.get("output").getValue(),
-        List.of(mOptions.get("skip-class-regex").getValue().split(":")),
+        splitListOption(mOptions.get("skip-class-regex").getValue()),
         mOptions.get("root-dir").getValue(),
         mOptions.get("subpackages").getValue());
+  }
+
+  /**
+   * Splits a multi-valued option, which arrives as one colon separated argument because {@link
+   * ApiDocOption#getArgumentCount()} is 1.
+   *
+   * <p>The value is null when the option was not passed at all, and blank entries have to be
+   * dropped as well: Gradle writes an empty string rather than omitting an unset option, and an
+   * empty regex matches every name, which would leave the API file empty.
+   */
+  private static List<String> splitListOption(final String value) {
+    if (value == null) {
+      return List.of();
+    }
+    return Arrays.stream(value.split(":"))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .collect(Collectors.toList());
   }
 
   @Override
