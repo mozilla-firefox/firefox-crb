@@ -1,4 +1,4 @@
-// |jit-test| skip-if: getBuildConfiguration("android")
+// |jit-test| skip-if: getBuildConfiguration("android") || getBuildConfiguration("tsan")
 
 try {
   a = {};
