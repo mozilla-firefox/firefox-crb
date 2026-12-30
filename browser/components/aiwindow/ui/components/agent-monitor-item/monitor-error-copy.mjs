@@ -30,6 +30,7 @@ export const MONITOR_ERROR_L10N_IDS = Object.freeze({
   auth_error: "smartwindow-tasks-history-error-auth",
   content_extraction_error:
     "smartwindow-tasks-history-error-content-extraction",
+  prompt_injection_blocked: "smartwindow-tasks-history-error-prompt-injection",
   page_timeout: "smartwindow-tasks-history-error-timeout",
   canceled: "smartwindow-tasks-history-error-canceled",
   interrupted: "smartwindow-tasks-history-error-interrupted",
