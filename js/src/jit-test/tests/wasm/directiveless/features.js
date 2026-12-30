@@ -98,6 +98,10 @@ let features = {
   // Hard to feature test
   "mozIntGemm": { status: IGNORE, test: () => true },
 
+  // Hard to feature test: the text format cannot describe descriptor types
+  // yet, see bug 1982712.
+  "customDescriptors": { status: IGNORE, test: () => true },
+
   // Testing utility
   "testSerialization": { status: IGNORE, test: () => true },
 };
