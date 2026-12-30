@@ -8,8 +8,6 @@ const { buildChatSystemPrompt, loadPrompt } = ChromeUtils.importESModule(
 );
 
 const {
-  _clearRemoteClientForTesting,
-  _setRemoteClientForTesting,
   checkMajorVersion,
   FEATURE_MAJOR_VERSIONS,
   getRemoteClient,
@@ -209,11 +207,10 @@ add_task(async function test_buildChatSystemPrompt_gates_monitor_module() {
     version: "1.0",
     prompts: `${MONITOR_MARKER}\nSuggest watching the page.`,
   });
-  _setRemoteClientForTesting({ get: async () => withMonitor });
+  await PromptRecordsTestUtils.serve(withMonitor);
 
   const originalRegion = Region.home;
-  registerCleanupFunction(() => {
-    _clearRemoteClientForTesting();
+  registerCleanupFunction(async () => {
     Region._setHomeRegion(originalRegion, false);
   });
 
