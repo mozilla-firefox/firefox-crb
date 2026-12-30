@@ -78,7 +78,7 @@ class GleanDebugToolsFragment : Fragment(), SystemInsetsPaddedFragment {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View? = content {
+    ): View = content {
         FirefoxTheme {
             Scaffold(
                 topBar = {

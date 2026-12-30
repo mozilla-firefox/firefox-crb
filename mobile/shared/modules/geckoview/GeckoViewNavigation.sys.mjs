@@ -10,6 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   GeckoViewUtils: "resource://gre/modules/GeckoViewUtils.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   LoadURIDelegate: "resource://gre/modules/LoadURIDelegate.sys.mjs",
+  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
 });
 
@@ -153,6 +154,61 @@ export class GeckoViewNavigation extends GeckoViewModule {
     return true;
   }
 
+  /**
+   * Loads the initial about:home by adding it to the session history first.
+   *
+   * @returns {boolean} true if the load was handled here.
+   */
+  _maybeLoadInitialAboutHome({
+    uri,
+    flags,
+    headers,
+    referrerUri,
+    referrerSessionId,
+  }) {
+    // Add the initial about:home to the session history before loading it,
+    // so that it stays there even if another load interrupts it. If that
+    // entry is already there but nothing has loaded yet (e.g. the load was
+    // stopped), load it again instead of adding another entry. Loads with
+    // options other than bypassing the LoadURIDelegate use the normal path
+    // so that those options are honored.
+    const { browsingContext } = this.browser;
+    const sessionHistory = browsingContext?.sessionHistory;
+    const BYPASS_LOAD_URI_DELEGATE = 1 << 7;
+    const isPlainAboutHomeLoad =
+      uri === "about:home" &&
+      !(flags & ~BYPASS_LOAD_URI_DELEGATE) &&
+      !headers &&
+      !referrerUri &&
+      !referrerSessionId;
+    const hasOnlyUnloadedAboutHomeEntry =
+      sessionHistory?.count === 1 &&
+      sessionHistory.getEntryAtIndex(0).URI.spec === "about:home" &&
+      browsingContext.currentWindowGlobal?.isInitialDocument;
+    if (
+      !isPlainAboutHomeLoad ||
+      !(sessionHistory?.count === 0 || hasOnlyUnloadedAboutHomeEntry)
+    ) {
+      return false;
+    }
+
+    this.browser.stop();
+    if (sessionHistory.count === 0) {
+      lazy.SessionHistory.restoreFromParent(sessionHistory, {
+        entries: [
+          {
+            url: "about:home",
+            triggeringPrincipal_base64:
+              lazy.E10SUtils.SERIALIZED_SYSTEMPRINCIPAL,
+          },
+        ],
+        index: 1,
+      });
+    }
+    sessionHistory.reloadCurrentEntry();
+    return true;
+  }
+
   // Bundle event handler.
   async onEvent(aEvent, aData) {
     debug`onEvent: event=${aEvent}, data=${aData}`;
@@ -179,6 +235,10 @@ export class GeckoViewNavigation extends GeckoViewModule {
           textDirectiveUserActivation,
           appLinkLaunchType,
         } = aData;
+
+        if (this._maybeLoadInitialAboutHome(aData)) {
+          break;
+        }
 
         if (appLinkLaunchType) {
           this.moduleManager._applinkNavigation ??= Promise.withResolvers();

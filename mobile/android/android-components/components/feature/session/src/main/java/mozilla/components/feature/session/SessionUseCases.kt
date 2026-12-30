@@ -107,6 +107,7 @@ class SessionUseCases(
                         url,
                         flags,
                         additionalHeaders,
+                        originalInput = originalInput,
                     )
                 )
             }

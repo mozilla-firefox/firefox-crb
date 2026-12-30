@@ -22,6 +22,7 @@ exclude: true
 - Added experimental [`PictureInPictureController.SessionPictureInPicture.Delegate.onPictureInPictureResized`][164.6], called when the video shown in the picture-in-picture window changes size, so the window can be fit to its new aspect ratio. ([bug 2102503]({{bugzilla}}2102503))
 - Added [`GeckoSession.UnhandledKeyEventDelegate`][164.7] to allow handling unhandled key events. This is useful to implement keyboard shortcut.
 - Added [`ContentBlocking.Settings.Builder.trackerHostsRetentionDays`][164.8], [`ContentBlocking.Settings.setTrackerHostsRetentionDays`][164.9], [`ContentBlocking.Settings.getTrackerHostsRetentionDays`][164.10], [`ContentBlockingController.getTrackingDbTrackerHostsByDateRange`][164.11] and [`ContentBlockingController.TrackingDbTrackerHost`][164.12] to opt in to storing and querying the domains of blocked trackers over a date range. ([bug 2100542]({{bugzilla}}2100542))
+- When a session with no history loads `about:home` without additional load options, its session history entry is now created before the load starts, so a load requested before `about:home` finishes no longer removes it from the history. ([bug 2073467]({{bugzilla}}2073467))
 
 [164.1]: {{javadoc_uri}}/WebNotificationDelegate.html#onShowNotification(org.mozilla.geckoview.WebNotification)
 [164.2]: {{javadoc_uri}}/WebNotificationDelegate.html#onCloseNotification(org.mozilla.geckoview.WebNotification)

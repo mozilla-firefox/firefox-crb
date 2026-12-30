@@ -131,6 +131,19 @@ class SessionUseCasesTest {
     }
 
     @Test
+    fun `GIVEN no engine session WHEN a url is loaded with original input THEN the dispatched load keeps it`() {
+        store.dispatch(EngineAction.UnlinkEngineSessionAction("mozilla"))
+
+        useCases.loadUrl(url = "https://getpocket.com", sessionId = "mozilla", originalInput = "getpocket.com")
+
+        middleware.assertLastAction(EngineAction.LoadUrlAction::class) { action ->
+            assertEquals("mozilla", action.tabId)
+            assertEquals("https://getpocket.com", action.url)
+            assertEquals("getpocket.com", action.originalInput)
+        }
+    }
+
+    @Test
     fun loadUrlWithoutEngineSession() {
         store.dispatch(EngineAction.UnlinkEngineSessionAction("mozilla"))
 

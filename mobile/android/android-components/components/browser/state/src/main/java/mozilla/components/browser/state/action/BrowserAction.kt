@@ -1052,6 +1052,7 @@ sealed class EngineAction : BrowserAction() {
         val additionalHeaders: Map<String, String>? = null,
         val includeParent: Boolean = false,
         val textDirectiveUserActivation: Boolean = false,
+        val originalInput: String? = null,
     ) : EngineAction(), ActionWithTab
 
     /**

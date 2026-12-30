@@ -347,6 +347,40 @@ class EngineDelegateMiddlewareTest {
     }
 
     @Test
+    fun `LoadUrlAction with original input`() = runTest {
+        val engineSession: EngineSession = mock()
+
+        val store =
+            BrowserStore(
+                middleware =
+                    EngineMiddleware.create(
+                        engine = mock(),
+                        scope = this,
+                    ),
+                initialState =
+                    BrowserState(
+                        tabs =
+                            listOf(
+                                createTab("https://www.mozilla.org", id = "test-tab")
+                                    .copy(engineState = EngineState(engineSession))
+                            )
+                    ),
+            )
+
+        store.dispatch(
+            EngineAction.LoadUrlAction(
+                "test-tab",
+                "https://www.firefox.com",
+                originalInput = "firefox.com",
+            )
+        )
+
+        testScheduler.advanceUntilIdle()
+
+        verify(engineSession, times(1)).loadUrl("https://www.firefox.com", originalInput = "firefox.com")
+    }
+
+    @Test
     fun `LoadUrlAction with flags and additional headers`() = runTest {
         val engineSession: EngineSession = mock()
 

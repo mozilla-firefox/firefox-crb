@@ -2008,6 +2008,148 @@ class NavigationDelegateTest : BaseSessionTest() {
         )
     }
 
+    private class NavigationRecorder : HistoryDelegate, NavigationDelegate {
+        var history: HistoryDelegate.HistoryList? = null
+        val locations = mutableListOf<String>()
+
+        override fun onHistoryStateChange(session: GeckoSession, state: HistoryDelegate.HistoryList) {
+            history = state
+        }
+
+        override fun onLocationChange(
+            session: GeckoSession,
+            url: String?,
+            perms: MutableList<PermissionDelegate.ContentPermission>,
+            hasUserGesture: Boolean,
+        ) {
+            url?.let { locations.add(it) }
+        }
+
+        fun currentUri() = history?.let { it.getOrNull(it.currentIndex)?.uri }
+    }
+
+    private fun GeckoSession.recordNavigation() = NavigationRecorder().also { delegateUntilTestEnd(it) }
+
+    private fun waitUntil(condition: () -> Boolean) =
+        UiThreadUtils.waitForCondition(condition, sessionRule.env.defaultTimeoutMillis)
+
+    @Test
+    fun initialAboutHomeLoadAddsOneHistoryEntry() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadUri("about:home")
+        waitUntil { recorder.currentUri() == "about:home" }
+
+        val history = recorder.history!!
+        assertThat("History should have one entry", history.size, equalTo(1))
+        assertThat("Current index should match", history.currentIndex, equalTo(0))
+    }
+
+    @Test
+    fun loadDuringInitialAboutHomeLoadKeepsAboutHomeInHistory() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadUri("about:home")
+        session.loadTestPath(HELLO_HTML_PATH)
+        waitUntil { recorder.currentUri()?.endsWith(HELLO_HTML_PATH) == true }
+
+        val history = recorder.history!!
+        assertThat("First entry should be about:home", history[0].uri, equalTo("about:home"))
+        assertThat("History should have two entries", history.size, equalTo(2))
+        assertThat("Current index should match", history.currentIndex, equalTo(1))
+
+        val locationCount = recorder.locations.size
+        session.goBack()
+        waitUntil {
+            recorder.locations.drop(locationCount).contains("about:home") && recorder.history?.currentIndex == 0
+        }
+    }
+
+    @Test
+    fun multipleLoadsDuringInitialAboutHomeLoadKeepAboutHomeInHistory() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadUri("about:home")
+        session.loadTestPath(HELLO_HTML_PATH)
+        session.loadTestPath(HELLO2_HTML_PATH)
+        waitUntil { recorder.currentUri()?.endsWith(HELLO2_HTML_PATH) == true }
+
+        assertThat("First entry should be about:home", recorder.history!![0].uri, equalTo("about:home"))
+    }
+
+    @Test
+    fun repeatedInitialAboutHomeLoadKeepsAboutHomeInHistory() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadUri("about:home")
+        session.loadUri("about:home")
+        session.loadTestPath(HELLO_HTML_PATH)
+        waitUntil { recorder.currentUri()?.endsWith(HELLO_HTML_PATH) == true }
+
+        val history = recorder.history!!
+        assertThat("First entry should be about:home", history[0].uri, equalTo("about:home"))
+        assertThat("History should have two entries", history.size, equalTo(2))
+    }
+
+    @Test
+    fun aboutHomeRightAfterAnotherLoadEndsOnAboutHome() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadTestPath(HELLO_HTML_PATH)
+        session.loadUri("about:home")
+        waitUntil { recorder.currentUri() == "about:home" }
+
+        val history = recorder.history!!
+        assertThat("Last entry should be about:home", history.last().uri, equalTo("about:home"))
+        assertThat("Current index should match", history.currentIndex, equalTo(history.size - 1))
+    }
+
+    @Test
+    fun initialAboutHomeLoadWithExternalFlagUsesNormalLoad() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.load(Loader().uri("about:home").flags(GeckoSession.LOAD_FLAGS_EXTERNAL))
+        session.loadTestPath(HELLO_HTML_PATH)
+        waitUntil { recorder.currentUri()?.endsWith(HELLO_HTML_PATH) == true }
+
+        val history = recorder.history!!
+        assertThat("Current entry should be last", history.currentIndex, equalTo(history.size - 1))
+    }
+
+    @Test
+    fun stopThenLoadAboutHomeAgainKeepsOneEntry() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadUri("about:home")
+        session.stop()
+        session.loadUri("about:home")
+        waitUntil { recorder.currentUri() == "about:home" && recorder.locations.contains("about:home") }
+
+        assertThat("History should have one entry", recorder.history!!.size, equalTo(1))
+    }
+
+    @Test
+    fun stopThenReloadDuringInitialAboutHomeLoadLoadsAboutHome() {
+        val session = sessionRule.createOpenSession()
+        val recorder = session.recordNavigation()
+
+        session.loadUri("about:home")
+        session.stop()
+        session.reload()
+        waitUntil { recorder.currentUri() == "about:home" && recorder.locations.contains("about:home") }
+
+        val history = recorder.history!!
+        assertThat("History should have one entry", history.size, equalTo(1))
+        assertThat("Current index should match", history.currentIndex, equalTo(0))
+    }
+
     @Test
     fun goBackAndForward() {
         mainSession.loadUri("$TEST_ENDPOINT$HELLO_HTML_PATH")
