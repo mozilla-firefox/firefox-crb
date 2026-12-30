@@ -1,0 +1,33 @@
+[DEFAULT]
+support-files = [
+  "canvas_cases.js",
+  "canvas_dimensions.js",
+  "canvas_oracle.js",
+  "file_canvas_document.xhtml",
+  "file_canvas_document.xhtml^headers^",
+  "file_canvas_host.html",
+  "file_canvas_host_service_worker.js",
+  "file_canvas_host_shared_worker.js",
+  "file_canvas_host_worker.js",
+  "head.js",
+]
+prefs = [
+  "dom.imagecapture.enabled=true",
+  "dom.media.webcodecs.enabled=true",
+  "dom.webgpu.enabled=true",
+  "dom.webgpu.service-workers.enabled=true",
+  "gfx.webgpu.ignore-blocklist=true",
+]
+
+["browser_canvas_core_window_2d.js"]
+
+["browser_canvas_core_window_bitmaprenderer.js"]
+
+["browser_canvas_core_window_none.js"]
+
+["browser_canvas_core_window_webgl2.js"]
+
+["browser_canvas_core_window_webgpu.js"]
+skip-if = [
+  "tsan", # TSan aborts once the GPU driver has been loaded too many times.
+]
