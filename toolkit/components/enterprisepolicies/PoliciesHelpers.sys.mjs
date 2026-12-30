@@ -144,12 +144,17 @@ export const PoliciesUtils = {
    *        Optionally lock the pref
    */
   setDefaultPref(prefName, prefValue, locked) {
-    let prefWasLocked = Services.prefs.prefIsLocked(prefName);
+    const prefWasLocked = Services.prefs.prefIsLocked(prefName);
     if (prefWasLocked) {
       Services.prefs.unlockPref(prefName);
     }
 
-    let defaults = Services.prefs.getDefaultBranch("");
+    PoliciesUtils.savePreferenceState(
+      prefName,
+      prefWasLocked || locked === true
+    );
+
+    const defaults = Services.prefs.getDefaultBranch("");
 
     switch (typeof prefValue) {
       case "boolean":
@@ -190,6 +195,23 @@ export const PoliciesUtils = {
   },
 
   /**
+   * unsetDefaultPref
+   *
+   * Unsets the _default_ value of a pref and unlock it if it was locked.
+   *
+   * @param {string} prefName
+   *        The pref to be changed
+   */
+  unsetDefaultPref(prefName) {
+    let prefWasLocked = Services.prefs.prefIsLocked(prefName);
+    if (prefWasLocked) {
+      Services.prefs.unlockPref(prefName);
+    }
+
+    PoliciesUtils.restorePreferenceState(prefName);
+  },
+
+  /**
    *
    * setPrefIfPresentAndLock
    *
@@ -226,6 +248,175 @@ export const PoliciesUtils = {
    */
   setAndLockPref(prefName, prefValue) {
     PoliciesUtils.setDefaultPref(prefName, prefValue, true);
+  },
+
+  /**
+   * unsetAndUnlockPref
+   *
+   * Unsets the _default_ value of a pref, and unlocks it (meaning that
+   * the user value can be returned instead of the default).
+   *
+   * @param {string} prefName
+   *        The pref to be changed
+   */
+  unsetAndUnlockPref(prefName) {
+    PoliciesUtils.unsetDefaultPref(prefName);
+  },
+
+  /**
+   * Cache for preference state before any policy changes the preference values
+   *
+   * @typedef PreferenceState
+   * @type {object}
+   * @property {number|boolean|string|null} defaultValue - default preference value
+   * @property {number|boolean|string|null} userValue - user modified preference value
+   * @property {boolean} isLocked - whether the preference is locked
+   */
+
+  /** @type {{[key: string]: PreferenceState}} */
+  _initialPrefState: {},
+
+  /**
+   * Reads a typed preference value from the given branch, returning null when
+   * the branch has no value for this pref.
+   *
+   * @param {nsIPrefBranch} branch  User or default branch.
+   * @param {string} prefName
+   * @param {Ci.nsIPrefBranch.PreferenceType} type
+   */
+  _readPref(branch, prefName, type) {
+    switch (type) {
+      case Ci.nsIPrefBranch.PREF_INT:
+        return branch.getIntPref(prefName, null);
+      case Ci.nsIPrefBranch.PREF_BOOL:
+        return branch.getBoolPref(prefName, null);
+      case Ci.nsIPrefBranch.PREF_STRING:
+        return branch.getStringPref(prefName, null);
+      case Ci.nsIPrefBranch.PREF_INVALID:
+        return null;
+    }
+    return null;
+  },
+
+  /**
+   * Writes a typed preference value to the given branch. No-op for
+   * Ci.nsIPrefBranch.PREF_INVALID.
+   *
+   * @param {nsIPrefBranch} branch  User or default branch.
+   * @param {string} prefName
+   * @param {Ci.nsIPrefBranch.PreferenceType} type
+   * @param {number|boolean|string} value
+   */
+  _writePref(branch, prefName, type, value) {
+    switch (type) {
+      case Ci.nsIPrefBranch.PREF_INT:
+        branch.setIntPref(prefName, value);
+        break;
+      case Ci.nsIPrefBranch.PREF_BOOL:
+        branch.setBoolPref(prefName, value);
+        break;
+      case Ci.nsIPrefBranch.PREF_STRING:
+        branch.setStringPref(prefName, value);
+        break;
+      case Ci.nsIPrefBranch.PREF_INVALID:
+        break;
+    }
+  },
+
+  /**
+   * Saves the current default and user values of a pref before a policy changes it,
+   * along with whether the applying policy will leave the pref locked.
+   * No-op if the pref was already saved.
+   *
+   * @param {string} prefName
+   * @param {boolean} isLocked
+   */
+  savePreferenceState(prefName, isLocked) {
+    if (prefName in PoliciesUtils._initialPrefState) {
+      return;
+    }
+
+    const type = Services.prefs.getPrefType(prefName);
+
+    const defaults = Services.prefs.getDefaultBranch("");
+    const prefState = {
+      defaultValue: PoliciesUtils._readPref(defaults, prefName, type),
+      userValue: Services.prefs.prefHasUserValue(prefName) // check needed since the default is returned in case no user value exists
+        ? PoliciesUtils._readPref(Services.prefs, prefName, type)
+        : null,
+      isLocked,
+    };
+
+    PoliciesUtils._initialPrefState[prefName] = prefState;
+  },
+
+  /**
+   * Restores the preference to the state before any policy was applied. The user
+   * value of a preference is only restored if the preference was locked by the policy
+   * or was locked even before
+   *
+   * @param {string} prefName
+   */
+  restorePreferenceState(prefName) {
+    const prefState = PoliciesUtils._initialPrefState[prefName];
+
+    delete PoliciesUtils._initialPrefState[prefName];
+
+    if (!prefState) {
+      // Nothing to restore
+      return;
+    }
+
+    const type = Services.prefs.getPrefType(prefName);
+    const defaults = Services.prefs.getDefaultBranch("");
+
+    if (prefState.defaultValue === null) {
+      // There is no API to only clear the default value, hence we need to delete the
+      // preference and restore the user value later if needed.
+      const isClearUserValue =
+        (prefState.isLocked && prefState.userValue === null) ||
+        (!prefState.isLocked && !Services.prefs.prefHasUserValue(prefName));
+      const currentUserValue = Services.prefs.prefHasUserValue(prefName)
+        ? PoliciesUtils._readPref(Services.prefs, prefName, type)
+        : null;
+      defaults.deleteBranch(prefName);
+      if (isClearUserValue) {
+        // Removing the preference also cleared the user value
+        return;
+      }
+      if (currentUserValue !== null) {
+        // Restoring the user value which recreates the preference but without the default value
+        PoliciesUtils._writePref(
+          Services.prefs,
+          prefName,
+          type,
+          currentUserValue
+        );
+      }
+    } else {
+      // Restore the default value
+      PoliciesUtils._writePref(
+        defaults,
+        prefName,
+        type,
+        prefState.defaultValue
+      );
+    }
+
+    if (prefState.isLocked) {
+      if (prefState.userValue === null) {
+        // Remove the user value
+        Services.prefs.clearUserPref(prefName);
+      } else {
+        // Restoring user value since preference was locked.
+        PoliciesUtils._writePref(
+          Services.prefs,
+          prefName,
+          type,
+          prefState.userValue
+        );
+      }
+    }
   },
 };
 
