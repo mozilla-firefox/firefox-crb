@@ -1091,6 +1091,8 @@ void js::gc::PerformIncrementalBarrierDuringFlattening(JSString* str) {
 template <uint32_t opts>
 template <typename T>
 void MarkingTracerT<opts>::markAndTraverse(T* thing) {
+  MemoryAcquireFence<opts>(this->runtime());
+
   if (!mark(thing)) {
     return;
   }
@@ -1098,8 +1100,6 @@ void MarkingTracerT<opts>::markAndTraverse(T* thing) {
   // We only mark permanent things during initialization.
   MOZ_ASSERT_IF(thing->isPermanentAndMayBeShared(),
                 !this->runtime()->permanentAtomsPopulated());
-
-  MemoryAcquireFence<opts>(this->runtime());
 
   traverse(thing);
 }
