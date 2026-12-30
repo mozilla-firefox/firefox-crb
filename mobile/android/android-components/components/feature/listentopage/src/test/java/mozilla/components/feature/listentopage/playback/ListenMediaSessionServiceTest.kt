@@ -175,6 +175,37 @@ class ListenMediaSessionServiceTest {
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
 
+    /**
+     * Media3 only takes the foreground for a refused session when the intent is the first one the service handles, so a
+     * service that has already ended must take the foreground itself.
+     */
+    @Test
+    fun `test that a play intent reaching a service that has ended takes the foreground and leaves it`() {
+        val service = startService()
+        service.onTaskRemoved(null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(shadowOf(service).isForegroundStopped)
+
+        service.onStartCommand(mediaButton(KeyEvent.KEYCODE_MEDIA_PLAY), 0, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+    
+    @Test
+    fun `test that a service that receives an update after being removed stops and removes all notifications`() {
+        val service = startService()
+        val session = checkNotNull(service.onGetSession(controllerFrom(testContext.packageName)))
+        val notificationManager = testContext.getSystemService(NotificationManager::class.java)
+        service.onTaskRemoved(null)
+
+        service.onUpdateNotificationAsync(session, true)
+
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+    }
+
     @Test
     fun `test that dismissing the notification ends the service`() {
         val service = startService()

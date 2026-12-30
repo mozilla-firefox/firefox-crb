@@ -5,17 +5,21 @@
 package mozilla.components.feature.listentopage.playback
 
 import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.annotation.PluralsRes
 import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -115,12 +119,23 @@ class ListenMediaSessionService : MediaSessionService() {
         )
     }
 
+    @OptIn(UnstableApi::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val started = super.onStartCommand(intent, flags, startId)
 
         if (intent == null || intent.isNotificationDismissal()) {
             endPlayback()
             return START_NOT_STICKY
+        }
+
+        // A media button from a notification is delivered with `startForegroundService`, which obliges us to take the
+        // foreground. Media3 only does so when it is the first intent the service receives, but we can't guarantee that
+        // we have anything prepared to play at that point. If not, we start an empty notification and then kill it
+        // to avoid system punishment.
+        if (intent.isMediaButton() && hasNothingToRead()) {
+            // Since we have nothing to read, start an empty service first
+            leaveForeground(startFirst = true)
+            stopSelf(startId)
         }
 
         return started
@@ -177,11 +192,65 @@ class ListenMediaSessionService : MediaSessionService() {
             return super.onUpdateNotificationAsync(session, startInForegroundRequired)
         }
 
+        // Media3 asks for the foreground when a start from the background is waiting on it, which we owe it even though
+        // the playback is ending.
+        leaveForeground(startFirst = startInForegroundRequired)
+        return Futures.immediateVoidFuture()
+    }
+
+    /**
+     * Removes the notification. If [startFirst] is true, it will start an empty service notification to associate with
+     * the foreground first to ensure we have something to stop. The app will crash if a service started with
+     * `startForegroundService` never takes the foreground, so we force it to have one if playback is ending.
+     */
+    @OptIn(UnstableApi::class)
+    private fun leaveForeground(startFirst: Boolean) {
+        if (startFirst) {
+            try {
+                val serviceType =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    } else {
+                        0
+                    }
+                ServiceCompat.startForeground(
+                    this,
+                    LISTEN_NOTIFICATION_ID,
+                    emptyNotification(),
+                    serviceType,
+                )
+            } catch (e: IllegalStateException) {
+                // The start was not made from a foreground service request, so there is no obligation to take it.
+                // Android 12 and later refuse the foreground to such a service.
+                logger.warn("Could not take the foreground before leaving it", e)
+            }
+        }
+
         // Stopping the foreground alone does not take the notification away on every API level.
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(LISTEN_NOTIFICATION_ID)
-        return Futures.immediateVoidFuture()
     }
+
+    // Unstable for some media3 APIs
+    @OptIn(UnstableApi::class)
+    private fun emptyNotification(): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID,
+                getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID),
+                NotificationManager.IMPORTANCE_LOW,
+            )
+        )
+
+        return NotificationCompat.Builder(this, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID)
+            .setSmallIcon(iconsR.drawable.mozac_ic_logo_firefox_24)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            .build()
+    }
+
+    private fun hasNothingToRead() = mediaSession == null || listenPlayer?.exoPlayer?.currentMediaItem == null
 
     /**
      * Refuses a media button that reaches the service with nothing to read, such as one from a notification that
@@ -192,11 +261,10 @@ class ListenMediaSessionService : MediaSessionService() {
         val isMediaButton =
             controllerInfo.connectionHints.getString(CONNECTION_HINT_KEY_CONTROLLER_INFO_TYPE) ==
                 Intent.ACTION_MEDIA_BUTTON
-        val hasNothingToRead = listenPlayer?.exoPlayer?.currentMediaItem == null
 
         // We condition on this call coming from a notification button because onGetSession can be called during normal
         // service instantiation, when there may not yet be anything to play.
-        return if (isMediaButton && hasNothingToRead) null else mediaSession
+        return if (isMediaButton && hasNothingToRead()) null else mediaSession
     }
 
     override fun onDestroy() {
@@ -399,3 +467,5 @@ internal const val LISTEN_NOTIFICATION_ID = 1001
 @OptIn(UnstableApi::class)
 internal fun Intent.isNotificationDismissal(): Boolean =
     getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)
+
+private fun Intent.isMediaButton(): Boolean = action == Intent.ACTION_MEDIA_BUTTON
