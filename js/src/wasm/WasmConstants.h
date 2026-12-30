@@ -269,6 +269,7 @@ enum class DefinitionKind {
   Memory = 0x02,
   Global = 0x03,
   Tag = 0x04,
+  FunctionExact = 0x20,
 };
 
 // The values here must not intersect with the values of DefinitionKind.

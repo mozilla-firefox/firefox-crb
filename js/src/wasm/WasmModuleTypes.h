@@ -219,6 +219,8 @@ enum class FuncFlags : uint8_t {
   // The function can be the target of a ref.func instruction in the code
   // section. May only be set if `Exported` is set.
   CanRefFunc = 0x4,
+  // The function is non-exact import.
+  NonExactImport = 0x8,
 };
 
 // A FuncDesc describes a single function definition.
@@ -252,12 +254,19 @@ struct FuncDesc {
     }
   }
 
+  void setNonExactImport() {
+    flags = FuncFlags(uint8_t(flags) | uint8_t(FuncFlags::NonExactImport));
+  }
+
   bool isExported() const {
     return uint8_t(flags) & uint8_t(FuncFlags::Exported);
   }
   bool isEager() const { return uint8_t(flags) & uint8_t(FuncFlags::Eager); }
   bool canRefFunc() const {
     return uint8_t(flags) & uint8_t(FuncFlags::CanRefFunc);
+  }
+  bool isNonExactImport() const {
+    return uint8_t(flags) & uint8_t(FuncFlags::NonExactImport);
   }
 };
 
