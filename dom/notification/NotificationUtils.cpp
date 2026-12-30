@@ -12,8 +12,10 @@
 #include "mozilla/dom/NotificationBinding.h"
 #include "mozilla/dom/notification/NotificationHandler.h"
 #include "mozilla/glean/DomNotificationMetrics.h"
+#include "nsCategoryManagerUtils.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
+#include "nsHashPropertyBag.h"
 #include "nsIAlertsService.h"
 #include "nsINotificationStorage.h"
 #include "nsIPermissionManager.h"
@@ -305,8 +307,15 @@ void UnregisterNotification(nsIPrincipal* aPrincipal, const nsString& aId) {
   }
 }
 
+static bool IsSuppressedForScreenSharing(nsIAlertsService* aAlertService) {
+  nsCOMPtr<nsIAlertsDoNotDisturb> dnd = do_QueryInterface(aAlertService);
+  bool suppressed = false;
+  return dnd && NS_SUCCEEDED(dnd->GetSuppressForScreenSharing(&suppressed)) &&
+         suppressed;
+}
+
 nsresult ShowAlertWithCleanup(nsIAlertNotification* aAlert,
-                              nsIAlertCallbacks* aAlertCallbacks) {
+                              NotificationCallbacksCommon* aAlertCallbacks) {
   nsCOMPtr<nsIAlertsService> alertService = components::Alerts::Service();
   if (!gTriedStorageCleanup ||
       StaticPrefs::
@@ -325,6 +334,11 @@ nsresult ShowAlertWithCleanup(nsIAlertNotification* aAlert,
     nsTArray<nsString> history;
     (void)alertService->GetHistory(history);
     UnpersistAllNotificationsExcept(history);
+  }
+
+  // A suppressed alert never gets to OnAlertShow, so tell the listeners here.
+  if (IsSuppressedForScreenSharing(alertService)) {
+    aAlertCallbacks->NotifyShownToListeners();
   }
 
   MOZ_TRY(alertService->ShowAlertWithCallbacks(aAlert, aAlertCallbacks));
@@ -421,11 +435,38 @@ NS_IMETHODIMP NotificationCallbacksCommon::OnAlertDisableWhenClosed() {
   return DisableWhenClosed(mPrincipal);
 }
 
+// Every service registered in this category gets the shown and clicked
+// notifications as nsIObserver topics, e.g. to keep a notification history.
+static constexpr char kListenersCategory[] = "web-notification-listeners";
+
 NS_IMETHODIMP NotificationCallbacksCommon::OnAlertShow() {
   mShown = true;
   glean::web_notification::shown.Record(
       Some(glean::web_notification::ShownExtra{.siteCategory = mCategory}));
+  NotifyShownToListeners();
   return NS_OK;
+}
+
+void NotificationCallbacksCommon::NotifyShownToListeners() {
+  auto entry = MakeRefPtr<NotificationStorageEntry>(mNotification);
+  auto props = MakeRefPtr<nsHashPropertyBag>();
+  props->SetPropertyAsInterface(u"principal"_ns, mPrincipal);
+  props->SetPropertyAsInterface(u"notification"_ns, entry);
+  props->SetPropertyAsAString(u"scope"_ns, mScope);
+  NS_CreateServicesFromCategory(
+      kListenersCategory, static_cast<nsIWritablePropertyBag*>(props.get()),
+      "web-notification-api-shown");
+}
+
+void NotifyClickToListeners(nsIPrincipal* aPrincipal, const nsAString& aId,
+                            const nsAString& aAction) {
+  auto props = MakeRefPtr<nsHashPropertyBag>();
+  props->SetPropertyAsInterface(u"principal"_ns, aPrincipal);
+  props->SetPropertyAsAString(u"id"_ns, aId);
+  props->SetPropertyAsAString(u"action"_ns, aAction);
+  NS_CreateServicesFromCategory(
+      kListenersCategory, static_cast<nsIWritablePropertyBag*>(props.get()),
+      "web-notification-api-clicked");
 }
 
 static nsLiteralCString ApplicationStateToString(
@@ -451,6 +492,12 @@ NS_IMETHODIMP NotificationCallbacksCommon::OnAlertClick(
           .action = Some(aAction ? "action-button"_ns : "body"_ns),
           .appStateBeforeClick = Some(ApplicationStateToString(aState)),
           .siteCategory = mCategory}));
+
+  nsAutoString actionName;
+  if (aAction) {
+    (void)aAction->GetAction(actionName);
+  }
+  NotifyClickToListeners(mPrincipal, mNotification.id(), actionName);
   return NS_OK;
 }
 
