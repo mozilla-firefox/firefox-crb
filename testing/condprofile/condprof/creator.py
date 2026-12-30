@@ -34,7 +34,12 @@ from arsenic import get_session
 from arsenic.browsers import Firefox
 
 from condprof.archiver import Archiver
-from condprof.client import ProfileNotFoundError, get_profile
+from condprof.client import (
+    ProfileNotFoundError,
+    compute_customization_key,
+    get_profile,
+    get_profile_archive_name,
+)
 from condprof.customization import get_customization
 from condprof.helpers import close_extra_windows
 from condprof.metadata import Metadata
@@ -64,7 +69,8 @@ class ProfileCreator:
         self.force_new = force_new
         self.skip_logs = skip_logs
         self.remote_test_root = remote_test_root
-        self.customization_data = get_customization(customization)
+        self.customization_data = get_customization(customization, scenario=scenario)
+        self.customization_key = compute_customization_key(self.customization)
         self.tmp_dir = None
 
         # Make a temporary directory for the logs if an
@@ -77,7 +83,7 @@ class ProfileCreator:
                 self.tmp_dir = tempfile.mkdtemp()
 
     def _log_filename(self, name):
-        filename = f"{name}-{self.scenario}-{self.customization_data['name']}.log"
+        filename = f"{name}-{self.scenario}-{self.customization_key}.log"
         return str(Path(self.archive or self.tmp_dir, filename))
 
     async def run(self, headless=True):
@@ -108,12 +114,15 @@ class ProfileCreator:
             return
 
         logger.info("Creating generic archive")
-        names = ["profile-%(platform)s-%(name)s-%(customization)s.tgz"]
-        if metadata["name"] == "full" and metadata["customization"] == "default":
-            names = [
-                "profile-%(platform)s-%(name)s-%(customization)s.tgz",
-                "profile-v%(version)s-%(platform)s-%(name)s-%(customization)s.tgz",
-            ]
+        versions = [None]
+        if metadata["name"] == "full" and self.customization_key == "default":
+            versions.append(metadata["version"])
+        names = [
+            get_profile_archive_name(
+                metadata["platform"], metadata["name"], self.customization, version
+            )
+            for version in versions
+        ]
 
         keep_cache = self.customization_data.get("keep_cache", False)
         for name in names:
@@ -124,9 +133,6 @@ class ProfileCreator:
                 shutil.rmtree(Path(self.env.profile, "cache2"), ignore_errors=True)
 
             archiver = Archiver(self.scenario, self.env.profile, self.archive)
-            # the archive name is of the form
-            # profile[-vXYZ.x]-<platform>-<scenario>-<customization>.tgz
-            name = name % metadata
             archive_name = str(Path(self.archive, name))
             dir = str(Path(archive_name).parent)
             Path(dir).mkdir(parents=True, exist_ok=True)
@@ -213,8 +219,12 @@ class ProfileCreator:
 
         if not self.force_new:
             try:
-                custom_name = customization_data["name"]
-                get_profile(profile, self.env.target_platform, scenario, custom_name)
+                get_profile(
+                    profile,
+                    self.env.target_platform,
+                    scenario,
+                    self.customization,
+                )
             except ProfileNotFoundError:
                 # XXX we'll use a fresh profile for now
                 fresh_profile(profile, customization_data)
@@ -321,6 +331,7 @@ class ProfileCreator:
         metadata.write(
             name=self.scenario,
             customization=self.customization_data["name"],
+            customization_key=self.customization_key,
             version=self.env.get_browser_version(),
             platform=self.env.target_platform,
         )
