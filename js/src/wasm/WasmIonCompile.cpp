@@ -5059,6 +5059,42 @@ class FunctionCompiler {
     return structObject;
   }
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  [[nodiscard]] MDefinition* createDescribedStructObject(
+      uint32_t typeIndex, uint32_t allocSiteIndex, bool zeroFields,
+      MDefinition* descriptor) {
+    MDefinition* allocSite = loadAllocSiteInstanceData(allocSiteIndex);
+    if (!allocSite) {
+      return nullptr;
+    }
+
+    const TypeDef* typeDef = &(*codeMeta().types)[typeIndex];
+    auto* structObject = MWasmNewDescribedStructObject::New(
+        alloc(), instancePointer_, allocSite, descriptor, typeDef, zeroFields,
+        trapSiteDesc());
+    if (!structObject) {
+      return nullptr;
+    }
+    curBlock_->add(structObject);
+
+    return structObject;
+  }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
+  // Creates the shape that a descriptor object holds. Its fields must already
+  // be initialized.
+  [[nodiscard]] bool initDescriptorShape(uint32_t bytecodeOffset,
+                                         const TypeDef& typeDef,
+                                         MDefinition* structObject) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    if (typeDef.describes()) {
+      return emitInstanceCall1(bytecodeOffset, SASigStructInitDescriptor,
+                               structObject);
+    }
+#endif
+    return true;
+  }
+
   // Helper function for EmitStruct{New,Set}: given a MIR pointer to a
   // WasmStructObject, a MIR pointer to a value, and a field descriptor,
   // generate MIR to write the value to the relevant field in the object.
@@ -5548,6 +5584,22 @@ class FunctionCompiler {
     return cast;
   }
 
+  // The cast to emit where a br_on_cast test has succeeded. The descriptor test
+  // is not one that OptimizeWasmCasts can use to remove a cast.
+  [[nodiscard]] MDefinition* refCastAfterTest(MDefinition* ref,
+                                              RefType destType,
+                                              MDefinition* descriptor) {
+    if (!descriptor) {
+      return refCast(ref, destType);
+    }
+    auto* cast = MWasmRefCastInfallible::New(alloc(), ref, destType);
+    if (!cast) {
+      return nullptr;
+    }
+    curBlock_->add(cast);
+    return cast;
+  }
+
   // Generate MIR that computes a boolean value indicating whether or not it
   // is possible to cast `ref` to `destType`.
   [[nodiscard]] MDefinition* refTest(MDefinition* ref, RefType destType) {
@@ -5568,12 +5620,24 @@ class FunctionCompiler {
     return isSubTypeOf;
   }
 
-  // Generates MIR for br_on_cast and br_on_cast_fail.
+  [[nodiscard]] MDefinition* refTestDescEq(MDefinition* ref, RefType destType,
+                                           MDefinition* descriptor) {
+    auto* test = MWasmRefTestDescEq::New(alloc(), ref, descriptor, destType);
+    if (!test) {
+      return nullptr;
+    }
+    curBlock_->add(test);
+    return test;
+  }
+
+  // Generates MIR for br_on_cast{_desc_eq} and br_on_cast{_desc_eq}_fail.
+  // `descriptor` is null for the former.
   [[nodiscard]] bool brOnCastCommon(bool onSuccess, uint32_t labelRelativeDepth,
                                     RefType sourceType, RefType destType,
                                     const ResultType& labelType,
                                     const DefVector& values,
-                                    BranchHint branchHint) {
+                                    BranchHint branchHint,
+                                    MDefinition* descriptor = nullptr) {
     if (inDeadCode()) {
       return true;
     }
@@ -5599,7 +5663,9 @@ class FunctionCompiler {
     // along the test-success branch. The cast is immovable but should be a
     // no-op 100% of the time because of our test/cast optimizations.
 
-    MDefinition* refTestSuccess = refTest(ref, destType);
+    MDefinition* refTestSuccess = descriptor
+                                      ? refTestDescEq(ref, destType, descriptor)
+                                      : refTest(ref, destType);
     if (!refTestSuccess) {
       return false;
     }
@@ -5621,7 +5687,7 @@ class FunctionCompiler {
       curBlock_->end(test);
       curBlock_ = fallthroughBlock;
 
-      MDefinition* cast = refCast(ref, destType);
+      MDefinition* cast = refCastAfterTest(ref, destType, descriptor);
       if (!cast) {
         return false;
       }
@@ -5647,7 +5713,7 @@ class FunctionCompiler {
     curBlock_->end(test);
     curBlock_ = successBlock;
 
-    MDefinition* cast = refCast(ref, destType);
+    MDefinition* cast = refCastAfterTest(ref, destType, descriptor);
     if (!cast) {
       return false;
     }
@@ -5965,6 +6031,13 @@ class FunctionCompiler {
   bool emitCallRef();
   bool emitStructNew();
   bool emitStructNewDefault();
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool emitStructNewDesc();
+  bool emitStructNewDefaultDesc();
+  bool emitRefGetDesc();
+  bool emitRefCastDescEq(bool nullable);
+  bool emitBrOnCastDescEq(bool onSuccess);
+#endif
   bool emitStructSet();
   bool emitStructGet(FieldWideningOp wideningOp);
   bool emitArrayNew();
@@ -8688,11 +8761,17 @@ bool FunctionCompiler::emitStructNew() {
     }
   }
 
+  if (!initDescriptorShape(bytecodeOffset, typeDef, structObject)) {
+    return false;
+  }
+
   iter().setResult(structObject);
   return true;
 }
 
 bool FunctionCompiler::emitStructNewDefault() {
+  uint32_t bytecodeOffset = readBytecodeOffset();
+
   uint32_t typeIndex;
   if (!iter().readStructNewDefault(&typeIndex)) {
     return false;
@@ -8710,9 +8789,174 @@ bool FunctionCompiler::emitStructNewDefault() {
     return false;
   }
 
+  if (!initDescriptorShape(bytecodeOffset, (*codeMeta().types)[typeIndex],
+                           structObject)) {
+    return false;
+  }
+
   iter().setResult(structObject);
   return true;
 }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+bool FunctionCompiler::emitStructNewDesc() {
+  uint32_t bytecodeOffset = readBytecodeOffset();
+
+  uint32_t typeIndex;
+  DefVector args;
+  MDefinition* descriptor;
+  if (!iter().readStructNewDesc(&typeIndex, &args, &descriptor)) {
+    return false;
+  }
+
+  uint32_t allocSiteIndex = readAllocSiteIndex(typeIndex);
+
+  if (inDeadCode()) {
+    return true;
+  }
+
+  const TypeDef& typeDef = (*codeMeta().types)[typeIndex];
+  const StructType& structType = typeDef.structType();
+  MOZ_ASSERT(args.length() == structType.fields_.length());
+
+  MDefinition* structObject =
+      createDescribedStructObject(typeIndex, allocSiteIndex, false, descriptor);
+  if (!structObject) {
+    return false;
+  }
+
+  for (uint32_t fieldIndex = 0; fieldIndex < structType.fields_.length();
+       fieldIndex++) {
+    if (!mirGen().ensureBallast()) {
+      return false;
+    }
+    if (!writeValueToStructField(bytecodeOffset, structType, fieldIndex,
+                                 structObject, args[fieldIndex],
+                                 WasmPreBarrierKind::None)) {
+      return false;
+    }
+  }
+
+  if (!initDescriptorShape(bytecodeOffset, typeDef, structObject)) {
+    return false;
+  }
+
+  iter().setResult(structObject);
+  return true;
+}
+
+bool FunctionCompiler::emitStructNewDefaultDesc() {
+  uint32_t bytecodeOffset = readBytecodeOffset();
+
+  uint32_t typeIndex;
+  MDefinition* descriptor;
+  if (!iter().readStructNewDefaultDesc(&typeIndex, &descriptor)) {
+    return false;
+  }
+
+  uint32_t allocSiteIndex = readAllocSiteIndex(typeIndex);
+
+  if (inDeadCode()) {
+    return true;
+  }
+
+  MDefinition* structObject =
+      createDescribedStructObject(typeIndex, allocSiteIndex, true, descriptor);
+  if (!structObject) {
+    return false;
+  }
+
+  if (!initDescriptorShape(bytecodeOffset, (*codeMeta().types)[typeIndex],
+                           structObject)) {
+    return false;
+  }
+
+  iter().setResult(structObject);
+  return true;
+}
+
+bool FunctionCompiler::emitRefGetDesc() {
+  MDefinition* ref;
+  RefType destType;
+  if (!iter().readRefGetDesc(&destType, &ref)) {
+    return false;
+  }
+
+  if (inDeadCode()) {
+    return true;
+  }
+
+  auto* ins = MWasmRefGetDesc::New(alloc(), ref, destType, trapSiteDesc());
+  if (!ins) {
+    return false;
+  }
+  curBlock_->add(ins);
+
+  iter().setResult(ins);
+  return true;
+}
+
+bool FunctionCompiler::emitRefCastDescEq(bool nullable) {
+  MDefinition* ref;
+  MDefinition* descriptor;
+  RefType sourceType;
+  RefType destType;
+  if (!iter().readRefCastDescEq(nullable, &sourceType, &destType, &ref,
+                                &descriptor)) {
+    return false;
+  }
+
+  if (inDeadCode()) {
+    return true;
+  }
+
+  descriptor = refAsNonNull(descriptor);
+  if (!descriptor) {
+    return false;
+  }
+  auto* cast = MWasmRefCastDescEq::New(alloc(), ref, descriptor, destType,
+                                       trapSiteDesc());
+  if (!cast) {
+    return false;
+  }
+  curBlock_->add(cast);
+
+  iter().setResult(cast);
+  return true;
+}
+
+bool FunctionCompiler::emitBrOnCastDescEq(bool onSuccess) {
+  uint32_t labelRelativeDepth;
+  RefType sourceType;
+  RefType destType;
+  ResultType labelType;
+  DefVector values;
+  MDefinition* descriptor;
+
+  BranchHint branchHint =
+      iter().getBranchHint(funcIndex(), relativeBytecodeOffset());
+  if (branchHint == BranchHint::Invalid) {
+    branchHint = onSuccess ? BranchHint::Likely : BranchHint::Unlikely;
+  }
+
+  if (!iter().readBrOnCastDescEq(onSuccess, &labelRelativeDepth, &sourceType,
+                                 &destType, &labelType, &values, &descriptor)) {
+    return false;
+  }
+
+  if (inDeadCode()) {
+    return true;
+  }
+
+  descriptor = refAsNonNull(descriptor);
+  if (!descriptor) {
+    return false;
+  }
+
+  return brOnCastCommon(onSuccess, labelRelativeDepth, sourceType, destType,
+                        labelType, values, branchHint, descriptor);
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 bool FunctionCompiler::emitStructSet() {
   uint32_t bytecodeOffset = readBytecodeOffset();
@@ -10554,6 +10798,43 @@ bool FunctionCompiler::emitBodyExprs() {
             CHECK(emitAnyConvertExtern());
           case uint16_t(GcOp::ExternConvertAny):
             CHECK(emitExternConvertAny());
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+          case uint16_t(GcOp::StructNewDesc):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitStructNewDesc());
+          case uint16_t(GcOp::StructNewDefaultDesc):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitStructNewDefaultDesc());
+          case uint16_t(GcOp::RefGetDesc):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitRefGetDesc());
+          case uint16_t(GcOp::RefCastDescEq):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitRefCastDescEq(/*nullable=*/false));
+          case uint16_t(GcOp::RefCastDescEqNull):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitRefCastDescEq(/*nullable=*/true));
+          case uint16_t(GcOp::BrOnCastDescEq):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitBrOnCastDescEq(/*onSuccess=*/true));
+          case uint16_t(GcOp::BrOnCastDescEqFail):
+            if (!codeMeta().customDescriptorsEnabled()) {
+              return iter().unrecognizedOpcode(&op);
+            }
+            CHECK(emitBrOnCastDescEq(/*onSuccess=*/false));
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
           default:
             return iter().unrecognizedOpcode(&op);
         }  // switch (op.b1)
