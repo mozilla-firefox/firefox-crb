@@ -106,7 +106,10 @@ class Runner:
         ):
             raise OSError(f"Cannot find {self.geckodriver}")
 
-        if not self.skip_logs:
+        # Changelog needs a directory path, so a build without an archive
+        # (get_or_build_profile) has none; its users check for None.
+        self.changelog = Changelog(self.archive) if self.archive else None
+        if not self.skip_logs and self.archive:
             try:
                 if self.android:
                     app = self.firefox.split("org.mozilla.")[-1]
@@ -117,9 +120,6 @@ class Runner:
                 logger.info("Got the changelog from TaskCluster")
             except ProfileNotFoundError:
                 logger.info("changelog not found on TaskCluster, creating a local one.")
-                self.changelog = Changelog(self.archive)
-        else:
-            self.changelog = []
 
     def _create_env(self):
         if self.android:
@@ -179,7 +179,8 @@ class Runner:
         return failures, [one_res for one_res in res if one_res]
 
     def save(self):
-        self.changelog.save(self.archive)
+        if not self.skip_logs and self.changelog:
+            self.changelog.save(self.archive)
 
 
 def run(  # noqa: PLR0913
@@ -194,13 +195,22 @@ def run(  # noqa: PLR0913
     strict=True,
     geckodriver="geckodriver",
     device_name=None,
+    skip_logs=False,
 ):
     runner = Runner(
-        profile, firefox, geckodriver, archive, device_name, strict, force_new, visible
+        profile,
+        firefox,
+        geckodriver,
+        archive,
+        device_name,
+        strict,
+        force_new,
+        visible,
+        skip_logs=skip_logs,
     )
 
     runner.prepare(scenario, customization)
-    loop = asyncio.get_event_loop()
+    loop = asyncio.new_event_loop()
 
     try:
         failures, results = loop.run_until_complete(runner.run_all())
@@ -212,3 +222,78 @@ def run(  # noqa: PLR0913
         raise e
     finally:
         loop.close()
+
+
+def get_or_build_profile(
+    scenario,
+    customization,
+    firefox,
+    geckodriver,
+    target_dir,
+    device_name=None,
+    visible=False,
+    remote_test_root=None,
+    use_cache=True,
+):
+    """Returns a directory holding the conditioned profile for the scenario
+    and customization.
+
+    A profile found in the local cache is extracted into target_dir. Otherwise
+    one is built now, saved to the cache, and returned where the runner left
+    it.
+    """
+    from condprof.client import get_profile, save_profile_to_cache
+
+    if firefox is not None and firefox.startswith("org.mozilla"):
+        app = firefox.split("org.mozilla.")[-1]
+        platform = app if device_name is None else f"{device_name}-{app}"
+    else:
+        platform = get_current_platform()
+
+    if use_cache:
+        try:
+            return get_profile(
+                target_dir, platform, scenario, customization, run_local=True
+            )
+        except ProfileNotFoundError:
+            logger.info("No cached profile found, building one")
+
+    runner = Runner(
+        profile=None,
+        firefox=firefox,
+        geckodriver=geckodriver,
+        archive=None,
+        device_name=device_name,
+        strict=True,
+        force_new=True,
+        visible=visible,
+        skip_logs=True,
+        remote_test_root=remote_test_root,
+    )
+    runner.prepare(scenario, customization)
+    loop = asyncio.new_event_loop()
+    try:
+        loop.run_until_complete(runner.one_run(scenario, customization))
+    except Exception as e:
+        # An incompatible geckodriver ahead of the build's on PATH (often the
+        # system one) otherwise fails deep inside condprof with no hint of the
+        # real cause.
+        if "binary is not a Firefox executable" in str(e):
+            raise Exception(
+                "Geckodriver rejected the Firefox binary. Ensure the geckodriver "
+                "built alongside your Firefox binary is first on PATH (it lives "
+                "under the objdir's Rust target directory), or pass its path "
+                "explicitly."
+            ) from e
+        raise
+    finally:
+        loop.close()
+
+    if not Path(runner.env.profile).is_dir():
+        raise Exception(
+            f"No {scenario} profile was built: the customization skips this "
+            "scenario or platform"
+        )
+    if use_cache:
+        save_profile_to_cache(runner.env.profile, platform, scenario, customization)
+    return runner.env.profile
