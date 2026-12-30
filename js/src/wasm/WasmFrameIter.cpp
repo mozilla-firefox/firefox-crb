@@ -2608,6 +2608,10 @@ const char* wasm::ThunkedNativeToDescription(SymbolicAddress func) {
     return "call to native " #op " builtin (in wasm)";
       FOR_EACH_BUILTIN_MODULE_FUNC(VISIT_BUILTIN_FUNC)
 #undef VISIT_BUILTIN_FUNC
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    case SymbolicAddress::StructInitDescriptor:
+      return "call to native init descriptor util (in wasm)";
+#endif
 #ifdef WASM_CODEGEN_DEBUG
     case SymbolicAddress::PrintI32:
     case SymbolicAddress::PrintPtr:
