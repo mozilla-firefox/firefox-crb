@@ -190,6 +190,33 @@ describe("Digest starters on the Smart Window page", () => {
       is(win.gBrowser.tabs.length, 1, "The report opens without a new tab");
     });
 
+    it("updates its link when a new report finishes", async () => {
+      const [digest] = await DigestManager.getEnabledDigests();
+      const link = await TestUtils.waitForCondition(
+        () =>
+          prompts()
+            .shadowRoot.querySelector("smartwindow-digest-prompt")
+            ?.querySelector(".sw-prompt-link[href]"),
+        "The digest prompt has a link"
+      );
+      is(link.getAttribute("href"), reportURL, "It links to the newest report");
+
+      const newURL = AITab.buildViewerURL("tennis-newest");
+      DigestManager._generateDigestReport.callsFake(async id =>
+        DigestStore.updateDigest(id, {
+          ai_tab_slug: [
+            ...digest.ai_tab_slug,
+            { slug: "tennis-newest", ran_at: 3000 },
+          ],
+        })
+      );
+      await DigestManager.generateDigestReport(digest.id);
+      await TestUtils.waitForCondition(
+        () => link.getAttribute("href") === newURL,
+        "The prompt links to the report that just finished"
+      );
+    });
+
     it("loads the new report in place of the one the click opened", async () => {
       const [digest] = await DigestManager.getEnabledDigests();
       await DigestManager.editDigest(digest.id, {
