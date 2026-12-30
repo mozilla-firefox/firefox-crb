@@ -3065,6 +3065,11 @@ export class AIWindow extends MozLitElement {
       // The suggestions toolbar records its own clicks.
       if (!fromToolbar) {
         this.#recordQuickPromptClicked("resume");
+        if (pageTab) {
+          lazy.SmartActionsToolbar.recordSidebarJourneyClick(
+            this.#topChromeWindow
+          );
+        }
       }
       if (this.#resumeActivityMemoriesEnabled) {
         try {
