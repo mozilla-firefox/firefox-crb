@@ -135,6 +135,25 @@ describe("Smart actions toolbar history", () => {
     Assert.equal(share.jump.testGetValue(), 10, "Starts over once cleared");
   });
 
+  it("records how often the user clicked each one it shows", async () => {
+    await visitRecipe();
+    Assert.equal(
+      recorded("actionsToolbarShown").at(-1).click_shares,
+      undefined,
+      "They're new at first"
+    );
+    clickAction(page.win, JUMP);
+    await waitForClick("jump");
+
+    await visitRecipe();
+
+    Assert.equal(
+      recorded("actionsToolbarShown").at(-1).click_shares,
+      "9,19,",
+      "The Smart Page was ignored and the jump clicked, then the suggest button"
+    );
+  });
+
   it("forgets with the user's history", async () => {
     await visitRecipe();
     await assertSaved(IGNORED, "Has a history");

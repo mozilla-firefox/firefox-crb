@@ -4643,8 +4643,10 @@ smart_window:
     bugs: *actions_toolbar_bugs
     data_reviews: &actions_toolbar_event_data_reviews
       - https://phabricator.services.mozilla.com/D351794
+      - https://phabricator.services.mozilla.com/D355579
     data_sensitivity:
       - interaction
+      - stored_content
     notification_emails: *emails
     expires: never
     extra_keys:
@@ -4665,6 +4667,10 @@ smart_window:
           For group, the id of the tab group it made, as in tabgroup.save and
           tabgroup.delete. It's the time it was made and a random number. Absent
           when it made none
+      id:
+        type: string
+        description: >
+          The button's id, as in actions_toolbar_shown's ids
       impression_id:
         type: string
         description: >
@@ -4687,6 +4693,11 @@ smart_window:
         type: string
         description: >
           For a model's suggestion, the model that gave it
+      page_kind: &actions_toolbar_page_kind
+        type: string
+        description: >
+          What the page declares it is, like recipe, product or event, or
+          none, also when it hasn't been read
       pages_back:
         type: quantity
         unit: page
@@ -4871,6 +4882,7 @@ smart_window:
     data_sensitivity:
       - technical
       - interaction
+      - stored_content
     notification_emails: *emails
     expires: never
     extra_keys:
@@ -4951,6 +4963,7 @@ smart_window:
         unit: tokens
         description: >
           How many tokens the model answered with, when the service says
+      page_kind: *actions_toolbar_page_kind
       prompt_version:
         type: string
         description: >
@@ -5062,6 +5075,7 @@ smart_window:
     data_reviews: *actions_toolbar_event_data_reviews
     data_sensitivity:
       - interaction
+      - stored_content
     notification_emails: *emails
     expires: never
     extra_keys:
@@ -5070,6 +5084,14 @@ smart_window:
         description: >
           Whether the model's suggestions are ones asked for on an earlier
           view of the page, rather than a new request
+      click_shares:
+        type: string
+        description: >
+          Comma-separated percentage of clicks for each button in order: about
+          how many of the last pages showing it, or for a model's suggestion
+          others of its type on this kind of page, had it clicked. Empty for
+          one that's new to the user or the button asking for suggestions, and
+          absent when all are
       count: *actions_toolbar_count
       cut_off:
         type: quantity
@@ -5078,12 +5100,21 @@ smart_window:
           For the bar, how many buttons show only a part of their label because
           they don't all fit. Absent when they changed before it was measured
       flow_id: *actions_toolbar_flow_id
+      ids:
+        type: string
+        description: >
+          Comma-separated id of each button in order: its Fluent id for an
+          action found on the device or the button asking for suggestions,
+          and for a model's suggestion the first 4 hex digits of the SHA-256
+          of its label, trimmed and lowercased, so common suggestions can be
+          counted without their text
       lengths:
         type: string
         description: >
           When any is a model's suggestion, the comma-separated number of
           characters in each button's label in order, empty for other buttons
       model: *actions_toolbar_model
+      page_kind: *actions_toolbar_page_kind
       same_page:
         type: boolean
         description: >
