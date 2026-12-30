@@ -238,6 +238,42 @@
         MockFilePicker.cleanup();
       });
 
+      add_task(async function testInputFolderIconWithSpecialCharacters() {
+        const firstDir = await IOUtils.createUniqueDirectory(
+          PathUtils.tempDir,
+          "first(1)'s"
+        );
+        const secondDir = await IOUtils.createUniqueDirectory(
+          PathUtils.tempDir,
+          "second(1)'s"
+        );
+
+        let target = await testHelpers.renderTemplate();
+        let inputFolder = target.querySelector("moz-input-folder");
+
+        async function verifyIcon(path) {
+          await TestUtils.waitForCondition(
+            () => inputFolder.folder?.path == path,
+            `The folder is set to ${path}`
+          );
+          await inputFolder.updateComplete;
+          let { backgroundImage } = getComputedStyle(inputFolder.inputEl);
+          ok(
+            backgroundImage.includes(PathUtils.filename(path)),
+            `The icon is for the selected folder, got ${backgroundImage}`
+          );
+        }
+
+        inputFolder.value = firstDir;
+        await verifyIcon(firstDir);
+
+        inputFolder.value = secondDir;
+        await verifyIcon(secondDir);
+
+        await IOUtils.remove(firstDir);
+        await IOUtils.remove(secondDir);
+      });
+
       add_task(async function testActionsSlot() {
         let slottedActionTemplate = html`<moz-input-folder label="More actions">
           <moz-button id="test-action-button" slot="actions"

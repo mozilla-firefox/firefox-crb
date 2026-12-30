@@ -183,7 +183,7 @@ export class MozInputFolder extends MozInputText {
         "with-icon": true,
       });
       styles = styleMap({
-        "--input-background-icon": `url(${this._inputIconSrc})`,
+        "--input-background-icon": `url("${this._inputIconSrc}")`,
       });
     }
 
