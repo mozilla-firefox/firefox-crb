@@ -3,6 +3,7 @@
 <title>Navigation Timing responseStart after a COOP browsing context group switch</title>
 <link rel="help" href="https://w3c.github.io/navigation-timing/#dom-performancenavigationtiming-responsestart">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/origin.html#cross-origin-opener-policies">
+<link rel="help" href="https://fetch.spec.whatwg.org/#navigation-tao-check">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
@@ -45,7 +46,7 @@ promise_test(async t => {
 
   const navigationTiming = JSON.parse(await receive(responseToken));
   assert_equals(navigationTiming.name, finalURL.href, "The popup should report the final navigation URL");
-  assert_equals(navigationTiming.redirectCount, 0, "The cross-origin navigation should not expose the redirect count");
+  assert_equals(navigationTiming.redirectCount, 2, "Redirects that opt in to the destination origin via Timing-Allow-Origin should be exposed");
   assert_greater_than(navigationTiming.responseStart, 0, "responseStart should not be clamped to zero after the COOP browsing context group switch");
   assert_greater_than_equal(navigationTiming.responseStart, navigationTiming.requestStart, "responseStart should be after requestStart");
   assert_greater_than_equal(navigationTiming.responseEnd, navigationTiming.responseStart, "responseEnd should be after responseStart");

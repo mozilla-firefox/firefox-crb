@@ -264,6 +264,8 @@ CacheablePerformanceTimingData::CacheablePerformanceTimingData(
       mBodyInfoAccessAllowed(aOther.mBodyInfoAccessAllowed),
       mAllRedirectsSameOrigin(aOther.mAllRedirectsSameOrigin),
       mAllRedirectsPassTAO(aOther.mAllRedirectsPassTAO),
+      mCrossOriginRedirectsExposedToNavigation(
+          aOther.mCrossOriginRedirectsExposedToNavigation),
       mSecureConnection(aOther.mSecureConnection),
       mTimingAllowed(aOther.mTimingAllowed),
       mInitialized(aOther.mInitialized),
@@ -510,7 +512,7 @@ uint8_t CacheablePerformanceTimingData::GetRedirectCount() const {
   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
     return 0;
   }
-  if (!mAllRedirectsSameOrigin) {
+  if (!RedirectsExposedToNavigation()) {
     return 0;
   }
   return mRedirectCount;
@@ -522,15 +524,20 @@ bool PerformanceTimingData::ShouldReportCrossOriginRedirect(
     return false;
   }
 
-  if (!mTimingAllowed || mRedirectCount == 0) {
+  if (mRedirectCount == 0) {
     return false;
   }
 
-  // If the redirect count is 0, or if one of the cross-origin
-  // redirects doesn't have the proper Timing-Allow-Origin header,
-  // then RedirectStart and RedirectEnd will be set to zero
-  return aEnsureSameOriginAndIgnoreTAO ? mAllRedirectsSameOrigin
-                                       : mAllRedirectsPassTAO;
+  // mTimingAllowed is about the page that started the load, so it doesn't apply
+  // to what a navigation's destination can see.
+  if (aEnsureSameOriginAndIgnoreTAO) {
+    return RedirectsExposedToNavigation();
+  }
+
+  // If one of the cross-origin redirects doesn't have the proper
+  // Timing-Allow-Origin header, then RedirectStart and RedirectEnd will be set
+  // to zero
+  return mTimingAllowed && mAllRedirectsPassTAO;
 }
 
 DOMHighResTimeStamp PerformanceTimingData::AsyncOpenHighRes(
