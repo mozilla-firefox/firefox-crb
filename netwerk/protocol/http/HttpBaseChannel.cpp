@@ -3790,6 +3790,15 @@ OpaqueResponse HttpBaseChannel::PerformOpaqueResponseSafelistCheckAfterSniff(
         "media request");
   }
 
+  // Not in the ORB spec: nsHttpTransaction drops any body sent with these
+  // statuses, so there is nothing to sniff and no body to protect.
+  // See https://fetch.spec.whatwg.org/#null-body-status
+  if (mResponseHead &&
+      (mResponseHead->Status() == 204 || mResponseHead->Status() == 205)) {
+    LOGORB("Allowed: status %d has no body", mResponseHead->Status());
+    return OpaqueResponse::Allow;
+  }
+
   // Step 11
   if (aNoSniff) {
     return BlockOrFilterOpaqueResponse(
