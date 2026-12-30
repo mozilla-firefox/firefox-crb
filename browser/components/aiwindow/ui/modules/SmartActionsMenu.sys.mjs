@@ -39,12 +39,19 @@ const lazy = XPCOMUtils.declareLazy({
     service: "@mozilla.org/widget/clipboardhelper;1",
     iid: Ci.nsIClipboardHelper,
   },
+  loadSuggestionsPrompt:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   readStructuredMetadata:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs",
   SmartActionsToolbar:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
+  console: () =>
+    console.createInstance({
+      logModule: "SmartActionsMenu",
+      maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
+    }),
 });
 
 const VISIBILITY_MARKUP = `
@@ -149,11 +156,13 @@ const COMMANDS = {
  *
  * @param {XULPopupElement} popup - The prompt submenu.
  */
-function fillPromptMenu(popup) {
-  const { prompt } = lazy.SmartActionsToolbar;
+async function fillPromptMenu(popup) {
+  const { system, user } = await lazy.loadSuggestionsPrompt();
   const skipped = lazy.parsePrefList(prefValues.skipPlaceholders);
   const keys = [
-    ...new Set(Array.from(prompt.matchAll(/\{#(\w+)\}/g), ([, key]) => key)),
+    ...new Set(
+      Array.from((system + user).matchAll(/\{#(\w+)\}/g), ([, key]) => key)
+    ),
   ]
     .filter(key => !key.startsWith("can_"))
     .sort();
@@ -196,8 +205,9 @@ function onCommand(win, item, shown) {
 
 /**
  * @param {DocumentFragment} items - Includes the Suggestions Toolbar submenu.
+ * @param {string} _source - Where the visibility choice was made.
  */
-function setupVisibility(items) {
+function setupVisibility(items, _source) {
   for (const item of items.querySelectorAll("[data-visible]")) {
     const visible = item.dataset.visible == "true";
     item.toggleAttribute("checked", prefValues.visible == visible);
@@ -214,20 +224,22 @@ export const SmartActionsMenu = {
    */
   createVisibilityMenu(win) {
     const items = win.MozXULElement.parseXULToFragment(VISIBILITY_MARKUP);
-    setupVisibility(items);
-    return items.firstElementChild;
+    setupVisibility(items, "toolbar_menu");
+    const menu = items.firstElementChild;
+    return menu;
   },
 
   /**
    * Builds the bar's options and any experimental items.
    *
    * @param {XULPopupElement} popup - The bar's menu, opened on the bar.
+   * @param {"options_button"|"context"} _menu - What opened it, for telemetry.
    * @returns {DocumentFragment} The menu items.
    */
-  createOptionsItems(popup) {
+  createOptionsItems(popup, _menu) {
     const win = popup.documentGlobal;
     const items = win.MozXULElement.parseXULToFragment(OPTIONS_MARKUP);
-    setupVisibility(items);
+    setupVisibility(items, "options_menu");
     items.querySelector("[data-pref=experimental]").hidden =
       !prefValues.experimentalMenu;
     if (prefValues.experimental && prefValues.experimentalMenu) {
@@ -262,12 +274,14 @@ export const SmartActionsMenu = {
     customize.hidden = !customize.querySelector("[data-action]:not([hidden])");
     const prompts = items.querySelector("[data-prompts]");
     if (prompts) {
-      fillPromptMenu(prompts);
+      fillPromptMenu(prompts).catch(error =>
+        lazy.console.error("Failed to load the prompt menu:", error)
+      );
     }
     for (const item of items.children) {
-      item.addEventListener("command", event =>
-        onCommand(win, event.target, shown)
-      );
+      item.addEventListener("command", event => {
+        onCommand(win, event.target, shown);
+      });
     }
     return items;
   },

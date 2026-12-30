@@ -19,6 +19,7 @@ import {
   offersJourneys,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
 import {
+  pageDocumentKey,
   pageInfo,
   pageInfoRead,
   waitingForPageInfo,
@@ -32,7 +33,6 @@ import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview
 
 const OPTIONS_BUTTON_ID = "smart-actions-toolbar-options";
 const OPTIONS_MENU_ID = "smart-actions-toolbar-menu";
-const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 // Tab changes that can change which tabs a page compares or groups with.
 const TAB_EVENTS = [
   "TabAttrModified",
@@ -54,8 +54,11 @@ const lazy = XPCOMUtils.declareLazy({
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  getCustomPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   MAX_SIDEBAR_STARTERS:
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
+  MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
@@ -96,6 +99,11 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.smartwindow.actionsToolbar.blockedKinds",
     onUpdate: () => refreshBarsAndSidebars(),
   },
+  customPrompts: {
+    pref: "browser.smartwindow.customPrompts",
+    // After PromptLoader's own getter sees the change, so asking again uses it.
+    onUpdate: () => Promise.resolve().then(forgetSuggestions),
+  },
   disabledActions: {
     pref: "browser.smartwindow.actionsToolbar.disabledActions",
     transform: value => lazy.parsePrefList(value),
@@ -119,13 +127,6 @@ const lazy = XPCOMUtils.declareLazy({
   moveChatsToSidebar: {
     pref: "browser.smartwindow.actionsToolbar.moveChatsToSidebar",
     onUpdate: () => SmartActionsToolbar.updateAll(),
-  },
-  // Template for the selected chat model, which answers with JSON actions that
-  // each have a type, a label and an optional detail.
-  // TODO: Bug 2093449 - review the page content the default prompt includes
-  prompt: {
-    pref: PROMPT_PREF,
-    onUpdate: forgetSuggestions,
   },
   // How long a new page stays before asking on its own, so pages left right
   // away don't ask.
@@ -174,6 +175,13 @@ class ToolbarWindow {
    * @type {?string}
    */
   drawnPage = null;
+  /**
+   * The document on view, in the bar or the sidebar, with the request it had
+   * when it came into view, whose suggestions were asked for earlier.
+   *
+   * @type {?{key: string, request: ?SuggestionRequest}}
+   */
+  view = null;
 
   /**
    * @param {ChromeWindow} win
@@ -252,6 +260,19 @@ class ToolbarWindow {
 
   /**
    * @param {string} page
+   * @param {MozBrowser} browser - The browser showing the page.
+   * @returns {ToolbarWindow["view"]} The page's view, begun unless it's on.
+   */
+  enterView(page, browser) {
+    const key = pageDocumentKey(browser);
+    if (this.view?.key != key) {
+      this.view = { key, request: this.requests.get(page) };
+    }
+    return this.view;
+  }
+
+  /**
+   * @param {string} page
    * @param {Suggestion[]} suggestions - The model's suggestions available to
    *   the sidebar.
    */
@@ -303,6 +324,7 @@ class ToolbarWindow {
   reset({ keepAnswers = false } = {}) {
     this.#requests?.clear({ keepAnswers });
     this.#sidebarAllocation = null;
+    this.view = null;
     this.page = null;
   }
 
@@ -462,8 +484,14 @@ function addOptions(doc) {
   };
   popup.addEventListener("popupshowing", event => {
     if (event.target == popup) {
-      popup.replaceChildren(lazy.SmartActionsMenu.createOptionsItems(popup));
-      setOpen(popup.anchorNode == button);
+      const fromButton = popup.anchorNode == button;
+      popup.replaceChildren(
+        lazy.SmartActionsMenu.createOptionsItems(
+          popup,
+          fromButton ? "options_button" : "context"
+        )
+      );
+      setOpen(fromButton);
     }
   });
   popup.addEventListener("popuphidden", event => {
@@ -508,6 +536,7 @@ function contextKey(browser) {
  * @returns {Promise<Suggestion[]>}
  */
 async function requestSuggestions(tab, signal, request) {
+  request.step = "page_info";
   // The prompt names the local actions, which can arrive with the page's
   // read, and reuses what that read found.
   const metadata = lazy.showLocalActions
@@ -528,7 +557,6 @@ async function requestSuggestions(tab, signal, request) {
       Promise.all(local.map(action => actionLabel(tab.ownerDocument, action))),
     metadata,
     pageInfo: info,
-    prompt: SmartActionsToolbar.prompt,
     request,
     signal,
     skipped: lazy.parsePrefList(lazy.skipPlaceholders),
@@ -676,8 +704,10 @@ function suggest(
         return [];
       }
       const start = ChromeUtils.now();
+      let suggestions;
       try {
-        return await requestSuggestions(tab, signal, request);
+        suggestions = await requestSuggestions(tab, signal, request);
+        return suggestions;
       } catch (error) {
         if (!signal.aborted) {
           lazy.console.error("Failed to suggest smart actions:", error);
@@ -696,9 +726,10 @@ function suggest(
 /**
  * @param {ChromeWindow} win
  * @param {Suggestion[]} suggestions
+ * @param {?SuggestionRequest} request - The one that got them, if any.
  * @returns {ToolbarAction[]}
  */
-function modelActions(win, suggestions) {
+function modelActions(win, suggestions, request) {
   // Built for the page shown now, so the title has had time to load.
   return suggestions.map(suggestion => ({
     ...ACTION_TYPES[suggestion.type].build(
@@ -708,6 +739,7 @@ function modelActions(win, suggestions) {
     ),
     source: "model",
     suggestion,
+    telemetry: { flow_id: request.flowId },
     tooltipId: ACTION_TYPES[suggestion.type].tooltipId,
   }));
 }
@@ -761,6 +793,22 @@ function requestAction(state, request) {
 }
 
 /**
+ * Runs an action for a click.
+ *
+ * @param {MozBrowser} browser - The browser whose page the action is for.
+ * @param {ToolbarAction} action
+ * @param {MouseEvent} event - The click.
+ * @param {object} click
+ * @param {"bar"|"sidebar"} click.surface - Where it was clicked.
+ * @returns {?Promise<unknown>} The action's result, if started.
+ */
+function clickAction(browser, action, event, { surface }) {
+  // The sidebar's starters run their action as a plain click.
+  const run = runAction(browser, action, surface == "bar" ? event : undefined);
+  return run;
+}
+
+/**
  * @param {Document} doc
  * @returns {MozButton} A toolbar button running its current action.
  */
@@ -777,7 +825,14 @@ function createButton(doc) {
     ) {
       return;
     }
-    runAction(doc.defaultView.gBrowser.selectedBrowser, action, event);
+    const buttons = [
+      ...button.parentNode.querySelectorAll(":scope > moz-button"),
+    ];
+    clickAction(doc.defaultView.gBrowser.selectedBrowser, action, event, {
+      count: buttons.length,
+      position: buttons.indexOf(button) + 1,
+      surface: "bar",
+    });
   };
   button.addEventListener("click", onClick);
   button.addEventListener("auxclick", onClick);
@@ -1020,22 +1075,12 @@ async function render(win, actions, { keepFocused = false } = {}) {
 
 export const SmartActionsToolbar = {
   /**
-   * @returns {string} The prompt template, using the default for an empty
-   *   override.
-   */
-  get prompt() {
-    return (
-      lazy.prompt ||
-      Services.prefs.getDefaultBranch("").getStringPref(PROMPT_PREF)
-    );
-  },
-
-  /**
    * @param {ChromeWindow} win
    */
   init(win) {
     // Read for their onUpdate, which observes each pref once read.
     lazy.blockedKinds;
+    lazy.customPrompts;
     lazy.experimental;
     lazy.modelTypes;
     windowStates.set(win, new ToolbarWindow(win));
@@ -1123,10 +1168,15 @@ export const SmartActionsToolbar = {
       }
     }
     if (!page) {
+      // While the bar is hidden, only the sidebar follows what's on view.
+      if (listen || !lazy.AIWindowUI.isSidebarOpen(win)) {
+        state.view = null;
+      }
       render(win);
       return;
     }
     const request = state.requests.get(page);
+    state.enterView(page, browser);
     // A page left waiting by a pause asks once the pause ends.
     if (
       lazy.autoSuggest &&
@@ -1151,7 +1201,7 @@ export const SmartActionsToolbar = {
       );
       return;
     }
-    const actions = [...local, ...modelActions(win, bar)];
+    const actions = [...local, ...modelActions(win, bar, request)];
     if (!bar.length && !sidebar.length && askableTypes(win).length) {
       actions.push(requestAction(state, request));
     }
@@ -1188,6 +1238,27 @@ export const SmartActionsToolbar = {
   },
 
   /**
+   * Records the starters the sidebar drew for the selected tab, or that it
+   * switched to one without any for its page.
+   *
+   * @param {ChromeWindow} win
+   * @param {object[]} _starters - From startersForSidebar, and its own.
+   */
+  recordSidebarShown(win, _starters) {
+    const state = windowStates.get(win);
+    const browser = win.gBrowser.selectedBrowser;
+    const page = contextKey(browser);
+    if (!state || !lazy.AIWindowUI.isSidebarOpen(win)) {
+      return;
+    }
+    if (!page) {
+      state.view = null;
+      return;
+    }
+    state.enterView(page, browser);
+  },
+
+  /**
    * @param {"toolbar"|"sidebar"} mode - Where to show page suggestions.
    */
   setSuggestionsMode(mode) {
@@ -1216,9 +1287,13 @@ export const SmartActionsToolbar = {
    */
   async startersForSidebar(win, tab) {
     const state = windowStates.get(win);
+    if (!state) {
+      return [];
+    }
     const browser = tab.linkedBrowser;
     const page = contextKey(browser);
-    if (!state || !page) {
+    if (!page) {
+      state.view = null;
       return [];
     }
     const windowId = browser.innerWindowID;
@@ -1227,6 +1302,7 @@ export const SmartActionsToolbar = {
       state.requests.forget(page);
     }
     const request = state.requests.get(page);
+    const view = state.enterView(page, browser);
     if (request?.loading) {
       await state.requests.settled(page);
     } else if (
@@ -1239,11 +1315,12 @@ export const SmartActionsToolbar = {
     if (contextKey(browser) !== page || browser.innerWindowID !== windowId) {
       return [];
     }
-    const { local, sidebar } = allocateSuggestions(
-      browser,
-      state.requests.get(page)
-    );
-    const model = modelActions(win, sidebar);
+    if (tab != win.gBrowser.selectedTab && state.view === view) {
+      state.view = null;
+    }
+    const answered = state.requests.get(page);
+    const { local, sidebar } = allocateSuggestions(browser, answered);
+    const model = modelActions(win, sidebar, answered);
     // The sidebar renders its own journey starter.
     const actions = lazy.visible
       ? model
@@ -1258,7 +1335,9 @@ export const SmartActionsToolbar = {
       actions.map(async action => ({
         iconSrc: allChats ? undefined : action.iconSrc,
         popup: action.popup,
-        run: () => runAction(browser, action),
+        run: (/** @type {MouseEvent} */ event) =>
+          clickAction(browser, action, event, { surface: "sidebar" }),
+        shown: action,
         text: await actionLabel(document, action),
         type: "action",
       }))
@@ -1288,6 +1367,9 @@ export const SmartActionsToolbar = {
     const state = windowStates.get(win);
     const toolbar = win.document.getElementById(TOOLBAR_ID);
     const request = state?.requests.get(state.page);
+    const customPrompt = lazy.getCustomPrompt(
+      lazy.MODEL_FEATURES.SMART_ACTIONS
+    );
     return {
       actions: [...toolbar.querySelectorAll(":scope > moz-button")].map(
         button => ({
@@ -1304,10 +1386,7 @@ export const SmartActionsToolbar = {
         blockedActions: [...lazy.blockedActions],
         disabledActions: [...lazy.disabledActions],
         localActions: lazy.showLocalActions,
-        prompt:
-          lazy.prompt && Services.prefs.prefHasUserValue(PROMPT_PREF)
-            ? lazy.prompt
-            : "default",
+        prompt: customPrompt || "default",
         skipPlaceholders: lazy.skipPlaceholders,
       },
       // A prompt's answer has the suggestions.
