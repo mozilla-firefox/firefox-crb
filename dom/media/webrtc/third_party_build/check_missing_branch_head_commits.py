@@ -21,15 +21,24 @@
 # them to ignored_branch_head_commits.json on the given Firefox branch (or the
 # file given by --exceptions-file), which holds a list of entries like:
 #   {"firefox_version": 147, "upstream_sha": "<full or short sha>", "comment": "..."}
+#
+# Missing commits are listed separately if none of the files they modify are
+# vendored, according to the lists in vendor-libwebrtc.py.
 
 import argparse
+import importlib
 import json
 import re
 import subprocess
 import sys
 
 from run_operations import run_git
-from show_branch_head_commits import get_branch_head_commits
+from show_branch_head_commits import (
+    fetch_paths_modified_by_commit,
+    get_branch_head_commits,
+)
+
+vendor_libwebrtc = importlib.import_module("vendor-libwebrtc")
 
 UPSTREAM_COMMIT_PREFIX = "Upstream commit: https://webrtc.googlesource.com/src/+/"
 CHERRY_PICK_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]+)\)")
@@ -118,6 +127,15 @@ def get_ignore_comment(sha, ignored_commits):
         if prefix and sha.startswith(prefix):
             return comment
     return None
+
+
+def is_vendored(path):
+    if path in vendor_libwebrtc.get_included_path_overrides():
+        return True
+    return path not in vendor_libwebrtc.get_excluded_files() and not any(
+        path.startswith(f"{excluded_dir}/")
+        for excluded_dir in vendor_libwebrtc.get_excluded_dirs()
+    )
 
 
 def get_default_milestone(firefox_path, firefox_branch):
@@ -218,17 +236,38 @@ if __name__ == "__main__":
     for sha, line in candidate_commits:
         comment = get_ignore_comment(sha, ignored_commits)
         if comment is None:
-            remaining.append(line)
+            remaining.append((sha, line))
         else:
             ignored.append((sha, comment))
-    missing_commits = remaining
+
+    not_vendored = []
+    vendored_paths = []
+    for sha, line in remaining:
+        paths = {
+            path: change_type
+            for path, change_type in fetch_paths_modified_by_commit(sha).items()
+            if is_vendored(path)
+        }
+        if paths:
+            vendored_paths.append((line, paths))
+        else:
+            not_vendored.append(line)
+
+    missing_commits = [line for line, _ in vendored_paths]
 
     if ignored:
         print(f"\n{len(ignored)} commit(s) ignored:")
         for sha, comment in ignored:
             print(f"{sha[:10]} {comment}")
 
-    if not missing_commits and not ignored:
+    if not_vendored:
+        print(
+            f"\n{len(not_vendored)} commit(s) skipped (files not vendored in Firefox):"
+        )
+        for commit in not_vendored:
+            print(commit)
+
+    if not (missing_commits or ignored or not_vendored):
         print(f"\nall {len(oneline_commits)} commit(s) already vendored into Firefox")
     elif not missing_commits:
         print("\nno other commit(s) missing from Firefox")

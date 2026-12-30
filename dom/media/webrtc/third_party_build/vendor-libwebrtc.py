@@ -9,8 +9,6 @@ import stat
 import sys
 import tarfile
 
-import dateutil
-import requests
 from run_operations import run_git
 
 THIRDPARTY_USED_IN_FIREFOX = [
@@ -223,7 +221,12 @@ def make_googlesource_url(target, commit):
         )
 
 
+# dateutil and requests are imported where they are used so that scripts only
+# needing the vendoring lists above can run without them.
 def fetch(target, url, destination_dir):
+    import dateutil.tz
+    import requests
+
     print(f"Fetching commit from {url}")
     req = requests.get(url)
     if req.status_code == 200:
@@ -254,6 +257,8 @@ def reset_local_repo(path, commit):
 
 
 def fetch_local(target, path, commit, destination_dir):
+    import dateutil.tz
+
     reset_local_repo(path, commit)
 
     with open(os.path.join(destination_dir, "README.mozilla.last-vendor"), "w") as f:
