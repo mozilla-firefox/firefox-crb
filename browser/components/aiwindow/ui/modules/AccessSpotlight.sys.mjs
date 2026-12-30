@@ -431,13 +431,20 @@ export const AccessSpotlight = {
    *   dismissed, or to false if it could not be shown (e.g. another dialog is
    *   already open or the window is closed).
    */
-  showAccessError(browser, refusal) {
-    return lazy.Spotlight.showSpotlightDialog(
+  async showAccessError(browser, refusal) {
+    const shown = await lazy.Spotlight.showSpotlightDialog(
       browser,
       refusal === GuestRefusals.MAX_GUESTS
         ? GUEST_CAP_MESSAGE
         : GUEST_UNAVAILABLE_MESSAGE
     );
+    if (shown && Object.values(GuestRefusals).includes(refusal)) {
+      Glean.smartWindow.guestLimitShown.record({
+        limit: refusal,
+        surface: "access_modal",
+      });
+    }
+    return shown;
   },
 
   /**

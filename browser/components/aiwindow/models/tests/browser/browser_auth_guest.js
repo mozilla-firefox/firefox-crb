@@ -157,6 +157,19 @@ function waitForSuccessTab(origin) {
   );
 }
 
+/**
+ * @param {string[]} actions
+ */
+function assertVerificationRecorded(actions) {
+  Assert.deepEqual(
+    Glean.smartWindow.guestVerification
+      .testGetValue()
+      ?.map(e => e.extra.action) ?? [],
+    actions,
+    `guest_verification records ${actions.join(", ") || "nothing"}`
+  );
+}
+
 function isPageLoad(request) {
   return !request.getHeader("Accept").startsWith("application/json");
 }
@@ -565,6 +578,7 @@ add_task(async function test_signIn_modal_direct_token() {
     "showGuestVerification"
   );
   try {
+    Services.fog.testResetFOG();
     await withMockMLPA(
       "modal",
       () => ({ access_token: "guest-token", token_type: "Bearer" }),
@@ -577,6 +591,7 @@ add_task(async function test_signIn_modal_direct_token() {
           showGuestVerification.notCalled,
           "No modal is shown without a challenge"
         );
+        assertVerificationRecorded([]);
       }
     );
   } finally {
@@ -592,6 +607,7 @@ add_task(async function test_signIn_modal_challenge_passed() {
         ? successURL(origin, { state, access_token: "guest-token" })
         : null,
     async origin => {
+      Services.fog.testResetFOG();
       const impl = new GuestAuthProviderImpl();
       const modalPromise = waitForVerifyModal(origin);
 
@@ -600,6 +616,7 @@ add_task(async function test_signIn_modal_challenge_passed() {
 
       Assert.ok(didSignIn, "signIn resolves to true");
       Assert.equal(await impl.getToken(), "guest-token", "getToken");
+      assertVerificationRecorded(["shown", "passed"]);
     }
   );
 });
@@ -609,6 +626,7 @@ add_task(async function test_signIn_modal_closed() {
     "modal",
     () => null,
     async origin => {
+      Services.fog.testResetFOG();
       const impl = new GuestAuthProviderImpl();
       Services.prefs.setStringPref(PREF_TOKEN, "old-token");
 
@@ -617,6 +635,7 @@ add_task(async function test_signIn_modal_closed() {
       doc.querySelector(".dismiss-button").click();
 
       Assert.ok(!(await signInPromise), "signIn resolves to false");
+      assertVerificationRecorded(["shown", "closed"]);
       Assert.ok(
         !Services.prefs.prefHasUserValue(PREF_TOKEN),
         "Closing the modal clears the token"
@@ -1537,6 +1556,31 @@ add_task(async function test_guest_cap_spotlight() {
     "Sign in signs in to FxA, then launches Smart Window"
   );
   Assert.ok(screen.primary_button.action.dismiss, "Not now dismisses");
+});
+
+add_task(async function test_access_error_records_guest_limit() {
+  const sb = sinon.createSandbox();
+  const showSpotlightDialog = sb.stub(Spotlight, "showSpotlightDialog");
+  try {
+    for (const [refusal, shown, expected] of [
+      ["guests_disabled", true, "guests_disabled"],
+      ["max_guests", true, "max_guests"],
+      [null, true, null],
+      ["max_guests", false, null],
+    ]) {
+      Services.fog.testResetFOG();
+      showSpotlightDialog.resolves(shown);
+      await AccessSpotlight.showAccessError(gBrowser.selectedBrowser, refusal);
+      Assert.deepEqual(
+        Glean.smartWindow.guestLimitShown.testGetValue()?.map(e => e.extra) ??
+          null,
+        expected && [{ limit: expected, surface: "access_modal" }],
+        `guest_limit_shown for ${refusal}, modal shown: ${shown}`
+      );
+    }
+  } finally {
+    sb.restore();
+  }
 });
 
 add_task(async function test_access_error_spotlight_unavailable() {

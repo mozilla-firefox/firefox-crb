@@ -25,6 +25,17 @@ async function sendMessageFailingWith(sidebarBrowser, engine, code) {
 }
 
 /**
+ * @param {string} limit
+ */
+function assertGuestLimitShown(limit) {
+  Assert.deepEqual(
+    Glean.smartWindow.guestLimitShown.testGetValue()?.map(e => e.extra),
+    [{ limit, surface: "chat_error" }],
+    `guest_limit_shown records ${limit} in the chat`
+  );
+}
+
+/**
  * Waits for the chat error and reads what it shows.
  *
  * @param {MozBrowser} aichatBrowser
@@ -72,6 +83,7 @@ describe("chat errors for guests", () => {
   let sb;
 
   beforeEach(async () => {
+    Services.fog.testResetFOG();
     sb = sinon.createSandbox();
     sb.stub(AuthProvider, "currentProviderName").get(() => "guest");
     ({ sidebarBrowser } = await page.openSidebar());
@@ -92,6 +104,7 @@ describe("chat errors for guests", () => {
       bodyArgs: { resetTime: nextDailyBudgetReset() },
       button: "smartwindow-signin-btn",
     });
+    assertGuestLimitShown("daily_budget");
   });
 
   it("offers to sign in when access without an account is turned off", async () => {
@@ -103,6 +116,7 @@ describe("chat errors for guests", () => {
       bodyArgs: null,
       button: "smartwindow-signin-btn",
     });
+    assertGuestLimitShown("guests_disabled");
   });
 
   it("offers to sign in when guests are using up the shared budget", async () => {
@@ -114,6 +128,39 @@ describe("chat errors for guests", () => {
       bodyArgs: null,
       button: "smartwindow-signin-btn",
     });
+    assertGuestLimitShown("guest_pool_hourly_budget");
+  });
+
+  it("records signing in from a guest limit", async () => {
+    const launchSignInFlow = sb
+      .stub(AIWindow, "launchSignInFlow")
+      .resolves(false);
+    await sendMessageFailingWith(sidebarBrowser, page.engine, 11);
+    await readAssistantError(aichatBrowser);
+
+    await SpecialPowers.spawn(aichatBrowser, [], () => {
+      content.document
+        .querySelector("ai-chat-content")
+        .shadowRoot.querySelector("chat-assistant-error")
+        .shadowRoot.querySelector(".chat-assistant-error__button")
+        .click();
+    });
+
+    await TestUtils.waitForCondition(
+      () => launchSignInFlow.calledOnce,
+      "Clicking Sign in starts the sign-in"
+    );
+    Assert.deepEqual(
+      Glean.smartWindow.guestLimitAction.testGetValue()?.map(e => e.extra),
+      [
+        {
+          limit: "guest_pool_hourly_budget",
+          surface: "chat_error",
+          action: "sign_in",
+        },
+      ],
+      "guest_limit_action records the sign-in"
+    );
   });
 
   it("counts down before retrying a rate limited request", async () => {
@@ -122,6 +169,11 @@ describe("chat errors for guests", () => {
     const shown = await readAssistantError(aichatBrowser);
     Assert.equal(shown.header, "smartwindow-assistant-error-rate-limit-header");
     Assert.equal(shown.button, null, "Signing in is not offered");
+    Assert.equal(
+      Glean.smartWindow.guestLimitShown.testGetValue(),
+      null,
+      "The rate limit isn't recorded as a guest limit"
+    );
     Assert.lessOrEqual(
       shown.countdownArgs.seconds,
       60,

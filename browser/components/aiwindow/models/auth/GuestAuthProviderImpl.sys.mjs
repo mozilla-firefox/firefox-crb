@@ -437,6 +437,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
       browser,
       pageURL,
       (embeddedBrowser, dialog) => {
+        Glean.smartWindow.guestVerification.record({ action: "shown" });
         progressListener = {
           QueryInterface: ChromeUtils.generateQI([
             Ci.nsIWebProgressListener,
@@ -471,6 +472,9 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     if (!shown) {
       throw new Error("Could not show guest verification modal");
     }
+    Glean.smartWindow.guestVerification.record({
+      action: reachedSuccess ? "passed" : "closed",
+    });
     if (!reachedSuccess) {
       // Closing the modal skips verification, so drop any token left over.
       GuestAuthProviderImpl.cleanup();

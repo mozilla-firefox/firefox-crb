@@ -13,6 +13,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
+  GuestLimits:
+    "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs",
   GuestRefusals:
     "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs",
 });
@@ -25,6 +27,17 @@ const pendingWindows = new WeakSet();
 // Set when the user closes the infobar, so it stays closed in every window
 // until the user can use Smart Window again.
 let dismissed = false;
+
+/**
+ * @param {string} action What the user did with the infobar
+ */
+function recordAction(action) {
+  Glean.smartWindow.guestLimitAction.record({
+    limit: lazy.GuestLimits.GUESTS_DISABLED,
+    surface: "infobar",
+    action,
+  });
+}
 
 function hasAccess() {
   return lazy.AccessService.state === lazy.AccessStates.READY;
@@ -135,6 +148,7 @@ export const GuestsDisabledNotification = {
           priority: box.PRIORITY_INFO_MEDIUM,
           eventCallback: event => {
             if (event === "dismissed") {
+              recordAction("dismiss");
               dismissed = true;
               this.removeAll();
             }
@@ -145,6 +159,7 @@ export const GuestsDisabledNotification = {
             "l10n-id": "smartwindow-guests-disabled-notification-sign-in",
             primary: true,
             callback: () => {
+              recordAction("sign_in");
               lazy.AuthProvider.promptMozillaAccountSignIn(
                 win.gBrowser.selectedBrowser
               ).catch(console.error);
@@ -170,5 +185,9 @@ export const GuestsDisabledNotification = {
       "smartwindow-guests-disabled-notification"
     );
     await l10n.translateElements([notification]);
+    Glean.smartWindow.guestLimitShown.record({
+      limit: lazy.GuestLimits.GUESTS_DISABLED,
+      surface: "infobar",
+    });
   },
 };

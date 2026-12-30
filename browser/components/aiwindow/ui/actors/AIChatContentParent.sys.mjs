@@ -10,6 +10,8 @@ import {
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  GuestLimits:
+    "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs",
   AIWINDOW_EVENT:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowConstants.sys.mjs",
   UI_TYPES: "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs",
@@ -329,6 +331,13 @@ export class AIChatContentParent extends JSWindowActorParent {
   }
 
   async #handleAccountSignIn(data) {
+    if (Object.values(lazy.GuestLimits).includes(data?.guestLimit)) {
+      Glean.smartWindow.guestLimitAction.record({
+        limit: data.guestLimit,
+        surface: "chat_error",
+        action: "sign_in",
+      });
+    }
     const browser = this.browsingContext.topChromeWindow.gBrowser;
     const success = await lazy.AIWindow.launchSignInFlow(browser, {
       mozillaAccount: !!data?.mozillaAccount,

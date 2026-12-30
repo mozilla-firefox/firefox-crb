@@ -78,3 +78,40 @@ export const GuestRefusals = Object.freeze({
   GUESTS_DISABLED: "guests_disabled",
   MAX_GUESTS: "max_guests",
 });
+
+/**
+ * The limits on guests that Smart Window tells the user about, as recorded by
+ * the guest_limit_shown and guest_limit_action events.
+ */
+export const GuestLimits = Object.freeze({
+  GUESTS_DISABLED: GuestRefusals.GUESTS_DISABLED,
+  MAX_GUESTS: GuestRefusals.MAX_GUESTS,
+  GUEST_POOL_HOURLY_BUDGET: "guest_pool_hourly_budget",
+  DAILY_BUDGET: "daily_budget",
+});
+
+/**
+ * @param {number} errorCode The MLPA error code of a failed chat request
+ * @param {boolean} isGuest Whether the user used Smart Window without an
+ *   account when the request failed
+ * @returns {?string} The limit from GuestLimits that the chat error tells the
+ *   user about, or null if it isn't about a limit on guests
+ */
+export function guestLimitForChatError(errorCode, isGuest) {
+  // Shown to everyone: the rejected guest token has already switched the user
+  // to account sign-in by then.
+  if (errorCode === MLPAErrors.GUESTS_DISABLED) {
+    return GuestLimits.GUESTS_DISABLED;
+  }
+  if (!isGuest) {
+    return null;
+  }
+  switch (errorCode) {
+    case MLPAErrors.DAILY_BUDGET_EXCEEDED:
+      return GuestLimits.DAILY_BUDGET;
+    case MLPAErrors.GUEST_POOL_BUDGET_EXCEEDED:
+      return GuestLimits.GUEST_POOL_HOURLY_BUDGET;
+    default:
+      return null;
+  }
+}

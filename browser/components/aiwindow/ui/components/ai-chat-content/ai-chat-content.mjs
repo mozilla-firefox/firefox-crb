@@ -1412,7 +1412,10 @@ export class AIChatContent extends MozLitElement {
     const signInEvent = new CustomEvent("AIChatContent:AccountSignIn", {
       bubbles: true,
       composed: true,
-      detail: { mozillaAccount: !!event.detail?.mozillaAccount },
+      detail: {
+        mozillaAccount: !!event.detail?.mozillaAccount,
+        guestLimit: event.detail?.guestLimit ?? null,
+      },
     });
     this.dispatchEvent(signInEvent);
   }
