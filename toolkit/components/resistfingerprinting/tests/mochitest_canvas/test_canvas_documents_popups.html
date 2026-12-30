@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization in each kind of popup</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_documents.js"></script>
+  <script src="head_plain_documents.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(10);
+
+addPlainDocumentTask("about-blank-popup", {
+  runIn: parentScriptedRunIn("about-blank-popup"),
+});
+
+addPlainDocumentTask("popup-from-cross-site-frame", {
+  openHost: popupFromHost(
+    `window.open(${JSON.stringify(CROSS_SITE_PAGE)})`,
+    CROSS_SITE_PAGE,
+    { opener: { attributes: { src: CROSS_SITE_PAGE } } }
+  ),
+});
+
+addPlainDocumentTask("blob-popup", {
+  openHost: popupFromHost(
+    `window.open(URL.createObjectURL(new Blob([${JSON.stringify(
+      EMPTY_HTML
+    )}], { type: "text/html" })))`,
+    "blob:"
+  ),
+});
+
+addPlainDocumentTask("same-origin-popup", {
+  ...PINNING,
+  openHost: popupFromHost(
+    `window.open(${JSON.stringify(CANVAS_HOST_PAGE)})`,
+    CANVAS_HOST_PAGE
+  ),
+});
+
+addPlainDocumentTask("cross-site-popup", {
+  ...PINNING,
+  openHost: popupFromHost(
+    `window.open(${JSON.stringify(CROSS_SITE_PAGE)})`,
+    CROSS_SITE_PAGE
+  ),
+});
+</script>
+</body>
+</html>

@@ -249,3 +249,9 @@ alpha, early returns, determinism, key derivation) are tested directly in
 - `head.js`: configurations, hosts, and running cases against their
   originals.
 - `file_canvas_host*.{html,js}`: the page and worker bodies cases run in.
+- `../mochitest_canvas/`: the sweep and the configuration, key, lifecycle,
+  document, permission and exemption tests that don't need a private window,
+  a container or chrome privileges, as plain mochitests, which also run on
+  Android, where browser-chrome tests don't. They share the files above and
+  leave out what the platform doesn't support (on Android, WebGPU and reading
+  a canvas transferred to an OffscreenCanvas from the element side).

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization configs: none, shipped defaults, granular override</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_plain_suites.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(6);
+
+const ALL_FAMILIES = CanvasDimensions.FAMILIES;
+const GLOBALS = ["window", "dedicated-worker"];
+
+// A same-origin frame inherits the fingerprinting overrides of the test page,
+// computed before the override was set, so overridden cases run in a
+// same-site frame, whose first party is still the test's site.
+const OVERRIDE_HOST = {
+  openHost: () => openFrameHostAt("https://test1.example.com"),
+};
+
+async function prepare(fields) {
+  const cases = representativeCases(ALL_FAMILIES, GLOBALS, fields);
+  const originals = await collectPlainOriginals(cases);
+  return { cases: supportedCases(cases, originals), originals };
+}
+
+add_task(async function test_config_none() {
+  const { cases, originals } = await prepare({ config: "none" });
+  await pushCanvasConfig("none");
+  try {
+    await checkInNewHost(cases, originals);
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_shipped_defaults() {
+  const runs = [
+    // Baseline protection enables EfficientCanvasRandomization only.
+    { which: "baseline", config: "efficient" },
+    // Fingerprinting protection's default targets (private windows, ETP
+    // Strict) include both.
+    { which: "fpp", config: "both" },
+    // Both targets look like EfficientCanvasRandomization alone; removing it
+    // for the site shows CanvasRandomization is enabled too.
+    { which: "fpp", config: "both", permission: "granular-override" },
+  ];
+  for (const { which, config, permission } of runs) {
+    info(`Shipped defaults: ${which}${permission ? ", " + permission : ""}`);
+    const { cases, originals } = await prepare({
+      config,
+      permission: permission || "none",
+    });
+    await pushShippedDefaults(which);
+    if (permission) {
+      await setGranularOverride("-EfficientCanvasRandomization");
+    }
+    try {
+      is(
+        SpecialPowers.getBoolPref("privacy.fingerprintingProtection"),
+        which == "fpp",
+        "Fingerprinting protection is enabled only for fpp"
+      );
+      await checkInNewHost(cases, originals, permission ? OVERRIDE_HOST : {});
+    } finally {
+      if (permission) {
+        await clearGranularOverride();
+      }
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+});
+
+add_task(async function test_granular_override_falls_back_to_randomization() {
+  const { cases, originals } = await prepare({
+    config: "both",
+    permission: "granular-override",
+  });
+  await pushCanvasConfig("both");
+  await setGranularOverride("-EfficientCanvasRandomization");
+  try {
+    await checkInNewHost(cases, originals, OVERRIDE_HOST);
+  } finally {
+    await clearGranularOverride();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+</script>
+</body>
+</html>

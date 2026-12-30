@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization keys: shared where they should be, distinct elsewhere</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_plain_suites.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(8);
+
+const KEY_FAMILIES = ["2d-readback", "encode"];
+const GLOBALS = ["window", "dedicated-worker"];
+
+function keyCases(fields = {}) {
+  const cases = representativeCases(KEY_FAMILIES, GLOBALS, fields);
+  cases.push(representativeCase("webgl-readback", "window", fields));
+  return cases;
+}
+
+async function prepare(cases) {
+  const originals = await collectPlainOriginals(cases);
+  return { cases: supportedCases(cases, originals), originals };
+}
+
+// Compares the results of the same cases in two runs, each already checked
+// against the unprotected original.
+function compareRuns(cases, resultsA, resultsB, expectSame, what) {
+  for (let i = 0; i < cases.length; i++) {
+    const name = `${CanvasDimensions.caseName(cases[i])}: ${what}`;
+    const [a, b] = [resultsA[i], resultsB[i]];
+    if (a.error || b.error || a.unsupported || b.unsupported) {
+      ok(
+        false,
+        `${name}: cannot compare: ${a.error || b.error || a.unsupported || b.unsupported}`
+      );
+      continue;
+    }
+    if (expectSame) {
+      is(a.results[0].data, b.results[0].data, `${name}: same noise`);
+    } else {
+      isnot(a.results[0].data, b.results[0].data, `${name}: different noise`);
+    }
+  }
+}
+
+function cleanAllRandomKeys() {
+  return SpecialPowers.spawnChrome([], () => Services.rfp.cleanAllRandomKeys());
+}
+
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.disable_open_during_load", false]],
+  });
+  SimpleTest.registerCleanupFunction(cleanAllRandomKeys);
+});
+
+add_task(async function test_same_first_party() {
+  const { cases, originals } = await prepare(keyCases());
+  await pushCanvasConfig("randomization");
+  const first = await openPopupHost(location.origin);
+  const second = await openPopupHost(location.origin);
+  try {
+    const a = await first.run(cases);
+    await checkResults(cases, a, originals);
+    const b = await second.run(cases);
+    await checkResults(cases, b, originals);
+    compareRuns(cases, a, b, true, "two documents of the same first party");
+  } finally {
+    second.close();
+    first.close();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_different_first_party() {
+  const { cases, originals } = await prepare(keyCases());
+  await pushCanvasConfig("randomization");
+  try {
+    const a = await checkInNewHost(cases, originals, {
+      openHost: () => openPopupHost("https://example.com"),
+    });
+    const b = await checkInNewHost(cases, originals, {
+      openHost: () => openPopupHost("https://example.org"),
+    });
+    compareRuns(cases, a, b, false, "example.com and example.org");
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+// Frames inherit the key of the test page, so every comparison runs in new
+// top-level pages, which get their key the way a tab does.
+
+/**
+ * Runs cases in a top-level page, does `between` and reloads it, then runs them
+ * again with `timing`, and compares the two runs.
+ */
+async function compareAcrossReload(timing, between, expectSame, what) {
+  const { cases: before, originals } = await prepare(keyCases());
+  const after = withFields(before, { timing });
+  await pushCanvasConfig("randomization");
+  const host = await openPopupHost(location.origin);
+  try {
+    const a = await host.run(before);
+    await checkResults(before, a, originals);
+    await between();
+    await host.reload();
+    const b = await host.run(after);
+    await checkResults(after, b, originals);
+    compareRuns(after, a, b, expectSame, what);
+  } finally {
+    host.close();
+    await SpecialPowers.popPrefEnv();
+  }
+}
+
+add_task(async function test_reload_keeps_key() {
+  await compareAcrossReload(
+    "after-reload",
+    async () => {},
+    true,
+    "before and after a reload"
+  );
+});
+
+add_task(async function test_key_reset_changes_noise() {
+  await compareAcrossReload(
+    "after-key-reset",
+    cleanAllRandomKeys,
+    false,
+    "before and after the randomization keys are reset"
+  );
+});
+
+add_task(async function test_clear_site_data_changes_noise() {
+  await compareAcrossReload(
+    "after-clear-site-data",
+    () =>
+      SpecialPowers.spawnChrome(
+        [location.hostname],
+        host =>
+          new Promise(resolve =>
+            Services.clearData.deleteDataFromSite(
+              host,
+              {},
+              true,
+              Ci.nsIClearDataService.CLEAR_COOKIES_AND_SITE_DATA,
+              resolve
+            )
+          )
+      ),
+    false,
+    "before and after clearing the site's data"
+  );
+});
+
+add_task(async function test_service_worker_shares_client_key() {
+  const page = [
+    representativeCase("2d-readback", "window", { holder: "offscreen" }),
+    representativeCase("encode", "window", {
+      holder: "offscreen",
+      sink: "convertToBlob",
+    }),
+  ];
+  const worker = [
+    representativeCase("2d-readback", "service-worker"),
+    representativeCase("encode", "service-worker"),
+  ];
+  const originals = await collectPlainOriginals([...page, ...worker]);
+  for (let i = 0; i < page.length; i++) {
+    is(
+      originals.get(caseShape(page[i])).results[0].data,
+      originals.get(caseShape(worker[i])).results[0].data,
+      `${worker[i].sink}: the page and its service worker draw the same pixels`
+    );
+  }
+  await pushCanvasConfig("randomization");
+  const host = await openPopupHost(location.origin);
+  try {
+    const a = await host.run(page);
+    await checkResults(page, a, originals);
+    const b = await host.run(worker);
+    await checkResults(worker, b, originals);
+    compareRuns(worker, a, b, true, "a page and its service worker");
+  } finally {
+    host.close();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+</script>
+</body>
+</html>

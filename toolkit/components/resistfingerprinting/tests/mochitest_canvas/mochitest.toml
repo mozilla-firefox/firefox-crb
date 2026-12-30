@@ -1,0 +1,71 @@
+[DEFAULT]
+scheme = "https"
+support-files = [
+  "../browser_canvas/canvas_cases.js",
+  "../browser_canvas/canvas_dimensions.js",
+  "../browser_canvas/canvas_extra_cases.js",
+  "../browser_canvas/canvas_oracle.js",
+  "../browser_canvas/file_canvas_cross_origin_isolated.html",
+  "../browser_canvas/file_canvas_cross_origin_isolated.html^headers^",
+  "../browser_canvas/file_canvas_document.xhtml",
+  "../browser_canvas/file_canvas_document.xhtml^headers^",
+  "../browser_canvas/file_canvas_documents_csp_sandbox.html",
+  "../browser_canvas/file_canvas_documents_csp_sandbox.html^headers^",
+  "../browser_canvas/file_canvas_host.html",
+  "../browser_canvas/file_canvas_host_service_worker.js",
+  "../browser_canvas/file_canvas_host_shared_worker.js",
+  "../browser_canvas/file_canvas_host_worker.js",
+  "../browser_canvas/file_canvas_media.svg",
+  "../browser_canvas/head_documents.js",
+  "../browser_canvas/head_extra_cases.js",
+  "head_plain.js",
+  "head_plain_documents.js",
+  "head_plain_suites.js",
+]
+prefs = [
+  "dom.imagecapture.enabled=true",
+  "dom.media.webcodecs.enabled=true",
+  "dom.webgpu.enabled=true",
+  "dom.webgpu.service-workers.enabled=true",
+  "gfx.webgpu.ignore-blocklist=true",
+]
+
+["test_canvas_config_targets.html"]
+
+["test_canvas_core_data_worker.html"]
+
+["test_canvas_core_dedicated_worker.html"]
+
+["test_canvas_core_service_worker.html"]
+
+["test_canvas_core_shared_worker.html"]
+
+["test_canvas_core_window_2d.html"]
+
+["test_canvas_core_window_bitmaprenderer.html"]
+
+["test_canvas_core_window_none.html"]
+
+["test_canvas_core_window_webgl2.html"]
+
+["test_canvas_core_window_webgpu.html"]
+skip-if = [
+  "os == 'android'", # WebGPU is not supported on Android.
+  "tsan", # TSan aborts once the GPU driver has been loaded too many times.
+]
+
+["test_canvas_documents_frames.html"]
+
+["test_canvas_documents_popups.html"]
+
+["test_canvas_documents_special.html"]
+
+["test_canvas_documents_windowless.html"]
+
+["test_canvas_exemptions_documents.html"]
+
+["test_canvas_keys_sharing.html"]
+
+["test_canvas_lifecycle_timing_content.html"]
+
+["test_canvas_permissions_canvas.html"]

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization in each kind of frame</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_documents.js"></script>
+  <script src="head_plain_documents.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(10);
+
+// captureStream() needs the window of the canvas's document, which documents
+// kept after their frame went away no longer have.
+const WITHOUT_WINDOW_FAMILIES = ALL_FAMILIES.filter(f => f != "capture");
+
+addPlainDocumentTask("same-origin-frame", {
+  ...PINNING,
+  openHost: framesInHost([{ attributes: { src: CANVAS_HOST_PAGE } }]),
+});
+
+addPlainDocumentTask("same-site-frame", {
+  openHost: framesInHost([{ attributes: { src: SAME_SITE_PAGE } }]),
+});
+
+addPlainDocumentTask("cross-site-frame", {
+  openHost: framesInHost([{ attributes: { src: CROSS_SITE_PAGE } }]),
+});
+
+addPlainDocumentTask("nested-cross-site-frame", {
+  openHost: framesInHost([
+    { attributes: { src: CROSS_SITE_PAGE } },
+    { attributes: { src: CANVAS_HOST_PAGE } },
+  ]),
+});
+
+addPlainDocumentTask("sandboxed-frame", {
+  openHost: framesInHost([
+    { attributes: { src: CANVAS_HOST_PAGE, sandbox: "allow-scripts" } },
+  ]),
+});
+
+addPlainDocumentTask("sandboxed-same-origin-frame", {
+  openHost: framesInHost([
+    {
+      attributes: {
+        src: CANVAS_HOST_PAGE,
+        sandbox: "allow-scripts allow-same-origin",
+      },
+    },
+  ]),
+});
+
+addPlainDocumentTask("srcdoc-frame", {
+  ...PINNING,
+  openHost: framesInHost([{ attributes: { srcdoc: EMPTY_HTML } }]),
+});
+
+addPlainDocumentTask("initial-about-blank-frame", {
+  runIn: parentScriptedRunIn("initial-about-blank-frame"),
+});
+
+addPlainDocumentTask("about-blank-frame", {
+  openHost: framesInHost([{ attributes: { src: "about:blank" } }]),
+});
+
+addPlainDocumentTask("data-frame", {
+  openHost: framesInHost([
+    { attributes: { src: "data:text/html," + encodeURIComponent(EMPTY_HTML) } },
+  ]),
+});
+
+addPlainDocumentTask("blob-frame", {
+  openHost: framesInHost([
+    {
+      srcScript: `URL.createObjectURL(new Blob([${JSON.stringify(
+        EMPTY_HTML
+      )}], { type: "text/html" }))`,
+    },
+  ]),
+});
+
+addPlainDocumentTask("javascript-url-frame", {
+  openHost: framesInHost([
+    {
+      attributes: {
+        src: `javascript:'<!DOCTYPE html><body id="javascript-url"></body>'`,
+      },
+      bodyId: "javascript-url",
+    },
+  ]),
+});
+
+addPlainDocumentTask("removed-frame", {
+  families: WITHOUT_WINDOW_FAMILIES,
+  runIn: parentScriptedRunIn("removed-frame"),
+});
+
+addPlainDocumentTask("navigated-away", {
+  families: WITHOUT_WINDOW_FAMILIES,
+  runIn: parentScriptedRunIn("navigated-away"),
+});
+</script>
+</body>
+</html>

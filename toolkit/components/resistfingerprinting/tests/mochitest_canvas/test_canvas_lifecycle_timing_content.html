@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization lifecycle: timings, contents, SipHash key path</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_extra_cases.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_plain_suites.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+/* import-globals-from ../browser_canvas/head_extra_cases.js */
+
+"use strict";
+
+SimpleTest.requestLongerTimeout(10);
+
+const CONFIGS = ["efficient", "randomization"];
+const FAMILIES_2D = [{ sink: "getImageData-full" }, { sink: "toDataURL" }];
+
+async function injectExtraCases(frame) {
+  const doc = frame.contentDocument;
+  const script = doc.createElement("script");
+  script.src = CANVAS_BASE + "canvas_extra_cases.js";
+  await new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = reject;
+    doc.head.appendChild(script);
+  });
+}
+
+// Runs window cases with CanvasExtraCases.runCases, and checks that every
+// extraction of a repeated case is identical and that write-only canvases
+// throw a SecurityError.
+async function runLifecycleCases(host, cases, chunk = 10) {
+  if (!host.frame.contentWindow.CanvasExtraCases) {
+    await injectExtraCases(host.frame);
+  }
+  const results = [];
+  for (let i = 0; i < cases.length; i += chunk) {
+    const json = await host.frame.contentWindow.CanvasExtraCases.runCases(
+      JSON.stringify(cases.slice(i, i + chunk)),
+      CANVAS_BASE
+    );
+    results.push(...JSON.parse(json));
+  }
+  cases.forEach((c, i) => {
+    const name = CanvasDimensions.caseName(c);
+    const r = results[i];
+    if (c.timing == "repeated" && r.results) {
+      is(r.results.length, 5, `${name}: five extractions`);
+      for (let n = 1; n < r.results.length; n++) {
+        is(
+          r.results[n].data,
+          r.results[0].data,
+          `${name}: extraction ${n + 1} is identical`
+        );
+      }
+    }
+    if (c.content == "write-only") {
+      ok(
+        r.error && r.error.startsWith("SecurityError"),
+        `${name}: extraction throws a SecurityError (${r.error})`
+      );
+    }
+  });
+  return results;
+}
+
+async function runAndCheck(cases) {
+  const originals = await collectPlainOriginals(cases, {
+    runIn: runLifecycleCases,
+  });
+  cases = supportedCases(cases, originals);
+  for (const [config, group] of groupBy(cases, c => c.config)) {
+    await pushCanvasConfig(config);
+    try {
+      await checkInNewHost(group, originals, { runIn: runLifecycleCases });
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+}
+
+add_task(async function test_timings() {
+  await runAndCheck([
+    ...crossCases(
+      CONFIGS,
+      ["repeated", "after-resize"].flatMap(timing =>
+        FAMILIES_2D.map(f => ({ ...f, timing }))
+      )
+    ),
+    ...crossCases(CONFIGS, [
+      {
+        context: "webgl2",
+        sink: "readPixels-full",
+        timing: "after-context-restore",
+      },
+      { context: "webgl2", sink: "toDataURL", timing: "after-context-restore" },
+    ]),
+  ]);
+});
+
+add_task(async function test_contents() {
+  const contents = [
+    "untouched",
+    "known-text",
+    "small",
+    "large-key-input",
+    "oversized",
+    "translucent",
+    "opaque",
+    "zero-size",
+    "same-origin-media",
+    "write-only",
+  ];
+  await runAndCheck(
+    crossCases(
+      CONFIGS,
+      contents.flatMap(content => FAMILIES_2D.map(f => ({ ...f, content })))
+    )
+  );
+});
+
+add_task(async function test_siphash_key_path() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["privacy.resistFingerprinting.randomization.canvas.use_siphash", true],
+    ],
+  });
+  try {
+    info("Key derivation through SipHash");
+    await runAndCheck(
+      crossCases(
+        ["randomization"],
+        ["small", "large-key-input"].flatMap(content =>
+          FAMILIES_2D.map(f => ({ ...f, content }))
+        )
+      )
+    );
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+</script>
+</body>
+</html>
