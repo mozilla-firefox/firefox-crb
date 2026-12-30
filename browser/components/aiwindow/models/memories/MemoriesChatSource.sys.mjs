@@ -70,6 +70,9 @@ export async function getRecentChats(
   );
 
   const filtered = messages.filter(msg => {
+    if (msg.content?.withheld) {
+      return false;
+    }
     const body = msg.content?.body;
     if (!body || typeof body !== "string") {
       return true;

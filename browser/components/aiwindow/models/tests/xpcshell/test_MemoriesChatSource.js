@@ -206,6 +206,13 @@ add_task(async function test_getRecentChats_filters_blocked_messages() {
       createdDate: fixedNow - 2_000,
       ordinal: 2,
       role: MESSAGE_ROLE.USER,
+      content: { type: "text", body: "withheld selection", withheld: true },
+      turnIndex: 0,
+    }),
+    new ChatMessage({
+      createdDate: fixedNow - 3_000,
+      ordinal: 3,
+      role: MESSAGE_ROLE.USER,
       content: { type: "text", body: "hello normal world" }, // should remain
       pageUrl: "https://example.com/ok",
       turnIndex: 0,
