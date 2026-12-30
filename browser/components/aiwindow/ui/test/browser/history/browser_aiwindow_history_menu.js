@@ -32,6 +32,32 @@ describe("Fullpage history menu", () => {
   const sb = useSandbox();
 
   describe("Chat history", () => {
+    it("shows a fallback without saving it as the conversation title", async () => {
+      const chat = new ChatConversation({});
+      chat.addUserMessage("").content.withheld = true;
+      await ChatStore.updateConversation(chat);
+
+      await openMenu(
+        menuRoot,
+        "[data-l10n-id='aiwindow-fullpage-chat-history']",
+        "fullpage-chats-menu"
+      );
+      const row = await TestUtils.waitForCondition(
+        () => menuRoot.querySelector(".history-menu-chat"),
+        "The untitled chat appears in the dropdown"
+      );
+      const l10n = new Localization(["preview/aiWindow.ftl"]);
+      Assert.equal(
+        row.textContent.trim(),
+        await l10n.formatValue("aiwindow-untitled-chat")
+      );
+      const saved = await ChatStore.findConversationById(chat.id);
+      Assert.ok(
+        !saved.title,
+        "The next usable question can still name this chat"
+      );
+    });
+
     /**
      * The fullpage "Chat history" button opens a dropdown listing recent chats
      * (with a favicon) plus a "View all chats" shortcut.
