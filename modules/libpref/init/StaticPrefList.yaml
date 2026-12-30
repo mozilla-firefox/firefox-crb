@@ -7562,7 +7562,7 @@
 
 - name: gfx.angle.vulkan.enabled
   type: bool
-  value: false
+  value: @IS_ANDROID@
   mirror: once
 
 - name: gfx.apitrace.enabled
