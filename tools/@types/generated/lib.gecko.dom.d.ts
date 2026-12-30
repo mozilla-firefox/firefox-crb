@@ -2414,6 +2414,11 @@ interface HWInferenceDevice {
     kind: HWInferenceDeviceKind;
 }
 
+interface HWInferenceModelOptions {
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceModelOptions_placement) --> */
+    placement?: HWInferencePlacement;
+}
+
 interface HWInferencePlacement {
     /** <!-- binding_to(idl, attribute, WEBIDL_HWInferencePlacement_devices) --> */
     devices?: string[];
@@ -21427,6 +21432,25 @@ declare var HTMLVideoElement: {
     new(): HTMLVideoElement;
     /** <!-- binding_to(idl, attribute, WEBIDL_HTMLVideoElement_isInstance) --> */
     isInstance: IsInstance<HTMLVideoElement>;
+};
+
+/** <!-- binding_to(idl, class, WEBIDL_HWInferenceModel) --> */
+interface HWInferenceModel {
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceModel_device) --> */
+    readonly device: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceModel_deviceKind) --> */
+    readonly deviceKind: HWInferenceDeviceKind;
+    /** <!-- binding_to(idl, method, WEBIDL_HWInferenceModel_terminate) --> */
+    terminate(): void;
+}
+
+declare var HWInferenceModel: {
+    prototype: HWInferenceModel;
+    new(): HWInferenceModel;
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceModel_isInstance) --> */
+    isInstance: IsInstance<HWInferenceModel>;
+    /** <!-- binding_to(idl, method, WEBIDL_HWInferenceModel_load) --> */
+    load(file: Blob, options?: HWInferenceModelOptions): Promise<HWInferenceModel>;
 };
 
 /** <!-- binding_to(idl, class, WEBIDL_HashChangeEvent) --> */
