@@ -968,6 +968,8 @@ skip-if = [
 
 ["test_http1-proxy.js"]
 
+["test_http10_no_content_body.js"]
+
 ["test_http2-proxy-failing.js"]
 skip-if = [
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1881334
