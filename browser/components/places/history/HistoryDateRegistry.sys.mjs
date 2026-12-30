@@ -110,6 +110,21 @@ export class HistoryDateContainer extends HistoryContainerBase {
     );
     return visits;
   }
+
+  /**
+   * Remove every visit in this period from history, whether or not the
+   * container is loaded.
+   *
+   * @returns {Promise<boolean>}
+   *   `true` if at least one visit was removed, `false` otherwise.
+   */
+  removeFromHistory() {
+    const { startDate, endDate } = this.datePeriod;
+    return lazy.PlacesUtils.history.removeVisitsByFilter({
+      beginDate: startDate,
+      exclusiveEndDate: endDate,
+    });
+  }
 }
 
 /**

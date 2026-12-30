@@ -431,6 +431,9 @@ export var History = Object.freeze({
    *   Remove visits that have been added since this date (inclusive).
    * @param {Date} filter.endDate
    *   Remove visits that have been added before this date (inclusive).
+   * @param {Date} filter.exclusiveEndDate
+   *   Remove visits that have been added before this date (exclusive). Visits
+   *   are stored in microseconds, so an inclusive `endDate` can't express this.
    * @param {number} filter.limit
    *   Limit the number of visits we remove to this number.
    * @param {string|nsIURI|URL|Array<string|nsIURI|URL>} filter.url
@@ -455,6 +458,7 @@ export var History = Object.freeze({
 
     let hasBeginDate = "beginDate" in filter;
     let hasEndDate = "endDate" in filter;
+    let hasExclusiveEndDate = "exclusiveEndDate" in filter;
     let hasURL = "url" in filter;
     let hasLimit = "limit" in filter;
     let hasTransition = "transition" in filter;
@@ -468,12 +472,19 @@ export var History = Object.freeze({
     if (hasBeginDate && hasEndDate && filter.beginDate > filter.endDate) {
       throw new TypeError("`beginDate` should be at least as old as `endDate`");
     }
+    if (hasExclusiveEndDate) {
+      this.ensureDate(filter.exclusiveEndDate);
+      if (hasBeginDate && filter.beginDate >= filter.exclusiveEndDate) {
+        throw new TypeError("`beginDate` should be before `exclusiveEndDate`");
+      }
+    }
     if (hasTransition && !this.isValidTransition(filter.transition)) {
       throw new TypeError("`transition` should be valid");
     }
     if (
       !hasBeginDate &&
       !hasEndDate &&
+      !hasExclusiveEndDate &&
       !hasURL &&
       !hasLimit &&
       !hasTransition &&
@@ -1336,6 +1347,10 @@ var removeVisitsByFilter = async function (db, filter, onResult = null) {
   if ("endDate" in filter) {
     conditions.push("v.visit_date <= :end * 1000");
     args.end = Number(filter.endDate);
+  }
+  if ("exclusiveEndDate" in filter) {
+    conditions.push("v.visit_date < :exclusiveEnd * 1000");
+    args.exclusiveEnd = Number(filter.exclusiveEndDate);
   }
   if ("limit" in filter) {
     args.limit = Number(filter.limit);

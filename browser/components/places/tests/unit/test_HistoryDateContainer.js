@@ -290,3 +290,42 @@ add_task(async function test_userContextId() {
   );
   history.destroy();
 });
+
+/*
+ * Tests that an unloaded container removes the visits of its whole period, up
+ * to the last microsecond, and nothing else.
+ */
+add_task(async function test_removeFromHistory() {
+  await PlacesUtils.history.clear();
+  const startOfToday = PlacesUtils.toPRTime(new Date(2024, 0, 2));
+  const yesterdayURL = "https://example.com/yesterday";
+  const todayURL = "https://example.com/today";
+  await PlacesTestUtils.addVisits([
+    { url: yesterdayURL, visitDate: startOfToday - 1 },
+    { url: todayURL, visitDate: startOfToday },
+  ]);
+  // addVisits() truncates dates to milliseconds.
+  await PlacesTestUtils.updateDatabaseValues(
+    "moz_historyvisits",
+    { visit_date: startOfToday - 1 },
+    {
+      place_id: await PlacesTestUtils.getDatabaseValue("moz_places", "id", {
+        url: yesterdayURL,
+      }),
+    }
+  );
+  const history = await createRegistryAt(new Date(2024, 0, 2, 12));
+  const [, yesterday] = history.containers;
+
+  Assert.ok(await yesterday.removeFromHistory(), "Visits were removed.");
+  Assert.ok(!yesterday.isLoaded, "The container stays unloaded.");
+  Assert.ok(
+    !(await PlacesUtils.history.hasVisits(yesterdayURL)),
+    "The last visit of the period is removed."
+  );
+  Assert.ok(
+    await PlacesUtils.history.hasVisits(todayURL),
+    "The first visit of the next period is kept."
+  );
+  history.destroy();
+});
