@@ -7,6 +7,7 @@
  * @import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs"
  */
 
+import { PromptInjectionGuard } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import {
   ChatStore,
   MESSAGE_ROLE,
@@ -147,7 +148,16 @@ export class RunSearch {
         query.trim(),
         engine
       );
-      result = RunSearch.#extractSerpContent(originalBrowser, conversation);
+      // Mark the SERP entry as having user interaction so Back doesn't skip it
+      // (browser.navigation.requireUserInteraction). The user asked for this
+      // navigation via the assistant even if they never gesture on the SERP.
+      const sh = originalBrowser.browsingContext?.sessionHistory;
+      const entry = sh && sh.index >= 0 ? sh.getEntryAtIndex(sh.index) : null;
+      if (entry) {
+        entry.hasUserInteraction = true;
+      }
+
+      result = await RunSearch.#extractSerpContent(originalBrowser);
     } catch (e) {
       console.error("[RunSearch] search failed:", e);
       result = `Error performing search for "${query}": ${e.message}`;
@@ -155,18 +165,16 @@ export class RunSearch {
       RunSearch.#showSearchingIndicator(win, false, null);
     }
 
-    // Mark the SERP entry as having user interaction so Back doesn't skip it
-    // (browser.navigation.requireUserInteraction). The user asked for this
-    // navigation via the assistant even if they never gesture on the SERP.
-    const sh = originalBrowser.browsingContext?.sessionHistory;
-    const entry = sh && sh.index >= 0 ? sh.getEntryAtIndex(sh.index) : null;
-    if (entry) {
-      entry.hasUserInteraction = true;
-    }
-
     conversation.securityProperties.setPrivateData();
     conversation.securityProperties.setUntrustedInput();
 
+    if (result?.content) {
+      const { content, links } = result;
+      await PromptInjectionGuard.check(conversation, [content]);
+      conversation.addSeenUrls(links);
+      conversation.addSerpUrlsForAnonymousFetch(links);
+      result = content;
+    }
     lazy.console.log("[Tool] runSearch", result);
     return result;
   }
@@ -237,21 +245,19 @@ export class RunSearch {
    * Run PageExtractor on the search engine page.
    *
    * @param {MozBrowser} browser
-   * @param {ChatConversation} conversation
-   * @returns {string}
+   * @returns {Promise<string|{content: string, links: string[]}>}
    */
-  static async #extractSerpContent(browser, conversation) {
+  static async #extractSerpContent(browser) {
     const windowContext = browser.browsingContext?.currentWindowContext;
     if (!windowContext) {
       return "Error: could not access search results page content.";
     }
 
-    /** @type {string} */
-    let text;
+    let result;
     /** @type {PageExtractorParent} */
     const pageExtractor = await windowContext.getActor("PageExtractor");
     try {
-      const result = await pageExtractor.getText({
+      result = await pageExtractor.getText({
         sufficientLength: RunSearch.MAX_CHARACTERS,
         cleanWhitespace: true,
         removeBoilerplate: false,
@@ -260,15 +266,15 @@ export class RunSearch {
       if (!result) {
         return "No content could be extracted from the search results page.";
       }
-      text = result.text;
-      conversation.addSeenUrls(result.links);
-      conversation.addSerpUrlsForAnonymousFetch(result.links);
     } catch {
       return "Error: failed to extract search results content.";
     }
 
     const url = browser.currentURI?.spec || "unknown";
 
-    return `Search results from ${url}:\n\n${text}`;
+    return {
+      content: `Search results from ${url}:\n\n${result.text}`,
+      links: result.links,
+    };
   }
 }

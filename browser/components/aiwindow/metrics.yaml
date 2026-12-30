@@ -1022,9 +1022,9 @@ smart_window:
     type: event
     description: |
       Recorded when the snippets-based search_the_web flow finishes. Reports
-      how long the flow took and where that time went, so its latency can be
-      attributed to the Exa retrieval or to processing the results, and so
-      failed searches can be told apart from searches that returned nothing.
+      how much time the flow spent retrieving results from Exa and processing
+      them, including the prompt injection check. Distinguishes failed
+      searches from searches that returned nothing.
 
       Only the snippets-based flow is reported. A flow whose retrieval fails
       is still recorded, with its error category, before the turn hands off
@@ -1069,7 +1069,8 @@ smart_window:
         unit: ms
         description: >
           Time in ms to filter, cap, sanitize and truncate the retrieved
-          results and register them for citation. 0 when retrieval failed.
+          results, check for prompt injection and register allowed results
+          for citation. 0 when retrieval failed.
       results_retrieved:
         type: quantity
         unit: count
@@ -1081,7 +1082,7 @@ smart_window:
         unit: count
         description: >
           Number of results handed to the assistant, never more than
-          results_retrieved. 0 on any failure. Two independent causes can make
+          results_retrieved. 0 on any failure. On success, two causes can make
           this lower than results_retrieved, so the difference between them is
           not a drop rate: results with an unusable URL or too short a snippet
           are discarded, and whatever survives is then capped at a limit below
@@ -1122,6 +1123,8 @@ smart_window:
           is in http_status; "network_error" when the request failed below the
           HTTP layer; "retrieval_failed" for any other retrieval failure;
           "no_results" when nothing usable survived processing;
+          "prompt_injection_blocked" when the guard withheld the snippets;
+          "canceled" when the caller canceled the snippet check;
           "internal_error" when the flow itself threw, which is a client bug
           rather than a search failure. Never a free form message.
 
