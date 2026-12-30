@@ -105,6 +105,8 @@ policy-DisableMacOSUserPolicies = Ignore policies from the user’s preferences 
 
 policy-DisablePrimaryPasswordCreation = If true, a Primary Password can’t be created.
 
+policy-DisableNotificationHistory = Don’t keep a history of website notifications, and delete the existing one.
+
 policy-DisablePasswordReveal2 = Do not allow passwords to be revealed in saved logins or password fields.
 
 policy-DisablePrivateBrowsing = Disable Private Browsing.
