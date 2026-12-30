@@ -3963,6 +3963,7 @@ export class TranslationsParent extends JSWindowActorParent {
    * @returns {Promise<void>}
    */
   static async #pruneOutdatedAttachments(client, collectionType) {
+    const pruningStartTime = ChromeUtils.now();
     const initialSyncState = TranslationsParent.#syncStateByClient.get(client);
 
     if (!(await client.db.hasAttachments())) {
@@ -3980,7 +3981,7 @@ export class TranslationsParent extends JSWindowActorParent {
       TranslationsParent.#getLatestCompatibleVersions(records, collectionType);
 
     const orphanPruningStartTime = ChromeUtils.now();
-    await client.attachments.prune([]);
+    const prunedOrphanCount = await client.attachments.prune([]);
 
     ChromeUtils.addProfilerMarker(
       "TranslationsParent",
@@ -3988,6 +3989,8 @@ export class TranslationsParent extends JSWindowActorParent {
       `Pruning orphaned ${collectionType} attachments`
     );
 
+    let prunedRecordCount = 0;
+    let prunedBytes = 0;
     const recordScanStartTime = ChromeUtils.now();
 
     for (const record of records) {
@@ -4040,6 +4043,11 @@ export class TranslationsParent extends JSWindowActorParent {
             }
 
             await client.attachments.deleteDownloaded(record);
+
+            if ((await client.db.getAttachment(record.id)) === null) {
+              prunedRecordCount++;
+              prunedBytes += cachedAttachment.blob.size;
+            }
           }
         );
       } catch (error) {
@@ -4052,6 +4060,14 @@ export class TranslationsParent extends JSWindowActorParent {
       { startTime: recordScanStartTime },
       `Pruning ${collectionType} attachments across ${records.length} records`
     );
+
+    TranslationsParent.telemetry().onPruneOutdatedAttachments({
+      identifier: client.identifier,
+      durationMs: Math.round(ChromeUtils.now() - pruningStartTime),
+      prunedOrphanCount,
+      prunedRecordCount,
+      prunedBytes,
+    });
   }
 
   /**
@@ -4061,6 +4077,7 @@ export class TranslationsParent extends JSWindowActorParent {
    * @returns {Promise<void>}
    */
   static async #pruneDeprecatedAttachments(collectionType) {
+    const pruningStartTime = ChromeUtils.now();
     const client = lazy.RemoteSettings(
       collectionType === "languageModels"
         ? "translations-models"
@@ -4071,10 +4088,44 @@ export class TranslationsParent extends JSWindowActorParent {
       return;
     }
 
-    await client.attachments.prune([]);
+    const prunedOrphanCount = await client.attachments.prune([]);
+    let prunedRecordCount = 0;
+    let prunedBytes = 0;
 
-    if (await client.db.hasAttachments()) {
-      await client.attachments.deleteAll();
+    try {
+      if (!(await client.db.hasAttachments())) {
+        return;
+      }
+
+      for (const record of await client.db.list()) {
+        try {
+          const cachedAttachment = await client.db.getAttachment(record.id);
+
+          if (!cachedAttachment) {
+            continue;
+          }
+
+          await client.attachments.deleteDownloaded(record);
+
+          if ((await client.db.getAttachment(record.id)) === null) {
+            prunedRecordCount++;
+            prunedBytes += cachedAttachment.blob.size;
+          }
+        } catch (error) {
+          lazy.console.error(
+            "Failed to delete retired translation attachment.",
+            error
+          );
+        }
+      }
+    } finally {
+      TranslationsParent.telemetry().onPruneOutdatedAttachments({
+        identifier: client.identifier,
+        durationMs: Math.round(ChromeUtils.now() - pruningStartTime),
+        prunedOrphanCount,
+        prunedRecordCount,
+        prunedBytes,
+      });
     }
   }
 
