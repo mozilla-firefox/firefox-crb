@@ -320,7 +320,8 @@ smart_window:
         description: >
           The kind of failure when outcome is error. One of: timeout (the page
           did not load or could not be extracted in time), blocked (the site
-          sent the read elsewhere, as bot detection does), not_allowed (Firefox
+          sent the read elsewhere, as bot detection does), prompt_injection_blocked
+          (prompt injection protection withheld the page), not_allowed (Firefox
           refused to read the URL), invalid_url (the model asked for something
           that is not a URL, such as an unknown URL token), no_content (the page
           was read but has no text), or other. Absent otherwise.
@@ -643,8 +644,8 @@ smart_window:
           as one response allows. "invalid_arguments" means the arguments could not
           be parsed or prepared. "skipped" means the call was not executed
           because another tool was selected to finish the turn. "aborted"
-          means the response was stopped before the call was started, or
-          before get_page_content could read any page.
+          means the call was not started or did not finish because the
+          response was stopped.
           "prompt_injection_blocked" means the guard withheld the tool result.
           "execution_failed" covers other thrown errors and tools that report a
           failure by returning an error-bearing result, as search_the_web does,
