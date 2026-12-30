@@ -350,6 +350,25 @@ function supportedPlatform(reader, app) {
 
 /**
  * @param {StructuredMetadataReader} reader
+ * @param {object} recipe
+ * @returns {?string} The first ingredient with an amount that isn't a decimal,
+ *   which a page can show as a fraction, like 1 ½ for 1.5. Otherwise the first
+ *   one, if any.
+ */
+function ingredient(reader, recipe) {
+  const texts = [recipe.recipeIngredient]
+    .flat()
+    .map(text => reader.text(text))
+    .filter(Boolean);
+  return (
+    texts.find(text => /\p{N}/u.test(text) && !/\d\.\d/.test(text)) ??
+    texts[0] ??
+    null
+  );
+}
+
+/**
+ * @param {StructuredMetadataReader} reader
  * @param {*} steps - Steps, optionally grouped into sections.
  * @param {string} page - The page's URL without its fragment.
  * @returns {?string} #id of the first step on the page.
@@ -572,11 +591,11 @@ export const PAGE_KINDS = {
         +/^(?:serves )?(\d+)(?: (?:people|portions?|servings?))?$/i.exec(
           reader.text(recipe.recipeYield)
         )?.[1] || null,
-      // Jumping to the first ingredient finds the recipe when its steps have
-      // no anchor, and does nothing when the page doesn't show the text.
+      // Jumping to an ingredient finds the recipe when its steps have no
+      // anchor, and does nothing when the page doesn't show the text.
       steps:
         stepsAnchor(reader, recipe.recipeInstructions, page) ??
-        reader.text(recipe.recipeIngredient),
+        ingredient(reader, recipe),
     }),
     types: ["Recipe"],
   },
