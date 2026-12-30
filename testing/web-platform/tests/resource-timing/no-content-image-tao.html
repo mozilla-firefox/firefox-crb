@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Resource Timing: cross-origin no-cors images with a bodyless response and Timing-Allow-Origin</title>
+<link rel="help" href="https://www.w3.org/TR/resource-timing-2/#sec-timing-allow-origin">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="resources/entry-invariants.js"></script>
+<script src="resources/resource-loaders.js"></script>
+</head>
+<body>
+<script>
+const {REMOTE_ORIGIN} = get_host_info();
+
+const image_url = (status, tao, headers) => {
+  const url = new URL("/resource-timing/resources/status-code.py",
+                      REMOTE_ORIGIN);
+  url.searchParams.set("status", status);
+  if (tao) {
+    url.searchParams.set("tao_value", "*");
+  }
+  if (headers.length) {
+    url.searchParams.set("pipe",
+      headers.map(([name, value]) => `header(${name},${value})`).join("|"));
+  }
+  return url;
+};
+
+const header_sets = {
+  "no extra headers": [],
+  "Content-Type: image/gif": [["Content-Type", "image/gif"]],
+  "Content-Type: image/gif and nosniff": [
+    ["Content-Type", "image/gif"],
+    ["X-Content-Type-Options", "nosniff"],
+  ],
+};
+
+for (const status of [204, 205]) {
+  for (const [description, headers] of Object.entries(header_sets)) {
+    attribute_test(
+      load.image, image_url(status, true, headers),
+      entry => {
+        assert_not_equals(entry.nextHopProtocol, "", "nextHopProtocol");
+        assert_greater_than(entry.requestStart, 0, "requestStart");
+        assert_greater_than(entry.responseStart, 0, "responseStart");
+        assert_greater_than(entry.transferSize, 0, "transferSize");
+      },
+      `${status} image with ${description} exposes TAO-protected attributes`);
+  }
+
+  attribute_test(
+    load.image, image_url(status, false, header_sets["Content-Type: image/gif"]),
+    invariants.assert_tao_failure_resource,
+    `${status} image without Timing-Allow-Origin hides TAO-protected attributes`);
+}
+</script>
+</body>
+</html>
