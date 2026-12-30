@@ -19,8 +19,10 @@
 #include "vm/ShapeZone.h"
 #include "vm/StringObject.h"
 #include "vm/Watchtower.h"
+#include "wasm/WasmGcObject.h"
 
 #include "gc/StableCellHasher-inl.h"
+#include "gc/StoreBuffer-inl.h"
 #include "vm/JSContext-inl.h"
 #include "vm/JSObject-inl.h"
 #include "vm/NativeObject-inl.h"
@@ -83,9 +85,15 @@ bool Shape::replaceShape(JSContext* cx, HandleObject obj,
     case Kind::WasmGC:
       MOZ_ASSERT(nfixed == 0);
       const wasm::RecGroup* recGroup = obj->shape()->asWasmGC().recGroup();
-      newShape = WasmGCShape::getShape(cx, obj->shape()->getObjectClass(),
-                                       obj->shape()->realm(), proto, recGroup,
-                                       objectFlags);
+      if (auto descriptor = obj->shape()->asWasmGC().wasmGCDescriptor()) {
+        newShape = WasmGCShape::getShape(cx, obj->shape()->getObjectClass(),
+                                         obj->shape()->realm(), proto, recGroup,
+                                         descriptor, objectFlags);
+      } else {
+        newShape = WasmGCShape::getShape(cx, obj->shape()->getObjectClass(),
+                                         obj->shape()->realm(), proto, recGroup,
+                                         objectFlags);
+      }
       break;
   }
   if (!newShape) {
@@ -411,6 +419,10 @@ bool NativeObject::addProperty(JSContext* cx, Handle<NativeObject*> obj,
     return true;
   }
 
+  if (oldShape->isWasmGC()) {
+    return true;
+  }
+
   if (!RegisterShapeCache(cx, oldShape)) {
     // Ignore OOM, the cache is just an optimization.
     return true;
@@ -437,6 +449,9 @@ bool NativeObject::addProperty(JSContext* cx, Handle<NativeObject*> obj,
 void Shape::maybeCacheIterator(JSContext* cx, PropertyIteratorObject* iter) {
   if (!cache().isNone() && !cache().isIterator()) {
     // If we're already caching other shape data, skip caching the iterator.
+    return;
+  }
+  if (isWasmGC()) {
     return;
   }
   if (MOZ_UNLIKELY(!RegisterShapeCache(cx, this))) {
@@ -1566,7 +1581,9 @@ SharedShape* SharedShape::getInitialShape(JSContext* cx, const JSClass* clasp,
     if (proto.isObject() && !shape->isReplaceableInitialShape()) {
       JSObject* protoObj = proto.toObject();
       Shape* protoShape = protoObj->shape();
-      if (!protoShape->cache().isForAdd() &&
+      // A WasmGC shape uses its cache to hold the descriptor of the object it
+      // describes, so it must not be repurposed for this cache.
+      if (!protoShape->isWasmGC() && !protoShape->cache().isForAdd() &&
           RegisterShapeCache(cx, protoShape)) {
         protoShape->cacheRef().setShapeWithProto(shape);
       }
@@ -1747,6 +1764,18 @@ ProxyShape* ProxyShape::getShape(JSContext* cx, const JSClass* clasp,
   return shape;
 }
 
+static bool MarkProtoAsUsed(JSContext* cx, MutableHandle<TaggedProto> proto) {
+  if (!proto.isObject() || proto.toObject()->isUsedAsPrototype()) {
+    return true;
+  }
+  RootedObject protoObj(cx, proto.toObject());
+  if (!SetObjectIsUsedAsPrototype(cx, protoObj)) {
+    return false;
+  }
+  proto.set(TaggedProto(protoObj));
+  return true;
+}
+
 /* static */
 WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
                                    JS::Realm* realm, TaggedProto proto,
@@ -1756,24 +1785,20 @@ WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
   MOZ_ASSERT_IF(proto.isObject(),
                 cx->isInsideCurrentCompartment(proto.toObject()));
 
-  if (proto.isObject() && !proto.toObject()->isUsedAsPrototype()) {
-    RootedObject protoObj(cx, proto.toObject());
-    if (!SetObjectIsUsedAsPrototype(cx, protoObj)) {
-      return nullptr;
-    }
-    proto = TaggedProto(protoObj);
+  Rooted<TaggedProto> protoRoot(cx, proto);
+  if (!MarkProtoAsUsed(cx, &protoRoot)) {
+    return nullptr;
   }
 
   auto& table = realm->zone()->shapeZone().wasmGCShapes;
 
   using Lookup = WasmGCShapeHasher::Lookup;
   auto ptr = MakeDependentAddPtr(
-      cx, table, Lookup(clasp, realm, proto, recGroup, objectFlags));
+      cx, table, Lookup(clasp, realm, protoRoot, recGroup, objectFlags));
   if (ptr) {
     return *ptr;
   }
 
-  Rooted<TaggedProto> protoRoot(cx, proto);
   Rooted<BaseShape*> nbase(cx, BaseShape::get(cx, clasp, realm, protoRoot));
   if (!nbase) {
     return nullptr;
@@ -1788,6 +1813,40 @@ WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
   Lookup lookup(clasp, realm, protoRoot, recGroup, objectFlags);
   if (!ptr.add(cx, table, lookup, shape)) {
     return nullptr;
+  }
+
+  return shape;
+}
+
+/* static */
+WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
+                                   JS::Realm* realm, TaggedProto proto,
+                                   const wasm::RecGroup* recGroup,
+                                   WasmGcObject* descriptor,
+                                   ObjectFlags objectFlags) {
+  MOZ_ASSERT(cx->compartment() == realm->compartment());
+  MOZ_ASSERT_IF(proto.isObject(),
+                cx->isInsideCurrentCompartment(proto.toObject()));
+
+  Rooted<WasmGcObject*> descriptorRoot(cx, descriptor);
+  Rooted<TaggedProto> protoRoot(cx, proto);
+  if (!MarkProtoAsUsed(cx, &protoRoot)) {
+    return nullptr;
+  }
+
+  Rooted<BaseShape*> nbase(cx, BaseShape::get(cx, clasp, realm, protoRoot));
+  if (!nbase) {
+    return nullptr;
+  }
+
+  Rooted<WasmGCShape*> shape(
+      cx, WasmGCShape::new_(cx, nbase, recGroup, objectFlags));
+  if (!shape) {
+    return nullptr;
+  }
+  shape->setWasmGCDescriptor(descriptorRoot);
+  if (gc::StoreBuffer* sb = descriptorRoot->storeBuffer()) {
+    sb->putWholeCell(shape);
   }
 
   return shape;
