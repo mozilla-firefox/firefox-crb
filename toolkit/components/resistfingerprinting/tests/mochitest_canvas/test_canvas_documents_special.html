@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization in top-level documents set up in unusual ways</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_documents.js"></script>
+  <script src="head_plain_documents.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(5);
+
+addPlainDocumentTask("document-open", {
+  openHost: async () => {
+    const host = await hostFrameOnly()();
+    await SpecialPowers.spawn(host.target, [EMPTY_HTML], html => {
+      content.wrappedJSObject.eval(
+        `document.open(); document.write(${JSON.stringify(
+          html
+        )}); document.close();`
+      );
+    });
+    return host;
+  },
+});
+
+const CSP_SANDBOX_PAGE = CANVAS_BASE + "file_canvas_documents_csp_sandbox.html";
+addPlainDocumentTask("csp-sandboxed-top-level", {
+  openHost: popupFromHost(
+    `window.open(${JSON.stringify(CSP_SANDBOX_PAGE)})`,
+    CSP_SANDBOX_PAGE
+  ),
+});
+</script>
+</body>
+</html>

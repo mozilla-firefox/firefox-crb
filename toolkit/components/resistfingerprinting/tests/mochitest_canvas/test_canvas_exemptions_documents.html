@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization in insecure and cross-origin isolated documents</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_documents.js"></script>
+  <script src="head_plain_documents.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(5);
+
+let gPopupCount = 0;
+
+add_task(async function test_insecure_http() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["dom.security.https_first", false],
+      ["dom.security.https_first_pbm", false],
+      ["dom.security.https_only_mode", false],
+    ],
+  });
+  try {
+    const url = CANVAS_HOST_PAGE.replace(/^https:/, "http:");
+    const openPopup = popupFromHost(
+      `window.open(${JSON.stringify(url)})`,
+      url
+    );
+    const cases = documentCases("insecure-http");
+    await runPlainCases(cases, {
+      async openHost() {
+        const host = await openPopup();
+        const exposed = await SpecialPowers.spawn(host.target, [], () => {
+          const win = content.wrappedJSObject;
+          return {
+            secure: win.isSecureContext,
+            gpu: "gpu" in win.navigator,
+          };
+        });
+        ok(!exposed.secure, "an http: page is not a secure context");
+        ok(!exposed.gpu, "WebGPU is not exposed to an http: page");
+        return host;
+      },
+    });
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+// A cross-origin isolated popup is opened in a browsing context group of its
+// own, without an opener, so the cases reach it through the parent process.
+add_task(async function test_cross_origin_isolated() {
+  const source = (await canvasLibrarySource()) + EXPOSE_RUNNER;
+  await runPlainCases(documentCases("cross-origin-isolated"), {
+    async openHost() {
+      const frame = await openFrame();
+      const url =
+        CANVAS_BASE +
+        "file_canvas_cross_origin_isolated.html?" +
+        ++gPopupCount;
+      frame.contentWindow.open(url);
+      const isolated = await spawnInTopLevelByURL(url, [], async () => {
+        await ContentTaskUtils.waitForCondition(
+          () =>
+            content.document.readyState == "complete" &&
+            !!content.wrappedJSObject.CanvasCaseRunner,
+          "the cross-origin isolated page loaded"
+        );
+        return content.wrappedJSObject.crossOriginIsolated;
+      });
+      ok(isolated, "the page is cross-origin isolated");
+      return {
+        target: url,
+        async close() {
+          await closeTopLevelByURL(url);
+          frame.remove();
+        },
+      };
+    },
+    runIn: async (url, cases) =>
+      JSON.parse(
+        await spawnInTopLevelByURL(
+          url,
+          [JSON.stringify(cases), CANVAS_BASE, source],
+          (casesJSON, base, librarySource) => {
+            if (!content.wrappedJSObject.CanvasCaseRunner) {
+              content.eval(librarySource);
+            }
+            return content.wrappedJSObject.CanvasCaseRunner.runInGlobal(
+              Cu.cloneInto(JSON.parse(casesJSON), content),
+              base
+            );
+          }
+        )
+      ),
+  });
+});
+</script>
+</body>
+</html>
