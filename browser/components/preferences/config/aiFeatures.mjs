@@ -1625,6 +1625,7 @@ SettingGroupManager.registerGroups({
         control: "moz-fieldset",
         l10nId: "preferences-ai-controls-custom-widgets-group",
         supportPage: "firefox-custom-widgets",
+        subcategory: "custom-widgets",
         headingLevel: 2,
         controlAttrs: {
           iconsrc: "chrome://browser/skin/topsites.svg",
