@@ -36,8 +36,8 @@
 //
 // The release fence here pairs with acquire fences in the marking code.
 //
-// TODO: According to the C++ specification this also requires that the heap
-// write is an atomic access which is not currently the case.
+// The heap write must be atomic. This is mostly handled by GCPtr set operations
+// being atomic in concurrent marking builds.
 
 namespace js {
 namespace gc {
