@@ -65,7 +65,7 @@ abstract class ApiCompatLintTask : Javadoc() {
         opts.addStringOption("subpackages", packageFilter.get())
         opts.addPathOption("sourcepath").setValue(sourcePath.files.toList())
         opts.addStringOption("root-dir", rootDir.get())
-        opts.addStringOption("skip-class-regex", skipClassesRegex.get().joinToString(":"))
+        opts.addListOption("skip-class-regex", skipClassesRegex.get())
 
         super.generate()
     }
@@ -77,3 +77,23 @@ abstract class ApiCompatLintTask : Javadoc() {
  */
 internal fun apiMapFileFor(layout: ProjectLayout, apiFile: Provider<RegularFile>): Provider<RegularFile> =
     layout.file(apiFile.map { File("${it.asFile.path}.map") })
+
+/**
+ * Joins the values of a multi-valued doclet option, or returns null when there is nothing to pass.
+ *
+ * A [ListProperty] is always present, so an option the consumer never configured still arrives here as an empty list.
+ * Gradle writes `-option ''` for an empty string instead of leaving the option out, and the doclet reads an empty regex
+ * as "matches everything", so passing it through would silently empty the whole API file.
+ */
+internal fun docletListOption(values: List<String>): String? =
+    values.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(":")
+
+/**
+ * Adds a multi-valued doclet option, and adds nothing at all when [values] holds no usable value.
+ *
+ * Registering the option is what makes Gradle write it, so the missing call is what keeps `-option ''` out of the
+ * javadoc options file.
+ */
+internal fun StandardJavadocDocletOptions.addListOption(name: String, values: List<String>) {
+    docletListOption(values)?.let { addStringOption(name, it) }
+}
