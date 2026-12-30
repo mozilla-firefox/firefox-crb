@@ -35,7 +35,6 @@
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPrefs_security.h"
 #include "mozilla/Telemetry.h"
-#include "mozilla/Tokenizer.h"
 #include "mozilla/browser/NimbusFeatures.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"
@@ -5976,6 +5975,18 @@ HttpBaseChannel::BodyInfoAccessAllowedCheck(nsIPrincipal* aOrigin,
   return NS_OK;
 }
 
+// Returns true if the Timing-Allow-Origin header value aHeader contains a
+// wildcard or a case-sensitive match for aSerializedOrigin.
+static bool TimingAllowOriginMatches(const nsACString& aHeader,
+                                     const nsACString& aSerializedOrigin) {
+  for (const nsCString& headerItem : nsHttp::GetDecodeAndSplit(aHeader)) {
+    if (headerItem == aSerializedOrigin || headerItem == "*") {
+      return true;
+    }
+  }
+  return false;
+}
+
 // https://fetch.spec.whatwg.org/#tao-check
 NS_IMETHODIMP
 HttpBaseChannel::TimingAllowCheck(nsIPrincipal* aOrigin, bool* _retval) {
@@ -6009,28 +6020,7 @@ HttpBaseChannel::TimingAllowCheck(nsIPrincipal* aOrigin, bool* _retval) {
     return NS_OK;
   }
 
-  Tokenizer p(headerValue);
-  Tokenizer::Token t;
-
-  p.Record();
-  nsAutoCString headerItem;
-  while (p.Next(t)) {
-    if (t.Type() == Tokenizer::TOKEN_EOF ||
-        t.Equals(Tokenizer::Token::Char(','))) {
-      p.Claim(headerItem);
-      nsHttp::TrimHTTPWhitespace(headerItem, headerItem);
-      // If the list item contains a case-sensitive match for the value of the
-      // origin, or a wildcard, return pass
-      if (headerItem == serializedOrigin || headerItem == "*") {
-        *_retval = true;
-        return NS_OK;
-      }
-      // We start recording again for the following items in the list
-      p.Record();
-    }
-  }
-
-  *_retval = false;
+  *_retval = TimingAllowOriginMatches(headerValue, serializedOrigin);
   return NS_OK;
 }
 
