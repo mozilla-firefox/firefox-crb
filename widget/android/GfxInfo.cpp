@@ -667,7 +667,9 @@ nsresult GfxInfo::GetFeatureStatusImpl(
   if (aFeature == FEATURE_WEBRENDER_ANGLE_VULKAN) {
     // Use ANGLE on Vulkan on devices where the system GL driver is already
     // ANGLE on Vulkan, avoiding "double ANGLE".
-    if (mGLStrings->Renderer().LowerCaseFindASCII("angle") >= 0) {
+    const nsCString& renderer = mGLStrings->Renderer();
+    if (renderer.LowerCaseFindASCII("angle ") == 0 &&
+        renderer.LowerCaseFindASCII("vulkan") != kNotFound) {
       *aStatus = nsIGfxInfo::FEATURE_STATUS_OK;
     } else {
       *aStatus = nsIGfxInfo::FEATURE_BLOCKED_DEVICE;
