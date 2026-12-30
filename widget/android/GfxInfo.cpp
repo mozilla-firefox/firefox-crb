@@ -25,6 +25,7 @@ class GfxInfo::GLStrings {
   nsCString mRenderer;
   nsCString mVersion;
   nsTArray<nsCString> mExtensions;
+  bool mNativeAngleVulkan = false;
   bool mReady;
 
   // Pref names to use for caching. The OS build fingerprint is used to check
@@ -40,6 +41,10 @@ class GfxInfo::GLStrings {
       "gfxinfo.gl-strings.version";
   constexpr static const char* kCachePrefNameExtensions =
       "gfxinfo.gl-strings.extensions";
+  // Its absence also refreshes the strings above, which may be those of bundled
+  // ANGLE in existing profiles.
+  constexpr static const char* kCachePrefNameNativeAngleVulkan =
+      "gfxinfo.gl-strings.native-angle-vulkan";
 
  public:
   GLStrings() : mReady(false) {}
@@ -76,6 +81,12 @@ class GfxInfo::GLStrings {
     return mExtensions;
   }
 
+  // Whether the system GLES driver is ANGLE on Vulkan.
+  bool NativeAngleVulkan() {
+    EnsureInitialized();
+    return mNativeAngleVulkan;
+  }
+
   void EnsureInitialized() {
     if (mReady) {
       return;
@@ -110,7 +121,10 @@ class GfxInfo::GLStrings {
     nsCString cachedFingerprint;
     Preferences::GetCString(kCachePrefNameFingerprint, cachedFingerprint);
 
-    if (fingerprint == cachedFingerprint) {
+    if (fingerprint == cachedFingerprint &&
+        Preferences::HasUserValue(kCachePrefNameNativeAngleVulkan)) {
+      mNativeAngleVulkan =
+          Preferences::GetBool(kCachePrefNameNativeAngleVulkan);
       if (mVendor.IsEmpty()) {
         Preferences::GetCString(kCachePrefNameVendor, mVendor);
       }
@@ -159,6 +173,11 @@ class GfxInfo::GLStrings {
     if (mExtensions.IsEmpty()) {
       mExtensions = gl->ExtensionStrings().Clone();
     }
+
+    const nsCString& nativeRenderer = gl->RendererString();
+    mNativeAngleVulkan = StringBeginsWith(nativeRenderer, "ANGLE "_ns) &&
+                         nativeRenderer.Find("Vulkan") != kNotFound;
+    Preferences::SetBool(kCachePrefNameNativeAngleVulkan, mNativeAngleVulkan);
 
     // Cache the GL strings so we can avoid expensive GL Context
     // initialization on next launch. Make sure we use the actual values
@@ -667,7 +686,7 @@ nsresult GfxInfo::GetFeatureStatusImpl(
   if (aFeature == FEATURE_WEBRENDER_ANGLE_VULKAN) {
     // Use ANGLE on Vulkan on devices where the system GL driver is already
     // ANGLE on Vulkan, avoiding "double ANGLE".
-    if (mGLStrings->Renderer().LowerCaseFindASCII("angle") >= 0) {
+    if (mGLStrings->NativeAngleVulkan()) {
       *aStatus = nsIGfxInfo::FEATURE_STATUS_OK;
     } else {
       *aStatus = nsIGfxInfo::FEATURE_BLOCKED_DEVICE;

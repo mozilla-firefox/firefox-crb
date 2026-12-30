@@ -1342,8 +1342,9 @@ void RenderThread::InitDeviceTask() {
 
 #ifdef MOZ_WIDGET_ANDROID
   // On Android we must report the GL context's strings to gfxInfo. This allows
-  // gfxInfo to avoid creating a GL context during startup.
-  if (mSingletonGL) {
+  // gfxInfo to avoid creating a GL context during startup. Bundled ANGLE's
+  // strings are not reported, as gfxInfo must only cache the system driver's.
+  if (mSingletonGL && !gfx::gfxVars::UseWebRenderANGLE()) {
     gfx::GfxInfoGLStrings strings(mSingletonGL->VendorString(),
                                   mSingletonGL->RendererString(),
                                   mSingletonGL->VersionString(),
