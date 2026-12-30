@@ -75,19 +75,23 @@ export class AuthenticationController {
     }
   }
 
+  /**
+   * @returns {Promise<boolean>} Whether this sign-in attempt succeeded.
+   */
   async signIn() {
     if (this.pending) {
-      return;
+      return false;
     }
     this.pending = true;
     this.host.requestUpdate();
     try {
-      await lazy.SpecialMessageActions.fxaSignInFlow(
+      return await lazy.SpecialMessageActions.fxaSignInFlow(
         { entrypoint: "widget_studio" },
         this.host.topWindow.gBrowser.selectedBrowser
       );
     } catch (e) {
       console.error("Error launching sign-in flow:", e);
+      return false;
     } finally {
       this.pending = false;
       this.host.requestUpdate();

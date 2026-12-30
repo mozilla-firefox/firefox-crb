@@ -18,8 +18,14 @@ const { MockRegistrar } = ChromeUtils.importESModule(
 const { GENERATION_ERRORS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
 );
+const { SpecialMessageActions } = ChromeUtils.importESModule(
+  "resource://messaging-system/lib/SpecialMessageActions.sys.mjs"
+);
 const { GeneratedWidgetsProvider } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs"
+);
+const { WidgetManager } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
 );
 
 const CONTROL_PREF = "browser.ai.control.generatedWidgets";
@@ -30,6 +36,7 @@ const BLOCKED_HEADING = "Your AI controls block custom widgets";
 const BLOCKED_MESSAGE =
   "To create a widget, enable custom widgets in your settings.";
 const BLOCKED_ANNOUNCEMENT = `${BLOCKED_HEADING} ${BLOCKED_MESSAGE}`;
+const SIGN_IN_MESSAGE = "Sign in again to create or edit widgets.";
 
 let mockEngine;
 let createSpy;
@@ -695,6 +702,33 @@ add_task(
 );
 
 add_task(
+  withBaseline(async function test_placeholder_edit_while_blocked_focuses() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let { run } = await submitPrompt(panel);
+    await setBlocked(true);
+    await waitForBlockedMessage(panel);
+
+    let button = panel.placeholder.shadowRoot.querySelector(
+      '[data-l10n-id="widget-placeholder-cancel-button"]'
+    );
+    button.scrollIntoView();
+    EventUtils.synthesizeMouseAtCenter(button, {}, panel.documentGlobal);
+    await Assert.rejects(run, () => true, "The build is cancelled");
+    await panel.updateComplete;
+    await TestUtils.waitForCondition(
+      () => panel.shadowRoot.activeElement == panel.blockedSettingsButton,
+      "Focus moves to Go to settings"
+    );
+    is(
+      panel.shadowRoot.activeElement,
+      panel.blockedSettingsButton,
+      "Go to settings is focused"
+    );
+  })
+);
+
+add_task(
   withBaseline(async function test_edit_while_blocked_focuses_settings() {
     let id = await installGeneratedWidget({ name: "Test weather" });
     await setBlocked(true);
@@ -823,5 +857,588 @@ add_task(
     panel.requestUpdate();
     await panel.updateComplete;
     is(panel.composer.value, "", "The prompt is not filled again");
+  })
+);
+
+function signInMessage(panel) {
+  return panel.shadowRoot.querySelector("#sign-in-message");
+}
+
+/**
+ * Fails a submitted request with HTTP 401.
+ *
+ * @param {Element} panel - the sidebar-widget-studio
+ * @param {{reject: Function, run: Promise}} submitted - from submitPrompt()
+ */
+async function failAuth(panel, { reject, run }) {
+  reject(Object.assign(new Error("401 status code"), { status: 401 }));
+  await Assert.rejects(
+    run,
+    error => error.code == GENERATION_ERRORS.AUTH,
+    "The request fails as AUTH"
+  );
+  await panel.updateComplete;
+}
+
+/**
+ * Replaces the FxA sign-in flow with one that settles when the test says.
+ *
+ * @returns {{flow: object, stub: object}} the flow's resolvers and the stub
+ */
+function stubSignInFlow() {
+  let flow = Promise.withResolvers();
+  let stub = sinon
+    .stub(SpecialMessageActions, "fxaSignInFlow")
+    .returns(flow.promise);
+  return { flow, stub };
+}
+
+async function clickSignIn(panel) {
+  let button = panel.signInButton;
+  await TestUtils.waitForCondition(
+    () => button.label == "Sign in",
+    "The button is labelled"
+  );
+  await button.updateComplete;
+  button.scrollIntoView();
+  EventUtils.synthesizeMouseAtCenter(button, {}, panel.documentGlobal);
+  await panel.updateComplete;
+  return button;
+}
+
+function assertSignInMessage(panel) {
+  let message = signInMessage(panel);
+  ok(isShown(message), "The sign-in message is shown");
+  is(
+    message?.querySelector("#sign-in-message-text").dataset.l10nId,
+    "widget-studio-signed-out-message",
+    "The sign-in message has its string"
+  );
+  ok(!isShown(panel.composer), "The composer is hidden");
+}
+
+async function assertRestoredComposer(panel) {
+  await panel.updateComplete;
+  ok(!isShown(signInMessage(panel)), "No sign-in message");
+  ok(isShown(panel.composer), "The composer is shown");
+  is(panel.composer?.value, PROMPT, "The composer has the failed prompt");
+  ok(
+    !panel.composer?.shadowRoot.querySelector("#error"),
+    "No error above the field"
+  );
+  is(panel.widgets.failed, null, "The failure is dismissed");
+}
+
+function composerChip(panel) {
+  return panel.composer.shadowRoot.querySelector("smartwindow-chip");
+}
+
+add_task(
+  withBaseline(async function test_auth_401_shows_sign_in_message() {
+    for (let withWidget of [false, true]) {
+      if (withWidget) {
+        await installGeneratedWidget({ name: "Test weather" });
+      }
+      let panel = await openWidgetsSidebar();
+      await typePrompt(panel, PROMPT);
+      await failAuth(panel, await submitPrompt(panel));
+      ok(!isShown(panel.placeholder), "No placeholder is shown");
+      assertSignInMessage(panel);
+      ok(isShown(panel.signInButton), "Sign in is shown");
+      closeWidgetsSidebar();
+      WidgetsController.lastFailure.clear();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_auth_missing_token() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    mockEngine.getToken.resolves(null);
+    try {
+      let calls = createSpy.callCount;
+      EventUtils.synthesizeKey("KEY_Enter", {}, panel.documentGlobal);
+      await TestUtils.waitForCondition(
+        () => createSpy.callCount > calls,
+        "Creation started"
+      );
+      await Assert.rejects(
+        createSpy.lastCall.returnValue,
+        error => error.code == GENERATION_ERRORS.AUTH,
+        "The request fails as AUTH"
+      );
+      await panel.updateComplete;
+      ok(!isShown(panel.placeholder), "No placeholder is shown");
+      assertSignInMessage(panel);
+    } finally {
+      mockEngine.getToken.resolves("mock-fxa-token");
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_sign_in_success_restores() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    let { flow, stub } = stubSignInFlow();
+    try {
+      let button = await clickSignIn(panel);
+      ok(button.disabled, "Sign in is disabled while signing in");
+      assertSignInMessage(panel);
+
+      flow.resolve(true);
+      await TestUtils.waitForCondition(
+        () => !isShown(signInMessage(panel)),
+        "The sign-in message goes away"
+      );
+      await assertRestoredComposer(panel);
+    } finally {
+      stub.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_new_failure_resets_signed_in_since() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    ok(!WidgetsController.lastFailure.signedInSince, "No sign-in yet");
+    setSignedIn(false);
+    setSignedIn(true);
+    ok(WidgetsController.lastFailure.signedInSince, "Signed in since");
+
+    WidgetsController.lastFailure.set({
+      prompt: PROMPT,
+      error: GENERATION_ERRORS.SERVICE,
+      widgetId: null,
+    });
+    ok(
+      !WidgetsController.lastFailure.signedInSince,
+      "A new failure resets the mark"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_sign_in_closed_keeps_message() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    let { flow, stub } = stubSignInFlow();
+    try {
+      let button = await clickSignIn(panel);
+      flow.resolve(false);
+      await TestUtils.waitForCondition(
+        () => !button.disabled,
+        "Sign in is enabled again"
+      );
+      await TestUtils.waitForTick();
+      await panel.updateComplete;
+      assertSignInMessage(panel);
+      is(
+        panel.widgets.failed?.error,
+        GENERATION_ERRORS.AUTH,
+        "The failure is kept"
+      );
+    } finally {
+      stub.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_sign_in_keeps_unrelated_failure() {
+    await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let { reject, run } = await submitPrompt(panel);
+    setSignedIn(false);
+    reject(new Error("Request failed"));
+    await Assert.rejects(
+      run,
+      error => error.code == GENERATION_ERRORS.SERVICE,
+      "The request fails as a service error"
+    );
+    await panel.updateComplete;
+    ok(isShown(signInMessage(panel)), "The signed-out message is shown");
+
+    let { flow, stub } = stubSignInFlow();
+    try {
+      await clickSignIn(panel);
+      setSignedIn(true);
+      await panel.updateComplete;
+      flow.resolve(true);
+      await TestUtils.waitForCondition(
+        () => !panel.authentication.pending,
+        "The flow ended"
+      );
+      await TestUtils.waitForTick();
+      await panel.updateComplete;
+      is(
+        panel.widgets.failed?.error,
+        GENERATION_ERRORS.SERVICE,
+        "The service failure is kept"
+      );
+      ok(isShown(panel.placeholder), "The placeholder is shown");
+      is(
+        panel.placeholder?.error,
+        GENERATION_ERRORS.SERVICE,
+        "The placeholder shows the service error"
+      );
+    } finally {
+      stub.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_sign_in_other_route_restores() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    assertSignInMessage(panel);
+
+    setSignedIn(false);
+    await panel.updateComplete;
+    ok(
+      isShown(panel.shadowRoot.querySelector("#sign-in-prompt")),
+      "The signed-out prompt is shown"
+    );
+    ok(!isShown(signInMessage(panel)), "No sign-in message without widgets");
+
+    setSignedIn(true);
+    await panel.updateComplete;
+    await assertRestoredComposer(panel);
+  })
+);
+
+/**
+ * Edits a widget and fails the request with 401 while signed out.
+ *
+ * @param {Element} panel - the sidebar-widget-studio
+ * @param {string} id - the widget's id
+ */
+async function failSignedOutEdit(panel, id) {
+  await editWidget(panel, id);
+  await typePrompt(panel, PROMPT);
+  let submitted = await submitPrompt(panel);
+  setSignedIn(false);
+  await failAuth(panel, submitted);
+  ok(isShown(signInMessage(panel)), "The signed-out message is shown");
+  ok(!isShown(panel.composer), "No composer while signed out");
+}
+
+/**
+ * Submits the restored composer and finishes the creation.
+ *
+ * @param {Element} panel - the sidebar-widget-studio
+ * @param {?string} widgetId - the widget id the request should update
+ */
+async function resubmit(panel, widgetId) {
+  panel.composer.focus();
+  await waitForComposerFocus(panel);
+  let { respond, run } = await submitPrompt(panel);
+  is(
+    createSpy.lastCall.args[0].widgetId,
+    widgetId,
+    "The request has the expected widget id"
+  );
+  respond(simulateWriteFileResponse(WIDGET_FILES));
+  await mockEngine.respondTo({
+    purpose: PURPOSES.WIDGET_GENERATION,
+    response: "Done.",
+  });
+  await run;
+  await panel.updateComplete;
+}
+
+add_task(
+  withBaseline(async function test_signed_out_auth_edit_keeps_widget() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await failSignedOutEdit(panel, id);
+
+    setSignedIn(true);
+    await panel.updateComplete;
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    is(composerChip(panel)?.label, "Test weather", "The chip names the widget");
+    await resubmit(panel, id);
+  })
+);
+
+add_task(
+  withBaseline(async function test_signed_out_sign_in_flow_keeps_widget() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await failSignedOutEdit(panel, id);
+
+    let { flow, stub } = stubSignInFlow();
+    try {
+      let button = await clickSignIn(panel);
+      flow.resolve(true);
+      await TestUtils.waitForCondition(
+        () => !button.disabled,
+        "The flow ended"
+      );
+      await TestUtils.waitForTick();
+    } finally {
+      stub.restore();
+    }
+
+    setSignedIn(true);
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    is(composerChip(panel)?.label, "Test weather", "The chip names the widget");
+  })
+);
+
+add_task(
+  withBaseline(async function test_auth_kept_when_opened_later() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    closeWidgetsSidebar();
+
+    let lookup = holdSignedInUser();
+    panel = await openWidgetsSidebar(window, { waitForStatus: false });
+    await panel.updateComplete;
+    ok(panel.authentication.isStatusPending, "The status is loading");
+    setSignedIn(true);
+    lookup.resolve(null);
+    await waitForSignInStatus(panel);
+    assertSignInMessage(panel);
+    is(
+      panel.widgets.failed?.error,
+      GENERATION_ERRORS.AUTH,
+      "The failure is kept"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_auth_restored_after_sign_in_while_closed() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    closeWidgetsSidebar();
+
+    panel = await openWidgetsSidebar();
+    assertSignInMessage(panel);
+    closeWidgetsSidebar();
+
+    setSignedIn(false);
+    setSignedIn(true);
+    panel = await openWidgetsSidebar();
+    await assertRestoredComposer(panel);
+  })
+);
+
+/**
+ * Opens the Custom Widgets sidebar while the sign-in status loads, then
+ * loads it as signed in.
+ *
+ * @returns {Promise<Element>} the sidebar-widget-studio
+ */
+async function openWhileStatusLoads() {
+  let lookup = holdSignedInUser();
+  let panel = await openWidgetsSidebar(window, { waitForStatus: false });
+  await panel.updateComplete;
+  ok(panel.authentication.isStatusPending, "The status is loading");
+  setSignedIn(true);
+  lookup.resolve(null);
+  await waitForSignInStatus(panel);
+  return panel;
+}
+
+add_task(
+  withBaseline(async function test_blocked_edit_kept_when_opened_later() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await editWidget(panel, id);
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    closeWidgetsSidebar();
+
+    panel = await openWhileStatusLoads();
+    await waitForBlockedMessage(panel);
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    is(composerChip(panel)?.label, "Test weather", "The chip names the widget");
+    await resubmit(panel, id);
+  })
+);
+
+add_task(
+  withBaseline(async function test_auth_edit_kept_when_opened_later() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await editWidget(panel, id);
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    closeWidgetsSidebar();
+
+    panel = await openWhileStatusLoads();
+    assertSignInMessage(panel);
+    let { flow, stub } = stubSignInFlow();
+    try {
+      await clickSignIn(panel);
+      flow.resolve(true);
+      await TestUtils.waitForCondition(
+        () => !isShown(signInMessage(panel)),
+        "The sign-in message goes away"
+      );
+    } finally {
+      stub.restore();
+    }
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    is(composerChip(panel)?.label, "Test weather", "The chip names the widget");
+    await resubmit(panel, id);
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_edit_restored_after_sign_in() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await editWidget(panel, id);
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    await waitForBlockedMessage(panel);
+
+    setSignedIn(false);
+    await panel.updateComplete;
+    ok(!isShown(panel.composer), "No composer while signed out");
+    setSignedIn(true);
+    await waitForBlockedMessage(panel);
+    is(
+      panel.widgets.failed?.error,
+      GENERATION_ERRORS.BLOCKED,
+      "The failure is kept while blocked"
+    );
+
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    is(composerChip(panel)?.label, "Test weather", "The chip names the widget");
+  })
+);
+
+add_task(
+  withBaseline(async function test_signed_out_blocked_edit_keeps_widget() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await editWidget(panel, id);
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    setSignedIn(false);
+    await failBlocked(panel, submitted);
+    ok(isShown(signInMessage(panel)), "The signed-out message is shown");
+
+    setSignedIn(true);
+    await waitForBlockedMessage(panel);
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    is(composerChip(panel)?.label, "Test weather", "The chip names the widget");
+  })
+);
+
+add_task(
+  withBaseline(async function test_signed_out_auth_widget_removed() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await failSignedOutEdit(panel, id);
+
+    let prefsCleanedup = WidgetManager.once("cleanupPrefsDone");
+    await GeneratedWidgetsProvider.uninstall(id);
+    await prefsCleanedup;
+
+    setSignedIn(true);
+    await panel.updateComplete;
+    await assertRestoredComposer(panel);
+    await panel.composer.updateComplete;
+    ok(!composerChip(panel), "No chip for a removed widget");
+    await resubmit(panel, null);
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_then_auth() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    await setBlocked(true);
+    await failAuth(panel, submitted);
+    assertSignInMessage(panel);
+    ok(!isShown(blockedMessage(panel)), "No blocked message");
+
+    let { flow, stub } = stubSignInFlow();
+    try {
+      await clickSignIn(panel);
+      flow.resolve(true);
+      await waitForBlockedMessage(panel);
+      ok(!isShown(signInMessage(panel)), "The sign-in message goes away");
+    } finally {
+      stub.restore();
+    }
+
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    await assertRestoredComposer(panel);
+  })
+);
+
+add_task(
+  withBaseline(async function test_edit_with_auth_failure_focuses_sign_in() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failAuth(panel, await submitPrompt(panel));
+    assertSignInMessage(panel);
+
+    await editWidget(panel, id);
+    await TestUtils.waitForCondition(() => panel.editing, "Editing");
+    await panel.updateComplete;
+    await panel.signInButton.updateComplete;
+    await TestUtils.waitForTick();
+    is(
+      panel.shadowRoot.activeElement,
+      panel.signInButton,
+      "Focus moves to Sign in"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_auth_announced() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    let ariaNotify = sinon.spy(panel, "ariaNotify");
+    try {
+      await failAuth(panel, submitted);
+      await TestUtils.waitForCondition(() => ariaNotify.called, "Announced");
+      await panel.ownerDocument.l10n.translateElements([
+        panel.shadowRoot.querySelector("#sign-in-message-text"),
+      ]);
+      await TestUtils.waitForTick();
+      is(ariaNotify.callCount, 1, "One announcement");
+      Assert.deepEqual(
+        ariaNotify.firstCall.args,
+        [SIGN_IN_MESSAGE, { priority: "high" }],
+        "The sign-in message is announced at high priority"
+      );
+    } finally {
+      ariaNotify.restore();
+    }
   })
 );

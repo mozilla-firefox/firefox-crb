@@ -10,6 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs",
   GeneratedWidgetsFeature:
     "moz-src:///browser/components/widgets/GeneratedWidgetsFeature.sys.mjs",
+  UIState: "resource://services-sync/UIState.sys.mjs",
   GENERATION_ERRORS:
     "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs",
   WidgetCreator: "moz-src:///browser/components/widgets/WidgetCreator.sys.mjs",
@@ -45,11 +46,18 @@ const NOTIFICATIONS = {
  * The prompt, error code and widget id of a failed widget creation request.
  *
  * @fires CreationFailure#update
- *  When set() or clear() is called.
+ *  When set() or clear() is called, and when the account signs in after an
+ *  AUTH failure.
  */
 class CreationFailure extends EventTarget {
   /** @type {?{prompt: string, error: string, widgetId: ?string}} */
   value = null;
+
+  /** @type {boolean} Whether the account signed in since the AUTH failure. */
+  signedInSince = false;
+
+  #watching = false;
+  #signedIn = false;
 
   /**
    * @param {?{prompt: string, error: string, widgetId: ?string}} value - The
@@ -58,12 +66,41 @@ class CreationFailure extends EventTarget {
    */
   set(value) {
     this.value = value;
+    this.signedInSince = false;
+    if (this.#watching) {
+      Services.obs.removeObserver(
+        this.#onAccountUpdate,
+        lazy.UIState.ON_UPDATE
+      );
+      this.#watching = false;
+    }
+    if (value?.error == lazy.GENERATION_ERRORS.AUTH) {
+      this.#signedIn = isSignedIn();
+      Services.obs.addObserver(this.#onAccountUpdate, lazy.UIState.ON_UPDATE);
+      this.#watching = true;
+    }
     this.dispatchEvent(new Event("update"));
   }
 
   clear() {
     this.set(null);
   }
+
+  #onAccountUpdate = () => {
+    let signedIn = isSignedIn();
+    if (signedIn && !this.#signedIn) {
+      this.signedInSince = true;
+      this.dispatchEvent(new Event("update"));
+    }
+    this.#signedIn = signedIn;
+  };
+}
+
+/**
+ * @returns {boolean} True when the FxA account is signed in.
+ */
+function isSignedIn() {
+  return lazy.UIState.get().status == lazy.UIState.STATUS_SIGNED_IN;
 }
 
 /**
