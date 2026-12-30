@@ -97,6 +97,17 @@ async function requestDevice(aAudio, aVideo, aShare, aBadDevice = false) {
   }
 }
 
+async function requestDisplayMedia(aConstraints) {
+  SpecialPowers.wrap(document).notifyUserGestureActivation();
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia(aConstraints);
+    gStreams.push(stream);
+    message("ok");
+  } catch (err) {
+    message("error: " + err);
+  }
+}
+
 let selectedAudioOutputId;
 async function requestAudioOutput(options = {}) {
   const audioOutputOptions = options.requestSameDevice && {

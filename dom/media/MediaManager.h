@@ -404,7 +404,8 @@ class MediaManager final : public nsIMediaManagerService,
 
   RefPtr<LocalDeviceSetPromise> SelectSettings(
       const dom::MediaStreamConstraints& aConstraints,
-      dom::CallerType aCallerType, RefPtr<LocalMediaDeviceSetRefCnt> aDevices);
+      dom::CallerType aCallerType, IsDisplayMedia aIsDisplayMedia,
+      RefPtr<LocalMediaDeviceSetRefCnt> aDevices);
 
   nsresult GetPref(nsIPrefBranch* aBranch, const char* aPref, const char* aData,
                    int32_t* aVal);

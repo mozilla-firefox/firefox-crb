@@ -550,8 +550,11 @@ function prompt(aActor, aBrowser, aRequest) {
   // If the user has already denied access once in this tab,
   // deny again without even showing the notification icon.
   for (const type of requestTypes) {
-    const permissionID =
-      type == "AudioCapture" ? "microphone" : type.toLowerCase();
+    if (type == "AudioCapture") {
+      // Tab audio has no permission of its own.
+      continue;
+    }
+    const permissionID = type.toLowerCase();
     if (
       lazy.SitePermissions.getForPrincipal(principal, permissionID, aBrowser)
         .state == lazy.SitePermissions.BLOCK
@@ -1187,6 +1190,7 @@ function prompt(aActor, aBrowser, aRequest) {
 
         let allowedDevices = [];
         let perms = Services.perms;
+        let pickedVideoDevice;
         if (reqVideoInput) {
           let listId = sharingScreen
             ? "webRTC-selectWindow-menulist"
@@ -1203,9 +1207,10 @@ function prompt(aActor, aBrowser, aRequest) {
               perms.ALLOW_ACTION,
               perms.EXPIRE_SESSION
             );
-            let { mediaSource, rawId } = videoInputDevices.find(
+            pickedVideoDevice = videoInputDevices.find(
               ({ deviceIndex }) => deviceIndex == videoDeviceIndex
             );
+            let { mediaSource, rawId } = pickedVideoDevice;
             aActor.activateDevicePerm(aRequest.windowID, mediaSource, rawId);
             if (!sharingScreen) {
               persistGrantOrPromptPermission(principal, "camera", remember);
@@ -1227,8 +1232,14 @@ function prompt(aActor, aBrowser, aRequest) {
             persistGrantOrPromptPermission(principal, "microphone", remember);
           }
         } else if (reqAudioInput === "AudioCapture") {
-          // Only one device possible for audio capture.
-          allowedDevices.push(0);
+          if (sharingScreen && pickedVideoDevice?.mediaSource == "browser") {
+            let tabAudioDevice = audioInputDevices.find(
+              ({ rawId }) => rawId == pickedVideoDevice.rawId
+            );
+            if (tabAudioDevice) {
+              allowedDevices.push(tabAudioDevice.deviceIndex);
+            }
+          }
         }
 
         if (reqAudioOutput) {
@@ -1255,7 +1266,7 @@ function prompt(aActor, aBrowser, aRequest) {
         }
 
         const camNeeded = reqVideoInput === "Camera";
-        const micNeeded = !!reqAudioInput;
+        const micNeeded = reqAudioInput === "Microphone";
         const scrNeeded = reqVideoInput === "Screen";
         const havePermission = await aActor.checkOSPermission(
           camNeeded,

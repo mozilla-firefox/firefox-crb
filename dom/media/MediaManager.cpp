@@ -1313,6 +1313,7 @@ static void GetMediaDevices(MediaEngine* aEngine, MediaSourceEnum aSrcType,
 
 RefPtr<LocalDeviceSetPromise> MediaManager::SelectSettings(
     const MediaStreamConstraints& aConstraints, CallerType aCallerType,
+    IsDisplayMedia aIsDisplayMedia,
     RefPtr<LocalMediaDeviceSetRefCnt> aDevices) {
   MOZ_ASSERT(NS_IsMainThread());
 
@@ -1320,8 +1321,9 @@ RefPtr<LocalDeviceSetPromise> MediaManager::SelectSettings(
   // Modifies passed-in aDevices.
 
   return MediaManager::Dispatch<LocalDeviceSetPromise>(
-      __func__, [aConstraints, devices = std::move(aDevices), prefs = mPrefs,
-                 aCallerType](MozPromiseHolder<LocalDeviceSetPromise>& holder) {
+      __func__,
+      [aConstraints, devices = std::move(aDevices), prefs = mPrefs, aCallerType,
+       aIsDisplayMedia](MozPromiseHolder<LocalDeviceSetPromise>& holder) {
         auto& devicesRef = *devices;
 
         // Since the advanced part of the constraints algorithm needs to know
@@ -1344,7 +1346,10 @@ RefPtr<LocalDeviceSetPromise> MediaManager::SelectSettings(
         devicesRef.Clear();
         const char* badConstraint = nullptr;
         bool needVideo = IsOn(aConstraints.mVideo);
-        bool needAudio = IsOn(aConstraints.mAudio);
+        // getDisplayMedia returns video only when there's no audio to share.
+        bool needAudio =
+            IsOn(aConstraints.mAudio) &&
+            (aIsDisplayMedia == IsDisplayMedia::No || !audios.IsEmpty());
 
         if (needVideo && videos.Length()) {
           badConstraint = MediaConstraintsHelper::SelectSettings(
@@ -1486,7 +1491,8 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
       RefPtr<DeviceListener> aAudioDeviceListener,
       RefPtr<DeviceListener> aVideoDeviceListener,
       const MediaEnginePrefs& aPrefs, const ipc::PrincipalInfo& aPrincipalInfo,
-      enum CallerType aCallerType, bool aShouldFocusSource)
+      enum CallerType aCallerType, bool aShouldFocusSource,
+      bool aAudioIsOptional)
       : GetUserMediaTask(aWindowID, aPrincipalInfo, aCallerType),
         mConstraints(aConstraints),
         mHolder(std::move(aHolder)),
@@ -1495,6 +1501,7 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
         mVideoDeviceListener(std::move(aVideoDeviceListener)),
         mPrefs(aPrefs),
         mShouldFocusSource(aShouldFocusSource),
+        mAudioIsOptional(aAudioIsOptional),
         mManager(MediaManager::GetInstance()) {}
 
   void Allowed(RefPtr<LocalMediaDevice> aAudioDevice,
@@ -1514,6 +1521,9 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
     }
     mAudioDevice = std::move(aAudioDevice);
     mVideoDevice = std::move(aVideoDevice);
+    if (!mAudioDevice && mAudioDeviceListener) {
+      mAudioDeviceListener->Stop();
+    }
     // Reuse the same thread to save memory.
     MediaManager::Dispatch(
         NewRunnableMethod("GetUserMediaStreamTask::AllocateDevices", this,
@@ -1624,6 +1634,7 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
   }
 
   const MediaStreamConstraints& GetConstraints() { return mConstraints; }
+  bool AudioIsOptional() const { return mAudioIsOptional; }
 
   void PrimeVoiceProcessing() {
     mPrimingStream = MakeAndAddRef<PrimingCubebVoiceInputStream>();
@@ -1702,6 +1713,8 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
   const MediaEnginePrefs mPrefs;
   // media.getusermedia.window.focus_source.enabled
   const bool mShouldFocusSource;
+  // getDisplayMedia returns video only when the pick has no audio to share.
+  const bool mAudioIsOptional;
   // The MediaManager is referenced at construction so that it won't be
   // created after its ShutdownBlocker would run.
   const RefPtr<MediaManager> mManager;
@@ -1747,10 +1760,14 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
   }
   RefPtr<GenericNonExclusivePromise> firstFramePromise;
   if (mAudioDevice) {
-    const nsString& audioDeviceName = mAudioDevice->mName;
+    nsString audioDeviceName = mAudioDevice->mName;
+    if (mAudioDevice->GetMediaSource() == MediaSourceEnum::AudioCapture) {
+      audioDeviceName = u"Tab"_ns;
+    }
     RefPtr<MediaTrack> track;
 #ifdef MOZ_WEBRTC
-    if (mAudioDevice->IsFake()) {
+    if (mAudioDevice->IsFake() ||
+        mAudioDevice->GetMediaSource() == MediaSourceEnum::AudioCapture) {
       track = mtg->CreateSourceTrack(MediaSegment::AUDIO);
     } else {
       track = AudioProcessingTrack::Create(mtg);
@@ -1810,7 +1827,7 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
   // Activate our device listeners. We'll call Start() on the source when we
   // get a callback that the MediaStream has started consuming. The listener
   // is freed when the page is invalidated (on navigation or close).
-  if (mAudioDeviceListener) {
+  if (mAudioDevice) {
     mWindowListener->Activate(mAudioDeviceListener, mAudioDevice,
                               std::move(audioTrackSource),
                               /*aIsAllocated=*/true);
@@ -1825,7 +1842,7 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
   // can take a while.
   typedef DeviceListener::DeviceListenerPromise PromiseType;
   AutoTArray<RefPtr<PromiseType>, 2> promises;
-  if (mAudioDeviceListener) {
+  if (mAudioDevice) {
     promises.AppendElement(mAudioDeviceListener->InitializeAsync());
   }
   if (mVideoDeviceListener) {
@@ -2303,6 +2320,14 @@ MediaManager::MaybeRequestPermissionAndEnumerateRawDevices(
       });
 }
 
+static RefPtr<MediaDevice> MakeTabAudioDevice(
+    const MediaDevice& aTabVideoDevice) {
+  return new MediaDevice(aTabVideoDevice.mEngine, MediaSourceEnum::AudioCapture,
+                         aTabVideoDevice.mRawName, aTabVideoDevice.mRawID,
+                         aTabVideoDevice.mRawGroupID, MediaDevice::IsScary::Yes,
+                         MediaDevice::OsPromptable::No);
+}
+
 /**
  * EnumerateRawDevices - Enumerate a list of audio & video devices that
  * satisfy passed-in constraints. List contains raw id's.
@@ -2357,6 +2382,13 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
         videoBackend == fakeBackend ? "fake" : "real");
     GetMediaDevices(videoBackend, video->mInputType, chromeCaller, videos,
                     video->mForcedDeviceName.get());
+    if (aParams.AudioInputType() == MediaSourceEnum::AudioCapture) {
+      for (const auto& device : videos) {
+        if (device->mMediaSource == MediaSourceEnum::Browser) {
+          devices->AppendElement(MakeTabAudioDevice(*device));
+        }
+      }
+    }
     devices->AppendElements(std::move(videos));
   }
   if (aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs)) {
@@ -2918,6 +2950,7 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetDisplayMedia(
   MOZ_ASSERT(IsOn(aConstraints.mVideo));
   MediaStreamConstraints constraints;
   constraints.mVideo = aConstraints.mVideo;
+  constraints.mAudio = aConstraints.mAudio;
   return GetUserMediaImpl(aWindow, constraints, aCallerType,
                           IsDisplayMedia::Yes);
 }
@@ -3099,8 +3132,11 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMediaImpl(
   }
 
   if (aIsDisplayMedia == IsDisplayMedia::Yes) {
-    // getDisplayMedia doesn't return audio yet (bug 2102404).
-    MOZ_ASSERT(!IsOn(c.mAudio));
+    if (IsOn(c.mAudio)) {
+      audioType = MediaSourceEnum::AudioCapture;
+      glean::webrtc::get_user_media_type.AccumulateSingleSample(
+          (uint32_t)audioType);
+    }
   } else if (c.mAudio.IsMediaTrackConstraints()) {
     const auto& ac = c.mAudio.GetAsMediaTrackConstraints();
     audioType =
@@ -3214,8 +3250,8 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMediaImpl(
              aWindow, CreateEnumerationParams(videoType, audioType, flags))
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
-          [self, windowID, c, windowListener,
-           aCallerType](RefPtr<LocalMediaDeviceSetRefCnt> aDevices) {
+          [self, windowID, c, windowListener, aCallerType,
+           aIsDisplayMedia](RefPtr<LocalMediaDeviceSetRefCnt> aDevices) {
             LOG("GetUserMedia: post enumeration promise success callback "
                 "starting");
             // Ensure that our windowID is still good.
@@ -3230,7 +3266,8 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMediaImpl(
                   __func__);
             }
             // Apply any constraints. This modifies the passed-in list.
-            return self->SelectSettings(c, aCallerType, std::move(aDevices));
+            return self->SelectSettings(c, aCallerType, aIsDisplayMedia,
+                                        std::move(aDevices));
           },
           [](RefPtr<MediaMgrError>&& aError) {
             LOG("GetUserMedia: post enumeration EnumerateDevicesImpl "
@@ -3243,7 +3280,8 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMediaImpl(
           [self, windowID, c, windowListener, placeholderListener, hasAudio,
            hasVideo, askPermission, prefs, isSecure, isHandlingUserInput,
            callID, principalInfo, aCallerType, resistFingerprinting, audioType,
-           forceFakes](RefPtr<LocalMediaDeviceSetRefCnt> aDevices) mutable {
+           forceFakes, aIsDisplayMedia](
+              RefPtr<LocalMediaDeviceSetRefCnt> aDevices) mutable {
             LOG("GetUserMedia: starting post enumeration promise2 success "
                 "callback!");
 
@@ -3301,7 +3339,8 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMediaImpl(
             auto task = MakeRefPtr<GetUserMediaStreamTask>(
                 c, std::move(holder), windowID, std::move(windowListener),
                 std::move(audioListener), std::move(videoListener), prefs,
-                principalInfo, aCallerType, focusSource);
+                principalInfo, aCallerType, focusSource,
+                aIsDisplayMedia == IsDisplayMedia::Yes);
 
             // It is time to ask for user permission, prime voice processing
             // now. Use a local lambda to enable a guard pattern.
@@ -4077,7 +4116,8 @@ nsresult MediaManager::Observe(nsISupports* aSubject, const char* aTopic,
 
     if (GetUserMediaStreamTask* streamTask = task->AsGetUserMediaStreamTask()) {
       bool needVideo = IsOn(streamTask->GetConstraints().mVideo);
-      bool needAudio = IsOn(streamTask->GetConstraints().mAudio);
+      bool needAudio = IsOn(streamTask->GetConstraints().mAudio) &&
+                       !streamTask->AudioIsOptional();
       MOZ_ASSERT(needVideo || needAudio);
 
       if ((needVideo && !videoInput) || (needAudio && !audioInput)) {
