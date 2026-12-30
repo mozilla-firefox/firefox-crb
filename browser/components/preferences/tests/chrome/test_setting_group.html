@@ -114,8 +114,10 @@
         let group = result.querySelector("setting-group");
         ok(group, "setting-group is created");
         ok(group.config, "it got a config");
-        let fieldset = group.children[0];
-        is(fieldset.localName, "moz-fieldset", "First child is a fieldset");
+        let card = group.children[0];
+        is(card.localName, "moz-card", "First child is a card");
+        let fieldset = card.children[0];
+        is(fieldset.localName, "moz-fieldset", "Card contains a fieldset");
         is(
           fieldset.dataset.l10nId,
           GROUP_L10N_ID,
@@ -517,7 +519,7 @@
 
         let result = await renderTemplate(config);
         let group = result.querySelector("setting-group");
-        let fieldset = group.children[0];
+        let fieldset = group.querySelector("moz-fieldset");
         let [item1, item2, item3] = fieldset.children;
 
         is(
