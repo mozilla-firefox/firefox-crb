@@ -58,6 +58,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *   must not be modified.
  */
 
+/**
+ * @typedef {object} NotificationHistoryActivation
+ * What `activate` did with a click, and the site it belongs to.
+ * @property {boolean} dispatched false when no service worker took the click
+ *   (the notification is not persistent, or its worker is not active) and
+ *   nothing was opened: the caller may focus or open the site. When true the
+ *   caller must not open anything: the service worker got the click, or it was
+ *   dropped because the record's scope does not belong to its origin.
+ * @property {string} origin with its suffix; equals the `origin` of the
+ *   content principal of a tab in the same site, container and private
+ *   browsing mode.
+ * @property {string} originNoSuffix the URL to open.
+ * @property {number} userContextId the container to open it in.
+ * @property {boolean} isPrivate whether it belongs in a private window.
+ */
+
 function added(record) {
   const key = recordKey(record);
   return { reason: "added", key, record: { ...record, key } };
@@ -335,6 +351,47 @@ class NotificationHistory {
   }
 
   /**
+   * Responds to a click on a history entry, entirely from this history's own
+   * record, never from `NotificationStorage` (which drops its entry as soon
+   * as the notification closes, well before our own record does, and never
+   * keeps one at all for a non-persistent notification). The record is
+   * handed to `nsINotificationHandler.respondOnClickWithEntry`, which
+   * dispatches `notificationclick` to the service worker of a persistent
+   * notification if it is still registered. It never opens a stored link,
+   * nor any window: when nothing was dispatched, the caller decides what to
+   * do. The record is marked read whatever the result, same as a native
+   * click.
+   *
+   * @param {string} key the record's `key`, as `list` returned it.
+   * @param {string} [action] empty for a body click.
+   * @returns {Promise<?NotificationHistoryActivation>} null when the record is
+   *   gone.
+   */
+  async activate(key, action = "") {
+    const [record] = await this.#enqueue(() =>
+      this.#db.query(validateFilter({ keys: [key] }, this.#limits))
+    );
+    if (!record) {
+      return null;
+    }
+    this.markClicked(key).catch(console.error);
+    const principal =
+      Services.scriptSecurityManager.createContentPrincipalFromOrigin(
+        record.origin
+      );
+    const dispatched = Cc["@mozilla.org/notification-handler;1"]
+      .getService(Ci.nsINotificationHandler)
+      .respondOnClickWithEntry(principal, record, action);
+    return {
+      dispatched,
+      origin: record.origin,
+      originNoSuffix: principal.originNoSuffix,
+      userContextId: principal.userContextId,
+      isPrivate: principal.privateBrowsingId > 0,
+    };
+  }
+
+  /**
    * Deletes the records; `undo` can put them back for `options.undoMs`.
    *
    * @param {NotificationHistoryFilter} filter
@@ -516,6 +573,18 @@ class NotificationHistoryConnection {
 
   markAllRead() {
     return this.#history.markRead({ unseen: true });
+  }
+
+  /**
+   * Responds to a click on a record, and marks it read.
+   *
+   * @param {string} key the record's `key`, as `list` returned it.
+   * @param {string} [action]
+   * @returns {Promise<?NotificationHistoryActivation>} see
+   *   `NotificationHistory.activate`.
+   */
+  activate(key, action) {
+    return this.#history.activate(key, action);
   }
 
   /**
