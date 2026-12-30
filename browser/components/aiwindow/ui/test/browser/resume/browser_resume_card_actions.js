@@ -143,6 +143,147 @@ describe("Resume card actions", () => {
       ({ card } = await waitForResumeCard(aiWindow));
     });
 
+    async function checkRetryButton(messageId, visible) {
+      const browser = await getAichatBrowser(win.gBrowser.selectedBrowser);
+      await SpecialPowers.spawn(
+        browser,
+        [messageId, visible],
+        async (id, show) => {
+          const root =
+            content.document.querySelector("ai-chat-content").shadowRoot;
+          const getFooter = () =>
+            [...root.querySelectorAll("assistant-message-footer")].find(
+              footer => footer.wrappedJSObject.messageId === id
+            );
+          await ContentTaskUtils.waitForMutationCondition(
+            root,
+            { childList: true, subtree: true },
+            getFooter
+          );
+          const footer = getFooter();
+          await footer.wrappedJSObject.updateComplete;
+          Assert.equal(
+            !!footer.shadowRoot.querySelector(".retry-button"),
+            show
+          );
+        }
+      );
+    }
+
+    it("hides Retry when a restored warning has no journey to resume", async () => {
+      await AIWindowTestUtils.withBlockingClassifier(async batches => {
+        await aiWindow.resumeJourney(aiWindow.resumeCards[0]);
+        const saved = await AIWindow.chatStore.findConversationById(
+          aiWindow.conversationId
+        );
+        const warning = saved.messages.at(-1);
+        Assert.ok(warning.content.blockedResume);
+        aiWindow.clearChat();
+        aiWindow.openConversation(saved);
+        await checkRetryButton(warning.id, false);
+        await aiWindow.handleFooterAction({
+          action: "retry",
+          messageId: warning.id,
+        });
+        Assert.equal(batches.length, 1);
+        Assert.ok(mock.engine.fetchWithHistory.notCalled);
+      });
+    });
+
+    it("rechecks a flagged resume card on retry", async () => {
+      const { fetchWithHistory } = mock.engine;
+      let score = 0.99;
+      await AIWindowTestUtils.withBlockingClassifier(
+        async batches => {
+          card.shadowRoot.querySelector(".resume-card-title").click();
+          await TestUtils.waitForCondition(
+            () =>
+              aiWindow.conversation.messages.at(-1)?.content.l10nId ===
+                "prompt-injection-stopped" && !aiWindow.isGenerating,
+            "The resume card shows the stop message"
+          );
+          Assert.equal(batches.length, 1);
+          Assert.ok(fetchWithHistory.notCalled);
+          const saved = await AIWindow.chatStore.findConversationById(
+            aiWindow.conversationId
+          );
+          Assert.equal(
+            saved.messages.at(-1).content.l10nId,
+            "prompt-injection-stopped"
+          );
+          const retry = {
+            action: "retry",
+            messageId: aiWindow.conversation.messages.at(-1).id,
+          };
+          await checkRetryButton(retry.messageId, true);
+          await aiWindow.handleFooterAction(retry);
+          Assert.equal(batches.length, 2);
+          Assert.equal(batches[1], batches[0]);
+          Assert.ok(fetchWithHistory.notCalled);
+
+          score = 0;
+          const finished = promiseChatTurnFinished(aiWindow);
+          await aiWindow.handleFooterAction(retry);
+          Assert.equal(batches.length, 3);
+          Assert.equal(batches[2], batches[0]);
+          await mock.engine.respondTo({
+            purpose: "chat",
+            response: "Continue where you left off.",
+          });
+          await finished;
+          Assert.ok(fetchWithHistory.calledOnce);
+        },
+        () => score
+      );
+    });
+
+    it("keeps the response active until a checked journey is ready", async () => {
+      const { fetchWithHistory } = mock.engine;
+      const journey = aiWindow.resumeCards[0];
+      const pending = Promise.withResolvers();
+      fetchWithHistory.onFirstCall().returns(pending.promise);
+      fetchWithHistory.onSecondCall().resolves(null);
+      try {
+        aiWindow.submitChatMessage({
+          text: "First question",
+          submitType: "chat",
+        });
+        await TestUtils.waitForCondition(
+          () => fetchWithHistory.calledOnce,
+          "The first response is pending"
+        );
+        const [{ signal }] = fetchWithHistory.firstCall.args;
+        Assert.ok(!signal.aborted);
+        sandbox
+          .stub(JourneyManager, "constructConversationToResumeJourney")
+          .resolves(null);
+        const load = sandbox.stub(
+          ChatConversation.prototype,
+          "loadSystemPrompt"
+        );
+        load.onFirstCall().rejects(new Error("Failed to build the fallback"));
+        load.callThrough();
+        await AIWindowTestUtils.withBlockingClassifier(
+          async () => {
+            await Assert.rejects(
+              aiWindow.resumeJourney(journey),
+              /Failed to build/
+            );
+            Assert.ok(!signal.aborted, "A failed fallback keeps the stream");
+            Assert.ok(aiWindow.isGenerating);
+            await aiWindow.resumeJourney(journey);
+          },
+          () => {
+            Assert.ok(!signal.aborted, "The check keeps the stream");
+            return 0;
+          }
+        );
+        Assert.ok(signal.aborted, "The previous stream was stopped");
+      } finally {
+        pending.resolve();
+      }
+    });
+
     it("resumes in the same conversation with a confirmation card", async () => {
       const conversationIdAtClick = aiWindow.conversationId;
       Services.fog.testResetFOG();
