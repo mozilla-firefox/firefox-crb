@@ -566,7 +566,8 @@ void MediaController::Activate() {
 
 void MediaController::Deactivate() {
   MOZ_ASSERT(!mShutdown);
-  RefPtr<MediaControlService> service = MediaControlService::GetService();
+  RefPtr<MediaControlService> service =
+      MediaControlService::GetServiceIfExists();
   if (service) {
     service->GetAudioFocusManager().RevokeAudioFocus(this);
     if (mIsActive) {

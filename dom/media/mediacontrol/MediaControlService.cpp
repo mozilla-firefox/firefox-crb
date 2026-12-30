@@ -51,6 +51,16 @@ RefPtr<MediaControlService> MediaControlService::GetService() {
 }
 
 /* static */
+RefPtr<MediaControlService> MediaControlService::GetServiceIfExists() {
+  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess(),
+                        "MediaControlService only runs on Chrome process!");
+  if (AppShutdown::IsInOrBeyond(ShutdownPhase::XPCOMShutdown)) {
+    return nullptr;
+  }
+  return gMediaControlService.get();
+}
+
+/* static */
 void MediaControlService::GenerateMediaControlKey(const GlobalObject& global,
                                                   MediaControlKey aKey,
                                                   double aSeekTime) {

@@ -31,6 +31,7 @@ class MediaControlService final : public nsIObserver {
   NS_DECL_NSIOBSERVER
 
   static RefPtr<MediaControlService> GetService();
+  static RefPtr<MediaControlService> GetServiceIfExists();
 
   // Currently these following static methods are only being used in testing.
   static void GenerateMediaControlKey(const GlobalObject& global,
