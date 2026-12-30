@@ -8,6 +8,7 @@ import android.Manifest.permission
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Insets
 import android.graphics.Point
 import android.graphics.Rect
@@ -68,6 +69,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doNothing
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
@@ -106,6 +108,19 @@ class QrFragmentTest {
         qrFragment.onResume()
 
         verify(qrFragment).startScanning()
+    }
+
+    @Test
+    fun `onConfigurationChanged closes the camera before starting scanning`() {
+        val scanCompleteListener = mock<QrFragment.OnScanCompleteListener>()
+        val qrFragment = spy(QrFragment.newInstance(scanCompleteListener))
+        doNothing().`when`(qrFragment).startScanning()
+
+        qrFragment.onConfigurationChanged(Configuration())
+
+        val inOrder = inOrder(qrFragment)
+        inOrder.verify(qrFragment).closeCamera()
+        inOrder.verify(qrFragment).startScanning()
     }
 
     @Test

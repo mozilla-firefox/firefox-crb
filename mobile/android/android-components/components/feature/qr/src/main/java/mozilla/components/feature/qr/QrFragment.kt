@@ -269,6 +269,7 @@ class QrFragment : Fragment() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        closeCamera()
         startScanning()
     }
 
