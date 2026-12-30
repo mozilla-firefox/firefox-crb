@@ -53,6 +53,7 @@ import mozilla.components.concept.engine.request.RequestInterceptor.Interception
 import mozilla.components.concept.engine.translate.TranslationError
 import mozilla.components.concept.engine.translate.TranslationOperation
 import mozilla.components.concept.engine.translate.TranslationOptions
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.concept.engine.window.WindowRequest
 import mozilla.components.concept.fetch.Headers.Names.CONTENT_DISPOSITION
 import mozilla.components.concept.fetch.Headers.Names.CONTENT_LENGTH
@@ -178,6 +179,25 @@ class GeckoEngineSession(
 
     @VisibleForTesting internal var initialLoadRequest: LoadRequest? = null
 
+    /** Arguments of a [loadUrl] call deferred until the initial "about:home" load has committed. */
+    @VisibleForTesting
+    internal data class DeferredLoad(
+        val url: String,
+        val parent: EngineSession?,
+        val flags: LoadUrlFlags,
+        val additionalHeaders: Map<String, String>?,
+        val originalInput: String?,
+        val textDirectiveUserActivation: Boolean,
+    )
+
+    /**
+     * Whether the initial "about:home" load has been issued but not yet committed. Loads requested in the meantime are
+     * deferred to [deferredLoad] so that they can't cancel it and drop its session history entry.
+     */
+    @VisibleForTesting internal var pendingAboutHomeLoad = false
+
+    @VisibleForTesting internal var deferredLoad: DeferredLoad? = null
+
     /** See [EngineSession.loadUrl] */
     override fun loadUrl(
         url: String,
@@ -197,6 +217,30 @@ class GeckoEngineSession(
             return
         }
 
+        if (pendingAboutHomeLoad) {
+            if (url != ABOUT_HOME_URL) {
+                deferredLoad =
+                    DeferredLoad(url, parent, flags, additionalHeaders, originalInput, textDirectiveUserActivation)
+                return
+            }
+            deferredLoad = null
+        }
+
+        if (initialLoad && url == ABOUT_HOME_URL) {
+            pendingAboutHomeLoad = true
+        }
+
+        performLoad(url, parent, flags, additionalHeaders, originalInput, textDirectiveUserActivation)
+    }
+
+    private fun performLoad(
+        url: String,
+        parent: EngineSession?,
+        flags: LoadUrlFlags,
+        additionalHeaders: Map<String, String>?,
+        originalInput: String?,
+        textDirectiveUserActivation: Boolean,
+    ) {
         if (initialLoad) {
             initialLoadRequest = LoadRequest(url, parent, flags, additionalHeaders)
         }
@@ -232,6 +276,23 @@ class GeckoEngineSession(
             .collect()
     }
 
+    private fun flushDeferredLoad() {
+        if (!pendingAboutHomeLoad) {
+            return
+        }
+        pendingAboutHomeLoad = false
+        val load = deferredLoad ?: return
+        deferredLoad = null
+        with(load) {
+            performLoad(url, parent, flags, additionalHeaders, originalInput, textDirectiveUserActivation)
+        }
+    }
+
+    private fun clearDeferredLoad() {
+        pendingAboutHomeLoad = false
+        deferredLoad = null
+    }
+
     private fun shouldLoadJSSchemes(
         scheme: String?,
         flags: LoadUrlFlags,
@@ -239,6 +300,7 @@ class GeckoEngineSession(
 
     /** See [EngineSession.loadData] */
     override fun loadData(data: String, mimeType: String, encoding: String) {
+        clearDeferredLoad()
         when (encoding) {
             "base64" -> geckoSession.load(GeckoSession.Loader().data(data.toByteArray(), mimeType))
             else -> geckoSession.load(GeckoSession.Loader().data(data, mimeType))
@@ -416,11 +478,13 @@ class GeckoEngineSession(
 
     /** See [EngineSession.stopLoading] */
     override fun stopLoading() {
+        clearDeferredLoad()
         geckoSession.stop()
     }
 
     /** See [EngineSession.reload] */
     override fun reload(flags: LoadUrlFlags) {
+        clearDeferredLoad()
         initialLoadRequest?.let {
             // We have a pending initial load request, which means we never
             // successfully loaded a page. Calling reload now would just reload
@@ -431,6 +495,7 @@ class GeckoEngineSession(
 
     /** See [EngineSession.goBack] */
     override fun goBack(userInteraction: Boolean) {
+        clearDeferredLoad()
         geckoSession.goBack(userInteraction)
         if (canGoBack) {
             notifyObservers { onNavigateBack() }
@@ -439,6 +504,7 @@ class GeckoEngineSession(
 
     /** See [EngineSession.goForward] */
     override fun goForward(userInteraction: Boolean) {
+        clearDeferredLoad()
         geckoSession.goForward(userInteraction)
         if (canGoForward) {
             notifyObservers { onNavigateForward() }
@@ -447,6 +513,7 @@ class GeckoEngineSession(
 
     /** See [EngineSession.goToHistoryIndex] */
     override fun goToHistoryIndex(index: Int) {
+        clearDeferredLoad()
         geckoSession.gotoHistoryIndex(index)
         notifyObservers { onGotoHistoryIndex() }
     }
@@ -462,6 +529,7 @@ class GeckoEngineSession(
             return false
         }
 
+        clearDeferredLoad()
         geckoSession.restoreState(state.actualState)
         return true
     }
@@ -1098,6 +1166,7 @@ class GeckoEngineSession(
 
     /** See [EngineSession.close]. */
     override fun close() {
+        clearDeferredLoad()
         super.close()
         job.cancel()
         geckoSession.close()
@@ -1173,6 +1242,8 @@ class GeckoEngineSession(
                 // Reset the status of the translation state for the page
                 notifyObservers { onTranslatePageChange() }
                 notifyObservers { onLocationChange(url, hasUserGesture) }
+
+                flushDeferredLoad()
             }
 
             override fun onLoadRequest(
@@ -1189,7 +1260,10 @@ class GeckoEngineSession(
                 }
 
                 return when {
-                    maybeInterceptRequest(request, false) != null -> GeckoResult.deny()
+                    maybeInterceptRequest(request, false) != null -> {
+                        flushDeferredLoad()
+                        GeckoResult.deny()
+                    }
                     request.target == NavigationDelegate.TARGET_WINDOW_NEW -> GeckoResult.allow()
                     else -> {
                         notifyObservers {
@@ -1397,6 +1471,8 @@ class GeckoEngineSession(
                     return
                 }
 
+                flushDeferredLoad()
+
                 notifyObservers {
                     onProgress(PROGRESS_STOP)
                     onLoadingStateChange(false)
@@ -1572,10 +1648,12 @@ class GeckoEngineSession(
             }
 
             override fun onCrash(session: GeckoSession) {
+                clearDeferredLoad()
                 notifyObservers { onCrash() }
             }
 
             override fun onKill(session: GeckoSession) {
+                clearDeferredLoad()
                 notifyObservers {
                     onProcessKilled()
                 }

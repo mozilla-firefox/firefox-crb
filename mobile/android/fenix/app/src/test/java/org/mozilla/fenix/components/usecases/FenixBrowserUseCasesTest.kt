@@ -404,6 +404,7 @@ class FenixBrowserUseCasesTest {
             tabsUseCases.addTab.invoke(
                 url = ABOUT_HOME_URL,
                 title = homepageTitle,
+                startLoading = false,
                 private = true,
             )
         }
@@ -414,6 +415,7 @@ class FenixBrowserUseCasesTest {
             tabsUseCases.addTab.invoke(
                 url = ABOUT_HOME_URL,
                 title = homepageTitle,
+                startLoading = false,
                 private = false,
             )
         }

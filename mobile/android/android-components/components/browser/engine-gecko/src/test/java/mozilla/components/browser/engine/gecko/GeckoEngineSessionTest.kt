@@ -47,6 +47,7 @@ import mozilla.components.concept.engine.request.ErrorType
 import mozilla.components.concept.engine.request.RequestInterceptor
 import mozilla.components.concept.engine.translate.TranslationError
 import mozilla.components.concept.engine.translate.TranslationOperation
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.concept.engine.window.WindowRequest
 import mozilla.components.concept.fetch.Headers
 import mozilla.components.concept.fetch.Headers.Names.CONTENT_DISPOSITION
@@ -79,6 +80,7 @@ import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.atLeastOnce
 import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.spy
@@ -840,6 +842,222 @@ class GeckoEngineSessionTest {
         engineSession.stopLoading()
 
         verify(geckoSession).stop()
+    }
+
+    @Test
+    fun `GIVEN initial about_home load WHEN another load is requested before it commits THEN defer it until about_home commits`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+        val extraHeaders = mapOf("X-Extra-Header" to "true")
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org", additionalHeaders = extraHeaders)
+
+        verify(geckoSession).load(GeckoSession.Loader().uri(ABOUT_HOME_URL))
+        verify(geckoSession, times(1)).load(any())
+        verify(geckoSession, never())
+            .load(
+                GeckoSession.Loader()
+                    .uri("https://www.mozilla.org")
+                    .additionalHeaders(extraHeaders)
+                    .headerFilter(GeckoSession.HEADER_FILTER_CORS_SAFELISTED)
+            )
+
+        navigationDelegate.value.onLocationChange(mock(), ABOUT_HOME_URL, emptyList(), false)
+
+        verify(geckoSession)
+            .load(
+                GeckoSession.Loader()
+                    .uri("https://www.mozilla.org")
+                    .additionalHeaders(extraHeaders)
+                    .headerFilter(GeckoSession.HEADER_FILTER_CORS_SAFELISTED)
+            )
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        assertNull(engineSession.deferredLoad)
+    }
+
+    @Test
+    fun `GIVEN initial about_home load WHEN several loads are requested before it commits THEN only the latest is loaded`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        engineSession.loadUrl("https://www.firefox.com")
+        navigationDelegate.value.onLocationChange(mock(), ABOUT_HOME_URL, emptyList(), false)
+
+        verify(geckoSession, times(2)).load(any())
+        verify(geckoSession).load(GeckoSession.Loader().uri("https://www.firefox.com"))
+    }
+
+    @Test
+    fun `GIVEN initial about_home load WHEN the page stops without committing THEN load the deferred request`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        progressDelegate.value.onPageStop(mock(), false)
+
+        verify(geckoSession).load(GeckoSession.Loader().uri("https://www.mozilla.org"))
+        assertFalse(engineSession.pendingAboutHomeLoad)
+    }
+
+    @Test
+    fun `GIVEN initial about_home load WHEN the content process crashes THEN drop the deferred request`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        contentDelegate.value.onCrash(mock())
+        navigationDelegate.value.onLocationChange(mock(), ABOUT_HOME_URL, emptyList(), false)
+
+        verify(geckoSession, times(1)).load(any())
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        assertNull(engineSession.deferredLoad)
+    }
+
+    @Test
+    fun `GIVEN a deferred load WHEN about_home is requested again THEN drop the deferred request`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        assertNull(engineSession.deferredLoad)
+
+        navigationDelegate.value.onLocationChange(mock(), ABOUT_HOME_URL, emptyList(), false)
+
+        verify(geckoSession, times(2)).load(any())
+    }
+
+    @Test
+    fun `GIVEN a deferred load WHEN loading is stopped THEN drop the deferred request`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        engineSession.stopLoading()
+        progressDelegate.value.onPageStop(mock(), false)
+
+        verify(geckoSession).stop()
+        verify(geckoSession, times(1)).load(any())
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        assertNull(engineSession.deferredLoad)
+    }
+
+    @Test
+    fun `GIVEN a deferred load WHEN navigating back THEN drop the deferred request`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        engineSession.goBack()
+        navigationDelegate.value.onLocationChange(mock(), ABOUT_HOME_URL, emptyList(), false)
+
+        verify(geckoSession).goBack(true)
+        verify(geckoSession, times(1)).load(any())
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        assertNull(engineSession.deferredLoad)
+    }
+
+    @Test
+    fun `GIVEN a deferred load WHEN the interceptor redirects about_home THEN the redirect replaces the deferred load`() {
+        val interceptor =
+            object : RequestInterceptor {
+                override fun interceptsAppInitiatedRequests() = true
+
+                override fun onLoadRequest(
+                    engineSession: EngineSession,
+                    uri: String,
+                    lastUri: String?,
+                    hasUserGesture: Boolean,
+                    isSameDomain: Boolean,
+                    isRedirect: Boolean,
+                    isDirectNavigation: Boolean,
+                    isSubframeRequest: Boolean,
+                ): RequestInterceptor.InterceptionResponse? =
+                    if (uri == ABOUT_HOME_URL) {
+                        RequestInterceptor.InterceptionResponse.Url("https://www.firefox.com")
+                    } else {
+                        null
+                    }
+            }
+        val engineSession =
+            GeckoEngineSession(
+                runtime,
+                geckoSessionProvider = geckoSessionProvider,
+                defaultSettings = DefaultSettings(requestInterceptor = interceptor),
+            )
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        navigationDelegate.value.onLoadRequest(geckoSession, mockLoadRequest(ABOUT_HOME_URL))
+
+        verify(geckoSession)
+            .load(
+                GeckoSession.Loader()
+                    .uri("https://www.firefox.com")
+                    .flags(EXTERNAL + LOAD_FLAGS_BYPASS_LOAD_URI_DELEGATE)
+            )
+        verify(geckoSession, never()).load(GeckoSession.Loader().uri("https://www.mozilla.org"))
+        verify(geckoSession, times(2)).load(any())
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        assertNull(engineSession.deferredLoad)
+    }
+
+    @Test
+    fun `GIVEN a deferred load WHEN about_home commits THEN observers are notified before the deferred load starts`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        var loadsWhenNotified = -1
+        engineSession.register(
+            object : EngineSession.Observer {
+                override fun onLocationChange(url: String, hasUserGesture: Boolean) {
+                    loadsWhenNotified = mockingDetails(geckoSession).invocations.count { it.method.name == "load" }
+                }
+            }
+        )
+        captureDelegates()
+
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.mozilla.org")
+        navigationDelegate.value.onLocationChange(mock(), ABOUT_HOME_URL, emptyList(), false)
+
+        assertEquals(1, loadsWhenNotified)
+        verify(geckoSession, times(2)).load(any())
+    }
+
+    @Test
+    fun `GIVEN about_home is loaded after the initial load WHEN another load is requested THEN load it immediately`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl("https://www.mozilla.org")
+        navigationDelegate.value.onLocationChange(mock(), "https://www.mozilla.org", emptyList(), false)
+        engineSession.loadUrl(ABOUT_HOME_URL)
+        engineSession.loadUrl("https://www.firefox.com")
+
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        verify(geckoSession).load(GeckoSession.Loader().uri(ABOUT_HOME_URL))
+        verify(geckoSession).load(GeckoSession.Loader().uri("https://www.firefox.com"))
+    }
+
+    @Test
+    fun `GIVEN initial load is not about_home WHEN another load is requested THEN load it immediately`() {
+        val engineSession = GeckoEngineSession(runtime, geckoSessionProvider = geckoSessionProvider)
+        captureDelegates()
+
+        engineSession.loadUrl("https://www.mozilla.org")
+        engineSession.loadUrl("https://www.firefox.com")
+
+        assertFalse(engineSession.pendingAboutHomeLoad)
+        verify(geckoSession).load(GeckoSession.Loader().uri("https://www.mozilla.org"))
+        verify(geckoSession).load(GeckoSession.Loader().uri("https://www.firefox.com"))
     }
 
     @Test
