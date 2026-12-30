@@ -2936,6 +2936,8 @@ export class GeckoDriver {
     const inputState = this.#actionsHelper.getInputState(browsingContext);
     const actionsOptions = {
       ...this.#actionsHelper.actionsOptions,
+      assertBrowsingContextOpen: () =>
+        lazy.assert.open(this.getBrowsingContext()),
       context: browsingContext,
     };
 

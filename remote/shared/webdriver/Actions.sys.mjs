@@ -87,6 +87,8 @@ XPCOMUtils.defineLazyPreferenceGetter(
  *     Function to check if it's a valid origin element.
  * @property {Function} getElementOrigin
  *     Function to retrieve the element reference for an element origin.
+ * @property {Function} assertBrowsingContextOpen
+ *     Function to check if the current browsing context is still open.
  * @property {Function} assertInViewPort
  *     Function to check if the coordinates [x, y] are in the visible viewport.
  * @property {Function} dispatchEvent
@@ -2765,6 +2767,8 @@ actions.Chain = class extends Array {
 
     const chainEvents = (async () => {
       for (const tickActions of this) {
+        options.assertBrowsingContextOpen();
+
         lazy.logger.trace(`Dispatching tick ${i++}/${this.length}`);
         await tickActions.dispatch(state, options);
       }
