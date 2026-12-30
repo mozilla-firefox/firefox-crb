@@ -18,7 +18,8 @@ const ITEMS = {
   "recipe-without-anchors": {
     "@type": "Recipe",
     name: "Stew",
-    recipeIngredient: ["2 cups dried pinto beans"],
+    // The page doesn't show the first one.
+    recipeIngredient: ["1.5 teaspoons cumin", "2 cups dried pinto beans"],
     recipeInstructions: [{ "@type": "HowToStep", text: "Simmer the beans." }],
   },
   "how-to": {
