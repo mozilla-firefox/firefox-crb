@@ -73,8 +73,11 @@ moz-card {
   }
 
   &::part(summary) {
-    min-height: var(--sidebar-panel-subheading-min-height);
     padding-block: var(--sidebar-panel-subheading-padding-block);
+  }
+
+  &[type="accordion"]::part(moz-card-heading-wrapper) {
+    min-height: var(--sidebar-panel-subheading-min-height);
   }
 
   &::part(heading) {
