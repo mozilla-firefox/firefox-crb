@@ -118,6 +118,15 @@ export class GeneratedWidgetsFeature extends AIFeature {
   static async enable() {}
 
   /**
+   * The prefs that decide whether custom widgets are blocked.
+   *
+   * @returns {string[]}
+   */
+  static get controlPrefs() {
+    return [CONTROL_PREF, DEFAULT_PREF];
+  }
+
+  /**
    * @returns {string}
    */
   static get #resolvedControlState() {
