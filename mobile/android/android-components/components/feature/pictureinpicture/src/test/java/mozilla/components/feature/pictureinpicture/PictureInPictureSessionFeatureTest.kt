@@ -8,6 +8,7 @@ import android.util.Rational
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.StandardTestDispatcher
 import mozilla.components.browser.state.action.BrowserAction
+import mozilla.components.browser.state.action.MediaSessionAction
 import mozilla.components.browser.state.action.PictureInPictureAction
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.createTab
@@ -15,6 +16,7 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.EngineView
 import mozilla.components.concept.engine.media.PictureInPictureVideoDetails
+import mozilla.components.concept.engine.mediasession.MediaSession
 import mozilla.components.feature.pictureinpicture.PictureInPictureSessionFeature.Companion.aspectRatioFor
 import mozilla.components.support.base.Component
 import mozilla.components.support.base.facts.Action
@@ -223,6 +225,37 @@ class PictureInPictureSessionFeatureTest {
         feature.onPictureInPictureModeChanged(false)
 
         assertEquals(emptyList<String>(), returnedTabIds)
+    }
+
+    @Test
+    fun `GIVEN the feature stopped WHEN the window is dismissed THEN the media of the video tab is paused`() {
+        val controller: MediaSession.Controller = mock()
+        val otherController: MediaSession.Controller = mock()
+        store.dispatch(MediaSessionAction.ActivatedMediaSessionAction("tab", controller))
+        store.dispatch(MediaSessionAction.ActivatedMediaSessionAction("other", otherController))
+        request("tab")
+        enter("tab", mock())
+        feature.stop()
+
+        feature.onWindowDismissed()
+
+        verify(controller).pause()
+        verify(otherController, never()).pause()
+    }
+
+    @Test
+    fun `GIVEN a session is rendered WHEN the window is dismissed before the feature stops THEN the media of the video tab is paused`() {
+        val controller: MediaSession.Controller = mock()
+        val otherController: MediaSession.Controller = mock()
+        store.dispatch(MediaSessionAction.ActivatedMediaSessionAction("tab", controller))
+        store.dispatch(MediaSessionAction.ActivatedMediaSessionAction("other", otherController))
+        request("tab")
+        enter("tab", mock())
+
+        feature.onWindowDismissed()
+
+        verify(controller).pause()
+        verify(otherController, never()).pause()
     }
 
     @Test

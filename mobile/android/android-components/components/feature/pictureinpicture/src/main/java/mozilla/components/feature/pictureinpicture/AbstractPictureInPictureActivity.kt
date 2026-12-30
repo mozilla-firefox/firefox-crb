@@ -124,6 +124,7 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
         } else {
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing) {
                 emitWindowDismissedFact(isAppInForeground())
+                pictureInPictureSessionFeature.get()?.onWindowDismissed()
             }
             finish()
         }

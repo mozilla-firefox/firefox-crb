@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import mozilla.components.browser.state.selector.findTabOrCustomTab
 import mozilla.components.browser.state.state.PictureInPictureSession
 import mozilla.components.browser.state.state.PictureInPictureWindowState
 import mozilla.components.browser.state.store.BrowserStore
@@ -49,6 +50,7 @@ class PictureInPictureSessionFeature(
     private var scope: CoroutineScope? = null
     private var renderedSession: PictureInPictureSession? = null
     private var isInPictureInPictureMode = false
+    private var stoppedTabId: String? = null
 
     /** Renders the session the window already has, or is waiting on, without asking the engine for a video. */
     override fun start() {
@@ -79,6 +81,13 @@ class PictureInPictureSessionFeature(
         }
     }
 
+    /** Pauses the video that was shown, once the user has dismissed the window. */
+    fun onWindowDismissed() {
+        val tabId = renderedSession?.tabId ?: stoppedTabId ?: return
+        stoppedTabId = null
+        store.state.findTabOrCustomTab(tabId)?.mediaSessionState?.controller?.pause()
+    }
+
     /** Returns the parameters of the picture-in-picture window, fitting the video of the session if it has one. */
     fun buildPictureInPictureParams(): PictureInPictureParams {
         val videoDetails = store.state.pictureInPictureWindow.session?.videoDetails
@@ -91,6 +100,7 @@ class PictureInPictureSessionFeature(
         val currentScope = scope ?: return
         currentScope.cancel()
         scope = null
+        stoppedTabId = renderedSession?.tabId
         renderedSession = null
         engineView.release()
         pictureInPictureUseCases.closeWindow()
