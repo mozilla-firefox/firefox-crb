@@ -374,6 +374,7 @@ function setupMentionsPlugin(editorElement, panelList) {
     ],
     onEnter: mentionData => {
       isHandlingMentions = true;
+      smartbarInput.updateCta();
       latestMentionData = mentionData;
       mentionSearch = new lazy.SmartbarMentionsPanelSearch(
         // @ts-ignore topChromeWindow global
@@ -413,6 +414,7 @@ function setupMentionsPlugin(editorElement, panelList) {
     },
     onExit: () => {
       isHandlingMentions = false;
+      smartbarInput.updateCta();
       panelList.hide();
       editorElement.removeAttribute("data-mention-placeholder");
 
@@ -542,7 +544,7 @@ function setupMentionsPlugin(editorElement, panelList) {
       get: () => isHandlingMentions,
     },
     hasMention: {
-      get: () => plugin.mentions.hasMention(),
+      get: () => !!plugin.mentions?.hasMention(),
     },
     getAllMentions: {
       value: () => plugin.mentions.getAll(),
@@ -601,6 +603,7 @@ function setupCommandsPlugin(editorElement, panelList) {
 
   const onExitPalette = () => {
     isHandlingCommands = false;
+    smartbarInput.updateCta();
     latestCommandData = null;
     // TODO: Bug 2064550 - use dataset instead
     if (panelList.getAttribute("data-triggered-by") === COMMAND_TRIGGER) {
@@ -716,6 +719,7 @@ function setupCommandsPlugin(editorElement, panelList) {
       }
       latestCommandData = data;
       isHandlingCommands = updatePanel(data.text.substring(1));
+      smartbarInput.updateCta();
 
       if (isHandlingCommands) {
         const { chat_id, message_seq } =
