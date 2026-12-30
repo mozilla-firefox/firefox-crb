@@ -24,6 +24,11 @@ const PrivateBrowsingUtils = ChromeUtils.importESModule(
   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
 ).PrivateBrowsingUtils;
 
+// TODO: Replace with the real promo Learn more URL - Bug 2112314
+const IPPROTECTION_PROMO_LEARN_MORE_URL = "about:blank";
+const IPPROTECTION_PROMO_START_BY_DATE = new Date(2027, 0, 13);
+const IPPROTECTION_PROMO_END_DATE = new Date(2027, 11, 31);
+
 const lazy = XPCOMUtils.declareLazy({
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
@@ -381,6 +386,8 @@ Preferences.addAll([
   { id: "browser.ipProtection.features.siteExceptions", type: "bool" },
   { id: "browser.ipProtection.features.siteInclusions", type: "bool" },
   { id: "browser.ipProtection.features.autoStart", type: "bool" },
+  { id: "browser.ipProtection.features.promo", type: "bool" },
+  { id: "browser.ipProtection.userEnableCount", type: "int" },
   { id: "browser.ipProtection.autoStartEnabled", type: "bool" },
   { id: "browser.ipProtection.bandwidth.enabled", type: "bool" },
   { id: "browser.ipProtection.usageCache", type: "string" },
@@ -1314,6 +1321,48 @@ SettingGroupManager.registerGroups({
         ],
       },
       {
+        id: "ipProtectionNotOptedInSectionPromo",
+        l10nId: "ipprotection-not-opted-in-new-users-promo",
+        control: "moz-promo",
+        controlAttrs: {
+          imagesrc:
+            "chrome://browser/content/ipprotection/assets/vpn-settings-get-started.svg",
+          imagealignment: "end",
+          type: "vibrant",
+        },
+        items: [
+          {
+            id: "ipProtectionPromoMessage",
+            l10nId: "ipprotection-not-opted-in-new-users-promo-message",
+            l10nArgs: {
+              startByDate: IPPROTECTION_PROMO_START_BY_DATE.getTime(),
+              endDate: IPPROTECTION_PROMO_END_DATE.getTime(),
+            },
+            control: "span",
+            slot: "message",
+            options: [
+              {
+                control: "a",
+                controlAttrs: {
+                  "data-l10n-name": "promo-learn-more",
+                  href: IPPROTECTION_PROMO_LEARN_MORE_URL,
+                  target: "_blank",
+                },
+              },
+            ],
+          },
+          {
+            id: "getStartedButtonPromo",
+            l10nId: "ip-protection-not-opted-in-button",
+            control: "moz-button",
+            slot: "actions",
+            controlAttrs: {
+              type: "primary",
+            },
+          },
+        ],
+      },
+      {
         id: "ipProtectionNotOptedInV2",
         l10nId: "ip-protection-not-opted-in-inclusions-enabled",
         l10nArgs: { maxUsage: "50" },
@@ -1934,15 +1983,28 @@ Preferences.addSetting({
   id: "ipProtectionUpgradeNotAvailable",
   pref: "browser.ipProtection.upgradeNotAvailable",
 });
+Preferences.addSetting({
+  id: "ipProtectionPromoFeatureEnabled",
+  pref: "browser.ipProtection.features.promo",
+});
+Preferences.addSetting({
+  id: "ipProtectionUserEnableCount",
+  pref: "browser.ipProtection.userEnableCount",
+});
+function ipProtectionNotOptedInPromoVisible(deps) {
+  return (
+    deps.ipProtectionVisible.value &&
+    deps.ipProtectionNotOptedIn.value &&
+    deps.ipProtectionPromoFeatureEnabled.value &&
+    deps.ipProtectionUserEnableCount.value == 0
+  );
+}
 function ipProtectionNotOptedInVisible(inclusionsEnabled) {
-  return ({
-    ipProtectionVisible,
-    ipProtectionNotOptedIn,
-    ipProtectionSiteInclusionsFeatureEnabled,
-  }) =>
-    ipProtectionVisible.value &&
-    ipProtectionNotOptedIn.value &&
-    ipProtectionSiteInclusionsFeatureEnabled.value == inclusionsEnabled;
+  return deps =>
+    deps.ipProtectionVisible.value &&
+    deps.ipProtectionNotOptedIn.value &&
+    deps.ipProtectionSiteInclusionsFeatureEnabled.value == inclusionsEnabled &&
+    !ipProtectionNotOptedInPromoVisible(deps);
 }
 function enrollFromIPProtectionSettings() {
   lazy.IPProtection.getPanel(window.browsingContext.topChromeWindow)?.enroll({
@@ -1954,7 +2016,25 @@ const IPP_NOT_OPTED_IN_DEPS = [
   "ipProtectionVisible",
   "ipProtectionNotOptedIn",
   "ipProtectionSiteInclusionsFeatureEnabled",
+  "ipProtectionPromoFeatureEnabled",
+  "ipProtectionUserEnableCount",
 ];
+Preferences.addSetting({
+  id: "ipProtectionNotOptedInSectionPromo",
+  deps: IPP_NOT_OPTED_IN_DEPS,
+  visible: ipProtectionNotOptedInPromoVisible,
+});
+Preferences.addSetting({
+  id: "getStartedButtonPromo",
+  deps: IPP_NOT_OPTED_IN_DEPS,
+  visible: ipProtectionNotOptedInPromoVisible,
+  onUserClick: enrollFromIPProtectionSettings,
+});
+Preferences.addSetting({
+  id: "ipProtectionPromoMessage",
+  deps: IPP_NOT_OPTED_IN_DEPS,
+  visible: ipProtectionNotOptedInPromoVisible,
+});
 Preferences.addSetting({
   id: "ipProtectionNotOptedInSection",
   deps: IPP_NOT_OPTED_IN_DEPS,
