@@ -114,6 +114,11 @@ NS_IMETHODIMP NotificationHandler::RespondOnClick(
     return NS_ERROR_INVALID_ARG;
   }
 
+  // This click did not go through the notification's callbacks (e.g. the app
+  // was relaunched from the OS notification center), so tell the listeners
+  // here.
+  NotifyClickToListeners(aPrincipal, aNotificationId, aActionName);
+
   nsAutoCString origin;
   MOZ_TRY(aPrincipal->GetOrigin(origin));
 
