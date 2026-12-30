@@ -152,10 +152,10 @@ class MediaController final : public DOMEventTargetHelper,
   void NotifyBrowsingContextDiscarded(uint64_t aBrowsingContextId) override;
   void SetIsInPictureInPictureMode(uint64_t aBrowsingContextId,
                                    bool aIsInPictureInPictureMode) override;
-  void NotifyPictureInPictureCapabilityChanged(uint64_t aBrowsingContextId,
-                                               uint64_t aInnerWindowId,
-                                               const nsID& aMediaId,
-                                               bool aCanEnter) override;
+  void NotifyPictureInPictureCapabilityChanged(
+      uint64_t aBrowsingContextId, uint64_t aInnerWindowId,
+      const nsID& aMediaId, bool aCanEnter,
+      const TimeStamp& aLastPlayTime) override;
   void NotifyMediaFullScreenState(uint64_t aBrowsingContextId,
                                   bool aIsInFullScreen) override;
 
@@ -261,6 +261,10 @@ class MediaController final : public DOMEventTargetHelper,
   // Append the keys that a default handler supports without a page handler.
   void GetDefaultSupportedKeys(nsTArray<MediaControlKey>& aKeys) const;
 
+  // The context of the media that started playing last among the media that
+  // can enter Picture-in-Picture.
+  Maybe<uint64_t> GetPictureInPictureContextId() const;
+
   bool mIsActive = false;
   bool mShutdown = false;
   bool mIsMuted = false;
@@ -271,10 +275,16 @@ class MediaController final : public DOMEventTargetHelper,
     uint64_t mBrowsingContextId;
     uint64_t mInnerWindowId;
     nsID mMediaId;
-    bool operator==(const PictureInPictureCapableMedia&) const = default;
+    TimeStamp mLastPlayTime;
+    bool operator==(const PictureInPictureCapableMedia& aOther) const {
+      return mBrowsingContextId == aOther.mBrowsingContextId &&
+             mInnerWindowId == aOther.mInnerWindowId &&
+             mMediaId == aOther.mMediaId;
+    }
   };
   // The media that can enter Picture-in-Picture by the default
-  // enterpictureinpicture action handler.
+  // enterpictureinpicture action handler, sorted by the time when it last
+  // started playing. Media with no play time comes first.
   nsTArray<PictureInPictureCapableMedia> mPictureInPictureCapableMedia;
 
   // We would monitor the change of media session actions and convert them to

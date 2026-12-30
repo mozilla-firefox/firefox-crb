@@ -623,7 +623,12 @@ async function getPageHandlerDetails(tab) {
 
 function startObservingPictureInPictureEvents(browser) {
   return SpecialPowers.spawn(browser, [], () => {
-    const counts = { enter: 0, leave: 0 };
+    const counts = { request: 0, enter: 0, leave: 0 };
+    content.windowRoot.addEventListener(
+      "MozMediaControlRequestPictureInPicture",
+      () => counts.request++,
+      true
+    );
     content.windowRoot.addEventListener(
       "enterpictureinpicture",
       () => counts.enter++,
@@ -677,6 +682,27 @@ async function removeIframe(tab) {
     () => !tab.linkedBrowser.browsingContext.children.length,
     "iframe context is discarded"
   );
+}
+
+/**
+ * The content process handles media control actions in the order they are
+ * sent, so once the media pauses from a later `pause`, the earlier action has
+ * been handled.
+ */
+async function waitUntilActionsAreHandled(tab, mediaId) {
+  tab.controller.pause("user");
+  await checkOrWaitUntilMediaStoppedPlaying(tab, mediaId);
+}
+
+// Like waitUntilActionsAreHandled, for media in another frame of the tab.
+async function waitUntilFrameActionsAreHandled(tab, browsingContext, mediaId) {
+  tab.controller.pause("user");
+  await SpecialPowers.spawn(browsingContext, [mediaId], async id => {
+    const media = content.document.getElementById(id);
+    if (!media.paused) {
+      await new Promise(r => (media.onpause = r));
+    }
+  });
 }
 
 async function playMediaInCrossOriginIframe(tab) {

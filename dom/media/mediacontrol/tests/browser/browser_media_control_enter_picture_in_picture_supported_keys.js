@@ -113,6 +113,26 @@ add_task(async function testNoKeyWhenPictureInPictureIsDisabled() {
   await SpecialPowers.popPrefEnv();
 });
 
+add_task(async function testKeyAfterPictureInPicturePrefChange() {
+  const tab = await createLoadedTabWrapper(PAGE_URL);
+  await playMedia(tab, "video");
+  await supportedKeysShouldEqualTo(tab, DEFAULT_KEYS_WITH_PIP);
+
+  info(`the video updates the key when the action reaches it`);
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.media-pip.enabled", false]],
+  });
+  tab.controller.enterPictureInPicture("useraction");
+  await supportedKeysShouldEqualTo(tab, DEFAULT_KEYS);
+
+  info(`after the pref is enabled again, playing the video adds the key back`);
+  await SpecialPowers.popPrefEnv();
+  await pauseMedia(tab, "video");
+  await playMedia(tab, "video");
+  await supportedKeysShouldEqualTo(tab, DEFAULT_KEYS_WITH_PIP);
+  await tab.close();
+});
+
 add_task(async function testNoKeyWhenPermissionsPolicyBlocksIframe() {
   const tab = await createLoadedTabWrapper(PAGE_URL);
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
@@ -206,5 +226,12 @@ add_task(async function testKeyFollowsBackForwardCache() {
   await restored;
   await playMedia(tab, "video");
   await supportedKeysShouldEqualTo(tab, DEFAULT_KEYS_WITH_PIP);
+
+  const pipWindowOpened = BrowserTestUtils.domWindowOpenedAndLoaded(null);
+  browser.browsingContext.mediaController.enterPictureInPicture("useraction");
+  const pipWindow = await pipWindowOpened;
+  await assertVideoIsBeingCloned(browser, "#video");
+
+  await ensureMessageAndClosePiP(browser, "video", pipWindow);
   await tab.close();
 });

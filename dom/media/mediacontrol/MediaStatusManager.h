@@ -9,6 +9,7 @@
 #include "MediaEventSource.h"
 #include "MediaPlaybackStatus.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/dom/AudioSessionBinding.h"
 #include "mozilla/dom/MediaMetadata.h"
 #include "mozilla/dom/MediaSessionBinding.h"
@@ -109,11 +110,13 @@ class IMediaInfoUpdater {
 
   // Use this method when controlled media starts or stops being able to enter
   // Picture-in-Picture by the default enterpictureinpicture action handler.
-  // Do not notify the same state twice for the same media. `aInnerWindowId` is
-  // the window of the media, used to remove the media of a crashed window.
+  // Notify `true` again each time media that can enter starts playing.
+  // `aInnerWindowId` is the window of the media, used to remove the media of a
+  // crashed window. `aLastPlayTime` is when the media last started playing,
+  // and sets its place in the order.
   virtual void NotifyPictureInPictureCapabilityChanged(
       uint64_t aBrowsingContextId, uint64_t aInnerWindowId,
-      const nsID& aMediaId, bool aCanEnter) = 0;
+      const nsID& aMediaId, bool aCanEnter, const TimeStamp& aLastPlayTime) = 0;
 
   // Use these methods to update the supported media session action for the
   // specific media session. For a media session from a given browsing context,

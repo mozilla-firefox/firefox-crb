@@ -1034,6 +1034,18 @@ void HTMLVideoElement::ClosePictureInPictureWindowAndFireEvent() {
 // https://w3c.github.io/picture-in-picture/#dom-htmlvideoelement-requestpictureinpicture
 already_AddRefed<Promise> HTMLVideoElement::RequestPictureInPicture(
     ErrorResult& aRv) {
+  return RequestPictureInPictureInternal(UserActivationRequirement::Required,
+                                         aRv);
+}
+
+already_AddRefed<Promise> HTMLVideoElement::RequestPictureInPictureByUserAgent(
+    ErrorResult& aRv) {
+  return RequestPictureInPictureInternal(UserActivationRequirement::NotRequired,
+                                         aRv);
+}
+
+already_AddRefed<Promise> HTMLVideoElement::RequestPictureInPictureInternal(
+    UserActivationRequirement aUserActivationRequirement, ErrorResult& aRv) {
   PictureInPictureService::EnsureInit();
   // 9. Let p be a new promise created in this’s relevant realm.
   RefPtr<Promise> p = Promise::Create(GetRelevantGlobal(), aRv);
@@ -1080,6 +1092,7 @@ already_AddRefed<Promise> HTMLVideoElement::RequestPictureInPicture(
     return p.forget();
   }
 
+  // A request that the user agent makes for the user skips step 6.
   // 6. If pictureInPictureElement is null:
   // 6.1. If this’s relevant global object does not have a transient
   // activation reject p with a NotAllowedError exception and return p.
@@ -1087,7 +1100,8 @@ already_AddRefed<Promise> HTMLVideoElement::RequestPictureInPicture(
   Document* doc = OwnerDoc();
   const Element* pictureInPictureElement =
       doc->GetPictureInPictureElementInternal();
-  if (!pictureInPictureElement &&
+  if (aUserActivationRequirement == UserActivationRequirement::Required &&
+      !pictureInPictureElement &&
       !doc->ConsumeTransientUserGestureActivation()) {
     p->MaybeRejectWithNotAllowedError(
         "Picture-in-Picture requires user activation");
