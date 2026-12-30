@@ -16,6 +16,8 @@ run-if = [
 ]
 reason = "Windows-specific crash annotation"
 
+["browser_crashreporter_settings.js"]
+
 ["browser_required_annotations.js"]
 
 ["browser_sandbox_crash.js"]

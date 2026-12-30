@@ -73,6 +73,10 @@ function cleanup_fake_appdir() {
   }
 }
 
+async function with_fake_appdir(then) {
+  return then(make_fake_appdir()).finally(cleanup_fake_appdir);
+}
+
 function add_fake_crashes(crD, count) {
   let results = [];
   let submitdir = crD.clone();
@@ -121,6 +125,26 @@ function writeDataToFile(file, data) {
   os.writeString(data);
   os.close();
   fstream.close();
+}
+
+function readDataFromFile(file) {
+  let fstream = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(
+    Ci.nsIFileInputStream
+  );
+  // open, readonly, default permissions
+  fstream.init(file, -1, -1, 0);
+  let istream = Cc["@mozilla.org/intl/converter-input-stream;1"].createInstance(
+    Ci.nsIConverterInputStream
+  );
+  istream.init(fstream, "UTF-8", 0, 0);
+  let str = {};
+  let content = "";
+  while (istream.readString(1024, str) != 0) {
+    content += str.value;
+  }
+  istream.close();
+  fstream.close();
+  return content;
 }
 
 function writeCrashReportFile(dir, uuid, suffix, date, data) {
