@@ -146,7 +146,8 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     const StructType& structType = typeDef.structType();
 
     Rooted<WasmStructObject*> structObj(
-        cx, instance().constantStructNewDefault(cx, typeIndex));
+        cx, instance().constantStructNewDefault(cx, typeIndex,
+                                                /*shape = */ nullptr));
     if (!structObj) {
       return false;
     }
@@ -159,21 +160,108 @@ class MOZ_STACK_CLASS InitExprInterpreter {
       stack.popBack();
     }
 
-    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    if (typeDef.describes() &&
+        !WasmStructObject::initDescriptorShape(structObj, cx)) {
+      return false;
+    }
+#endif
+
+    bool exact = instance().codeMeta().customDescriptorsEnabled();
+    return pushRef(RefType::fromTypeDef(&typeDef, false, exact),
                    AnyRef::fromJSObject(*structObj));
   }
 
   bool evalStructNewDefault(JSContext* cx, uint32_t typeIndex) {
+    const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
+
     Rooted<WasmStructObject*> structObj(
-        cx, instance().constantStructNewDefault(cx, typeIndex));
+        cx, instance().constantStructNewDefault(cx, typeIndex,
+                                                /*shape = */ nullptr));
+    if (!structObj) {
+      return false;
+    }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    if (typeDef.describes() &&
+        !WasmStructObject::initDescriptorShape(structObj, cx)) {
+      return false;
+    }
+#endif
+
+    bool exact = instance().codeMeta().customDescriptorsEnabled();
+    return pushRef(RefType::fromTypeDef(&typeDef, false, exact),
+                   AnyRef::fromJSObject(*structObj));
+  }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  // Pops the descriptor operand. The returned shape is owned by `descriptor`,
+  // which the caller must keep rooted while using it.
+  WasmGCShape* popDescriptorShape(JSContext* cx,
+                                  MutableHandleObject descriptor) {
+    descriptor.set(stack.back().toAnyRef().toJSObjectOrNull());
+    if (!descriptor) {
+      JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
+                               JSMSG_WASM_DEREF_NULL);
+      return nullptr;
+    }
+    stack.popBack();
+    return descriptor->as<WasmStructObject>().getDescriptorShape();
+  }
+
+  bool evalStructNewDesc(JSContext* cx, uint32_t typeIndex) {
+    const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
+    const StructType& structType = typeDef.structType();
+    uint32_t numFields = structType.fields_.length();
+
+    MOZ_RELEASE_ASSERT(typeDef.descriptor());
+    RootedObject descriptor(cx);
+    WasmGCShape* shape = popDescriptorShape(cx, &descriptor);
+    if (!shape) {
+      return false;
+    }
+
+    Rooted<WasmStructObject*> structObj(
+        cx, instance().constantStructNewDefault(cx, typeIndex, shape));
     if (!structObj) {
       return false;
     }
 
-    const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
+    for (uint32_t forwardIndex = 0; forwardIndex < numFields; forwardIndex++) {
+      uint32_t reverseIndex = numFields - forwardIndex - 1;
+      const Val& val = stack.back();
+      structObj->storeVal(val, reverseIndex);
+      stack.popBack();
+    }
+
+    if (typeDef.describes() &&
+        !WasmStructObject::initDescriptorShape(structObj, cx)) {
+      return false;
+    }
+
+    return pushRef(RefType::fromTypeDef(&typeDef, false, /* exact = */ true),
                    AnyRef::fromJSObject(*structObj));
   }
+
+  bool evalStructNewDefaultDesc(JSContext* cx, uint32_t typeIndex) {
+    const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
+
+    MOZ_RELEASE_ASSERT(typeDef.descriptor());
+    RootedObject descriptor(cx);
+    WasmGCShape* shape = popDescriptorShape(cx, &descriptor);
+    if (!shape) {
+      return false;
+    }
+
+    Rooted<WasmStructObject*> structObj(
+        cx, instance().constantStructNewDefault(cx, typeIndex, shape));
+    if (!structObj) {
+      return false;
+    }
+
+    return pushRef(RefType::fromTypeDef(&typeDef, false, /* exact = */ true),
+                   AnyRef::fromJSObject(*structObj));
+  }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
   bool evalArrayNew(JSContext* cx, uint32_t typeIndex) {
     uint32_t numElements = popI32();
@@ -188,7 +276,8 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     stack.popBack();
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
+    bool exact = instance().codeMeta().customDescriptorsEnabled();
+    return pushRef(RefType::fromTypeDef(&typeDef, false, exact),
                    AnyRef::fromJSObject(*arrayObj));
   }
 
@@ -201,7 +290,8 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     }
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
+    bool exact = instance().codeMeta().customDescriptorsEnabled();
+    return pushRef(RefType::fromTypeDef(&typeDef, false, exact),
                    AnyRef::fromJSObject(*arrayObj));
   }
 
@@ -222,7 +312,8 @@ class MOZ_STACK_CLASS InitExprInterpreter {
     }
 
     const TypeDef& typeDef = instance().codeMeta().types->type(typeIndex);
-    return pushRef(RefType::fromTypeDef(&typeDef, false, false),
+    bool exact = instance().codeMeta().customDescriptorsEnabled();
+    return pushRef(RefType::fromTypeDef(&typeDef, false, exact),
                    AnyRef::fromJSObject(*arrayObj));
   }
 
@@ -405,6 +496,22 @@ bool InitExprInterpreter::evaluate(JSContext* cx, Decoder& d) {
           case uint32_t(GcOp::ExternConvertAny): {
             CHECK(evalExternConvertAny(cx));
           }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+          case uint32_t(GcOp::StructNewDesc): {
+            uint32_t typeIndex;
+            if (!d.readTypeIndex(&typeIndex)) {
+              return false;
+            }
+            CHECK(evalStructNewDesc(cx, typeIndex));
+          }
+          case uint32_t(GcOp::StructNewDefaultDesc): {
+            uint32_t typeIndex;
+            if (!d.readTypeIndex(&typeIndex)) {
+              return false;
+            }
+            CHECK(evalStructNewDefaultDesc(cx, typeIndex));
+          }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
           default: {
             MOZ_CRASH();
           }
@@ -617,6 +724,28 @@ bool wasm::DecodeConstantExpression(Decoder& d, CodeMetadata* codeMeta,
             }
             break;
           }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+          case uint32_t(GcOp::StructNewDesc): {
+            if (!codeMeta->customDescriptorsEnabled()) {
+              return d.fail("custom descriptors not enabled");
+            }
+            uint32_t typeIndex;
+            if (!iter.readStructNewDesc(&typeIndex, &nothings, &nothing)) {
+              return false;
+            }
+            break;
+          }
+          case uint32_t(GcOp::StructNewDefaultDesc): {
+            if (!codeMeta->customDescriptorsEnabled()) {
+              return d.fail("custom descriptors not enabled");
+            }
+            uint32_t typeIndex;
+            if (!iter.readStructNewDefaultDesc(&typeIndex, &nothing)) {
+              return false;
+            }
+            break;
+          }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
           default: {
             return iter.unrecognizedOpcode(&op);
           }

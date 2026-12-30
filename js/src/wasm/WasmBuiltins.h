@@ -146,8 +146,11 @@ enum class SymbolicAddress {
 #define VISIT_BUILTIN_FUNC(op, export, sa_name, ...) sa_name,
   FOR_EACH_BUILTIN_MODULE_FUNC(VISIT_BUILTIN_FUNC)
 #undef VISIT_BUILTIN_FUNC
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+      StructInitDescriptor,
+#endif
 #ifdef WASM_CODEGEN_DEBUG
-      PrintI32,
+  PrintI32,
   PrintPtr,
   PrintF32,
   PrintF64,
@@ -270,6 +273,7 @@ extern const SymbolicAddressSignature SASigStructNewIL_true;
 extern const SymbolicAddressSignature SASigStructNewIL_false;
 extern const SymbolicAddressSignature SASigStructNewOOL_true;
 extern const SymbolicAddressSignature SASigStructNewOOL_false;
+extern const SymbolicAddressSignature SASigStructInitDescriptor;
 extern const SymbolicAddressSignature SASigArrayNew_true;
 extern const SymbolicAddressSignature SASigArrayNew_false;
 extern const SymbolicAddressSignature SASigArrayNewData;
