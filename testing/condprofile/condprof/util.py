@@ -404,6 +404,15 @@ class BaseEnv:
     def collect_profile(self):
         pass
 
+    async def quit_browser(self, session):
+        """Called at the end of a step; geckodriver quits the browser it
+        launched itself when the session closes, so only environments that
+        connect to an already running app have work to do here."""
+
+    def relaunch_browser(self):
+        """Called before every session but the first, for environments where
+        geckodriver does not launch the app."""
+
     def stop_browser(self):
         pass
 
