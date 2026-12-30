@@ -9,6 +9,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.speech.RecognizerIntent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,7 +27,9 @@ import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.compose.base.theme.Theme
+import mozilla.components.compose.browser.toolbar.store.BrowserEditToolbarAction.SearchQueryUpdated
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore
+import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +43,7 @@ import org.mozilla.fenix.browser.browsingmode.BrowsingModeManager
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.appstate.AppAction.SearchAction
 import org.mozilla.fenix.components.metrics.MetricsUtils
+import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.home.toolbar.HomeToolbarComposable.Companion.DirectToSearchConfig
 import org.mozilla.fenix.theme.FirefoxTheme
 import org.mozilla.fenix.utils.Settings
@@ -244,12 +250,42 @@ class HomeToolbarComposableTest {
         assertEquals(0f, searchBackgroundColor?.alpha)
     }
 
+    @Test
+    fun `GIVEN a private mode search WHEN typing a query THEN the unchanged search content is not recomposed`() {
+        every { testContext.components.appStore } returns appStore
+        var searchContentCompositions = 0
+        val onSearchContentComposed: () -> Unit = { searchContentCompositions++ }
+        val htc =
+            buildHomeToolbarComposable(
+                directToSearchConfig = DirectToSearchConfig(),
+                browsingModeManager = mockk { every { mode } returns BrowsingMode.Private },
+                searchSuggestionsContent = { UnchangedContent(onSearchContentComposed) },
+            )
+        appStore.dispatch(SearchAction.SearchStarted())
+        composeTestRule.setContent { htc.Content() }
+        composeTestRule.waitForIdle()
+        val initialCompositions = searchContentCompositions
+
+        listOf("m", "mo", "moz").forEach { query ->
+            toolbarStore.dispatch(SearchQueryUpdated(BrowserToolbarQuery(query)))
+            composeTestRule.waitForIdle()
+        }
+
+        assertEquals(initialCompositions, searchContentCompositions)
+    }
+
+    @Composable
+    private fun UnchangedContent(onComposed: () -> Unit) {
+        SideEffect(onComposed)
+    }
+
     private fun buildHomeToolbarComposable(
         directToSearchConfig: DirectToSearchConfig,
         browserStore: BrowserStore = this.browserStore,
         settings: Settings = mockk(relaxed = true),
         coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Main),
         browsingModeManager: BrowsingModeManager = mockk { every { mode } returns BrowsingMode.Normal },
+        searchSuggestionsContent: @Composable (Modifier) -> Unit = {},
     ) =
         HomeToolbarComposable(
             context = testContext,
@@ -262,7 +298,7 @@ class HomeToolbarComposableTest {
             directToSearchConfig = directToSearchConfig,
             coroutineScope = coroutineScope,
             tabStripContent = {},
-            searchSuggestionsContent = {},
+            searchSuggestionsContent = searchSuggestionsContent,
             navigationBarContent = {},
         )
 
