@@ -64,6 +64,7 @@
 #include "vm/ThrowMsgKind.h"     // ThrowCondition
 #include "vm/TypeofEqOperand.h"  // TypeofEqOperand
 #include "vm/Watchtower.h"
+#include "wasm/WasmGcObject.h"
 #include "wasm/WasmInstance.h"
 
 #include "jit/BaselineFrame-inl.h"
@@ -494,6 +495,7 @@ AttachDecision GetPropIRGenerator::tryAttachStub() {
       TRY_ATTACH(tryAttachObjectLength(obj, objId, id));
       TRY_ATTACH(tryAttachNative(obj, objId, id, receiverId));
       TRY_ATTACH(tryAttachModuleNamespace(obj, objId, id));
+      TRY_ATTACH(tryAttachWasmGcObject(obj, objId, id, receiverId));
       TRY_ATTACH(tryAttachWindowProxy(obj, objId, id));
       TRY_ATTACH(tryAttachCrossCompartmentWrapper(obj, objId, id));
       TRY_ATTACH(
@@ -2116,6 +2118,56 @@ AttachDecision GetPropIRGenerator::tryAttachDOMProxyUnshadowed(
   }
 
   trackAttached("GetProp.DOMProxyUnshadowed");
+  return AttachDecision::Attach;
+}
+
+AttachDecision GetPropIRGenerator::tryAttachWasmGcObject(
+    HandleObject obj, ObjOperandId objId, HandleId id,
+    ValOperandId receiverId) {
+  // Sites with many shapes must be left to the megamorphic stub.
+  if (!obj->is<WasmGcObject>() || isSuper() ||
+      mode_ != ICState::Mode::Specialized) {
+    return AttachDecision::NoAction;
+  }
+
+  // These objects have no own properties, and their prototype is fixed by their
+  // shape.
+  JSObject* protoObj = obj->staticPrototype();
+  if (!protoObj || !protoObj->is<NativeObject>()) {
+    return AttachDecision::NoAction;
+  }
+
+  NativeObject* holder = nullptr;
+  Maybe<PropertyInfo> prop;
+  NativeGetPropKind kind =
+      CanAttachNativeGetProp(cx_, protoObj, id, &holder, &prop, pc_);
+  if (kind == NativeGetPropKind::None) {
+    return AttachDecision::NoAction;
+  }
+  auto* nativeProtoObj = &protoObj->as<NativeObject>();
+
+  maybeEmitIdGuard(id);
+  writer.guardShape(objId, obj->shape());
+
+  if (kind == NativeGetPropKind::Missing) {
+    ObjOperandId protoId = writer.loadObject(nativeProtoObj);
+    EmitMissingPropResult(writer, nativeProtoObj, protoId);
+  } else {
+    GeneratePrototypeGuards(writer, obj, holder, objId);
+    ObjOperandId holderId = writer.loadObject(holder);
+    TestMatchingHolder(writer, holder, holderId);
+
+    if (kind == NativeGetPropKind::Slot) {
+      EmitLoadSlotResult(writer, holderId, holder, *prop);
+    } else {
+      emitGuardGetterSetterSlot(holder, *prop, holderId, AccessorKind::Getter,
+                                /* holderIsConstant = */ true);
+      emitCallGetterResultNoGuards(kind, nativeProtoObj, holder, *prop,
+                                   receiverId);
+    }
+  }
+
+  trackAttached("GetProp.WasmGcObject");
   return AttachDecision::Attach;
 }
 
