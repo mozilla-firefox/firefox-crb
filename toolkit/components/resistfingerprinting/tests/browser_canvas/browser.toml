@@ -1,19 +1,26 @@
 [DEFAULT]
 support-files = [
+  "!/toolkit/components/resistfingerprinting/tests/browser/file_pdf.pdf",
   "canvas_cases.js",
   "canvas_dimensions.js",
+  "canvas_extra_cases.js",
   "canvas_oracle.js",
   "canvas_suites.js",
+  "file_canvas_cross_origin_isolated.html",
+  "file_canvas_cross_origin_isolated.html^headers^",
   "file_canvas_document.xhtml",
   "file_canvas_document.xhtml^headers^",
   "file_canvas_documents_csp_sandbox.html",
   "file_canvas_documents_csp_sandbox.html^headers^",
+  "file_canvas_during_load.html",
   "file_canvas_host.html",
   "file_canvas_host_service_worker.js",
   "file_canvas_host_shared_worker.js",
   "file_canvas_host_worker.js",
+  "file_canvas_media.svg",
   "head.js",
   "head_documents.js",
+  "head_extra_cases.js",
 ]
 prefs = [
   "dom.imagecapture.enabled=true",
@@ -54,6 +61,12 @@ skip-if = [
 
 ["browser_canvas_documents_windowless.js"]
 
+["browser_canvas_exemptions.js"]
+
 ["browser_canvas_keys.js"]
 
+["browser_canvas_lifecycle.js"]
+
 ["browser_canvas_permissions.js"]
+
+["browser_canvas_pinning.js"]
