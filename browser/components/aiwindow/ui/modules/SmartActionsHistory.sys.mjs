@@ -148,6 +148,24 @@ class SmartActionsHistoryStore extends JSONFileStoreBase {
   }
 
   /**
+   * @param {ToolbarAction[]} actions
+   * @param {string} kind - The page's.
+   * @returns {Promise<Array<?number>>} The share of clicks each had until now, in
+   *   percent, or null for one that's new to the user.
+   */
+  async clickShares(actions, kind) {
+    if (!lazy.enabled) {
+      return [];
+    }
+    await this.ensureInitialized().catch(lazy.console.error);
+    return actions.map(action => {
+      const share =
+        action.source && this.#file?.data[specificKey(action, kind)];
+      return share ? Math.round(share) : null;
+    });
+  }
+
+  /**
    * Forgets everything, as when the user clears their history.
    */
   async clear() {

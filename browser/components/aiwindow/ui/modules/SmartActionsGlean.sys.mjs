@@ -44,9 +44,12 @@ const SWITCHES = {
 
 const lazy = XPCOMUtils.declareLazy({
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  CryptoUtils: "moz-src:///services/crypto/modules/utils.sys.mjs",
   errorPlace: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   generationErrorType:
     "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs",
+  knownPageKind:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   SearchSERPTelemetry:
@@ -74,8 +77,22 @@ let settingSource = null;
  *   source or type.
  * @returns {object} The extra keys naming the action.
  */
-function describeAction({ source = "suggest", type = "suggest" }) {
-  return { source, type };
+function describeAction({
+  l10nId,
+  source = "suggest",
+  suggestion,
+  type = "suggest",
+}) {
+  return {
+    id: suggestion
+      ? lazy.CryptoUtils.sha256(suggestion.label.trim().toLowerCase()).slice(
+          0,
+          4
+        )
+      : l10nId,
+    source,
+    type,
+  };
 }
 
 /**
@@ -226,6 +243,7 @@ export const SmartActionsGlean = {
       filename,
       flow_id: request.flowId,
       lineno,
+      page_kind: request.pageKind ?? "none",
       prompt_version: request.promptVersion ?? "",
       result,
       skip_reason: request.skipped,
@@ -285,21 +303,30 @@ export const SmartActionsGlean = {
       cached: !!flowId && view.request?.flowId == flowId,
       count: actions.length,
       flow_id: flowId,
+      ids: described.map(({ id }) => id).join(","),
       lengths:
         flowId &&
         actions.map(({ suggestion }) => suggestion?.label.length).join(","),
+      page_kind: lazy.knownPageKind(browser),
       same_page: samePage,
       sources: described.map(({ source }) => source).join(","),
       surface,
       types: described.map(({ type }) => type).join(","),
     };
-    if (buttons) {
-      extra.cut_off = await countCutOff(
-        win,
-        buttons.filter(({ smartAction }) => !isLoading(smartAction)),
-        names
-      ).catch(() => null);
+    // The history only has to be read once, but the bar can change meanwhile.
+    const [shares, cutOff] = await Promise.all([
+      lazy.SmartActionsHistory.clickShares(actions, extra.page_kind),
+      buttons &&
+        countCutOff(
+          win,
+          buttons.filter(({ smartAction }) => !isLoading(smartAction)),
+          names
+        ).catch(() => null),
+    ]);
+    if (shares.some(share => share !== null)) {
+      extra.click_shares = shares.join(",");
     }
+    extra.cut_off = cutOff;
     Glean.smartWindow.actionsToolbarShown.record(extra);
     done.resolve();
   },
@@ -330,6 +357,7 @@ export const SmartActionsGlean = {
       count: count ?? shown?.names.length,
       input,
       length: action.suggestion?.label.length,
+      page_kind: lazy.knownPageKind(browser),
       position:
         position ?? (shown && shown.names.indexOf(actionKey(action)) + 1),
       shown_ms: shown && Math.round(ChromeUtils.now() - shown.at),
