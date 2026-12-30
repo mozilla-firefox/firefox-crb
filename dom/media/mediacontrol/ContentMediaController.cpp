@@ -143,6 +143,31 @@ void ContentMediaAgent::SetIsInPictureInPictureMode(
   }
 }
 
+void ContentMediaAgent::NotifyPictureInPictureCapabilityChanged(
+    uint64_t aBrowsingContextId, uint64_t aInnerWindowId, const nsID& aMediaId,
+    bool aCanEnter) {
+  MOZ_ASSERT(NS_IsMainThread());
+  RefPtr<BrowsingContext> bc = GetBrowsingContextForAgent(aBrowsingContextId);
+  if (!bc || bc->IsDiscarded()) {
+    return;
+  }
+
+  LOG("Notify media {} {} enter Picture-in-Picture in BC {}",
+      aMediaId.ToString().get(), aCanEnter ? "can" : "cannot", bc->Id());
+  if (XRE_IsContentProcess()) {
+    ContentChild* contentChild = ContentChild::GetSingleton();
+    (void)contentChild->SendNotifyPictureInPictureCapabilityChanged(
+        bc, aInnerWindowId, aMediaId, aCanEnter);
+    return;
+  }
+  // This would only happen when we disable e10s.
+  if (RefPtr<IMediaInfoUpdater> updater =
+          bc->Canonical()->GetMediaController()) {
+    updater->NotifyPictureInPictureCapabilityChanged(bc->Id(), aInnerWindowId,
+                                                     aMediaId, aCanEnter);
+  }
+}
+
 void ContentMediaAgent::SetDeclaredPlaybackState(
     uint64_t aBrowsingContextId, MediaSessionPlaybackState aState) {
   RefPtr<BrowsingContext> bc = GetBrowsingContextForAgent(aBrowsingContextId);

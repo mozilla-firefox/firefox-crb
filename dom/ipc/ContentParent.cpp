@@ -6754,6 +6754,33 @@ mozilla::ipc::IPCResult ContentParent::RecvNotifyPictureInPictureModeChanged(
   return IPC_OK();
 }
 
+mozilla::ipc::IPCResult
+ContentParent::RecvNotifyPictureInPictureCapabilityChanged(
+    const MaybeDiscarded<BrowsingContext>& aContext,
+    const uint64_t& aInnerWindowId, const nsID& aMediaId, bool aCanEnter) {
+  if (aContext.IsNullOrDiscarded()) {
+    return IPC_OK();
+  }
+  // After a process switch, the old process can still remove its media.
+  if (aCanEnter) {
+    if (!aContext.get_canonical()->IsOwnedByProcess(ChildID())) {
+      return IPC_OK();
+    }
+    RefPtr<WindowGlobalParent> window =
+        WindowGlobalParent::GetByInnerWindowId(aInnerWindowId);
+    if (!window || window->GetBrowsingContext() != aContext.get() ||
+        window->GetContentParent() != this) {
+      return IPC_OK();
+    }
+  }
+  if (RefPtr<IMediaInfoUpdater> updater =
+          aContext.get_canonical()->GetMediaController()) {
+    updater->NotifyPictureInPictureCapabilityChanged(
+        aContext.ContextId(), aInnerWindowId, aMediaId, aCanEnter);
+  }
+  return IPC_OK();
+}
+
 mozilla::ipc::IPCResult ContentParent::RecvAbortOtherOrientationPendingPromises(
     const MaybeDiscarded<BrowsingContext>& aContext) {
   if (aContext.IsNullOrDiscarded()) {

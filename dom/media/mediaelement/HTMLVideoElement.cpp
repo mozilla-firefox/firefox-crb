@@ -261,6 +261,10 @@ void HTMLVideoElement::AfterSetAttr(int32_t aNameSpaceID, nsAtom* aName,
           /* aPromise */ nullptr, this);
     }
   }
+  if (aNameSpaceID == kNameSpaceID_None &&
+      aName == nsGkAtoms::disablepictureinpicture) {
+    UpdateMediaControlPictureInPictureCapability();
+  }
 
   HTMLMediaElement::AfterSetAttr(aNameSpaceID, aName, aValue, aOldValue,
                                  aMaybeScriptedPrincipal, aNotify);

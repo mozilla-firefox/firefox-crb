@@ -84,7 +84,9 @@
 #include "mozilla/dom/MediaEncryptedEvent.h"
 #include "mozilla/dom/MediaErrorBinding.h"
 #include "mozilla/dom/MediaSource.h"
+#include "mozilla/dom/PermissionsPolicy.h"
 #include "mozilla/dom/PermissionsPolicyUtils.h"
+#include "mozilla/dom/PictureInPictureWindow.h"
 #include "mozilla/dom/PlayPromise.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/Range.h"
@@ -401,6 +403,9 @@ class HTMLMediaElement::MediaControlKeyListener final
       }
     } else {
       MEDIACONTROL_LOG("Stopping controllable source");
+      if (mCanEnterPictureInPicture) {
+        SetCanEnterPictureInPicture(false);
+      }
       NotifyMediaStoppedPlaying();
       NotifyPlaybackStateChanged(MediaPlaybackState::eStopped);
     }
@@ -419,6 +424,29 @@ class HTMLMediaElement::MediaControlKeyListener final
     return Owner() ? !Owner()->Paused() : false;
   }
 
+  // This can be called at any time, but it only reports the state to the
+  // controller after a controllable source has started playing, which is when
+  // the controller can be activated.
+  void UpdatePictureInPictureCapability() {
+    MOZ_ASSERT(NS_IsMainThread());
+    if (!IsStarted() || mControlType != ControlType::eControllable ||
+        mState == MediaPlaybackState::eStarted) {
+      return;
+    }
+    const bool canEnter = ComputeCanEnterPictureInPicture();
+    if (canEnter != mCanEnterPictureInPicture) {
+      SetCanEnterPictureInPicture(canEnter);
+    }
+  }
+
+  void SetCanEnterPictureInPicture(bool aCanEnter) {
+    MEDIACONTROL_LOG("Media {} enter Picture-in-Picture",
+                     aCanEnter ? "can" : "cannot");
+    mCanEnterPictureInPicture = aCanEnter;
+    mControlAgent->NotifyPictureInPictureCapabilityChanged(
+        mOwnerBrowsingContextId, mOwnerInnerWindowId, mElementId, aCanEnter);
+  }
+
   /**
    * Following methods should only be used after starting listener.
    */
@@ -434,6 +462,7 @@ class HTMLMediaElement::MediaControlKeyListener final
       if (mIsOwnerAudible) {
         NotifyAudibleStateChanged(MediaAudibleState::eAudible);
       }
+      UpdatePictureInPictureCapability();
     }
   }
 
@@ -669,6 +698,7 @@ class HTMLMediaElement::MediaControlKeyListener final
     }
     MOZ_ASSERT(currentBC);
     mOwnerBrowsingContextId = currentBC->Id();
+    mOwnerInnerWindowId = Owner()->OwnerDoc()->InnerWindowID();
     mControlType = Owner()->IsControllableMediaSource()
                        ? ControlType::eControllable
                        : ControlType::eUncontrollable;
@@ -676,6 +706,19 @@ class HTMLMediaElement::MediaControlKeyListener final
                      mOwnerBrowsingContextId);
     mControlAgent->AddReceiver(this, mControlType);
     return true;
+  }
+
+  bool ComputeCanEnterPictureInPicture() const {
+    HTMLMediaElement* owner = Owner();
+    if (!owner || !owner->IsVideo() || !owner->HasVideo()) {
+      return false;
+    }
+    if (static_cast<HTMLVideoElement*>(owner)->DisablePictureInPicture()) {
+      return false;
+    }
+    return PictureInPictureWindow::PictureInPictureEnabled() &&
+           owner->OwnerDoc()->PermissionsPolicy()->AllowsFeature(
+               u"picture-in-picture"_ns, Optional<nsAString>());
   }
 
   HTMLMediaElement* Owner() const {
@@ -713,6 +756,10 @@ class HTMLMediaElement::MediaControlKeyListener final
   WeakPtr<HTMLMediaElement> mElement;
   RefPtr<ContentMediaAgent> mControlAgent;
   bool mIsPictureInPictureEnabled = false;
+  // Set after reporting to the controller that the default
+  // enterpictureinpicture action handler can make this element enter
+  // Picture-in-Picture.
+  bool mCanEnterPictureInPicture = false;
   bool mIsOwnerAudible = false;
   // The control type the listener registered with; set when the agent is
   // initialized and used to route audibility notifications and receiver
@@ -722,6 +769,8 @@ class HTMLMediaElement::MediaControlKeyListener final
   // interruption, so ResumeFromInterrupt only resumes an element it paused.
   bool mSuspendedByInterrupt = false;
   MOZ_INIT_OUTSIDE_CTOR uint64_t mOwnerBrowsingContextId = 0;
+  // Stored because the document has no inner window when it unloads.
+  MOZ_INIT_OUTSIDE_CTOR uint64_t mOwnerInnerWindowId = 0;
   const nsID mElementId;
 };
 
@@ -6472,6 +6521,7 @@ void HTMLMediaElement::MetadataLoaded(const MediaInfo* aInfo,
     mDefaultPlaybackStartPosition = 0.0;
   }
 
+  UpdateMediaControlPictureInPictureCapability();
   mWatchManager.ManualNotify(&HTMLMediaElement::UpdateReadyStateInternal);
 }
 
@@ -9078,6 +9128,12 @@ void HTMLMediaElement::UpdateMediaControlAfterPictureInPictureModeChanged() {
     mMediaControlKeyListener->SetPictureInPictureModeEnabled(true);
   } else {
     mMediaControlKeyListener->SetPictureInPictureModeEnabled(false);
+  }
+}
+
+void HTMLMediaElement::UpdateMediaControlPictureInPictureCapability() {
+  if (mMediaControlKeyListener) {
+    mMediaControlKeyListener->UpdatePictureInPictureCapability();
   }
 }
 
