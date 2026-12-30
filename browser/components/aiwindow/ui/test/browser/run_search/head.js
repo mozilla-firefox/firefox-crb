@@ -54,13 +54,11 @@ async function driveRunSearch(browser, query) {
     );
   });
   try {
-    await RunSearch.runSearch({ query }, browser.browsingContext, {
-      securityProperties: {
-        setPrivateData() {},
-        setUntrustedInput() {},
-      },
-      addSeenUrls() {},
-    });
+    await RunSearch.runSearch(
+      { query },
+      browser.browsingContext,
+      new ChatConversation({})
+    );
   } finally {
     sb.restore();
   }
