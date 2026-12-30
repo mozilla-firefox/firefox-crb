@@ -23,6 +23,7 @@
 
 
 
+
 org/mozilla/test/A.java:5:1
 
 
@@ -219,6 +220,30 @@ org/mozilla/test/TestClass.java:175:9
 org/mozilla/test/TestClass.java:170:5
 org/mozilla/test/TestClass.java:170:19
 org/mozilla/test/TestClass.java:171:9
+
+
+org/mozilla/test/TestExperimentalApi.java:13:1
+
+
+org/mozilla/test/TestExperimentalApiExtra.java:12:1
+
+
+org/mozilla/test/TestExperimentalDerived.java:9:1
+org/mozilla/test/TestExperimentalDerived.java:10:5
+
+
+org/mozilla/test/TestExperimentalMembers.java:6:1
+org/mozilla/test/TestExperimentalMembers.java:7:5
+org/mozilla/test/TestExperimentalMembers.java:44:5
+org/mozilla/test/TestExperimentalMembers.java:40:5
+org/mozilla/test/TestExperimentalMembers.java:26:5
+org/mozilla/test/TestExperimentalMembers.java:17:5
+org/mozilla/test/TestExperimentalMembers.java:33:5
+org/mozilla/test/TestExperimentalMembers.java:36:5
+
+
+org/mozilla/test/TestExperimentalMembers.java:54:5
+org/mozilla/test/TestExperimentalMembers.java:55:9
 
 
 

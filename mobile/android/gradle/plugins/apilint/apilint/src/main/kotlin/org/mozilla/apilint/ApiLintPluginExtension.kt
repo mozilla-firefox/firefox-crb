@@ -18,6 +18,12 @@ abstract class ApiLintPluginExtension @Inject constructor(objects: ObjectFactory
     abstract val jsonResultFileName: Property<String>
     abstract val skipClassesRegex: ListProperty<String>
 
+    /**
+     * Fully qualified names of annotations that leave the annotated program element out of the api file. Matched
+     * exactly rather than as regexes, unlike [skipClassesRegex].
+     */
+    abstract val skipAnnotations: ListProperty<String>
+
     abstract val changelogFileName: Property<String>
     abstract val lintFilters: ListProperty<String>
     abstract val allowedPackages: ListProperty<String>
@@ -36,6 +42,7 @@ abstract class ApiLintPluginExtension @Inject constructor(objects: ObjectFactory
         currentApiRelativeFilePath.convention("api.txt")
         jsonResultFileName.convention("apilint-result.json")
         skipClassesRegex.convention(emptyList())
+        skipAnnotations.convention(emptyList())
         helpCommand.convention { variantName ->
             "\$ ./mach gradle apiUpdateFile$variantName"
         }

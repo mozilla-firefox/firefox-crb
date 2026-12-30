@@ -81,6 +81,11 @@ public class ApiDoclet implements Doclet {
             "subpackages", new ApiDocOption("-subpackages", "Packages for api-doc."),
             "skip-class-regex",
                 new ApiDocOption("-skip-class-regex", "Skip class regex for api-doc."),
+            "skip-annotations",
+                new ApiDocOption(
+                    "-skip-annotations",
+                    "Colon separated fully qualified names of annotations whose annotated elements"
+                        + " are left out of api-doc."),
             "root-dir", new ApiDocOption("-root-dir", "Root dir for api-doc."));
     return new HashSet<>(mOptions.values());
   }
@@ -97,6 +102,7 @@ public class ApiDoclet implements Doclet {
     return new Options(
         mOptions.get("output").getValue(),
         splitListOption(mOptions.get("skip-class-regex").getValue()),
+        splitListOption(mOptions.get("skip-annotations").getValue()),
         mOptions.get("root-dir").getValue(),
         mOptions.get("subpackages").getValue());
   }
@@ -202,20 +208,30 @@ public class ApiDoclet implements Doclet {
   private static class Options {
     final String outputFileName;
     final List<Pattern> skipClasses;
+    final Set<String> skipAnnotations;
     final String rootDir;
     final String rootPackage;
 
     public Options(
-        String outputFileName, List<String> skipClassesRegex, String rootDir, String rootPackage) {
+        String outputFileName,
+        List<String> skipClassesRegex,
+        List<String> skipAnnotations,
+        String rootDir,
+        String rootPackage) {
       this.outputFileName = outputFileName;
       this.skipClasses =
           skipClassesRegex.stream().map(Pattern::compile).collect(Collectors.toList());
+      this.skipAnnotations = new HashSet<>(skipAnnotations);
       this.rootDir = rootDir;
       this.rootPackage = rootPackage;
     }
   }
 
   private void writePackage(PackageElement packageElement, Writer writer) {
+    if (isAnnotationSkipped(packageElement)) {
+      return;
+    }
+
     writer.line("package " + packageElement.getQualifiedName() + " {", packageElement);
     writer.newLine();
 
@@ -376,6 +392,11 @@ public class ApiDoclet implements Doclet {
         .anyMatch(sk -> sk.matcher(typeElement.getQualifiedName()).find())) {
       return;
     }
+    // Nested types are only visited at the end of this method, so returning here drops them with
+    // the outer class.
+    if (isAnnotationSkipped(typeElement)) {
+      return;
+    }
     if (typeElement.getModifiers().stream()
         .noneMatch(m -> m == Modifier.PUBLIC || m == Modifier.PROTECTED)) {
       return;
@@ -392,6 +413,8 @@ public class ApiDoclet implements Doclet {
                     || e.getKind() == ElementKind.ENUM_CONSTANT
                     || e.getKind() == ElementKind.CONSTRUCTOR
                     || e.getKind().isField())
+        // Drop excluded members before the more expensive super type walk below.
+        .filter(m -> !isAnnotationSkipped(m))
         // Don't add @Override methods to the API
         .filter(
             m -> {
@@ -433,6 +456,32 @@ public class ApiDoclet implements Doclet {
 
   private Stream<String> from(Stream<? extends AnnotationMirror> annotations, Writer writer) {
     return annotations.filter(this::isDocumented).map(s -> annotation(s, writer));
+  }
+
+  /**
+   * Whether {@code element} carries one of the annotations named by {@code -skip-annotations}, and
+   * so has to be left out of the API altogether.
+   *
+   * <p>Only annotations on the declaration count. An annotation that javac records only on the
+   * element's type does not exclude the element, for example a marker that allows {@code TYPE_USE}
+   * but not {@code FIELD}, written on a field. Such an element stays in the API, so that its author
+   * can see it and annotate the declaration instead.
+   *
+   * <p>Only the element's own annotations count. {@link #toLine(TypeElement, Writer)} merges
+   * supertype annotations for printing, but exclusion must not be inherited: these markers are not
+   * {@code @Inherited}, so a class that extends an excluded class stays in the API.
+   */
+  private boolean isAnnotationSkipped(final Element element) {
+    if (options.skipAnnotations.isEmpty()) {
+      return false;
+    }
+    return hasSkippedAnnotation(element.getAnnotationMirrors());
+  }
+
+  private boolean hasSkippedAnnotation(final List<? extends AnnotationMirror> annotations) {
+    return annotations.stream()
+        .map(a -> ((TypeElement) a.getAnnotationType().asElement()).getQualifiedName().toString())
+        .anyMatch(options.skipAnnotations::contains);
   }
 
   private String annotationValues(

@@ -78,6 +78,7 @@ class ApiLintPlugin : Plugin<Project> {
                         apiMapFile.set(apiMapFileProvider)
                         packageFilter.set(extension.packageFilter)
                         skipClassesRegex.set(extension.skipClassesRegex)
+                        skipAnnotations.set(extension.skipAnnotations)
                         destinationDir = project.layout.buildDirectory.dir("tmp/javadoc/$variantName").get().asFile
                         docletPath.set(docletJarFile)
                     }
