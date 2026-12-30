@@ -3,6 +3,7 @@ support-files = [
   "canvas_cases.js",
   "canvas_dimensions.js",
   "canvas_oracle.js",
+  "canvas_suites.js",
   "file_canvas_document.xhtml",
   "file_canvas_document.xhtml^headers^",
   "file_canvas_host.html",
@@ -18,6 +19,8 @@ prefs = [
   "dom.webgpu.service-workers.enabled=true",
   "gfx.webgpu.ignore-blocklist=true",
 ]
+
+["browser_canvas_config.js"]
 
 ["browser_canvas_core_data_worker.js"]
 
@@ -39,3 +42,7 @@ prefs = [
 skip-if = [
   "tsan", # TSan aborts once the GPU driver has been loaded too many times.
 ]
+
+["browser_canvas_keys.js"]
+
+["browser_canvas_permissions.js"]
