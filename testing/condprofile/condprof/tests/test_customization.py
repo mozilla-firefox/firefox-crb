@@ -18,6 +18,7 @@ def test_get_customizations_lists_bundled_files():
     assert names == [
         "default.json",
         "qm_init.json",
+        "qm_use.json",
         "webext.json",
         "youtube.json",
     ]
