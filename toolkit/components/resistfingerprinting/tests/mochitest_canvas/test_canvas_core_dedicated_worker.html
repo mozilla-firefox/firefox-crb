@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization sweep: dedicated-worker</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(20);
+
+add_task(async function test_sweep() {
+  await runPlainSweep({ global: "dedicated-worker" });
+});
+</script>
+</body>
+</html>

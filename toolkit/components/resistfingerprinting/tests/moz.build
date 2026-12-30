@@ -1,3 +1,7 @@
+MOCHITEST_MANIFESTS += [
+    "mochitest_canvas/mochitest.toml",
+]
+
 MOCHITEST_CHROME_MANIFESTS += [
     "chrome/chrome.toml",
 ]

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization in documents without a window</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_documents.js"></script>
+  <script src="head_plain_documents.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(5);
+
+for (const kind of [
+  "windowless-createHTMLDocument",
+  "windowless-xhr-cors",
+  "windowless-xslt",
+]) {
+  addPlainDocumentTask(kind, { families: WINDOWLESS_FAMILIES });
+}
+
+for (const kind of [
+  "windowless-createDocument",
+  "windowless-DOMParser-html",
+  "windowless-DOMParser-xml",
+  "windowless-xhr-same-origin",
+  "windowless-template",
+  "windowless-new-Document",
+]) {
+  addPlainDocumentTask(kind, PINNING);
+}
+
+addPlainDocumentTask("windowless-from-frame", {
+  ...PINNING,
+  runIn: parentScriptedRunIn("windowless-from-frame"),
+});
+</script>
+</body>
+</html>
