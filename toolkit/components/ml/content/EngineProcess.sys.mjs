@@ -1088,6 +1088,7 @@ export class PipelineOptions {
     "timeoutMS",
     "serviceType",
     "purpose",
+    "maxRetries",
   ]);
 
   /**
