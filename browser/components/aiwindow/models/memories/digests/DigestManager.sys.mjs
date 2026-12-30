@@ -403,9 +403,10 @@ export const DigestManager = {
   },
 
   /**
-   * Edit a digest's content and schedule. Use the other helpers to change its
-   * status or read state. Edits are validated together, so a rejected edit
-   * changes nothing. A report being generated for the digest is canceled and
+   * Edit a digest's content and schedule, and, if it is on a schedule after
+   * the edit, set needs_refresh. Use the other helpers to change its status
+   * or read state. Edits are validated together, so a rejected edit changes
+   * nothing. A report being generated for the digest is canceled and
    * generated again from the edited digest.
    *
    * @param {string} id - Digest ID
@@ -420,6 +421,12 @@ export const DigestManager = {
     assertAllowedFields(edits, EDITABLE_FIELDS);
     const digest = await this.getDigestById(id);
     const updates = { ...edits };
+    const schedule = Object.hasOwn(edits, "schedule")
+      ? edits.schedule
+      : digest?.schedule;
+    if (schedule && schedule.type !== lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND) {
+      updates.needs_refresh = true;
+    }
 
     // Recompute next_run_time only for an enabled digest whose schedule changed
     if (
@@ -904,11 +911,21 @@ export const DigestManager = {
       return null;
     }
 
+    // Stays set unless this run finishes, so a failed run retries on open
+    if (
+      digest.schedule &&
+      digest.schedule.type !== lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND &&
+      !digest.needs_refresh
+    ) {
+      await lazy.DigestStore.updateDigest(id, { needs_refresh: true });
+    }
+
     // Taken before the search, so the next run's search covers anything
     // published while this one ran
     const lastRunTime = Date.now();
     const runUpdates = {
       last_run_time: lastRunTime,
+      needs_refresh: false,
       next_run_time:
         digest.status === lazy.DIGEST_STATUS.ENABLED && digest.schedule
           ? this.computeNextRunTime(digest.schedule, lastRunTime)

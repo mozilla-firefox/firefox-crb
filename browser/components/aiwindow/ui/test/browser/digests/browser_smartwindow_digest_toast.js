@@ -3,6 +3,12 @@
 
 "use strict";
 
+ChromeUtils.defineESModuleGetters(this, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  DigestActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+});
+
 const TOAST_PAGE =
   "chrome://mochitests/content/browser/browser/components/aiwindow/ui/test/browser/digests/test_smartwindow_digest_toast_page.html";
 
@@ -13,6 +19,7 @@ function makeDigest(type) {
     id: `digest-${type}`,
     title: TITLE,
     schedule: { type },
+    ai_tab_slug: [{ slug: "nutrition-research", ran_at: 1000 }],
   };
 }
 
@@ -104,15 +111,62 @@ describe("smartwindow-digest-toast", () => {
       );
     });
 
-    it("dispatches the view event and closes when View digest is clicked", async () => {
-      const viewed = BrowserTestUtils.waitForEvent(
-        win.document,
-        "smartwindow-digest-view"
-      );
-      await click(messageBar(toast).querySelector(".view-button"));
-      const { detail } = await viewed;
+    it("links View digest to the digest's latest report", () => {
+      const link = messageBar(toast).querySelector(".view-button");
 
-      is(detail.digest.id, "digest-daily", "The event carries the digest");
+      is(link.localName, "a", "View digest is a link");
+      is(
+        link.getAttribute("href"),
+        AITab.buildViewerURL("nutrition-research"),
+        "It links to the latest report"
+      );
+    });
+
+    it("opens the digest and closes, keeping its highlight, when View digest is clicked", async () => {
+      const clearHighlight = sinon.stub(DigestActivity, "clearHighlight");
+      const openReport = sinon
+        .stub(DigestActivity, "openReport")
+        .callsFake(event => event.preventDefault());
+      const runDigestGeneration = sinon.spy(
+        DigestActivity,
+        "runDigestGeneration"
+      );
+      try {
+        await click(messageBar(toast).querySelector(".view-button"));
+        ok(clearHighlight.notCalled, "The digest stays highlighted");
+        ok(openReport.calledOnce, "Clicking opens the digest's report");
+        ok(runDigestGeneration.notCalled, "No report starts");
+      } finally {
+        sinon.restore();
+      }
+      await waitForChange(
+        win.document.body,
+        () => !toast.isConnected,
+        "The toast is removed"
+      );
+    });
+
+    it("opens the digest in one new tab when View digest is middle-clicked", async () => {
+      const clearHighlight = sinon.stub(DigestActivity, "clearHighlight");
+      const tabCount = gBrowser.tabs.length;
+      try {
+        const link = messageBar(toast).querySelector(".view-button");
+        await TestUtils.waitForCondition(
+          () => link.getBoundingClientRect().width,
+          "View digest has rendered"
+        );
+        const newTab = BrowserTestUtils.waitForNewTab(
+          gBrowser,
+          AITab.buildViewerURL("nutrition-research")
+        );
+        EventUtils.synthesizeMouseAtCenter(link, { button: 1 }, win);
+        const opened = await newTab;
+        is(gBrowser.tabs.length, tabCount + 1, "Only one tab opens");
+        BrowserTestUtils.removeTab(opened);
+        ok(clearHighlight.notCalled, "The digest stays highlighted");
+      } finally {
+        sinon.restore();
+      }
       await waitForChange(
         win.document.body,
         () => !toast.isConnected,

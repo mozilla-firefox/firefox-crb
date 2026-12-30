@@ -4,8 +4,14 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  DIGEST_SCHEDULE_TYPE:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DigestManager:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs",
+  URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
 export const DIGEST_HIGHLIGHT_DURATION_MS = 20 * 60 * 1000;
@@ -13,13 +19,147 @@ export const DIGEST_HIGHLIGHT_CLEARED = "smartwindow-digest-highlight-cleared";
 export const DIGEST_DISMISSED = "smartwindow-digest-dismissed";
 export const DIGEST_ENABLED = "smartwindow-digest-enabled";
 
+const PREF_DIGESTS = "browser.smartwindow.memories.dailyDigest.enabled";
+const PREF_MEMORIES_CONVERSATION =
+  "browser.smartwindow.memories.generateFromConversation";
+const PREF_MEMORIES_HISTORY =
+  "browser.smartwindow.memories.generateFromHistory";
+
 const _clearedHighlightDigestIds = new Set();
 const _enabledAtByDigestId = new Map();
+
+/**
+ * @param {object} digest - A stored digest
+ * @returns {boolean} Whether the digest has a finished report.
+ */
+function hasReport(digest) {
+  return digest.ai_tab_slug.some(({ ran_at }) => ran_at !== null);
+}
+
+/**
+ * Takes over a click on a link so the page opens from the parent.
+ *
+ * @param {MouseEvent} event - The click or middle click on the link
+ * @returns {Function} Opens the link's page in the current tab, a new tab or
+ *   a new window, based on the click.
+ */
+function takeLinkClick(event) {
+  event.preventDefault();
+  const link = event.currentTarget;
+  const where = lazy.BrowserUtils.whereToOpenLink(event);
+  return () =>
+    lazy.URILoadingHelper.openTrustedLinkIn(
+      link.documentGlobal.browsingContext.topChromeWindow,
+      link.href,
+      where
+    );
+}
+
+/**
+ * Whether opening a digest should start a new report: for an on-demand digest
+ * once its newest report has been read, and for a scheduled one only if it has
+ * no finished report yet or needs a refresh.
+ *
+ * @param {object} digest - A stored digest
+ * @returns {boolean}
+ */
+function needsNewReport(digest) {
+  const onDemand =
+    digest.schedule?.type === lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND;
+  return (
+    (onDemand && !digest.unread) || digest.needs_refresh || !hasReport(digest)
+  );
+}
+
+/**
+ * Shows a digest's new report in the tabs that were showing its report. A
+ * first report reloads its page; a later one replaces the old report in the
+ * tab and in its history.
+ *
+ * @param {object} before - The digest when its report started.
+ * @param {object} after - The digest once its report finished.
+ */
+function showNewReport(before, after) {
+  const shownURL = DigestActivity.getReportURL(before);
+  const newURL = DigestActivity.getReportURL(after);
+  const firstReport = !hasReport(before);
+  if (newURL === shownURL && !firstReport) {
+    return;
+  }
+  for (const win of lazy.BrowserWindowTracker.orderedWindows) {
+    for (const browser of win.gBrowser.browsers) {
+      if (browser.currentURI?.spec !== shownURL) {
+        continue;
+      }
+      if (newURL === shownURL) {
+        browser.reload();
+      } else {
+        browser.loadURI(Services.io.newURI(newURL), {
+          triggeringPrincipal:
+            Services.scriptSecurityManager.getSystemPrincipal(),
+          loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
+        });
+      }
+    }
+  }
+}
 
 export const DigestActivity = {
   DIGEST_HIGHLIGHT_CLEARED,
   DIGEST_DISMISSED,
   DIGEST_ENABLED,
+
+  // Core handlers
+
+  /**
+   * Whether digests show: the digest pref is on and memories are on.
+   *
+   * @returns {boolean}
+   */
+  isEnabled() {
+    return (
+      Services.prefs.getBoolPref(PREF_DIGESTS, false) &&
+      (Services.prefs.getBoolPref(PREF_MEMORIES_CONVERSATION, false) ||
+        Services.prefs.getBoolPref(PREF_MEMORIES_HISTORY, false))
+    );
+  },
+
+  /**
+   * Builds the digest prompts and the "Create a digest" menu that start the
+   * full-page starter row.
+   *
+   * @returns {Promise<object[]>} Starters for each enabled digest, newest
+   *   first, then the menu when there are suggestions to list.
+   */
+  async getStarters() {
+    const digests = (await lazy.DigestManager.getEnabledDigests()).toSorted(
+      (a, b) => b.enabled_at - a.enabled_at
+    );
+    const starters = digests.map(digest => ({
+      type: "digest",
+      id: digest.id,
+      title: digest.title,
+      text: digest.title,
+      status: digest.status,
+      url: this.getReportURL(digest),
+      highlightExpiresAt: this.getHighlightExpiresAt(digest),
+    }));
+    const suggestions = await this.getCreateMenuSuggestions();
+    if (suggestions.length) {
+      starters.push({ type: "digest-create", suggestions });
+    }
+    return starters;
+  },
+
+  /**
+   * @param {object} digest - A stored digest
+   * @returns {string} The URL of the digest's latest report, or of the error
+   *   page if it has none.
+   */
+  getReportURL(digest) {
+    const slug = digest.ai_tab_slug.at(-1)?.slug ?? "error";
+    return lazy.AITab.buildViewerURL(slug);
+  },
 
   /**
    * Loads the suggestions the "Create a digest" menu lists: every suggested
@@ -32,6 +172,99 @@ export const DigestActivity = {
     const { other } = await lazy.DigestManager.getSuggestedDigests();
     return other;
   },
+
+  /**
+   * Observes digest changes made in any window. Each listener is called as an
+   * observer, with the digest's ID as its data.
+   *
+   * @param {object} listeners
+   * @param {Function} listeners.onEnabled - A digest was enabled.
+   * @param {Function} listeners.onDismissed - A digest was dismissed.
+   */
+  addListeners({ onEnabled, onDismissed }) {
+    Services.obs.addObserver(onEnabled, DIGEST_ENABLED);
+    Services.obs.addObserver(onDismissed, DIGEST_DISMISSED);
+  },
+
+  /**
+   * Stops observing with the listeners given to addListeners.
+   *
+   * @param {object} listeners - The same listeners given to addListeners.
+   */
+  removeListeners(listeners) {
+    Services.obs.removeObserver(listeners.onEnabled, DIGEST_ENABLED);
+    Services.obs.removeObserver(listeners.onDismissed, DIGEST_DISMISSED);
+  },
+
+  /**
+   * Starts a new report for a digest when it needs one and marks its report
+   * read, then opens the report its prompt links to, in the current tab, a new
+   * tab or a new window, based on the click.
+   *
+   * @param {MouseEvent} event - The click or middle click on the link
+   * @param {string} digestId
+   */
+  async runDigestGeneration(event, digestId) {
+    const open = takeLinkClick(event);
+    try {
+      const digest = await lazy.DigestManager.getDigestById(digestId);
+      if (digest && needsNewReport(digest)) {
+        this.startReport(digest);
+      }
+      if (digest?.unread) {
+        await lazy.DigestManager.markDigestRead(digestId);
+      }
+    } catch (error) {
+      console.error("Could not start a digest report", error);
+    }
+    open();
+  },
+
+  /**
+   * Opens the report a link points to, like runDigestGeneration but without
+   * starting a report.
+   *
+   * @param {MouseEvent} event - The click or middle click on the link
+   */
+  openReport(event) {
+    takeLinkClick(event)();
+  },
+
+  /**
+   * Starts a new report for a digest. Tabs showing its report show the new
+   * one once it finishes. A failure is only logged.
+   *
+   * @param {object} digest - The stored digest
+   */
+  startReport(digest) {
+    const report = lazy.DigestManager.refreshDigestReport(digest.id);
+    followReport(digest, report).catch(error => {
+      console.error("Could not finish a digest report", error);
+    });
+  },
+
+  /**
+   * Shows a digest toast in `document`.
+   *
+   * @param {Document} document
+   * @param {object} properties - The toast's type, mode and digest.
+   */
+  showToast(document, properties) {
+    const toast = document.createElement("smartwindow-digest-toast");
+    Object.assign(toast, properties);
+    document.body.append(toast);
+  },
+
+  /**
+   * Removes a dismissed digest's pill from every window.
+   *
+   * @param {string} digestId
+   */
+  dismiss(digestId) {
+    Services.obs.notifyObservers(null, DIGEST_DISMISSED, digestId);
+  },
+
+  // Highlight
 
   /**
    * Starts a digest's highlight and tells every window the digest is enabled.
@@ -74,13 +307,23 @@ export const DigestActivity = {
     _clearedHighlightDigestIds.add(digestId);
     Services.obs.notifyObservers(null, DIGEST_HIGHLIGHT_CLEARED, digestId);
   },
-
-  /**
-   * Removes a dismissed digest's pill from every window.
-   *
-   * @param {string} digestId
-   */
-  dismiss(digestId) {
-    Services.obs.notifyObservers(null, DIGEST_DISMISSED, digestId);
-  },
 };
+
+/**
+ * Waits for a digest's report. A new report shows in the tabs that showed the
+ * digest's report.
+ *
+ * @param {object} digest - The digest before its report.
+ * @param {Promise} report - The report's run.
+ */
+async function followReport(digest, report) {
+  try {
+    await report;
+  } catch (error) {
+    console.error("Could not make a digest report", error);
+  }
+  const updated = await lazy.DigestManager.getDigestById(digest.id);
+  if (updated && hasReport(updated)) {
+    showNewReport(digest, updated);
+  }
+}
