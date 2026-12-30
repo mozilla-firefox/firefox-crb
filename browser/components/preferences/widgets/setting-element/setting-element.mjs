@@ -11,14 +11,6 @@ import {
 
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
-const { XPCOMUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/XPCOMUtils.sys.mjs"
-);
-
-const lazy = XPCOMUtils.declareLazy({
-  srdEnabled: { pref: "browser.settings-redesign.enabled" },
-});
-
 /**
  * Convert "friendly" pane names to internal names (home -> paneHome).
  *
@@ -154,22 +146,16 @@ const HEADING_LEVEL_KEYS = ["headinglevel", "headingLevel", ".headingLevel"];
 
 /**
  * Translate a config-supplied heading level into the level we should
- * actually render at. With SRD on, the pane title (moz-page-header)
- * sits at h2 instead of legacy XUL's h1, so headings nested inside the
- * pane shift one level deeper. Top-level section headings (h1) jump
- * to h3 so they sit immediately below the new pane title rather than
- * colliding with it.
+ * actually render at. The pane title (moz-page-header) is an h2, so levels
+ * shift one deeper, and never go above h3 to avoid colliding with it.
  *
  * @param {number | undefined} level
- * @param {boolean} srdEnabled
  * @returns {number | undefined}
  */
-function bumpHeadingLevelForSrd(level, srdEnabled) {
-  if (!srdEnabled || typeof level !== "number") {
+function bumpHeadingLevel(level) {
+  if (typeof level !== "number") {
     return level;
   }
-  // Floor at 3 so legacy `headinglevel: 1` (the pre-SRD "section heading"
-  // tier) doesn't become h2 and collide with the moz-page-header pane title.
   return Math.max(level + 1, 3);
 }
 
@@ -181,14 +167,9 @@ export class SettingElement extends MozLitElement {
    */
   getCommonPropertyMapping(config) {
     let controlAttrs = { ...(config.controlAttrs ?? {}) };
-    if (lazy.srdEnabled) {
-      for (let key of HEADING_LEVEL_KEYS) {
-        if (typeof controlAttrs[key] === "number") {
-          controlAttrs[key] = bumpHeadingLevelForSrd(
-            controlAttrs[key],
-            lazy.srdEnabled
-          );
-        }
+    for (let key of HEADING_LEVEL_KEYS) {
+      if (typeof controlAttrs[key] === "number") {
+        controlAttrs[key] = bumpHeadingLevel(controlAttrs[key]);
       }
     }
     return {
@@ -202,10 +183,7 @@ export class SettingElement extends MozLitElement {
       ".supportPage":
         config.supportPage != undefined ? config.supportPage : undefined,
       slot: config.slot,
-      headinglevel: bumpHeadingLevelForSrd(
-        config.headingLevel,
-        lazy.srdEnabled
-      ),
+      headinglevel: bumpHeadingLevel(config.headingLevel),
       ...controlAttrs,
     };
   }

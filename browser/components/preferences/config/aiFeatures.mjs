@@ -1389,7 +1389,6 @@ SettingGroupManager.registerGroups({
     ],
   },
   aiFeatures: {
-    card: "always",
     items: [
       {
         id: "blockAiGroup",

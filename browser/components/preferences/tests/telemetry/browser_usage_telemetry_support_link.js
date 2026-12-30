@@ -43,9 +43,9 @@ async function createSettingWithSupportLink(doc, win, settingId, config) {
   testGroup.config = { items: [config] };
   testGroup.getSetting = win.Preferences.getSetting.bind(win.Preferences);
   doc.getElementById("mainPrefPane").append(testGroup);
-  testGroup.scrollIntoView();
 
   await testGroup.updateComplete;
+  testGroup.scrollIntoView();
   await new Promise(r => win.requestAnimationFrame(r));
 
   return doc.getElementById(settingId);
