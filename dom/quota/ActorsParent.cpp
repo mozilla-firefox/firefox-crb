@@ -1065,6 +1065,8 @@ void EnsureCipherKeyStore() {
   }
 }
 StaticRefPtr<QuotaManager> gInstance;
+
+Atomic<double, Relaxed> gLoadQuotaDurationMs{0.0};
 mozilla::Atomic<bool> gShutdown(false);
 
 // A time stamp that can only be accessed on the main thread.
@@ -2020,6 +2022,9 @@ QuotaManager* QuotaManager::Get() {
   // Does not return an owning reference.
   return gInstance;
 }
+
+// static
+double QuotaManager::LoadQuotaDurationMs() { return gLoadQuotaDurationMs; }
 
 // static
 nsIObserver* QuotaManager::GetObserver() {
@@ -3165,6 +3170,10 @@ nsresult QuotaManager::LoadQuota() {
       MakeRefPtr<RecordTimeDeltaHelper>(glean::dom_quota::info_load_time);
 
   const auto startTime = recordTimeDeltaHelper->Start();
+
+  auto scopeExitTimer = MakeScopeExit([&] {
+    gLoadQuotaDurationMs = (TimeStamp::Now() - startTime).ToMilliseconds();
+  });
 
   auto LoadQuotaFromCache =
       [&](nsTArray<FullOriginMetadata>& aDirtyOrigins) -> nsresult {
@@ -9057,6 +9066,8 @@ RefPtr<BoolPromise> QuotaManager::ShutdownStorage(
 
 void QuotaManager::ShutdownStorageInternal() {
   AssertIsOnIOThread();
+
+  SleepIfEnabled(StaticPrefs::dom_quotaManager_shutdown_pauseOnIOThreadMs());
 
   if (mStorageConnection) {
     mInitializationInfo.ResetOriginInitializationInfos();
