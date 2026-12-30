@@ -1598,6 +1598,19 @@
       "examples": [true]
     },
 
+    "DisableNotificationHistory": {
+      "type": "boolean",
+      "x-category": "Local data storage",
+      "x-compatibility": {
+        "firefox": { "version_added": "164" },
+        "firefox_esr": { "version_added": false },
+        "firefox_enterprise": { "version_added": "164" }
+      },
+      "x-restart-required": true,
+      "description": "Turn off the history of website notifications and delete the notifications already saved in it.",
+      "examples": [true]
+    },
+
     "DisablePasswordReveal": {
       "type": "boolean",
       "x-category": "Password manager",

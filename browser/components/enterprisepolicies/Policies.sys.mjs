@@ -1375,6 +1375,24 @@ export var Policies = {
     },
   },
 
+  DisableNotificationHistory: {
+    onBeforeUIStartup(manager, param) {
+      if (param) {
+        lazy.PoliciesUtils.setAndLockPref(
+          "browser.notificationHistory.enabled",
+          false
+        );
+      }
+    },
+    onAllWindowsRestored(manager, param) {
+      if (param) {
+        Cc["@mozilla.org/browser/notification-history-recorder;1"]
+          .getService(Ci.nsIObserver)
+          .observe(null, "notification-history-purge", "{}");
+      }
+    },
+  },
+
   DisablePasswordReveal: {
     onBeforeUIStartup(manager, param) {
       if (param) {
