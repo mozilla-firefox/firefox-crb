@@ -458,6 +458,9 @@ add_task(async function test_attach_chats_to_memories() {
         makeMessage(MESSAGE_ROLE.USER, `Message ${i + 6}`, 50 - i)
       ),
       makeMessage(MESSAGE_ROLE.USER, "Message\n11   spans lines", 10),
+      makeMessage(MESSAGE_ROLE.USER, "Withheld", 2, {
+        content: { type: "text", body: "Withheld", withheld: true },
+      }),
       makeMessage(MESSAGE_ROLE.USER, "Edited away", 5, {
         isActiveBranch: false,
       }),
@@ -525,6 +528,58 @@ add_task(async function test_attach_chats_to_memories() {
   );
 
   await cleanup();
+});
+
+add_task(async function test_digest_checks_titles_before_suggesting() {
+  await withDigestGeneration(async () => {
+    stubReportGeneration();
+    const pages = [
+      { url: "https://blocked.example/", title: "Blocked source" },
+      { url: "https://clean.example/", title: "Clean source" },
+    ];
+    await PlacesTestUtils.addVisits(pages);
+    const [, clean] = await addCandidateMemories(
+      pages.map(({ title, url }) => ({
+        memory_summary: "Private summary for " + title,
+        source_ids: { history_source_ids: [PlacesUtils.history.hashURL(url)] },
+      }))
+    );
+    await AIWindowTestUtils.withBlockingClassifier(
+      async batches => {
+        const saved = await runDigestGeneration(async () => {
+          const { request, respond } = await nextDigestSuggestionRequest();
+          const prompt = request.args.at(-1).content;
+          Assert.stringContains(
+            prompt,
+            "Memory ID: 0\nMemory Summary: Private summary for Clean source"
+          );
+          Assert.ok(!prompt.includes("Blocked source"));
+          Assert.ok(!prompt.includes("blocked.example"));
+          respond(
+            JSON.stringify([
+              {
+                id: 0,
+                title: "News",
+                description: "Private generated description",
+                domains: ["clean.example"],
+              },
+            ])
+          );
+        });
+        Assert.deepEqual(
+          saved.map(digest => digest.memory_id),
+          [clean.id]
+        );
+        Assert.deepEqual(batches.sort(), ["Blocked source", "Clean source"]);
+        Assert.deepEqual(
+          await DigestManager.generateAndPersistDigestSuggestions(),
+          []
+        );
+        Assert.equal(batches.at(-1), "Blocked source");
+      },
+      text => (text === "Blocked source" ? 0.99 : 0)
+    );
+  });
 });
 
 /**

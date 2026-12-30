@@ -31,6 +31,8 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 const lazy = XPCOMUtils.declareLazy({
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
+  PromptInjectionGuard:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   PromptInjectionBlocked:
     "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
@@ -397,7 +399,9 @@ export class AIWindow extends MozLitElement {
   #canLoadResumeCards = true;
   #selectedModelChoiceId = null;
   #hasModelChoiceOverride = false;
-  #isGeneratingResumeActivityConversation = false;
+  #resumeController = null;
+  // Persist the warning, but keep the journey and its private memory local.
+  #resumeRetries = new WeakMap();
 
   get #kitMention() {
     return this.shadowRoot?.querySelector("kit-mention");
@@ -1080,6 +1084,7 @@ export class AIWindow extends MozLitElement {
 
     this.#abortController?.abort();
     this.#abortController = null;
+    this.#resumeController?.abort();
     this.#pendingFirstCharacterContext = null;
     this.#pendingFirstActionLogContext = null;
     this.#replyTextGapTracking = null;
@@ -2362,6 +2367,7 @@ export class AIWindow extends MozLitElement {
    * @private
    */
   #handleStopGeneration = () => {
+    this.#resumeController?.abort();
     if (!this.#abortController) {
       return;
     }
@@ -3006,12 +3012,13 @@ export class AIWindow extends MozLitElement {
    * @param {object} [options]
    * @param {boolean} [options.fromToolbar] - Whether the suggestions
    *   toolbar offered the journey rather than the sidebar.
+   * @param {boolean} [options.isRetry] - Recheck the original suggestion.
    */
   async #generateResumeActivityConversation(
     resumePrompt,
-    { fromToolbar = false } = {}
+    { fromToolbar = false, isRetry = false } = {}
   ) {
-    if (this.#isGeneratingResumeActivityConversation) {
+    if (this.#resumeController) {
       return;
     }
     const conversationAtClick = this.#conversation;
@@ -3026,9 +3033,11 @@ export class AIWindow extends MozLitElement {
     // to survive the request; the plain fallback leaves the system prompt to
     // #fetchAIResponse, which builds it for the model it resolves.
     let hasBespokeSystemPrompt = false;
-    this.#isGeneratingResumeActivityConversation = true;
+    let userMessage;
+    const controller = new AbortController();
+    this.#resumeController = controller;
     try {
-      if (pageTab) {
+      if (pageTab && !isRetry) {
         // The journey can change after its chip shows. The bar keeps its own
         // offer current for the page.
         const matching = fromToolbar
@@ -3036,7 +3045,10 @@ export class AIWindow extends MozLitElement {
           : this.#sidebarJourneysEnabled && this.#matchSidebarJourney(pageTab);
         await this.#refreshHasMemories();
         const journey = await matching;
-        if (this.#conversation !== conversationAtClick) {
+        if (
+          controller.signal.aborted ||
+          this.#conversation !== conversationAtClick
+        ) {
           return;
         }
         if (journey?.memory.id !== resumePrompt.memory.id) {
@@ -3050,7 +3062,7 @@ export class AIWindow extends MozLitElement {
         resumePrompt = { ...journey, text: journey.content.headline };
       }
       // The suggestions toolbar records its own clicks.
-      if (!fromToolbar) {
+      if (!fromToolbar && !isRetry) {
         this.#recordQuickPromptClicked("resume");
       }
       if (this.#resumeActivityMemoriesEnabled) {
@@ -3077,15 +3089,41 @@ export class AIWindow extends MozLitElement {
         conversationAtClick?.id,
         pageUrl
       );
+      if (
+        !conversation ||
+        controller.signal.aborted ||
+        !resumePrompt.content.previewTabs?.length
+      ) {
+        return;
+      }
+      userMessage = conversation.messages.at(-1);
+      if (
+        lazy.PromptInjectionGuard.enabled &&
+        !(await this.#checkResumePrompt(
+          resumePrompt,
+          conversation,
+          controller.signal,
+          isRetry
+        ))
+      ) {
+        return;
+      }
+      await conversation.injectRealTimeContext(userMessage, {});
     } finally {
-      this.#isGeneratingResumeActivityConversation = false;
+      this.#resumeController = null;
+      if (
+        !this.#abortController &&
+        this.#generatingConversation === conversationAtClick
+      ) {
+        this.#generatingConversation = null;
+        this.isGenerating = false;
+      }
     }
 
     // The conversation may have changed while generation was in flight.
     if (
-      !conversation ||
-      this.#conversation !== conversationAtClick ||
-      !resumePrompt.content.previewTabs?.length
+      controller.signal.aborted ||
+      this.#conversation !== conversationAtClick
     ) {
       return;
     }
@@ -3101,14 +3139,10 @@ export class AIWindow extends MozLitElement {
       // The suggestions toolbar stops offering it there.
       lazy.SmartActionsToolbar.updateAll();
     }
-    // The conversation was built with its user turn already appended, so the
-    // request only needs real-time context injected before it goes out.
-    const userMessage = conversation.messages.at(-1);
-    await conversation.injectRealTimeContext(userMessage, {});
     this.openConversation(conversation);
     this.submitChatMessage({
       text: userMessage?.content?.body ?? resumePrompt.content.headline,
-      submitType: "resume",
+      submitType: isRetry ? "retry" : "resume",
       skipPromptGeneration: true,
       skipSystemPromptRefresh: hasBespokeSystemPrompt,
       assistantToolUIData: {
@@ -3125,6 +3159,49 @@ export class AIWindow extends MozLitElement {
         },
       },
     });
+  }
+
+  async #checkResumePrompt(resumePrompt, draft, signal, isRetry) {
+    const current = this.#conversation;
+    const {
+      headline,
+      status: activityStatus,
+      previewTabs,
+    } = resumePrompt.content;
+    // Keep the guard's action log separate from any response still streaming.
+    const logInDraft = !!this.#abortController || isRetry;
+    if (!this.#abortController) {
+      this.#generatingConversation = current;
+      this.isGenerating = true;
+    }
+    try {
+      const action = await lazy.PromptInjectionGuard.check(
+        logInDraft ? draft : current,
+        [headline, activityStatus, ...previewTabs.map(tab => tab.title)],
+        signal
+      );
+      if (!logInDraft && action) {
+        draft.addToolCallMessage(action);
+      }
+      return !signal.aborted;
+    } catch (error) {
+      if (signal.aborted) {
+        return false;
+      }
+      if (!(error instanceof lazy.PromptInjectionBlocked)) {
+        throw error;
+      }
+      if (!isRetry && current === this.#conversation) {
+        const warning = current.addAssistantWithL10nMessage(error.l10nId);
+        warning.content.blockedResume = true;
+        this.#resumeRetries.set(warning.content, resumePrompt);
+        this.openConversation(current);
+        await lazy.AIWindow.chatStore
+          ?.updateConversation(current)
+          .catch(() => {});
+      }
+      return false;
+    }
   }
 
   /**
@@ -3397,6 +3474,7 @@ export class AIWindow extends MozLitElement {
     this.#setBrowserContainerActiveState(true);
 
     this.#abortController?.abort();
+    this.#resumeController?.abort();
     this.#pendingFirstCharacterContext = null;
     this.#pendingFirstActionLogContext = null;
     this.#replyTextGapTracking = null;
@@ -4068,6 +4146,12 @@ export class AIWindow extends MozLitElement {
         modelName: this.#getAutoModelName(newMessage),
       };
     } else if (newMessage.role === "assistant") {
+      if (message.content?.blockedResume) {
+        newMessage.content = {
+          ...message.content,
+          hideRetry: !this.#resumeRetries.has(message.content),
+        };
+      }
       // Auto model replies show the picked model even without tool calls.
       newMessage.modelName = this.#getAutoModelName(newMessage);
     }
@@ -4266,6 +4350,7 @@ export class AIWindow extends MozLitElement {
     this.#pendingChatRestore = null;
     this.#pendingReply = null;
     if (conversation !== this.#conversation) {
+      this.#resumeController?.abort();
       this.#finishStarterLoad(this.#starterLoad);
     }
     this.#removeConversationListeners();
@@ -4774,6 +4859,18 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
+    const reply = this.#conversation.messages.find(
+      m => m.id === assistantMessageId
+    );
+    if (reply?.content?.blockedResume) {
+      const resumePrompt = this.#resumeRetries.get(reply.content);
+      if (resumePrompt) {
+        await this.#generateResumeActivityConversation(resumePrompt, {
+          isRetry: true,
+        });
+      }
+      return;
+    }
     const userMsg = this.#getUserMessageForAssistantId(assistantMessageId);
     if (!userMsg) {
       return;

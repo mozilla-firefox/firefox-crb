@@ -33,6 +33,8 @@ let _savedGetConversationsByIdDescriptor = null;
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  filterMemorySources:
+    "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -222,17 +224,28 @@ export const JourneyManager = {
         );
         throw error;
       }
-      stats.journey_memory_candidates += inputs.length;
-      // A batch with no inputs sends no request, so it is not counted.
-      if (inputs.length) {
-        stats.generation_batches = (stats.generation_batches ?? 0) + 1;
-        stats.generation_batches_skipped ??= 0;
+      if (!inputs.length) {
+        continue;
       }
 
+      let checked;
       let metadata = [];
       for (let attempt = 0; attempt < maxBatchAttempts; attempt++) {
         try {
-          metadata = await this._generateJourneyMetadata(inputs, stats);
+          const conversation = await lazy.buildConversation(
+            lazy.MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION_STARTER,
+            { flowId: null }
+          );
+          checked ??= await lazy.filterMemorySources(
+            conversation,
+            inputs,
+            entry => entry.urls
+          );
+          if (!checked.length) {
+            break;
+          }
+          stats.inference_backend ??= conversation.engine?.backend;
+          metadata = await this._generateJourneyMetadata(checked, conversation);
           break;
         } catch (error) {
           if (!lazy.openAIEngine.isRetryableError(error)) {
@@ -240,7 +253,8 @@ export const JourneyManager = {
               "Journey metadata generation failed; skipping batch",
               error
             );
-            stats.generation_batches_skipped++;
+            stats.generation_batches_skipped =
+              (stats.generation_batches_skipped ?? 0) + 1;
             lastBatchError = error;
             break;
           }
@@ -253,6 +267,13 @@ export const JourneyManager = {
             throw error;
           }
           await new Promise(resolve => lazy.setTimeout(resolve, retryDelayMs));
+        } finally {
+          // A batch with no inputs sends no request, so it is not counted.
+          if (!attempt && checked?.length !== 0) {
+            stats.journey_memory_candidates += (checked ?? inputs).length;
+            stats.generation_batches = (stats.generation_batches ?? 0) + 1;
+            stats.generation_batches_skipped ??= 0;
+          }
         }
       }
       candidateCount += metadata.length;
@@ -787,6 +808,7 @@ export const JourneyManager = {
         formattedMessages: conversation.messages
           .filter(
             message =>
+              !message.content?.withheld &&
               ![lazy.MESSAGE_ROLE.SYSTEM, lazy.MESSAGE_ROLE.TOOL].includes(
                 message.role
               )
@@ -866,21 +888,11 @@ export const JourneyManager = {
    * Follow-ups are empty when the prompt doesn't produce them.
    *
    * @param {Array<{memory: object, urls: Array<object>, chats: Array<object>}>} entries - Resolved journey inputs.
-   * @param {JourneysGenerationRunStats} [stats] - Stats object to record telemetry information.
+   * @param {object} conversation - The conversation for this attempt.
    * @returns {Promise<Array<{memoryId: string, headline: string, status: string, followups: string[]}>>}
    * @throws {Error} If prompt preparation or inference fails.
    */
-  async _generateJourneyMetadata(entries, stats = {}) {
-    if (!entries.length) {
-      return [];
-    }
-
-    // Load prompts and build the conversation for inference
-    const conversation = await lazy.buildConversation(
-      lazy.MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION_STARTER,
-      { flowId: null }
-    );
-    stats.inference_backend ??= conversation.engine?.backend;
+  async _generateJourneyMetadata(entries, conversation) {
     const [{ prompt: journeySystemPrompt }, { prompt: journeyUserPrompt }] =
       await Promise.all([
         lazy.loadPrompt(
