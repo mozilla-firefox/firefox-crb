@@ -58,6 +58,9 @@ support-files = ["cookies-json.sjs"]
 
 ["browser_downloads_panel_block.js"]
 
+["browser_downloads_panel_completed.js"]
+support-files = ["downloads-exe.sjs"]
+
 ["browser_downloads_panel_context_menu.js"]
 
 ["browser_downloads_panel_ctrl_click.js"]
@@ -80,9 +83,15 @@ support-files = [
   "foo.txt^headers^",
 ]
 
+["browser_downloads_panel_telemetry.js"]
+support-files = ["downloads-unknown-type.sjs"]
+
 ["browser_downloads_pauseResume.js"]
 
 ["browser_downloads_pdfDefault_nimbus.js"]
+
+["browser_downloads_private_not_leaked.js"]
+support-files = ["downloads-unknown-type.sjs"]
 
 ["browser_downloads_taskbar.js"]
 
