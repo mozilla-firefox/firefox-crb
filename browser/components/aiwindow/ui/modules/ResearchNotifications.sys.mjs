@@ -63,7 +63,9 @@ const BARS = {
     priority: "PRIORITY_INFO_MEDIUM",
     type: "success",
     button: "smartwindow-research-notification-open",
-    onClick: openReport,
+    onClick: (window, reportId) => {
+      openReport(window, reportId).catch(console.error);
+    },
   },
   [RESEARCH_STATUS.FAILED]: {
     label: "smartwindow-research-notification-failed",
@@ -124,8 +126,8 @@ async function confirmDelete(window, reportId) {
  * @param {ChromeWindow} window
  * @param {string} reportId
  */
-function openReport(window, reportId) {
-  const report = ResearchAgent.getReport(reportId);
+async function openReport(window, reportId) {
+  const report = await ResearchAgent.getReport(reportId);
   if (report?.status !== RESEARCH_STATUS.READY || !report.slug) {
     return;
   }
@@ -205,8 +207,21 @@ export class ResearchNotifications {
       return;
     }
     this.#reports.set(reportId, { status: null, bar: null });
-    const report = ResearchAgent.getReport(reportId);
-    if (report) {
+    this.#showInitialBar(reportId).catch(console.error);
+  }
+
+  /**
+   * Shows the first bar for a newly tracked report. While the report is
+   * read, `#onUpdate` can already show a bar from a live update, which is at
+   * least as new as this snapshot, so the snapshot is then dropped.
+   *
+   * @param {string} reportId
+   */
+  async #showInitialBar(reportId) {
+    const report = await ResearchAgent.getReport(reportId);
+    const entry = this.#reports.get(reportId);
+    const noBarShownYet = entry?.status === null;
+    if (report && noBarShownYet) {
       this.#update(report);
     }
   }

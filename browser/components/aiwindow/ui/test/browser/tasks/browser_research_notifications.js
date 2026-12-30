@@ -115,7 +115,7 @@ describe("ResearchNotifications", () => {
       .callsFake((_event, listener) => gListeners.delete(listener));
     sandbox
       .stub(ResearchAgent, "getReport")
-      .callsFake(reportId => gReports.get(reportId) ?? null);
+      .callsFake(async reportId => gReports.get(reportId) ?? null);
     sandbox.stub(ResearchAgent, "deleteReport").resolves(true);
     sandbox.stub(ResearchAgent, "retry").resolves({});
   });
@@ -230,6 +230,10 @@ describe("ResearchNotifications", () => {
     );
 
     await clickButton(bar, "smartwindow-research-notification-open");
+    await TestUtils.waitForCondition(
+      () => switchStub.called,
+      "Wait for the report to open"
+    );
     Assert.ok(
       switchStub.calledOnceWith(
         window,

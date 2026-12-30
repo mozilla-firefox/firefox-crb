@@ -129,6 +129,12 @@ export const AITAB_PERSIST_ACTIONS = Object.freeze({
 /** @typedef {(typeof AITAB_PERSIST_ACTIONS)[keyof typeof AITAB_PERSIST_ACTIONS]} AITabPersistAction */
 
 /**
+ * Observer topic notified after AITab.deletePage deletes a page. The data is
+ * the page's slug.
+ */
+export const AITAB_PAGE_DELETED_TOPIC = "smartwindow-aitab-page-deleted";
+
+/**
  * How a surface came to be: what was asked for, and what it was built from.
  *
  * @typedef {object} AITabContext
@@ -221,6 +227,8 @@ export class AITab {
    * that outlive their conversation would still load by slug.
    * Once the pages are gone, the delete has happened.
    * Leftover conversation or history entries are logged rather than thrown.
+   * Notifies AITAB_PAGE_DELETED_TOPIC once the page is deleted, so features
+   * that link to the page can drop their links.
    *
    * @param {string} slug - The persisted page's slug.
    * @param {object} [options]
@@ -284,6 +292,8 @@ export class AITab {
         error
       );
     }
+
+    Services.obs.notifyObservers(null, AITAB_PAGE_DELETED_TOPIC, page.slug);
     return true;
   }
 
