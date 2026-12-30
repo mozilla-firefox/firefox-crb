@@ -295,7 +295,7 @@ export class UrlbarTelemetryUtils {
     );
     return {
       chatId: smartbar.conversationTelemetryInfo?.chat_id ?? "",
-      intent: smartbar.smartbarAction ?? "",
+      intent: smartbar.intent,
       model: smartbar.modelName ?? "",
       location: input.sapLocation ?? null,
     };
