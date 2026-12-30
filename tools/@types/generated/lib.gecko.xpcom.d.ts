@@ -18905,6 +18905,10 @@ interface nsIContentAnalysisResponse extends nsIContentAnalysisResult, Enums<typ
   readonly action: nsIContentAnalysisResponse.Action;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisResponse_cancelError) --> */
   readonly cancelError: nsIContentAnalysisResponse.CancelError;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisResponse_ruleName) --> */
+  readonly ruleName: string;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisResponse_ruleMessage) --> */
+  readonly ruleMessage: string;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisResponse_requestToken) --> */
   readonly requestToken: string;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisResponse_userActionId) --> */
@@ -19109,7 +19113,7 @@ interface nsIContentAnalysis extends nsISupports {
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_showBlockedRequestDialog) --> */
   showBlockedRequestDialog(aRequest: nsIContentAnalysisRequest): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_makeResponseForTest) --> */
-  makeResponseForTest(aAction: nsIContentAnalysisResponse.Action, aToken: string, aUserActionId: string): nsIContentAnalysisResponse;
+  makeResponseForTest(aAction: nsIContentAnalysisResponse.Action, aToken: string, aUserActionId: string, aRuleMessage?: string): nsIContentAnalysisResponse;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_sendCancelToAgent) --> */
   sendCancelToAgent(aUserActionId: string): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_forceRecreateClientForTest) --> */

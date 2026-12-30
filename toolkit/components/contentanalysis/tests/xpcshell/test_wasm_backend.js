@@ -23,7 +23,8 @@
 //
 // The rules are still delivered the way the DataLossPrevention policy delivers
 // them in production, through the browser.contentanalysis.dlp_rules pref that
-// WasmModuleBackend reads and hands to the module.
+// WasmModuleBackend reads, because the backend recovers a triggered rule's
+// admin-authored Message by looking its name up in that set.
 
 const WARN_RULE = "warn-ai-paste";
 const WARN_RULE_MESSAGE =
@@ -34,7 +35,9 @@ const BLOCK_RULE_MESSAGE =
 const BLOCK_RULE_NO_MESSAGE = "block-cloud-uploads";
 
 // Content that makes the test module report a given verdict.
+const SPEC_WARN = `${WARN_RULE}=warn`;
 const SPEC_BLOCK = `${BLOCK_RULE}=block`;
+const SPEC_BLOCK_NO_MESSAGE = `${BLOCK_RULE_NO_MESSAGE}=block`;
 // Content that triggers no rules at all, which Firefox reads as allow.
 const SPEC_ALLOW = "";
 
@@ -203,11 +206,7 @@ add_task(async function test_module_bytes_sent_only_when_child_needs_them() {
     const stopSpying = await spyOnWasmActorQueries(name => queries.push(name));
     try {
       const response = await pasteAndGetResponse(SPEC_BLOCK);
-      Assert.equal(
-        response.action,
-        Ci.nsIContentAnalysisResponse.eBlock,
-        "the paste is analyzed"
-      );
+      Assert.equal(response.ruleName, BLOCK_RULE, "the paste is analyzed");
     } finally {
       stopSpying();
     }
@@ -245,8 +244,8 @@ add_task(async function test_file_upload_content_reaches_module() {
     "a file whose contents trigger a block rule is blocked"
   );
   Assert.equal(
-    response.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    response.ruleName,
+    BLOCK_RULE,
     "a file whose contents trigger a block rule gets that rule's verdict"
   );
 });
@@ -306,8 +305,8 @@ add_task(async function test_multi_chunk_file_reaches_module_in_full() {
   });
 
   Assert.equal(
-    response.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    response.ruleName,
+    BLOCK_RULE,
     "a spec at the end of a multi-chunk file reaches the module"
   );
 });
@@ -335,8 +334,8 @@ add_task(async function test_analysis_after_large_file_uses_working_instance() {
       contentAnalysis.analyzeContentRequests([uploadRequest(name, path)], true);
     });
     Assert.equal(
-      response.action,
-      Ci.nsIContentAnalysisResponse.eBlock,
+      response.ruleName,
+      BLOCK_RULE,
       `${name} gets the module's verdict`
     );
   }
@@ -373,8 +372,8 @@ add_task(async function test_data_over_size_limit_gets_default_result() {
     );
   });
   Assert.equal(
-    atLimit.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    atLimit.ruleName,
+    BLOCK_RULE,
     "a file at the limit is still analyzed"
   );
 
@@ -411,8 +410,8 @@ add_task(async function test_data_over_size_limit_gets_default_result() {
 
   const smallPaste = await pasteAndGetResponse(SPEC_BLOCK);
   Assert.equal(
-    smallPaste.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    smallPaste.ruleName,
+    BLOCK_RULE,
     "a paste whose request is under the limit is still analyzed"
   );
 
@@ -468,9 +467,11 @@ add_task(async function test_concurrent_file_uploads_get_their_own_verdicts() {
     `${padding};${SPEC_ALLOW}`
   );
 
-  const actions = [];
+  const ruleNames = [];
   const observer = subject => {
-    actions.push(subject.QueryInterface(Ci.nsIContentAnalysisResponse).action);
+    ruleNames.push(
+      subject.QueryInterface(Ci.nsIContentAnalysisResponse).ruleName
+    );
   };
   Services.obs.addObserver(observer, "dlp-response");
   let blocked, allowed;
@@ -491,7 +492,7 @@ add_task(async function test_concurrent_file_uploads_get_their_own_verdicts() {
 
   Assert.ok(!blocked.shouldAllowContent, "the blocking file is blocked");
   Assert.ok(
-    actions.includes(Ci.nsIContentAnalysisResponse.eBlock),
+    ruleNames.includes(BLOCK_RULE),
     "the block verdict came from the module's rule"
   );
   Assert.ok(allowed.shouldAllowContent, "the clean file is allowed");
@@ -542,8 +543,8 @@ add_task(async function test_canceling_stops_streaming_and_later_ones_work() {
     );
   });
   Assert.equal(
-    response.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    response.ruleName,
+    BLOCK_RULE,
     "a later upload still gets the module's verdict"
   );
 });
@@ -558,9 +559,11 @@ add_task(async function test_canceling_a_queued_analysis_skips_it() {
   );
   const smallPath = await makeTempFile("dlp_queued_small.txt", SPEC_BLOCK);
 
-  const actions = [];
+  const ruleNames = [];
   const observer = subject => {
-    actions.push(subject.QueryInterface(Ci.nsIContentAnalysisResponse).action);
+    ruleNames.push(
+      subject.QueryInterface(Ci.nsIContentAnalysisResponse).ruleName
+    );
   };
   Services.obs.addObserver(observer, "dlp-response");
 
@@ -590,7 +593,7 @@ add_task(async function test_canceling_a_queued_analysis_skips_it() {
     );
     Assert.ok(!large.shouldAllowContent, "the large upload is blocked");
     Assert.ok(
-      actions.includes(Ci.nsIContentAnalysisResponse.eBlock),
+      ruleNames.includes(BLOCK_RULE),
       "the large upload got the module's verdict"
     );
     Assert.ok(
@@ -660,8 +663,8 @@ add_task(async function test_text_paste_content_reaches_module() {
     "pasted text triggering a block rule is blocked"
   );
   Assert.equal(
-    response.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    response.ruleName,
+    BLOCK_RULE,
     "pasted text triggering a block rule gets that rule's verdict"
   );
 });
@@ -677,19 +680,19 @@ add_task(async function test_large_text_paste_reaches_module_in_full() {
   );
 
   Assert.equal(
-    response.action,
-    Ci.nsIContentAnalysisResponse.eBlock,
+    response.ruleName,
+    BLOCK_RULE,
     "a spec at the end of a large paste reaches the module"
   );
 });
 
 // Start an analysis and return the nsIContentAnalysisResponse it produces.
 //
-// The verdict's action lives on the response, which is only published through
-// the "dlp-response" notification -- the same one ContentAnalysis.sys.mjs
+// The rule name and message live on the response, which is only published
+// through the "dlp-response" notification -- the same one ContentAnalysis.sys.mjs
 // listens on to decide which dialog to show. Awaiting analyzeContentRequests()
 // instead would not do: it resolves with an nsIContentAnalysisResult, which
-// does not carry it, and on a warn verdict it stays pending until
+// carries neither, and on a warn verdict it stays pending until
 // respondToWarnDialog() is called, which no dialog is here to do.
 //
 // So the response is delivered out of band, and this waits for it: subscribe
@@ -726,6 +729,96 @@ function pasteAndGetResponse(textContent, urlSpec = "https://example.com/") {
     );
   });
 }
+
+add_task(async function test_block_verdict_reports_rule_message() {
+  await stubDlpWasmModule();
+
+  const response = await pasteAndGetResponse(SPEC_BLOCK);
+
+  Assert.equal(response.ruleName, BLOCK_RULE, "the block rule is reported");
+  Assert.equal(
+    response.ruleMessage,
+    BLOCK_RULE_MESSAGE,
+    "the triggered rule's admin message is reported on the response"
+  );
+});
+
+add_task(async function test_warn_verdict_reports_rule_message() {
+  await stubDlpWasmModule();
+
+  const response = await pasteAndGetResponse(SPEC_WARN);
+
+  Assert.equal(
+    response.action,
+    Ci.nsIContentAnalysisResponse.eWarn,
+    "a warn rule produces a warn verdict"
+  );
+  Assert.equal(
+    response.ruleMessage,
+    WARN_RULE_MESSAGE,
+    "the warn rule's admin message is reported too"
+  );
+
+  // Clean up the pending warn dialog.
+  contentAnalysis.respondToWarnDialog(response.requestToken, false);
+});
+
+add_task(async function test_verdict_from_rule_without_message() {
+  await stubDlpWasmModule();
+
+  const response = await pasteAndGetResponse(SPEC_BLOCK_NO_MESSAGE);
+
+  Assert.equal(
+    response.ruleName,
+    BLOCK_RULE_NO_MESSAGE,
+    "the message-less rule produced the verdict"
+  );
+  Assert.equal(
+    response.ruleMessage,
+    "",
+    "ruleMessage is empty when the triggered rule configures no Message"
+  );
+});
+
+// A rule name the policy doesn't define must not be mistaken for a match, or a
+// stale rule set could attach the wrong administrator's message to a verdict.
+add_task(async function test_unknown_rule_name_reports_no_message() {
+  await stubDlpWasmModule();
+
+  const response = await pasteAndGetResponse("not-in-the-policy=block");
+
+  Assert.equal(
+    response.ruleName,
+    "not-in-the-policy",
+    "the reported rule name is whatever the module sent"
+  );
+  Assert.equal(
+    response.ruleMessage,
+    "",
+    "no message is attached when the name matches no configured rule"
+  );
+});
+
+// When several rules trigger, ConvertResponseFromProtobuf keeps the most severe
+// action, and the message must come from that same rule rather than whichever
+// one happened to be listed first.
+add_task(async function test_most_severe_rule_supplies_the_message() {
+  await stubDlpWasmModule();
+
+  const response = await pasteAndGetResponse(`${SPEC_WARN};${SPEC_BLOCK}`);
+
+  Assert.equal(
+    response.action,
+    Ci.nsIContentAnalysisResponse.eBlock,
+    "block outranks warn"
+  );
+  Assert.equal(response.ruleName, BLOCK_RULE, "the block rule is the winner");
+  Assert.equal(
+    response.ruleMessage,
+    BLOCK_RULE_MESSAGE,
+    "the message comes from the winning rule, not the first one listed"
+  );
+});
 
 // Print requests fetch their content via the cross-platform GetPrintData,
 // unlike ExternalAgentBackend which (on the request-conversion path shared
@@ -829,6 +922,71 @@ async function uploadWasAllowed() {
     return false;
   }
 }
+
+// WasmModuleBackend caches the parsed rules keyed on the dlp_rules pref string.
+// A policy-locked pref does not reliably notify observers, so that string
+// comparison is the only thing keeping the rules current after a live policy
+// update -- if it regressed, the first rule set would be used forever.
+//
+// The test module ignores the rules, so what makes the cached set observable
+// here is the Message the backend recovers from it for the triggered rule.
+add_task(async function test_changed_rules_take_effect_without_invalidation() {
+  await stubDlpWasmModule();
+
+  const ruleWithMessage = message => [
+    {
+      Name: "cached-rule",
+      Enabled: true,
+      Actions: ["FileUpload"],
+      Domains: ["example.com"],
+      Type: "block",
+      Message: message,
+    },
+  ];
+  const uploadAndGetResponse = async () => {
+    const filePath = await makeTempFile(
+      "dlp_rule_cache.txt",
+      "cached-rule=block"
+    );
+    return observeResponse(() => {
+      contentAnalysis.analyzeContentRequests(
+        [
+          makeRequest({
+            analysisType: Ci.nsIContentAnalysisRequest.eFileAttached,
+            reason: Ci.nsIContentAnalysisRequest.eFilePickerDialog,
+            operationTypeForDisplay: Ci.nsIContentAnalysisRequest.eUpload,
+            fileNameForDisplay: "dlp_rule_cache.txt",
+            urlSpec: "https://example.com/upload",
+            filePath,
+          }),
+        ],
+        true
+      );
+    });
+  };
+
+  setDlpRules(ruleWithMessage("first message"));
+  let response = await uploadAndGetResponse();
+  Assert.equal(response.ruleMessage, "first message", "the rule set is used");
+
+  // Reuse the cached rules for an identical second request.
+  response = await uploadAndGetResponse();
+  Assert.equal(
+    response.ruleMessage,
+    "first message",
+    "the cached rule set is still used on a repeat request"
+  );
+
+  setDlpRules(ruleWithMessage("second message"));
+  response = await uploadAndGetResponse();
+  Assert.equal(
+    response.ruleMessage,
+    "second message",
+    "a replaced rule set is picked up instead of the cached one"
+  );
+
+  restoreDefaultDlpRules();
+});
 
 // A rule set that fails to parse must not be cached as "no rules", which would
 // turn a single bad policy into a silent allow-everything from the second
