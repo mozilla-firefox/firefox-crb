@@ -47,29 +47,33 @@ inline const char* ToMediaControlKeyStr(const Maybe<MediaControlKey>& aKey) {
   return GetEnumString(aKey.value()).get();
 }
 
-inline MediaControlKey ConvertMediaSessionActionToControlKey(
+// Return Nothing() for an action that has no media control key.
+inline Maybe<MediaControlKey> ConvertMediaSessionActionToControlKey(
     MediaSessionAction aAction) {
   switch (aAction) {
     case MediaSessionAction::Play:
-      return MediaControlKey::Play;
+      return Some(MediaControlKey::Play);
     case MediaSessionAction::Pause:
-      return MediaControlKey::Pause;
+      return Some(MediaControlKey::Pause);
     case MediaSessionAction::Seekbackward:
-      return MediaControlKey::Seekbackward;
+      return Some(MediaControlKey::Seekbackward);
     case MediaSessionAction::Seekforward:
-      return MediaControlKey::Seekforward;
+      return Some(MediaControlKey::Seekforward);
     case MediaSessionAction::Previoustrack:
-      return MediaControlKey::Previoustrack;
+      return Some(MediaControlKey::Previoustrack);
     case MediaSessionAction::Nexttrack:
-      return MediaControlKey::Nexttrack;
+      return Some(MediaControlKey::Nexttrack);
     case MediaSessionAction::Skipad:
-      return MediaControlKey::Skipad;
+      return Some(MediaControlKey::Skipad);
     case MediaSessionAction::Seekto:
-      return MediaControlKey::Seekto;
-    default:
-      MOZ_ASSERT(aAction == MediaSessionAction::Stop);
-      return MediaControlKey::Stop;
+      return Some(MediaControlKey::Seekto);
+    case MediaSessionAction::Stop:
+      return Some(MediaControlKey::Stop);
+    case MediaSessionAction::Enterpictureinpicture:
+      return Nothing();
   }
+  MOZ_ASSERT_UNREACHABLE("Invalid media session action.");
+  return Nothing();
 }
 
 inline const char* ToMediaAudibleStateStr(MediaAudibleState aState) {
