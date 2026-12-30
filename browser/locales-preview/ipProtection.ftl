@@ -19,3 +19,16 @@ ipprotection-panel-bandwidth-usage-mb =
 # Alt text for the warning icon shown when the user is close to their monthly VPN data limit
 ipprotection-panel-bandwidth-warning-icon =
   .alt = Getting close to your VPN limit
+
+## Promo shown in the VPN section of settings to signed-out users who have
+## never turned on the VPN.
+
+# "This year" refers to 2027, the year in which promo participants get
+# unlimited VPN data.
+# Variables
+#   $startByDate (Date) - The last day users can get started with the VPN to join the promo
+#   $endDate (Date) - The last day of unlimited VPN data for promo participants
+ipprotection-not-opted-in-new-users-promo =
+  .heading = VPN data limits? Not this year.
+  .message = Start by { DATETIME($startByDate, month: "long", day: "numeric") } and get unlimited VPN data through { DATETIME($endDate, month: "long", day: "numeric", year: "numeric") }.
+ipprotection-not-opted-in-new-users-promo-learn-more = Learn more
