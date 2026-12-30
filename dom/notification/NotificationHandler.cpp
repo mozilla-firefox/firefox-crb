@@ -19,6 +19,22 @@
 
 namespace mozilla::dom::notification {
 
+// Returns false when no active service worker took the click.
+static Result<bool, nsresult> SendClickToWorker(
+    nsIPrincipal* aPrincipal, const nsAString& aScope,
+    const IPCNotification& aNotification, const nsAString& aActionName) {
+  RefPtr<ServiceWorkerManager> swm = ServiceWorkerManager::GetInstance();
+  if (!swm) {
+    return Err(NS_ERROR_FAILURE);
+  }
+
+  nsAutoCString originSuffix;
+  MOZ_TRY(aPrincipal->GetOriginSuffix(originSuffix));
+
+  return NS_SUCCEEDED(swm->SendNotificationClickEvent(
+      originSuffix, aScope, aNotification, aActionName));
+}
+
 nsresult RespondOnClick(nsIPrincipal* aPrincipal, const nsAString& aScope,
                         const IPCNotification& aNotification,
                         const nsAString& aActionName) {
@@ -39,17 +55,9 @@ nsresult RespondOnClick(nsIPrincipal* aPrincipal, const nsAString& aScope,
       return OpenWindowFor(aPrincipal, navigate);
     }
   }
-  RefPtr<ServiceWorkerManager> swm = ServiceWorkerManager::GetInstance();
-  if (!swm) {
-    return NS_ERROR_FAILURE;
-  }
-
-  nsAutoCString originSuffix;
-  MOZ_TRY(aPrincipal->GetOriginSuffix(originSuffix));
-
-  nsresult rv = swm->SendNotificationClickEvent(originSuffix, aScope,
-                                                aNotification, aActionName);
-  if (NS_FAILED(rv)) {
+  bool dispatched = MOZ_TRY(
+      SendClickToWorker(aPrincipal, aScope, aNotification, aActionName));
+  if (!dispatched) {
     // No active service worker, let's do the last resort
     // TODO(krosylight): We should prevent entering this path as much as
     // possible and ultimately remove this. See bug 1972120.
@@ -106,6 +114,88 @@ struct NotificationActionComparator {
   }
 };
 
+// The part of RespondOnClick that needs an already-known entry: validates
+// its scope and dispatches to the worker. Shared between the ID lookup below
+// and RespondOnClickWithEntry, which skips the lookup because its caller
+// already holds the entry.
+//
+// Without aFromHistory, a missing worker opens a window and the entry's
+// `navigate` is followed. With it, `navigate` is ignored and a missing worker
+// opens nothing: the result is then false. An entry whose scope does not
+// belong to the principal is dropped and counts as handled; aRv has the reason.
+static Result<bool, nsresult> RespondToKnownEntry(
+    nsIPrincipal* aPrincipal, nsINotificationStorageEntry* aEntry,
+    const nsAString& aActionName, bool aFromHistory, ErrorResult& aRv) {
+  nsAutoString scope;
+  MOZ_TRY(aEntry->GetServiceWorkerRegistrationScope(scope));
+
+  nsCOMPtr<nsIURI> scopeURI;
+  MOZ_TRY(NS_NewURI(getter_AddRefs(scopeURI), scope));
+
+  ServiceWorkerScopeIsValid(aPrincipal, scopeURI, aRv);
+  if (aRv.Failed()) {
+    return true;
+  }
+
+  IPCNotification notification =
+      MOZ_TRY(NotificationStorageEntry::ToIPC(*aEntry));
+  if (aFromHistory) {
+    notification.options().navigate() = nullptr;
+    for (IPCNotificationAction& action : notification.options().actions()) {
+      action.navigate() = nullptr;
+    }
+  }
+
+  nsString actionName(aActionName);
+  if (!actionName.IsEmpty()) {
+    bool contains = notification.options().actions().Contains(
+        actionName, NotificationActionComparator());
+    if (!contains) {
+      // Invalid action, so pretend it had no action
+      actionName.Truncate();
+    }
+  }
+
+  if (aFromHistory) {
+    return SendClickToWorker(aPrincipal, scope, notification, actionName);
+  }
+  MOZ_TRY(notification::RespondOnClick(aPrincipal, scope, notification,
+                                       actionName));
+  return true;
+}
+
+NS_IMETHODIMP NotificationHandler::RespondOnClickWithEntry(
+    nsIPrincipal* aPrincipal, JS::Handle<JS::Value> aEntry,
+    const nsAString& aActionName, JSContext* aCx, bool* aDispatched) {
+  if (aPrincipal->IsSystemPrincipal()) {
+    // This function is only designed for web notifications.
+    return NS_ERROR_INVALID_ARG;
+  }
+  if (!aEntry.isObject()) {
+    return NS_ERROR_INVALID_ARG;
+  }
+
+  nsCOMPtr<nsINotificationStorageEntry> entry;
+  MOZ_TRY(nsXPConnect::XPConnect()->WrapJS(
+      aCx, &aEntry.toObject(), NS_GET_IID(nsINotificationStorageEntry),
+      getter_AddRefs(entry)));
+  if (!entry) {
+    return NS_ERROR_FAILURE;
+  }
+
+  nsAutoString scope;
+  MOZ_TRY(entry->GetServiceWorkerRegistrationScope(scope));
+  if (scope.IsEmpty()) {
+    *aDispatched = false;
+    return NS_OK;
+  }
+
+  *aDispatched =
+      MOZ_TRY(RespondToKnownEntry(aPrincipal, entry, aActionName,
+                                  /* aFromHistory */ true, IgnoreErrors()));
+  return NS_OK;
+}
+
 NS_IMETHODIMP NotificationHandler::RespondOnClick(
     nsIPrincipal* aPrincipal, const nsAString& aNotificationId,
     const nsAString& aActionName, bool aAutoClosed, Promise** aResult) {
@@ -160,31 +250,9 @@ NS_IMETHODIMP NotificationHandler::RespondOnClick(
             return NS_ERROR_FAILURE;
           }
 
-          nsAutoString scope;
-          MOZ_TRY(entry->GetServiceWorkerRegistrationScope(scope));
-
-          nsCOMPtr<nsIURI> scopeURI;
-          MOZ_TRY(NS_NewURI(getter_AddRefs(scopeURI), scope));
-
-          ServiceWorkerScopeIsValid(principal, scopeURI, aRv);
-          if (aRv.Failed()) {
-            return NS_OK;
-          }
-
-          IPCNotification notification =
-              MOZ_TRY(NotificationStorageEntry::ToIPC(*entry));
-
-          if (!actionName.IsEmpty()) {
-            bool contains = notification.options().actions().Contains(
-                actionName, NotificationActionComparator());
-            if (!contains) {
-              // Invalid action, so pretend it had no action
-              actionName.Truncate();
-            }
-          }
-
-          return notification::RespondOnClick(principal, scope, notification,
-                                              actionName);
+          MOZ_TRY(RespondToKnownEntry(principal, entry, actionName,
+                                      /* aFromHistory */ false, aRv));
+          return NS_OK;
         };
 
         nsresult rv = tryable();
