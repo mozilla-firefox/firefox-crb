@@ -23,8 +23,8 @@ import { SettingGroupManager } from "chrome://browser/content/preferences/config
  * @property {boolean} [inProgress]
  * Hide this section unless the browser.settings-redesign.enabled or
  * browser.settings-redesign.<groupid>.enabled prefs are true.
- * @property {"default"|"always"|"never"} [card]
- * Whether to use a card. Default: use a card after SRD or in a sub-pane.
+ * @property {"default"|"never"} [card]
+ * Whether to use a card. Default: use a card.
  * @property {boolean} [hiddenFromSearch]
  * Whether this group should be hidden from search.
  * @property {boolean} [hidden] Whether this group should be visible.
@@ -60,8 +60,6 @@ export class SettingGroup extends SettingElement {
     config: { type: Object },
     groupId: { type: String },
     getSetting: { type: Function },
-    srdEnabled: { type: Boolean },
-    inSubPane: { type: Boolean },
   };
 
   static queries = {
@@ -95,15 +93,6 @@ export class SettingGroup extends SettingElement {
      * @type {SettingGroupConfig | undefined}
      */
     this.config = undefined;
-
-    /**
-     * Set by initSettingGroup based on browser.settings-redesign.enabled.
-     */
-    this.srdEnabled = false;
-    /**
-     * Set by setting-pane if this is a sub pane so we can render cards even if SRD is off.
-     */
-    this.inSubPane = false;
   }
 
   createRenderRoot() {
@@ -136,9 +125,6 @@ export class SettingGroup extends SettingElement {
   }
 
   willUpdate() {
-    if (!this.srdEnabled) {
-      this.classList.toggle("subcategory", this.config?.headingLevel == 1);
-    }
     // Only set/remove attributes when explicitly defined in config
     // This allows handleVisibilityChange to manage visibility independently
     if (this.config?.hiddenFromSearch !== undefined) {
@@ -268,10 +254,7 @@ export class SettingGroup extends SettingElement {
    * @param {TemplateResult} content The content to render in a container.
    */
   containerTemplate(content) {
-    if (
-      (this.srdEnabled || this.inSubPane || this.config.card == "always") &&
-      this.config.card != "never"
-    ) {
+    if (this.config.card != "never") {
       return html`<moz-card role="presentation">${content}</moz-card>`;
     }
     return content;
@@ -286,9 +269,7 @@ export class SettingGroup extends SettingElement {
      * bumped to h3) when the config doesn't set one.
      */
     let config = { ...this.config };
-    if (this.srdEnabled) {
-      config.headingLevel ??= 2;
-    }
+    config.headingLevel ??= 2;
     return this.containerTemplate(
       html`<moz-fieldset
         @change=${this.onChange}
