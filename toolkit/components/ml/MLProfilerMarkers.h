@@ -179,6 +179,8 @@ struct MLBackendInitMarker : public BaseMarkerType<MLBackendInitMarker> {
        MS::Format::String},
       {"flashAttn", MS::InputType::Boolean, "Flash attention",
        MS::Format::Integer},
+      {"useExtraBufts", MS::InputType::Boolean, "CPU weight repacking",
+       MS::Format::Integer},
   };
   static constexpr MS::Location Locations[] = {MS::Location::MarkerChart,
                                                MS::Location::MarkerTable};
