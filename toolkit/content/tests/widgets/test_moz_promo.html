@@ -45,6 +45,16 @@
       >
         <a slot="support-link" href="#learn-more">Learn more</a>
       </moz-promo>
+      <moz-promo
+        id="messageSlotPromo"
+        heading="Message slot"
+        message="Fallback message"
+      >
+        <span slot="message"
+          >Slotted message <a href="#learn-more">Learn more</a></span
+        >
+        <button slot="actions">Action button</button>
+      </moz-promo>
       <moz-promo id="imageSlotPromo" heading="Image slot">
         <div slot="image">
           <img src="" alt="" />
@@ -415,6 +425,41 @@
           supportLink,
           "Adding the support link back to the promo element updates the slotted element correctly"
         );
+      });
+
+      add_task(async function test_message_slot() {
+        let messageSlotPromo = document.getElementById("messageSlotPromo");
+        let slottedMessage = messageSlotPromo.querySelector("[slot=message]");
+        is(
+          messageSlotPromo.messageSlot.assignedElements()[0],
+          slottedMessage,
+          "Slotted message is correctly assigned"
+        );
+        is(
+          slottedMessage.querySelector("a").parentElement,
+          slottedMessage,
+          "The link stays inline within the slotted message"
+        );
+        let messageEl = messageSlotPromo.shadowRoot.querySelector(".message");
+        ok(
+          messageEl.firstElementChild == messageSlotPromo.messageSlot,
+          "The message slot comes before the actions and support link"
+        );
+
+        slottedMessage.remove();
+        await messageSlotPromo.updateComplete;
+        is(
+          messageSlotPromo.messageSlot.assignedElements().length,
+          0,
+          "The message slot updates correctly when the slotted element is removed"
+        );
+        is(
+          messageEl.textContent.trim(),
+          "Fallback message",
+          "The message property is shown when nothing is slotted"
+        );
+
+        messageSlotPromo.append(slottedMessage);
       });
 
       add_task(async function test_image_slot() {
