@@ -77,6 +77,15 @@ class StackType {
     return isStackBottom() ? false : tc_.isNullable();
   }
 
+  // Returns whether this input is an exact reference when interpreted as an
+  // operand. When the type is bottom for unreachable code, this returns true
+  // as that is the most permissive option for the custom descriptors
+  // instructions.
+  bool isExactAsOperand() const {
+    MOZ_ASSERT(tc_.isValid());
+    return isStackBottom() || valType().isExact();
+  }
+
   ValType valType() const {
     MOZ_ASSERT(tc_.isValid());
     MOZ_ASSERT(!isStackBottom());
@@ -240,6 +249,13 @@ enum class OpKind {
   Switch,
   GuardSuspending,
   ExternToCont,
+#  endif
+#  ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  StructNewDesc,
+  StructNewDefaultDesc,
+  RefGetDesc,
+  RefCastDescEq,
+  BrOnCastDescEq,
 #  endif
 };
 
@@ -558,6 +574,9 @@ class MOZ_STACK_CLASS OpIter : private Policy {
   inline bool checkIsSubtypeOf(uint32_t actualTypeIndex,
                                uint32_t expectedTypeIndex);
 
+  inline bool checkBrOnCastOperandsCompatible(RefType source,
+                                              RefType destination);
+
  public:
   explicit OpIter(const CodeMetadata& codeMeta, Decoder& decoder,
                   const ValTypeVector& locals, Kind kind = OpIter::Func)
@@ -823,13 +842,41 @@ class MOZ_STACK_CLASS OpIter : private Policy {
                                    Value* index, Value* val, Value* length);
   [[nodiscard]] bool readRefTest(bool nullable, RefType* sourceType,
                                  RefType* destType, Value* ref);
+  [[nodiscard]] bool readRefCastCommon(bool nullable, bool hasDescriptor,
+                                       RefType* sourceType, RefType* destType,
+                                       Value* ref, Value* descriptor);
   [[nodiscard]] bool readRefCast(bool nullable, RefType* sourceType,
                                  RefType* destType, Value* ref);
+  [[nodiscard]] bool readBrOnCastCommon(bool onSuccess, bool hasDescriptor,
+                                        uint32_t* labelRelativeDepth,
+                                        RefType* sourceType, RefType* destType,
+                                        ResultType* labelType,
+                                        ValueVector* values, Value* descriptor);
   [[nodiscard]] bool readBrOnCast(bool onSuccess, uint32_t* labelRelativeDepth,
                                   RefType* sourceType, RefType* destType,
                                   ResultType* labelType, ValueVector* values);
   [[nodiscard]] bool readRefConversion(RefType operandType, RefType resultType,
                                        Value* operandValue);
+
+  [[nodiscard]] bool checkHasDescriptor(RefType destType);
+  [[nodiscard]] bool popDescriptorOperand(RefType destType, Value* descriptor);
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  [[nodiscard]] bool readTypeDefIndex(uint32_t* typeIndex);
+  [[nodiscard]] bool readStructNewDesc(uint32_t* typeIndex,
+                                       ValueVector* argValues,
+                                       Value* descriptor);
+  [[nodiscard]] bool readStructNewDefaultDesc(uint32_t* typeIndex,
+                                              Value* descriptor);
+  [[nodiscard]] bool readRefGetDesc(RefType* destType, Value* ref);
+  [[nodiscard]] bool readRefCastDescEq(bool nullable, RefType* sourceType,
+                                       RefType* destType, Value* ref,
+                                       Value* descriptor);
+  [[nodiscard]] bool readBrOnCastDescEq(bool onSuccess,
+                                        uint32_t* labelRelativeDepth,
+                                        RefType* sourceType, RefType* destType,
+                                        ResultType* labelType,
+                                        ValueVector* values, Value* descriptor);
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 #ifdef ENABLE_JIT_SIMD
   [[nodiscard]] bool readLaneIndex(uint32_t inputLanes, uint32_t* laneIndex);
@@ -975,8 +1022,35 @@ inline bool OpIter<Policy>::checkIsSubtypeOf(uint32_t actualTypeIndex,
   const TypeDef& expectedTypeDef = codeMeta_.types->type(expectedTypeIndex);
   return CheckIsSubtypeOf(
       d_, codeMeta_, lastOpcodeOffset(),
-      ValType(RefType::fromTypeDef(&actualTypeDef, true)),
-      ValType(RefType::fromTypeDef(&expectedTypeDef, true)));
+      ValType(RefType::fromTypeDef(&actualTypeDef, true, false)),
+      ValType(RefType::fromTypeDef(&expectedTypeDef, true, false)));
+}
+
+template <typename Policy>
+inline bool OpIter<Policy>::checkBrOnCastOperandsCompatible(
+    RefType source, RefType destination) {
+  // Check that source and destination types are compatible
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  // The constraint C |- rt_2 <: rt_1 on branching cast instructions
+  // before the custom descriptors proposal is relaxed to the constraint
+  // that rt_1 and rt_2 share some arbitrary valid supertype rt', i.e.
+  // that rt_1 and rt_2 must be in the same heap type hierarchy.
+
+  if (codeMeta_.customDescriptorsEnabled()
+          ? source.topType() != destination.topType()
+          : !checkIsSubtypeOf(destination, source)) {
+    return fail(
+        "type mismatch: source and destination types for cast are "
+        "incompatible");
+  }
+#else
+  if (!checkIsSubtypeOf(destination, source)) {
+    return fail(
+        "type mismatch: source and destination types for cast are "
+        "incompatible");
+  }
+#endif
+  return true;
 }
 
 template <typename Policy>
@@ -2426,7 +2500,7 @@ inline bool OpIter<Policy>::readRefFunc(uint32_t* funcIndex) {
 
   const uint32_t typeIndex = codeMeta_.funcs[*funcIndex].typeIndex;
   const TypeDef& typeDef = codeMeta_.types->type(typeIndex);
-  return push(RefType::fromTypeDef(&typeDef, false));
+  return push(RefType::fromTypeDef(&typeDef, false, false));
 }
 
 template <typename Policy>
@@ -2735,7 +2809,8 @@ inline bool OpIter<Policy>::readCallRef(uint32_t* funcTypeIndex, Value* callee,
   const TypeDef& typeDef = codeMeta_.types->type(*funcTypeIndex);
   const FuncType& funcType = typeDef.funcType();
 
-  if (!popWithType(ValType(RefType::fromTypeDef(&typeDef, true)), callee)) {
+  if (!popWithType(ValType(RefType::fromTypeDef(&typeDef, true, false)),
+                   callee)) {
     return false;
   }
 
@@ -2761,7 +2836,8 @@ inline bool OpIter<Policy>::readReturnCallRef(uint32_t* funcTypeIndex,
   const TypeDef& typeDef = codeMeta_.types->type(*funcTypeIndex);
   const FuncType& funcType = typeDef.funcType();
 
-  if (!popWithType(ValType(RefType::fromTypeDef(&typeDef, true)), callee)) {
+  if (!popWithType(ValType(RefType::fromTypeDef(&typeDef, true, false)),
+                   callee)) {
     return false;
   }
 
@@ -3470,7 +3546,16 @@ inline bool OpIter<Policy>::readStructNew(uint32_t* typeIndex,
     }
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (typeDef.descriptor()) {
+    return fail("type with descriptor requires descriptor allocation");
+  }
+
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3484,11 +3569,22 @@ inline bool OpIter<Policy>::readStructNewDefault(uint32_t* typeIndex) {
   const TypeDef& typeDef = codeMeta_.types->type(*typeIndex);
   const StructType& structType = typeDef.structType();
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (typeDef.descriptor()) {
+    return fail("type with descriptor requires descriptor allocation");
+  }
+#endif
+
   if (!structType.isDefaultable()) {
     return fail("struct must be defaultable");
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3510,7 +3606,7 @@ inline bool OpIter<Policy>::readStructGet(uint32_t* typeIndex,
     return false;
   }
 
-  if (!popWithType(RefType::fromTypeDef(&typeDef, true), ptr)) {
+  if (!popWithType(RefType::fromTypeDef(&typeDef, true, false), ptr)) {
     return false;
   }
 
@@ -3554,7 +3650,7 @@ inline bool OpIter<Policy>::readStructSet(uint32_t* typeIndex,
     return fail("field is not mutable");
   }
 
-  return popWithType(RefType::fromTypeDef(&typeDef, true), ptr);
+  return popWithType(RefType::fromTypeDef(&typeDef, true, false), ptr);
 }
 
 template <typename Policy>
@@ -3577,7 +3673,12 @@ inline bool OpIter<Policy>::readArrayNew(uint32_t* typeIndex,
     return false;
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3615,7 +3716,12 @@ inline bool OpIter<Policy>::readArrayNewFixed(uint32_t* typeIndex,
     values->infallibleAppend(v);
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3638,7 +3744,12 @@ inline bool OpIter<Policy>::readArrayNewDefault(uint32_t* typeIndex,
     return fail("array must be defaultable");
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3675,7 +3786,12 @@ inline bool OpIter<Policy>::readArrayNewData(uint32_t* typeIndex,
     return false;
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3715,7 +3831,12 @@ inline bool OpIter<Policy>::readArrayNewElem(uint32_t* typeIndex,
     return false;
   }
 
-  return push(RefType::fromTypeDef(&typeDef, false));
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  bool exact = codeMeta_.customDescriptorsEnabled();
+  return push(RefType::fromTypeDef(&typeDef, false, exact));
+#else
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ false));
+#endif
 }
 
 template <typename Policy>
@@ -3758,7 +3879,7 @@ inline bool OpIter<Policy>::readArrayInitData(uint32_t* typeIndex,
   if (!popWithType(ValType::I32, arrayIndex)) {
     return false;
   }
-  return popWithType(RefType::fromTypeDef(&typeDef, true), array);
+  return popWithType(RefType::fromTypeDef(&typeDef, true, false), array);
 }
 
 template <typename Policy>
@@ -3804,7 +3925,7 @@ inline bool OpIter<Policy>::readArrayInitElem(uint32_t* typeIndex,
   if (!popWithType(ValType::I32, arrayIndex)) {
     return false;
   }
-  return popWithType(RefType::fromTypeDef(&typeDef, true), array);
+  return popWithType(RefType::fromTypeDef(&typeDef, true, false), array);
 }
 
 template <typename Policy>
@@ -3824,7 +3945,7 @@ inline bool OpIter<Policy>::readArrayGet(uint32_t* typeIndex,
     return false;
   }
 
-  if (!popWithType(RefType::fromTypeDef(&typeDef, true), ptr)) {
+  if (!popWithType(RefType::fromTypeDef(&typeDef, true, false), ptr)) {
     return false;
   }
 
@@ -3865,7 +3986,7 @@ inline bool OpIter<Policy>::readArraySet(uint32_t* typeIndex, Value* val,
     return false;
   }
 
-  return popWithType(RefType::fromTypeDef(&typeDef, true), ptr);
+  return popWithType(RefType::fromTypeDef(&typeDef, true, false), ptr);
 }
 
 template <typename Policy>
@@ -3919,14 +4040,14 @@ inline bool OpIter<Policy>::readArrayCopy(uint32_t* dstArrayTypeIndex,
   if (!popWithType(ValType::I32, srcIndex)) {
     return false;
   }
-  if (!popWithType(RefType::fromTypeDef(&srcTypeDef, true), srcArray)) {
+  if (!popWithType(RefType::fromTypeDef(&srcTypeDef, true, false), srcArray)) {
     return false;
   }
   if (!popWithType(ValType::I32, dstIndex)) {
     return false;
   }
 
-  return popWithType(RefType::fromTypeDef(&dstTypeDef, true), dstArray);
+  return popWithType(RefType::fromTypeDef(&dstTypeDef, true, false), dstArray);
 }
 
 template <typename Policy>
@@ -3955,7 +4076,7 @@ inline bool OpIter<Policy>::readArrayFill(uint32_t* typeIndex, Value* array,
     return false;
   }
 
-  return popWithType(RefType::fromTypeDef(&typeDef, true), array);
+  return popWithType(RefType::fromTypeDef(&typeDef, true, false), array);
 }
 
 template <typename Policy>
@@ -3981,15 +4102,30 @@ inline bool OpIter<Policy>::readRefTest(bool nullable, RefType* sourceType,
 }
 
 template <typename Policy>
-inline bool OpIter<Policy>::readRefCast(bool nullable, RefType* sourceType,
-                                        RefType* destType, Value* ref) {
-  MOZ_ASSERT(Classify(op_) == OpKind::RefCast);
+inline bool OpIter<Policy>::readRefCastCommon(bool nullable, bool hasDescriptor,
+                                              RefType* sourceType,
+                                              RefType* destType, Value* ref,
+                                              Value* descriptor) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  MOZ_ASSERT(Classify(op_) ==
+             (hasDescriptor ? OpKind::RefCastDescEq : OpKind::RefCast));
+#else
+  MOZ_ASSERT(!hasDescriptor && Classify(op_) == OpKind::RefCast);
+#endif
 
   if (!readHeapType(nullable, destType)) {
     return false;
   }
 
-  if (!destType->isCastable()) {
+  if (hasDescriptor) {
+    if (!checkHasDescriptor(*destType)) {
+      return false;
+    }
+    // The descriptor sits on top of the cast input, so it is popped first.
+    if (!popDescriptorOperand(*destType, descriptor)) {
+      return false;
+    }
+  } else if (!destType->isCastable()) {
     return fail("ref type is not castable");
   }
 
@@ -4001,6 +4137,25 @@ inline bool OpIter<Policy>::readRefCast(bool nullable, RefType* sourceType,
 
   return push(*destType);
 }
+
+template <typename Policy>
+inline bool OpIter<Policy>::readRefCast(bool nullable, RefType* sourceType,
+                                        RefType* destType, Value* ref) {
+  Value descriptor;
+  return readRefCastCommon(nullable, /*hasDescriptor=*/false, sourceType,
+                           destType, ref, &descriptor);
+}
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+template <typename Policy>
+inline bool OpIter<Policy>::readRefCastDescEq(bool nullable,
+                                              RefType* sourceType,
+                                              RefType* destType, Value* ref,
+                                              Value* descriptor) {
+  return readRefCastCommon(nullable, /*hasDescriptor=*/true, sourceType,
+                           destType, ref, descriptor);
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 // `br_on_cast <flags> <labelRelativeDepth> <rt1> <rt2>`
 // branches if a reference has a given heap type.
@@ -4043,47 +4198,57 @@ enum class BrOnCastFlags : uint8_t {
 };
 
 template <typename Policy>
-inline bool OpIter<Policy>::readBrOnCast(bool onSuccess,
-                                         uint32_t* labelRelativeDepth,
-                                         RefType* sourceType, RefType* destType,
-                                         ResultType* labelType,
-                                         ValueVector* values) {
-  MOZ_ASSERT(Classify(op_) == OpKind::BrOnCast);
+inline bool OpIter<Policy>::readBrOnCastCommon(
+    bool onSuccess, bool hasDescriptor, uint32_t* labelRelativeDepth,
+    RefType* sourceType, RefType* destType, ResultType* labelType,
+    ValueVector* values, Value* descriptor) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  MOZ_ASSERT(Classify(op_) ==
+             (hasDescriptor ? OpKind::BrOnCastDescEq : OpKind::BrOnCast));
+#else
+  MOZ_ASSERT(!hasDescriptor && Classify(op_) == OpKind::BrOnCast);
+#endif
 
   uint8_t flags;
   if (!readFixedU8(&flags)) {
-    return fail("unable to read br_on_cast flags");
+    return fail(hasDescriptor ? "unable to read br_on_cast_desc_eq flags"
+                              : "unable to read br_on_cast flags");
   }
   if ((flags & ~uint8_t(BrOnCastFlags::AllowedMask)) != 0) {
-    return fail("invalid br_on_cast flags");
+    return fail(hasDescriptor ? "invalid br_on_cast_desc_eq flags"
+                              : "invalid br_on_cast flags");
   }
   bool sourceNullable = flags & uint8_t(BrOnCastFlags::SourceNullable);
   bool destNullable = flags & uint8_t(BrOnCastFlags::DestNullable);
 
   if (!readVarU32(labelRelativeDepth)) {
-    return fail("unable to read br_on_cast depth");
+    return fail(hasDescriptor ? "unable to read br_on_cast_desc_eq depth"
+                              : "unable to read br_on_cast depth");
   }
 
   // This is distinct from the actual source type we pop from the stack, which
   // can be more specific and allow for better optimizations.
   RefType immediateSourceType;
   if (!readHeapType(sourceNullable, &immediateSourceType)) {
-    return fail("unable to read br_on_cast source type");
+    return fail(hasDescriptor ? "unable to read br_on_cast_desc_eq source type"
+                              : "unable to read br_on_cast source type");
   }
 
   if (!readHeapType(destNullable, destType)) {
-    return fail("unable to read br_on_cast dest type");
+    return fail(hasDescriptor ? "unable to read br_on_cast_desc_eq dest type"
+                              : "unable to read br_on_cast dest type");
   }
 
-  if (!destType->isCastable()) {
+  if (hasDescriptor) {
+    if (!checkHasDescriptor(*destType)) {
+      return false;
+    }
+  } else if (!destType->isCastable()) {
     return fail("ref type is not castable");
   }
 
-  // Check that source and destination types are compatible
-  if (!checkIsSubtypeOf(*destType, immediateSourceType)) {
-    return fail(
-        "type mismatch: source and destination types for cast are "
-        "incompatible");
+  if (!checkBrOnCastOperandsCompatible(immediateSourceType, *destType)) {
+    return false;
   }
 
   RefType typeOnSuccess = *destType;
@@ -4116,6 +4281,11 @@ inline bool OpIter<Policy>::readBrOnCast(bool onSuccess,
     return false;
   }
 
+  // The descriptor sits on top of the cast input, so it is popped first.
+  if (hasDescriptor && !popDescriptorOperand(*destType, descriptor)) {
+    return false;
+  }
+
   // Replace the top operand with the result of falling through. Even branching
   // on success can change the type on top of the stack on fallthrough.
   Value inputValue;
@@ -4139,6 +4309,30 @@ inline bool OpIter<Policy>::readBrOnCast(bool onSuccess,
 }
 
 template <typename Policy>
+inline bool OpIter<Policy>::readBrOnCast(bool onSuccess,
+                                         uint32_t* labelRelativeDepth,
+                                         RefType* sourceType, RefType* destType,
+                                         ResultType* labelType,
+                                         ValueVector* values) {
+  Value descriptor;
+  return readBrOnCastCommon(onSuccess, /*hasDescriptor=*/false,
+                            labelRelativeDepth, sourceType, destType, labelType,
+                            values, &descriptor);
+}
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+template <typename Policy>
+inline bool OpIter<Policy>::readBrOnCastDescEq(
+    bool onSuccess, uint32_t* labelRelativeDepth, RefType* sourceType,
+    RefType* destType, ResultType* labelType, ValueVector* values,
+    Value* descriptor) {
+  return readBrOnCastCommon(onSuccess, /*hasDescriptor=*/true,
+                            labelRelativeDepth, sourceType, destType, labelType,
+                            values, descriptor);
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
+template <typename Policy>
 inline bool OpIter<Policy>::readRefConversion(RefType operandType,
                                               RefType resultType,
                                               Value* operandValue) {
@@ -4154,6 +4348,150 @@ inline bool OpIter<Policy>::readRefConversion(RefType operandType,
   infalliblePush(ValType(resultType.withIsNullable(outputNullable)));
   return true;
 }
+
+// Fails unless `destType` is a defined type that has a descriptor. This is an
+// immediate check, so it runs before any operand is popped.
+template <typename Policy>
+inline bool OpIter<Policy>::checkHasDescriptor(RefType destType) {
+  if (!destType.typeDef() || !destType.typeDef()->descriptor()) {
+    return fail("expected type with descriptor");
+  }
+  return true;
+}
+
+// Pops the descriptor operand of a descriptor cast. Its type is the descriptor
+// of `destType`, and it has to be exact exactly when `destType` is: that is
+// what lets the cast produce an exact result.
+template <typename Policy>
+inline bool OpIter<Policy>::popDescriptorOperand(RefType destType,
+                                                 Value* descriptor) {
+  MOZ_ASSERT(destType.typeDef() && destType.typeDef()->descriptor());
+  RefType expectedType = RefType::fromTypeDef(destType.typeDef()->descriptor(),
+                                              true, destType.isExact());
+  return popWithType(expectedType, descriptor);
+}
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+template <typename Policy>
+inline bool OpIter<Policy>::readTypeDefIndex(uint32_t* typeIndex) {
+  if (!d_.readTypeIndex(typeIndex)) {
+    return false;
+  }
+
+  if (*typeIndex >= codeMeta_.types->length()) {
+    return fail("type index out of range");
+  }
+
+  return true;
+}
+
+template <typename Policy>
+inline bool OpIter<Policy>::readStructNewDesc(uint32_t* typeIndex,
+                                              ValueVector* argValues,
+                                              Value* descriptor) {
+  MOZ_ASSERT(Classify(op_) == OpKind::StructNewDesc);
+
+  if (!readStructTypeIndex(typeIndex)) {
+    return false;
+  }
+
+  const TypeDef& typeDef = codeMeta_.types->type(*typeIndex);
+  if (!typeDef.descriptor()) {
+    return fail("type without descriptor must use struct.new");
+  }
+
+  if (!popWithType(RefType::fromTypeDef(typeDef.descriptor(), true,
+                                        /* exact = */ true),
+                   descriptor)) {
+    return false;
+  }
+
+  const StructType& structType = typeDef.structType();
+
+  if (!argValues->resize(structType.fields_.length())) {
+    return false;
+  }
+
+  static_assert(MaxStructFields <= INT32_MAX, "Or we iloop below");
+
+  for (int32_t i = structType.fields_.length() - 1; i >= 0; i--) {
+    if (!popWithType(structType.fields_[i].type.widenToValType(),
+                     &(*argValues)[i])) {
+      return false;
+    }
+  }
+
+  return push(RefType::fromTypeDef(&typeDef, false, /* exact = */ true));
+}
+
+template <typename Policy>
+inline bool OpIter<Policy>::readStructNewDefaultDesc(uint32_t* typeIndex,
+                                                     Value* descriptor) {
+  MOZ_ASSERT(Classify(op_) == OpKind::StructNewDefaultDesc);
+
+  if (!readStructTypeIndex(typeIndex)) {
+    return false;
+  }
+
+  const TypeDef& typeDef = codeMeta_.types->type(*typeIndex);
+  if (!typeDef.descriptor()) {
+    return fail("type without descriptor requires struct.new_default");
+  }
+
+  const StructType& structType = typeDef.structType();
+  if (!structType.isDefaultable()) {
+    return fail("struct must be defaultable");
+  }
+
+  return popWithType(RefType::fromTypeDef(typeDef.descriptor(), true,
+                                          /* exact = */ true),
+                     descriptor) &&
+         push(RefType::fromTypeDef(&typeDef, false, /* exact = */ true));
+}
+
+// Returns whether `stackType` is a subtype of the *exact* `expectedType`. That
+// is stronger than asking whether `stackType` is exact: an exact reference to a
+// subtype of `expectedType` is not exact for our purposes. ref.get_desc needs
+// this, because the exactness of its result mirrors the exactness of the
+// accessed type itself.
+static inline bool IsStackTypeExact(StackType stackType, RefType expectedType) {
+  if (stackType.isStackBottom()) {
+    return true;
+  }
+  if (!stackType.isExactAsOperand() && !stackType.valType().isNone()) {
+    return false;
+  }
+  ValType exactType(RefType::fromTypeDef(expectedType.typeDef(),
+                                         expectedType.isNullable(), true));
+  return ValType::isSubTypeOf(stackType.valType(), exactType);
+}
+
+template <typename Policy>
+inline bool OpIter<Policy>::readRefGetDesc(RefType* destType, Value* ref) {
+  MOZ_ASSERT(Classify(op_) == OpKind::RefGetDesc);
+
+  uint32_t typeIndex;
+  if (!readTypeDefIndex(&typeIndex)) {
+    return false;
+  }
+
+  const TypeDef& typeDef = codeMeta_.types->type(typeIndex);
+  if (!typeDef.descriptor()) {
+    return fail("expected type with descriptor");
+  }
+
+  RefType expectedType = RefType::fromTypeDef(&typeDef, true, false);
+  StackType inputType;
+  if (!popWithType(expectedType, ref, &inputType)) {
+    return false;
+  }
+  bool isExact = IsStackTypeExact(inputType, expectedType);
+  *destType = RefType::fromTypeDef(typeDef.descriptor(), false, isExact);
+
+  return push(*destType);
+}
+
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 #ifdef ENABLE_JIT_SIMD
 
@@ -4358,11 +4696,12 @@ inline bool OpIter<Policy>::readContNew(uint32_t* typeIndex, Value* func) {
   const TypeDef& contTypeDef = codeMeta_.types->type(*typeIndex);
   const ContType& contType = contTypeDef.contType();
 
-  if (!popWithType(ValType(RefType::fromTypeDef(&contType.funcTypeDef(), true)),
-                   func)) {
+  if (!popWithType(
+          ValType(RefType::fromTypeDef(&contType.funcTypeDef(), true, false)),
+          func)) {
     return false;
   }
-  infalliblePush(RefType::fromTypeDef(&contTypeDef, false));
+  infalliblePush(RefType::fromTypeDef(&contTypeDef, false, false));
   return true;
 }
 
@@ -4435,8 +4774,9 @@ inline bool OpIter<Policy>::readContBind(uint32_t* inputContTypeIndex,
   }
 
   // Pop the input continuation.
-  if (!popWithType(ValType(RefType::fromTypeDef(&inputContTypeDef, true)),
-                   cont)) {
+  if (!popWithType(
+          ValType(RefType::fromTypeDef(&inputContTypeDef, true, false)),
+          cont)) {
     return false;
   }
 
@@ -4448,7 +4788,8 @@ inline bool OpIter<Policy>::readContBind(uint32_t* inputContTypeIndex,
   }
 
   // Push the output continuation.
-  infalliblePush(ValType(RefType::fromTypeDef(&outputContTypeDef, false)));
+  infalliblePush(
+      ValType(RefType::fromTypeDef(&outputContTypeDef, false, false)));
   return true;
 }
 
@@ -4465,7 +4806,8 @@ inline bool OpIter<Policy>::readResume(uint32_t* contTypeIndex,
   const ContType& resumedContType = resumedContTypeDef.contType();
 
   return readHandlers(handlers, resumedContType) &&
-         popWithType(RefType::fromTypeDef(&resumedContTypeDef, true), cont) &&
+         popWithType(RefType::fromTypeDef(&resumedContTypeDef, true, false),
+                     cont) &&
          popWithType(ResultType::Vector(resumedContType.funcType().args()),
                      args) &&
          push(ResultType::Vector(resumedContType.funcType().results()));
@@ -4494,7 +4836,8 @@ inline bool OpIter<Policy>::readResumeThrow(uint32_t* contTypeIndex,
   }
 
   return readHandlers(handlers, resumedContType) &&
-         popWithType(RefType::fromTypeDef(&resumedContTypeDef, true), cont) &&
+         popWithType(RefType::fromTypeDef(&resumedContTypeDef, true, false),
+                     cont) &&
          popWithType(tagType.argResultType(), args) &&
          push(ResultType::Vector(resumedContType.funcType().results()));
 }
@@ -4513,7 +4856,8 @@ inline bool OpIter<Policy>::readResumeThrowRef(uint32_t* contTypeIndex,
   const ContType& resumedContType = resumedContTypeDef.contType();
 
   return readHandlers(handlers, resumedContType) &&
-         popWithType(RefType::fromTypeDef(&resumedContTypeDef, true), cont) &&
+         popWithType(RefType::fromTypeDef(&resumedContTypeDef, true, false),
+                     cont) &&
          popWithType(ValType(RefType::exn()), exnRef) &&
          push(ResultType::Vector(resumedContType.funcType().results()));
 }
@@ -4580,8 +4924,9 @@ inline bool OpIter<Policy>::readSwitch(uint32_t* contTypeIndex,
     return false;
   }
 
-  return popWithType(ValType(RefType::fromTypeDef(&targetContTypeDef, true)),
-                     cont) &&
+  return popWithType(
+             ValType(RefType::fromTypeDef(&targetContTypeDef, true, false)),
+             cont) &&
          popWithTypes(
              mozilla::Span(targetContParams.begin(), targetValueParams),
              args) &&
@@ -4605,7 +4950,7 @@ inline bool OpIter<Policy>::readExternToCont(uint32_t* contTypeIndex,
     return false;
   }
   const TypeDef& contTypeDef = codeMeta_.types->type(*contTypeIndex);
-  return push(RefType::fromTypeDef(&contTypeDef, true));
+  return push(RefType::fromTypeDef(&contTypeDef, true, false));
 }
 
 #endif  // ENABLE_WASM_JSPI
