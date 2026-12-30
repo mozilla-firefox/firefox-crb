@@ -4533,10 +4533,12 @@ class MacroAssembler : public MacroAssemblerSpecific {
   // nullable.
   // This is the whole check for the *_desc_eq casts: validation makes subtype
   // relations between descriptors mirror those between described types, so a
-  // matching descriptor implies the cast's destination type.
+  // matching descriptor implies the cast's destination type. `compareShapes`
+  // adds an inline fast path, for optimized code.
   void branchWasmRefLacksDescriptor(Register ref, wasm::MaybeRefType sourceType,
                                     wasm::RefType destType, Register descriptor,
-                                    Register scratch, Label* fail);
+                                    Register scratch, Label* fail,
+                                    bool compareShapes = false);
 
   // Compute ptr += (indexTemp32 << shift) where shift can be any value < 32.
   // May destroy indexTemp32.  The value of indexTemp32 must be positive, and it

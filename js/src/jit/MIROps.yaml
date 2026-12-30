@@ -6045,6 +6045,18 @@
 - name: WasmNewStructObject
   gen_boilerplate: false
 
+- name: WasmNewDescribedStructObject
+  gen_boilerplate: false
+
+- name: WasmRefGetDesc
+  gen_boilerplate: false
+
+- name: WasmRefTestDescEq
+  gen_boilerplate: false
+
+- name: WasmRefCastDescEq
+  gen_boilerplate: false
+
 - name: WasmNewArrayObject
   gen_boilerplate: false
 

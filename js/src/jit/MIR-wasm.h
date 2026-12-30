@@ -2886,6 +2886,114 @@ class MWasmNewStructObject : public MBinaryInstruction,
   gc::AllocKind allocKind() const { return typeDef_->structType().allocKind_; }
 };
 
+// Like MWasmNewStructObject, but takes the shape from a descriptor object,
+// trapping if that is null. The shape is loaded by the same instruction that
+// allocates, so no moving GC can happen in between.
+class MWasmNewDescribedStructObject : public MTernaryInstruction,
+                                      public NoTypePolicy::Data {
+ private:
+  const wasm::TypeDef* typeDef_;
+  bool zeroFields_;
+  wasm::TrapSiteDesc trapSiteDesc_;
+
+  MWasmNewDescribedStructObject(MDefinition* instance, MDefinition* allocSite,
+                                MDefinition* descriptor,
+                                const wasm::TypeDef* typeDef, bool zeroFields,
+                                const wasm::TrapSiteDesc& trapSiteDesc)
+      : MTernaryInstruction(classOpcode, instance, allocSite, descriptor),
+        typeDef_(typeDef),
+        zeroFields_(zeroFields),
+        trapSiteDesc_(trapSiteDesc) {
+    MOZ_ASSERT(typeDef->isStructType() && typeDef->descriptor());
+    setResultType(MIRType::WasmAnyRef);
+    setWasmRefType(
+        wasm::MaybeRefType(wasm::RefType::fromTypeDef(typeDef_, false, true)));
+    setGuard();
+  }
+
+ public:
+  INSTRUCTION_HEADER(WasmNewDescribedStructObject)
+  TRIVIAL_NEW_WRAPPERS
+  NAMED_OPERANDS((0, instance), (1, allocSite), (2, descriptor))
+
+  const wasm::TypeDef& typeDef() { return *typeDef_; }
+  bool isOutline() const { return typeDef_->structType().hasOOL(); }
+  bool zeroFields() const { return zeroFields_; }
+  const wasm::TrapSiteDesc& trapSiteDesc() const { return trapSiteDesc_; }
+  gc::AllocKind allocKind() const { return typeDef_->structType().allocKind_; }
+};
+
+// Loads the descriptor of a struct, trapping if the struct is null.
+class MWasmRefGetDesc : public MUnaryInstruction, public NoTypePolicy::Data {
+  wasm::TrapSiteDesc trapSiteDesc_;
+
+  MWasmRefGetDesc(MDefinition* ref, wasm::RefType resultType,
+                  wasm::TrapSiteDesc&& trapSiteDesc)
+      : MUnaryInstruction(classOpcode, ref),
+        trapSiteDesc_(std::move(trapSiteDesc)) {
+    setResultType(MIRType::WasmAnyRef);
+    setWasmRefType(wasm::MaybeRefType(resultType));
+    setGuard();
+  }
+
+ public:
+  INSTRUCTION_HEADER(WasmRefGetDesc)
+  TRIVIAL_NEW_WRAPPERS
+  NAMED_OPERANDS((0, ref))
+  AliasSet getAliasSet() const override { return AliasSet::None(); }
+
+  const wasm::TrapSiteDesc& trapSiteDesc() const { return trapSiteDesc_; }
+};
+
+// Tests whether `ref` has the descriptor `descriptor`, which must not be null,
+// or is null and `destType` is nullable.
+class MWasmRefTestDescEq : public MBinaryInstruction,
+                           public NoTypePolicy::Data {
+  wasm::RefType destType_;
+
+  MWasmRefTestDescEq(MDefinition* ref, MDefinition* descriptor,
+                     wasm::RefType destType)
+      : MBinaryInstruction(classOpcode, ref, descriptor), destType_(destType) {
+    MOZ_ASSERT(destType.isTypeRef());
+    setResultType(MIRType::Int32);
+  }
+
+ public:
+  INSTRUCTION_HEADER(WasmRefTestDescEq)
+  TRIVIAL_NEW_WRAPPERS
+  NAMED_OPERANDS((0, ref), (1, descriptor))
+  AliasSet getAliasSet() const override { return AliasSet::None(); }
+
+  wasm::RefType destType() const { return destType_; }
+};
+
+// As MWasmRefTestDescEq, but returns `ref` or traps with a bad cast.
+class MWasmRefCastDescEq : public MBinaryInstruction,
+                           public NoTypePolicy::Data {
+  wasm::RefType destType_;
+  wasm::TrapSiteDesc trapSiteDesc_;
+
+  MWasmRefCastDescEq(MDefinition* ref, MDefinition* descriptor,
+                     wasm::RefType destType, wasm::TrapSiteDesc&& trapSiteDesc)
+      : MBinaryInstruction(classOpcode, ref, descriptor),
+        destType_(destType),
+        trapSiteDesc_(std::move(trapSiteDesc)) {
+    MOZ_ASSERT(destType.isTypeRef());
+    setResultType(MIRType::WasmAnyRef);
+    setWasmRefType(wasm::MaybeRefType(destType));
+    setGuard();
+  }
+
+ public:
+  INSTRUCTION_HEADER(WasmRefCastDescEq)
+  TRIVIAL_NEW_WRAPPERS
+  NAMED_OPERANDS((0, ref), (1, descriptor))
+  AliasSet getAliasSet() const override { return AliasSet::None(); }
+
+  wasm::RefType destType() const { return destType_; }
+  const wasm::TrapSiteDesc& trapSiteDesc() const { return trapSiteDesc_; }
+};
+
 // Represents the contents of all fields of a wasm struct.
 // This class will be used for scalar replacement of wasm structs.
 class MWasmStructState : public TempObject {
