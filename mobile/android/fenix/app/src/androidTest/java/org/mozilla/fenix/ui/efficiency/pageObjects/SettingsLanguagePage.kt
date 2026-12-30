@@ -4,11 +4,16 @@
 
 package org.mozilla.fenix.ui.efficiency.pageObjects
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.test.uiautomator.UiScrollable
-import androidx.test.uiautomator.UiSelector
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import org.mozilla.fenix.helpers.HomeActivityIntentTestRule
-import org.mozilla.fenix.helpers.TestHelper.packageName
+import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
+import org.mozilla.fenix.settings.advanced.LOCALE_LIST_TEST_TAG
 import org.mozilla.fenix.ui.efficiency.helpers.BasePage
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorStrategy
@@ -39,7 +44,11 @@ class SettingsLanguagePage(composeRule: AndroidComposeTestRule<HomeActivityInten
     override val selectorCatalog = SettingsLanguageSelectors
 
     fun selectLanguage(language: String): SettingsLanguagePage {
-        languagesList().getChildByText(UiSelector().text(language), language).click()
+        composeRule.waitUntil(waitingTime) {
+            composeRule.onAllNodesWithTag(LOCALE_LIST_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(LOCALE_LIST_TEST_TAG).performScrollToNode(hasText(language))
+        composeRule.onNodeWithText(language).performClick()
 
         return this
     }
@@ -54,6 +63,4 @@ class SettingsLanguagePage(composeRule: AndroidComposeTestRule<HomeActivityInten
         )
         return this
     }
-
-    private fun languagesList() = UiScrollable(UiSelector().resourceId("$packageName:id/locale_list").scrollable(true))
 }
