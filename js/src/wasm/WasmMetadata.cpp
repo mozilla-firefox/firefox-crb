@@ -306,7 +306,10 @@ bool ModuleMetadata::buildModuleType(SharedCoreModuleType* result) const {
   }
   uint32_t numImportsOfKind[size_t(DefinitionKind::Tag) + 1] = {};
   for (const Import& imp : imports) {
-    uint32_t index = numImportsOfKind[size_t(imp.kind)]++;
+    DefinitionKind kind = imp.kind == DefinitionKind::FunctionExact
+                              ? DefinitionKind::Function
+                              : imp.kind;
+    uint32_t index = numImportsOfKind[size_t(kind)]++;
     CacheableName module;
     CacheableName field;
     if (!imp.module.clone(&module) || !imp.field.clone(&field)) {
@@ -314,7 +317,7 @@ bool ModuleMetadata::buildModuleType(SharedCoreModuleType* result) const {
     }
     importTypes.infallibleAppend(
         CoreImportType{std::move(module), std::move(field),
-                       codeMeta->getExternType(imp.kind, index)});
+                       codeMeta->getExternType(kind, index)});
   }
 
   MutableCoreInstanceType instanceType = js_new<CoreInstanceType>();

@@ -369,6 +369,7 @@ static int testWasmFuzz(const uint8_t* buf, size_t size) {
 
         switch (import.kind) {
           case DefinitionKind::Function:
+          case DefinitionKind::FunctionExact:
             if (!assignImportKind<JSFunction>(
                     import, obj, lastExportsObj, lastExportIds,
                     &currentFunctionExportId, exportsLength,

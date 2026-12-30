@@ -401,7 +401,8 @@ bool wasm::ImportFieldMatchesBuiltinModuleDefinition(
     mozilla::Span<const char> importName, BuiltinModuleId module,
     DefinitionKind kind, const BuiltinModuleFunc** matchedFunc,
     BuiltinModuleFuncId* matchedFuncId) {
-  if (kind != DefinitionKind::Function) {
+  if (kind != DefinitionKind::Function &&
+      kind != DefinitionKind::FunctionExact) {
     // JSStringConstants accepts all global imports; other builtin modules only
     // define functions.
     return module == BuiltinModuleId::JSStringConstants &&
