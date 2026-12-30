@@ -125,10 +125,19 @@ class InputModule extends RootBiDiModule {
           );
       }
     } else {
-      await this._forwardToWindowGlobal("_dispatchEvent", context.id, {
-        eventName,
-        details,
-      });
+      try {
+        await this._forwardToWindowGlobal("_dispatchEvent", context.id, {
+          eventName,
+          details,
+        });
+      } catch (e) {
+        // Ignore the error if the browsing context got closed while
+        // dispatching the event, eg. by an event handler. A closed browsing
+        // context is detected before dispatching the next tick.
+        if (e.name !== "DiscardedBrowsingContextError") {
+          throw e;
+        }
+      }
     }
   }
 

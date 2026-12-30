@@ -177,7 +177,7 @@ class ActionsHelper {
    * @throws {UnsupportedOperationError}
    *     Not supported for browsing contexts in privileged scope.
    */
-  dispatchEvent(eventName, browsingContext, details) {
+  async dispatchEvent(eventName, browsingContext, details) {
     if (
       (eventName === "synthesizeWheelAtPoint" &&
         lazy.actions.useAsyncWheelEvents) ||
@@ -190,7 +190,16 @@ class ActionsHelper {
       details.eventData.asyncEnabled = true;
     }
 
-    return this.#getActor(browsingContext).dispatchEvent(eventName, details);
+    try {
+      await this.#getActor(browsingContext).dispatchEvent(eventName, details);
+    } catch (e) {
+      // Ignore the error if the browsing context got closed while dispatching
+      // the event, eg. by an event handler. A closed browsing context is
+      // detected before dispatching the next tick.
+      if (e.name !== lazy.error.NoSuchWindowError.name) {
+        throw e;
+      }
+    }
   }
 
   /**
