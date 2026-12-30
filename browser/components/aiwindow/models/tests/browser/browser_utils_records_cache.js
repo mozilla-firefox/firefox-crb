@@ -3,35 +3,19 @@
 
 "use strict";
 
-const {
-  getRemoteRecords,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-  _setRecordsIdleMsForTesting,
-} = ChromeUtils.importESModule(
+const { getRemoteRecords } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
-registerCleanupFunction(() => {
-  _clearRemoteClientForTesting();
-  _setRecordsIdleMsForTesting(null);
-});
-
 add_task(async function test_getRemoteRecords_releases_cache_once_idle() {
-  let reads = 0;
-  let published = [{ id: "before" }];
-  _setRemoteClientForTesting({
-    get: async () => {
-      reads++;
-      return published;
-    },
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.promptRecords.idleMs", 0]],
   });
-  _setRecordsIdleMsForTesting(0);
+  let published = [{ id: "before" }];
+  const get = await PromptRecordsTestUtils.serve(() => published);
+  get.resetHistory();
 
   try {
-    await getRemoteRecords();
-    Assert.equal(reads, 1, "The first caller reads the collection");
-
     published = [{ id: "after" }];
     let records;
     await TestUtils.waitForCondition(async () => {
@@ -44,32 +28,31 @@ add_task(async function test_getRemoteRecords_releases_cache_once_idle() {
       "after",
       "Going idle releases the records rather than holding them for the session"
     );
-    Assert.equal(reads, 2, "The released cache costs exactly one re-read");
+    Assert.equal(
+      get.callCount,
+      1,
+      "The released cache costs exactly one re-read"
+    );
   } finally {
-    _setRecordsIdleMsForTesting(null);
-    _clearRemoteClientForTesting();
+    await PromptRecordsTestUtils.restore();
+    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function test_getRemoteRecords_keeps_cache_while_active() {
-  let reads = 0;
-  _setRemoteClientForTesting({
-    get: async () => {
-      reads++;
-      return [{ id: "cached" }];
-    },
-  });
+  const get = await PromptRecordsTestUtils.serve([{ id: "cached" }]);
+  get.resetHistory();
 
   try {
     await getRemoteRecords();
     await getRemoteRecords();
 
     Assert.equal(
-      reads,
-      1,
-      "Repeat reads inside one turn still share a single collection read"
+      get.callCount,
+      0,
+      "Repeat reads inside one turn share the records the sync read"
     );
   } finally {
-    _clearRemoteClientForTesting();
+    await PromptRecordsTestUtils.restore();
   }
 });

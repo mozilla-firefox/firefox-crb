@@ -12,7 +12,7 @@ useFilePrefs([
 ]);
 
 add_setup(async function () {
-  _clearModelsDataCacheForTesting();
+  await PromptRecordsTestUtils.sync();
 });
 
 describe("Smartbar model select", () => {

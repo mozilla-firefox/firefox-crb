@@ -7,14 +7,10 @@ const {
   getRemoteRecords,
   parseVersion,
   FEATURE_MAJOR_VERSIONS,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-  _clearRecordsCacheForTesting,
+  MODEL_PREF,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
-
-registerCleanupFunction(() => _clearRemoteClientForTesting());
 
 add_task(async function test_feature_major_versions_in_dump() {
   const client = getRemoteClient();
@@ -36,20 +32,16 @@ add_task(async function test_feature_major_versions_in_dump() {
 });
 
 add_task(async function test_getRemoteRecords_reads_collection_once() {
-  let reads = 0;
   const records = [{ id: "one" }];
-  _setRemoteClientForTesting({
-    get: async () => {
-      reads++;
-      return records;
-    },
-  });
+  const get = await PromptRecordsTestUtils.serve(records);
+  dropCachedRecords();
+  get.resetHistory();
 
   const first = await getRemoteRecords();
   const second = await getRemoteRecords();
 
   Assert.equal(
-    reads,
+    get.callCount,
     1,
     "Repeat callers should share a single collection read"
   );
@@ -58,41 +50,39 @@ add_task(async function test_getRemoteRecords_reads_collection_once() {
 });
 
 add_task(async function test_getRemoteRecords_dedupes_concurrent_reads() {
-  let reads = 0;
+  const get = await PromptRecordsTestUtils.serve([]);
   let resolveRead;
-  _setRemoteClientForTesting({
-    get: () => {
-      reads++;
-      return new Promise(resolve => {
+  get.callsFake(
+    () =>
+      new Promise(resolve => {
         resolveRead = resolve;
-      });
-    },
-  });
+      })
+  );
+  dropCachedRecords();
+  get.resetHistory();
 
   // Both callers arrive before the first read resolves, which is the shape a
   // chat submit produces: engine build and prompt assembly resolve records
   // without awaiting each other.
   const first = getRemoteRecords();
   const second = getRemoteRecords();
-  Assert.equal(reads, 1, "An in-flight read should be shared, not reissued");
+  Assert.equal(
+    get.callCount,
+    1,
+    "An in-flight read should be shared, not reissued"
+  );
 
   resolveRead([{ id: "concurrent" }]);
   const [firstRecords, secondRecords] = await Promise.all([first, second]);
   Assert.equal(firstRecords, secondRecords, "Both should resolve to one array");
-  Assert.equal(reads, 1, "Still only one read after both resolved");
+  Assert.equal(get.callCount, 1, "Still only one read after both resolved");
 });
 
 add_task(async function test_getRemoteRecords_does_not_cache_failures() {
-  let reads = 0;
-  _setRemoteClientForTesting({
-    get: async () => {
-      reads++;
-      if (reads === 1) {
-        throw new Error("transient read failure");
-      }
-      return [{ id: "recovered" }];
-    },
-  });
+  const get = await PromptRecordsTestUtils.serve([{ id: "recovered" }]);
+  dropCachedRecords();
+  get.resetHistory();
+  get.onFirstCall().rejects(new Error("transient read failure"));
 
   await Assert.rejects(
     getRemoteRecords(),
@@ -106,37 +96,38 @@ add_task(async function test_getRemoteRecords_does_not_cache_failures() {
     "recovered",
     "A later call should retry rather than replay the failure"
   );
-  Assert.equal(reads, 2, "The failed read should not have been cached");
+  Assert.equal(get.callCount, 2, "The failed read should not have been cached");
 });
 
-add_task(async function test_getRemoteRecords_rereads_after_invalidation() {
-  let reads = 0;
+add_task(async function test_getRemoteRecords_rereads_after_sync() {
   let published = [{ id: "before" }];
-  _setRemoteClientForTesting({
-    get: async () => {
-      reads++;
-      return published;
-    },
-  });
-
-  await getRemoteRecords();
+  const get = await PromptRecordsTestUtils.serve(() => published);
+  get.resetHistory();
   published = [{ id: "after" }];
 
   Assert.equal(
     (await getRemoteRecords())[0].id,
     "before",
-    "Records should stay cached until something invalidates them"
+    "Records should stay cached until a sync replaces them"
   );
 
-  _clearRecordsCacheForTesting();
+  await PromptRecordsTestUtils.sync();
 
   Assert.equal(
     (await getRemoteRecords())[0].id,
     "after",
-    "Invalidating should pick up newly published records"
+    "A sync should pick up newly published records"
   );
-  Assert.equal(reads, 2, "Exactly one read before and one after invalidation");
+  Assert.equal(get.callCount, 1, "The sync reads the collection once");
 });
+
+/**
+ * Drops the cached records without reading them again, as a model change does.
+ */
+function dropCachedRecords() {
+  Services.prefs.setStringPref(MODEL_PREF, "records-cache-test");
+  Services.prefs.clearUserPref(MODEL_PREF);
+}
 
 add_task(async function test_parseVersion_with_v_prefix() {
   const result = parseVersion("v1.0");

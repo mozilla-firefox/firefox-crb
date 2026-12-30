@@ -21,18 +21,17 @@ Services.scriptloader.loadSubScript(
 function useAITabGenerationChat() {
   const sandbox = useSandbox();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     sandbox.stub(RemoteSettings("ai-window-aitab"), "get").resolves([]);
-    _setRemoteClientForTesting({
-      get: sandbox
-        .stub()
-        .resolves([...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS]),
-    });
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ...AITAB_GENERATION_RECORDS,
+    ]);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     page.chatTab = null;
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
+    await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
   });
 
   const page = useAIWindowPerTest({ engine: true });
