@@ -36,6 +36,7 @@
 #include "nsIChannel.h"
 #include "nsIDocShell.h"
 #include "nsIHttpChannel.h"
+#include "nsIPropertyBag2.h"
 #include "nsRefreshDriver.h"
 
 namespace mozilla::dom {
@@ -928,6 +929,12 @@ void PerformanceMainThread::CreateNavigationTimingEntry() {
   nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(mChannel);
   if (httpChannel) {
     timing->SetPropertiesFromHttpChannel(httpChannel, mChannel);
+    nsCOMPtr<nsIPropertyBag2> props = do_QueryInterface(mChannel);
+    bool exposed = false;
+    if (props && NS_SUCCEEDED(props->GetPropertyAsBool(
+                     u"necko.crossOriginRedirectsExposed"_ns, &exposed))) {
+      timing->SetCrossOriginRedirectsExposedToNavigation(exposed);
+    }
   }
 
   mDocEntry = new PerformanceNavigationTiming(std::move(timing), this, name);

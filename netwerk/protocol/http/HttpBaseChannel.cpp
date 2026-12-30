@@ -5379,6 +5379,18 @@ nsresult HttpBaseChannel::SetupReplacementChannel(nsIURI* newURI,
       preserveMethod, redirectFlags, redirectType);
   ConfigureReplacementChannel(newChannel, config, redirectType);
 
+  if (RefPtr<HttpBaseChannel> newBaseChannel = do_QueryObject(newChannel)) {
+    newBaseChannel->mNavigationTimingAllowValues =
+        mNavigationTimingAllowValues.Clone();
+    // HTTPS upgrades have no response that could opt in, so they are skipped.
+    if (redirectType == ReplacementReason::Redirect &&
+        !(redirectFlags & nsIChannelEventSink::REDIRECT_STS_UPGRADE)) {
+      nsAutoCString taoValues;
+      (void)GetResponseHeader("Timing-Allow-Origin"_ns, taoValues);
+      newBaseChannel->mNavigationTimingAllowValues.AppendElement(taoValues);
+    }
+  }
+
   // Check whether or not this was a cross-domain redirect.
   nsCOMPtr<nsITimedChannel> newTimedChannel(do_QueryInterface(newChannel));
   bool sameOriginWithOriginalUri = SameOriginWithOriginalUri(newURI);
@@ -6022,6 +6034,22 @@ HttpBaseChannel::TimingAllowCheck(nsIPrincipal* aOrigin, bool* _retval) {
 
   *_retval = TimingAllowOriginMatches(headerValue, serializedOrigin);
   return NS_OK;
+}
+
+bool HttpBaseChannel::NavigationTimingAllowCheck(
+    nsIPrincipal* aDestinationOrigin) const {
+  nsAutoCString destinationOrigin;
+  if (NS_FAILED(aDestinationOrigin->GetWebExposedOriginSerialization(
+          destinationOrigin))) {
+    destinationOrigin.AssignLiteral("null");
+  }
+
+  for (const nsCString& taoValues : mNavigationTimingAllowValues) {
+    if (!TimingAllowOriginMatches(taoValues, destinationOrigin)) {
+      return false;
+    }
+  }
+  return !mNavigationTimingAllowValues.IsEmpty();
 }
 
 NS_IMETHODIMP

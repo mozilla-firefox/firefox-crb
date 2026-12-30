@@ -167,8 +167,8 @@ class PerformanceTimingData final : public CacheablePerformanceTimingData {
   // timing-allow-origin check in HttpBaseChannel::TimingAllowCheck
   //
   // If aEnsureSameOriginAndIgnoreTAO is false, it checks if all redirects pass
-  // TAO. When it is true, it checks if all redirects are same-origin and
-  // ignores the result of TAO.
+  // TAO. When it is true, it checks if all redirects are same-origin, or if the
+  // cross-origin redirects are exposed to the navigation's destination origin.
   bool ShouldReportCrossOriginRedirect(
       bool aEnsureSameOriginAndIgnoreTAO) const;
 
