@@ -759,6 +759,7 @@ export interface Modules {
   "moz-src:///toolkit/components/ipprotection/tests/IPPDummyAuthProvider.sys.mjs": typeof import("moz-src:///toolkit/components/ipprotection/tests/IPPDummyAuthProvider.sys.mjs"),
   "moz-src:///toolkit/components/kvstore/kvstore.sys.mjs": typeof import("moz-src:///toolkit/components/kvstore/kvstore.sys.mjs"),
   "moz-src:///toolkit/components/ml/MLModelHubService.sys.mjs": typeof import("moz-src:///toolkit/components/ml/MLModelHubService.sys.mjs"),
+  "moz-src:///toolkit/components/ml/ModelFetch.sys.mjs": typeof import("moz-src:///toolkit/components/ml/ModelFetch.sys.mjs"),
   "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs": typeof import("moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs"),
   "moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs": typeof import("moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs"),
   "moz-src:///toolkit/components/narrate/NarrateControls.sys.mjs": typeof import("moz-src:///toolkit/components/narrate/NarrateControls.sys.mjs"),
