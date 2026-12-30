@@ -601,6 +601,15 @@ class APZCTreeManager : public IAPZCTreeManager, public APZBridge {
       const MutexAutoLock& aProofOfMapLock) const;
   ScreenToParentLayerMatrix4x4 GetScreenToApzcTransform(
       const AsyncPanZoomController* aApzc) const;
+  /**
+   * Returns the transform from |aApzc|'s coordinate space to screen space,
+   * built directly from the forward (CSS and async) transforms of |aApzc|'s
+   * ancestors. This is the mathematical inverse of
+   * GetScreenToApzcTransform(), but is computed without inverting a matrix, so
+   * it can be used to detect precision loss in GetScreenToApzcTransform().
+   */
+  ParentLayerToScreenMatrix4x4 GetApzcToScreenTransform(
+      const AsyncPanZoomController* aApzc) const;
   ParentLayerToScreenMatrix4x4 GetApzcToGeckoTransformForHit(
       HitTestResult& aHitResult) const;
   ParentLayerToScreenMatrix4x4 GetApzcToGeckoTransform(

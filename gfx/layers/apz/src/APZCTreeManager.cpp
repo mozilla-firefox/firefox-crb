@@ -3545,6 +3545,23 @@ ScreenToParentLayerMatrix4x4 APZCTreeManager::GetScreenToApzcTransform(
   return ViewAs<ScreenToParentLayerMatrix4x4>(result);
 }
 
+ParentLayerToScreenMatrix4x4 APZCTreeManager::GetApzcToScreenTransform(
+    const AsyncPanZoomController* aApzc) const {
+  RecursiveMutexAutoLock lock(mTreeLock);
+
+  Matrix4x4 result = aApzc->GetAncestorTransform();
+  for (AsyncPanZoomController* parent = aApzc->GetParent(); parent;
+       parent = parent->GetParent()) {
+    Matrix4x4 async = parent
+                          ->GetAsyncTransformForInputTransformation(
+                              LayoutAndVisual, aApzc->GetLayersId())
+                          .ToUnknownMatrix();
+    result = result * async * parent->GetAncestorTransform();
+  }
+
+  return ViewAs<ParentLayerToScreenMatrix4x4>(result);
+}
+
 /*
  * See the long comment above GetScreenToApzcTransform() for a detailed
  * explanation of this function.

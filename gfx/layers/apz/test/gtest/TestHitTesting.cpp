@@ -5,6 +5,7 @@
 #include "APZCTreeManagerTester.h"
 #include "APZTestCommon.h"
 #include "InputUtils.h"
+#include "UnitTransforms.h"
 
 class APZHitTestingTester : public APZCTreeManagerTester {
  protected:
@@ -341,4 +342,64 @@ TEST_F(APZHitTestingTester, Bug1148350) {
   TouchUp(manager, ScreenIntPoint(100, 100), mcc->Time());
   mcc->RunThroughDelayedTasks();
   check.Call("Tapped with interleaved transform");
+}
+
+// Returns how far |aPoint| moves when projected through the screen-to-APZC
+// transform followed by the APZC-to-screen transform, which is what is done to
+// send an event to Gecko.
+static float RoundTripError(APZCTreeManager* aManager,
+                            const AsyncPanZoomController* aApzc,
+                            const ScreenPoint& aPoint) {
+  ScreenToScreenMatrix4x4 roundTrip =
+      aManager->GetScreenToApzcTransform(aApzc) *
+      aManager->GetApzcToScreenTransform(aApzc);
+  Maybe<ScreenPoint> result = UntransformBy(roundTrip, aPoint);
+  EXPECT_TRUE(result.isSome());
+  return result ? float((*result - aPoint).Length()) : -1.f;
+}
+
+// A perspective transform combined with a large translation along z, as in
+// bug 1792447, is badly conditioned but must still round-trip accurately.
+TEST_F(APZHitTestingTester, ApzcToScreenTransformWithIllConditionedTransform) {
+  CreateBug1148350LayerTree();
+  ScopedLayerTreeRegistration registration(LayersId{0}, mcc);
+
+  Matrix4x4 perspective;
+  perspective._34 = -1.0f / 1000.0f;
+  Matrix4x4 transform;
+  transform._43 = -1000.0f;
+  transform._44 = 0.001f;
+  layers[0]->SetTransform(Matrix4x4::Translation(30, 20, 0) * transform *
+                          perspective);
+  UpdateHitTestingTree();
+
+  RefPtr<AsyncPanZoomController> apzc = ApzcOf(layers[1]);
+  ASSERT_TRUE(apzc);
+  EXPECT_FALSE(manager->GetScreenToApzcTransform(apzc).IsIdentity());
+  EXPECT_LE(RoundTripError(manager, apzc, ScreenPoint(100, 100)), 1.0f);
+}
+
+// An async scroll offset on a parent APZC is part of the screen-to-APZC
+// transform of its child, so it must be part of the APZC-to-screen transform
+// too.
+TEST_F(APZHitTestingTester, ApzcToScreenTransformWithAsyncScrolledParent) {
+  const char* treeShape = "x(x)";
+  LayerIntRect layerVisibleRect[] = {
+      LayerIntRect(0, 0, 200, 200),
+      LayerIntRect(0, 0, 200, 200),
+  };
+  CreateScrollData(treeShape, layerVisibleRect);
+  SetScrollableFrameMetrics(layers[0], START_SCROLL_ID,
+                            CSSRect(0, 0, 200, 1000));
+  SetScrollableFrameMetrics(layers[1], START_SCROLL_ID + 1);
+  ScopedLayerTreeRegistration registration(LayersId{0}, mcc);
+  UpdateHitTestingTree();
+
+  RefPtr<TestAsyncPanZoomController> parent = ApzcOf(layers[0]);
+  RefPtr<TestAsyncPanZoomController> child = ApzcOf(layers[1]);
+  ASSERT_TRUE(parent);
+  ASSERT_TRUE(child);
+
+  parent->GetFrameMetrics().SetVisualScrollOffset(CSSPoint(0, 50));
+  EXPECT_LE(RoundTripError(manager, child, ScreenPoint(100, 100)), 1.0f);
 }

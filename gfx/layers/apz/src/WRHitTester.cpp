@@ -6,7 +6,8 @@
 
 #include "APZCTreeManager.h"
 #include "AsyncPanZoomController.h"
-#include "TreeTraversal.h"  // for BreadthFirstSearch
+#include "TreeTraversal.h"   // for BreadthFirstSearch
+#include "UnitTransforms.h"  // for UntransformBy
 #include "mozilla/gfx/CompositorHitTestInfo.h"
 #include "mozilla/gfx/Matrix.h"
 #include "mozilla/layers/CompositorBridgeParent.h"
@@ -23,51 +24,20 @@ namespace layers {
 using mozilla::gfx::CompositorHitTestFlags;
 using mozilla::gfx::CompositorHitTestInvisibleToHit;
 
-static bool CheckCloseToIdentity(const gfx::Matrix4x4& aMatrix) {
-  // We allow a factor of 1/2048 in the multiply part of the matrix, so that if
-  // we multiply by a point on a screen of size 2048 we would be off by at most
-  // 1 pixel approximately.
-  const float multiplyEps = 1 / 2048.f;
-  // We allow 1 pixel in the translate part of the matrix.
-  const float translateEps = 1.f;
-
-  if (!FuzzyEqualsAdditive(aMatrix._11, 1.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._12, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._13, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._14, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._21, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._22, 1.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._23, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._24, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._31, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._32, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._33, 1.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._34, 0.f, multiplyEps) ||
-      !FuzzyEqualsAdditive(aMatrix._41, 0.f, translateEps) ||
-      !FuzzyEqualsAdditive(aMatrix._42, 0.f, translateEps) ||
-      !FuzzyEqualsAdditive(aMatrix._43, 0.f, translateEps) ||
-      !FuzzyEqualsAdditive(aMatrix._44, 1.f, multiplyEps)) {
-    return false;
-  }
-  return true;
-}
-
-// Checks that within the constraints of floating point math we can invert it
-// reasonably enough that multiplying by the computed inverse is close to the
-// identity.
-static bool CheckInvertibleWithFinitePrecision(const gfx::Matrix4x4& aMatrix) {
-  auto inverse = aMatrix.MaybeInverse();
-  if (inverse.isNothing()) {
-    // Should we return false?
-    return true;
-  }
-  if (!CheckCloseToIdentity(aMatrix * *inverse)) {
-    return false;
-  }
-  if (!CheckCloseToIdentity(*inverse * aMatrix)) {
-    return false;
-  }
-  return true;
+// The screen-to-APZC transform is built by inverting the ancestors' transforms,
+// which loses precision for ill-conditioned transforms (for example a large
+// perspective). Checks that projecting aHitPoint through the screen-to-APZC
+// transform and then through an independently built APZC-to-screen transform
+// returns (nearly) the same point, as that is the computation done to send
+// the event to Gecko.
+static bool CheckTransformAccurateAtPoint(
+    const ScreenToParentLayerMatrix4x4& aScreenToApzc,
+    const ParentLayerToScreenMatrix4x4& aApzcToScreen,
+    const ScreenPoint& aHitPoint) {
+  const float maxErrorInPixels = 1.f;
+  ScreenToScreenMatrix4x4 roundTrip = aScreenToApzc * aApzcToScreen;
+  Maybe<ScreenPoint> result = UntransformBy(roundTrip, aHitPoint);
+  return result && (*result - aHitPoint).Length() <= maxErrorInPixels;
 }
 
 IAPZHitTester::HitTestResult WRHitTester::GetAPZCAtPoint(
@@ -156,10 +126,11 @@ IAPZHitTester::HitTestResult WRHitTester::GetAPZCAtPoint(
       continue;
     }
 
-    if (!CheckInvertibleWithFinitePrecision(
-            mTreeManager->GetScreenToApzcTransform(node->GetApzc())
-                .ToUnknownMatrix())) {
-      APZCTM_LOG("skipping due to check inverse accuracy\n");
+    if (!CheckTransformAccurateAtPoint(
+            mTreeManager->GetScreenToApzcTransform(node->GetApzc()),
+            mTreeManager->GetApzcToScreenTransform(node->GetApzc()),
+            aHitTestPoint)) {
+      APZCTM_LOG("skipping due to inaccurate screen-to-APZC transform\n");
       continue;
     }
 
