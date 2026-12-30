@@ -44,9 +44,9 @@ function getBar(reportId, win = window) {
   );
 }
 
-function waitForBar(reportId, check = () => true) {
+function waitForBar(reportId, check = () => true, win = window) {
   return TestUtils.waitForCondition(() => {
-    const bar = getBar(reportId);
+    const bar = getBar(reportId, win);
     return bar && check(bar) && bar;
   }, `Waiting for the bar of ${reportId}`);
 }
@@ -382,5 +382,51 @@ describe("ResearchNotifications", () => {
       "The other window shows no bar"
     );
     await BrowserTestUtils.closeWindow(otherWindow);
+  });
+
+  describe("with the click delay notification bars have outside tests", () => {
+    // The test profile turns the delay off, and a window's notification box
+    // reads it once, so a new window stands in for a release build.
+    usePrefs([["security.notification_enable_delay", 500]]);
+    let gWindow;
+
+    beforeEach(async () => {
+      gWindow = await openAIWindow();
+    });
+
+    afterEach(async () => {
+      await BrowserTestUtils.closeWindow(gWindow);
+    });
+
+    it("opens the Tasks page on the first click from the smartbar", async () => {
+      const switchStub = sandbox.stub(URILoadingHelper, "switchToTabHavingURI");
+      gReports.set(RUNNING_REPORT.reportId, RUNNING_REPORT);
+      ResearchNotifications.track(gWindow, RUNNING_REPORT.reportId);
+      const bar = await waitForBar(RUNNING_REPORT.reportId, undefined, gWindow);
+      await TestUtils.waitForCondition(
+        () => !bar._clickjackingDelayActive,
+        "Waiting for the bar to accept clicks"
+      );
+      const { smartbar } = await AIWindowUI.waitForAiWindowReady(
+        gWindow.gBrowser.selectedBrowser
+      );
+      const focused = BrowserTestUtils.waitForEvent(
+        smartbar.inputField,
+        "focusin"
+      );
+      smartbar.inputField.focus();
+      await focused;
+
+      EventUtils.synthesizeMouseAtCenter(
+        getButton(bar, "smartwindow-research-notification-manage"),
+        {},
+        gWindow
+      );
+
+      Assert.ok(
+        switchStub.calledOnceWith(gWindow, "about:smartwindowtasks", true),
+        "One click switches to the Tasks page"
+      );
+    });
   });
 });

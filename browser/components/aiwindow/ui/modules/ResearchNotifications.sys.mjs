@@ -305,16 +305,16 @@ export class ResearchNotifications {
       bar.setAttribute("type", config.type);
     }
     // The link would open the Tasks page itself with a null principal, which
-    // about: pages refuse, so the callback opens it instead.
-    bar.addEventListener(
-      "click",
-      event => {
-        if (event.target.classList.contains("notification-link")) {
-          event.preventDefault();
-        }
-      },
-      true
-    );
+    // about: pages refuse, so the callback opens it instead. Clicking the link
+    // also mustn't focus it: focus moving in from another document focuses the
+    // window, which restarts the bar's click delay and swallows the click.
+    const onLinkEvent = event => {
+      if (event.target.classList.contains("notification-link")) {
+        event.preventDefault();
+      }
+    };
+    bar.addEventListener("mousedown", onLinkEvent, true);
+    bar.addEventListener("click", onLinkEvent, true);
     if (entry.status !== status || !this.#reports.has(reportId)) {
       bar.close();
       return;
