@@ -187,6 +187,8 @@ bool FeatureOptions::init(JSContext* cx, HandleValue val) {
     }
 
     RootedValue jsStringModule(cx, StringValue(cx->names().jsStringModule));
+    RootedValue jsPrototypesModule(cx,
+                                   StringValue(cx->names().jsPrototypesModule));
     RootedValue nextBuiltin(cx);
     while (true) {
       bool done;
@@ -197,24 +199,28 @@ bool FeatureOptions::init(JSContext* cx, HandleValue val) {
         break;
       }
 
-      bool jsStringBuiltins;
-      if (!JS::LooselyEqual(cx, nextBuiltin, jsStringModule,
-                            &jsStringBuiltins)) {
+      bool isJSString;
+      bool isJSPrototypes;
+      if (!JS::LooselyEqual(cx, nextBuiltin, jsStringModule, &isJSString) ||
+          !JS::LooselyEqual(cx, nextBuiltin, jsPrototypesModule,
+                            &isJSPrototypes)) {
         return false;
       }
 
       // We ignore unknown builtins
-      if (!jsStringBuiltins) {
+      if (!isJSString && !isJSPrototypes) {
         continue;
       }
 
       // You cannot request the same builtin twice
-      if (this->jsStringBuiltins && jsStringBuiltins) {
+      bool& enabled =
+          isJSString ? this->jsStringBuiltins : this->jsPrototypesBuiltins;
+      if (enabled) {
         JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
                                  JSMSG_WASM_DUPLICATE_BUILTIN);
         return false;
       }
-      this->jsStringBuiltins = jsStringBuiltins;
+      enabled = true;
     }
   }
 
@@ -253,6 +259,10 @@ FeatureArgs FeatureArgs::build(JSContext* cx, const FeatureOptions& options) {
         options.jsStringConstantsNamespace;
     features.builtinModules.intGemm =
         MozIntGemmAvailable(cx) && options.mozIntGemm;
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    features.builtinModules.jsPrototypes =
+        features.customDescriptors && options.jsPrototypesBuiltins;
+#endif
   }
 
   return features;
