@@ -21958,10 +21958,9 @@ void CodeGenerator::callWasmStructAllocFun(
                                     wasm::Trap::ThrowReported, trapSiteDesc);
 }
 
-void CodeGenerator::visitWasmNewStructObject(LWasmNewStructObject* lir) {
-  MOZ_ASSERT(gen->compilingWasm());
-
-  MWasmNewStructObject* mir = lir->mir();
+template <typename LIR>
+void CodeGenerator::emitWasmNewStructObject(LIR* lir, bool defaultShape) {
+  auto* mir = lir->mir();
   uint32_t typeDefIndex = wasmCodeMeta()->types->indexOf(mir->typeDef());
 
   Register allocSite = ToRegister(lir->allocSite());
@@ -21997,11 +21996,81 @@ void CodeGenerator::visitWasmNewStructObject(LWasmNewStructObject* lir) {
         wasmCodeMeta()->offsetOfTypeDefInstanceData(typeDefIndex));
     masm.wasmNewStructObject(instance, output, allocSite, temp,
                              offsetOfTypeDefData, ool->entry(),
-                             mir->allocKind(), mir->zeroFields(),
-                             /* defaultShape= */ true);
+                             mir->allocKind(), mir->zeroFields(), defaultShape);
 
     masm.bind(ool->rejoin());
   }
+}
+
+void CodeGenerator::visitWasmNewStructObject(LWasmNewStructObject* lir) {
+  MOZ_ASSERT(gen->compilingWasm());
+  emitWasmNewStructObject(lir, /* defaultShape= */ true);
+}
+
+void CodeGenerator::visitWasmNewDescribedStructObject(
+    LWasmNewDescribedStructObject* lir) {
+  MOZ_ASSERT(gen->compilingWasm());
+
+  MWasmNewDescribedStructObject* mir = lir->mir();
+  const wasm::StructType& descriptorType =
+      mir->typeDef().descriptor()->structType();
+  uint32_t shapeOffset = descriptorType.describingShapeField_->ilOffset();
+  MOZ_ASSERT(shapeOffset < wasm::NullPtrGuardSize);
+
+  Register descriptor = ToRegister(lir->descriptor());
+  Register temp = ToRegister(lir->temp0());
+  FaultingCodeRange fcr = masm.loadPtr(Address(descriptor, shapeOffset), temp);
+  masm.appendAndVerify(wasm::Trap::NullPointerDereference,
+                       wasm::TrapMachineInsnForLoadWord(), fcr,
+                       mir->trapSiteDesc());
+  // Both the inline path and the allocation builtins read the shape from here.
+  masm.storePtr(temp, Address(ToRegister(lir->instance()),
+                              wasm::Instance::offsetOfBaselineScratchWords()));
+
+  emitWasmNewStructObject(lir, /* defaultShape= */ false);
+}
+
+void CodeGenerator::visitWasmRefGetDesc(LWasmRefGetDesc* ins) {
+  MOZ_ASSERT(gen->compilingWasm());
+
+  FaultingCodeRange fcr = masm.wasmStructGetDescriptor(
+      ToRegister(ins->ref()), ToRegister(ins->output()));
+  masm.appendAndVerify(wasm::Trap::NullPointerDereference,
+                       wasm::TrapMachineInsnForLoadWord(), fcr,
+                       ins->mir()->trapSiteDesc());
+}
+
+void CodeGenerator::visitWasmRefTestDescEq(LWasmRefTestDescEq* ins) {
+  MOZ_ASSERT(gen->compilingWasm());
+
+  const MWasmRefTestDescEq* mir = ins->mir();
+  Register output = ToRegister(ins->output());
+  Label fail, done;
+  masm.branchWasmRefLacksDescriptor(
+      ToRegister(ins->ref()), mir->ref()->wasmRefType(), mir->destType(),
+      ToRegister(ins->descriptor()), ToRegister(ins->temp0()), &fail,
+      /*compareShapes=*/true);
+  masm.move32(Imm32(1), output);
+  masm.jump(&done);
+  masm.bind(&fail);
+  masm.move32(Imm32(0), output);
+  masm.bind(&done);
+}
+
+void CodeGenerator::visitWasmRefCastDescEq(LWasmRefCastDescEq* ins) {
+  MOZ_ASSERT(gen->compilingWasm());
+
+  const MWasmRefCastDescEq* mir = ins->mir();
+  Register ref = ToRegister(ins->ref());
+  MOZ_ASSERT(ref == ToRegister(ins->output()));
+  auto* ool = new (alloc()) LambdaOutOfLineCode([=, this](OutOfLineCode& ool) {
+    masm.wasmTrap(wasm::Trap::BadCast, mir->trapSiteDesc());
+  });
+  addOutOfLineCode(ool, ins->mir());
+  masm.branchWasmRefLacksDescriptor(
+      ref, mir->ref()->wasmRefType(), mir->destType(),
+      ToRegister(ins->descriptor()), ToRegister(ins->temp0()), ool->entry(),
+      /*compareShapes=*/true);
 }
 
 void CodeGenerator::callWasmArrayAllocFun(
