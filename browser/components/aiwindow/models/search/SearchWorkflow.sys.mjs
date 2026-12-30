@@ -31,6 +31,10 @@ import {
   MODEL_FEATURES,
   parseAndExtractJSON,
 } from "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs";
+import {
+  PromptInjectionBlocked,
+  PromptInjectionGuard,
+} from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { ExaSearchProvider } from "moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs";
@@ -47,8 +51,6 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
 });
 
@@ -111,7 +113,7 @@ const MAX_PAGES = 3;
 // against the page cap, not the round cap.
 const MAX_READ_ROUNDS = 3;
 
-// Max time to wait for a single page-read batch before falling back. A slow or
+// Max time to wait for each page extraction before falling back. A slow or
 // hanging page must not stall the whole search, so on timeout we tell the model
 // to answer with what it already has. Pref-backed so tests can shrink it.
 const READ_TIMEOUT_PREF = "browser.smartwindow.search.readTimeoutMs";
@@ -143,6 +145,8 @@ const SEARCH_TELEMETRY_ERRORS = {
   INVALID_QUERY: "invalid_query",
   RETRIEVAL_FAILED: "retrieval_failed",
   NO_RESULTS: "no_results",
+  PROMPT_INJECTION_BLOCKED: "prompt_injection_blocked",
+  CANCELED: "canceled",
   INTERNAL_ERROR: "internal_error",
 };
 
@@ -344,7 +348,12 @@ function buildUserMessage({ query, context, nowISO, results }) {
   if (context && context.trim()) {
     lines.push(`Context: ${context}`);
   }
-  lines.push("", "Search results:");
+  lines.push("", "Search results:", formatSearchResults(results));
+  return lines.join("\n");
+}
+
+function formatSearchResults(results) {
+  const lines = [];
   results.forEach((result, index) => {
     const id = resultIdFor(index);
     const title = sanitizeUntrustedContent(result.title || "");
@@ -640,7 +649,7 @@ export async function runSearchTheWeb(toolParams, conversation, signal, mode) {
   let result;
   switch (selectSearchTheWebPath()) {
     case SEARCH_THE_WEB_PATH.FAST:
-      result = await runFastSearch(toolParams, conversation, mode);
+      result = await runFastSearch(toolParams, conversation, mode, signal);
       break;
     default:
       result = await runGroundedSearch(toolParams, conversation, signal);
@@ -687,9 +696,8 @@ function recordFastSearchTelemetry({
 
 /**
  * Fast path. Runs one Exa retrieval and returns the sanitized results for the
- * main assistant to answer from. Errors are returned rather than thrown: a
- * failed retrieval routes the turn to the Google handoff, and any other error
- * comes back as a result with no results for the assistant to handle.
+ * main assistant to answer from. A failed retrieval routes the turn to the
+ * Google handoff. A guard block or cancellation stops the turn.
  *
  * Telemetry is recorded in a `finally` so every early return in the flow is
  * covered without repeating the call at each one.
@@ -699,9 +707,10 @@ function recordFastSearchTelemetry({
  * @param {ChatConversation} conversation - Originating conversation; owns the
  *   anonymous-fetch ledger and security state a follow-up page read depends on.
  * @param {string} [mode] - Surface the tool ran on, for telemetry.
+ * @param {AbortSignal} [signal] - Cancels the snippet check.
  * @returns {Promise<FastSearchWorkflowResult|SearchHandoffResult>}
  */
-async function runFastSearch(toolParams, conversation, mode) {
+async function runFastSearch(toolParams, conversation, mode, signal) {
   /** @type {FastSearchStats} */
   const stats = {
     retrieval: 0,
@@ -715,11 +724,15 @@ async function runFastSearch(toolParams, conversation, mode) {
   };
   const flowStart = ChromeUtils.now();
   try {
-    return await runFastSearchFlow(toolParams, conversation, stats);
+    return await runFastSearchFlow(toolParams, conversation, stats, signal);
   } catch (e) {
-    // The flow returns its failures, so reaching here is a bug in it. Mark it
-    // rather than let the event record a zero-result success.
-    stats.error = SEARCH_TELEMETRY_ERRORS.INTERNAL_ERROR;
+    if (e instanceof PromptInjectionBlocked) {
+      stats.error = SEARCH_TELEMETRY_ERRORS.PROMPT_INJECTION_BLOCKED;
+    } else if (signal?.aborted) {
+      stats.error = SEARCH_TELEMETRY_ERRORS.CANCELED;
+    } else {
+      stats.error = SEARCH_TELEMETRY_ERRORS.INTERNAL_ERROR;
+    }
     throw e;
   } finally {
     // These durations are the tool's own cost, not what the user waited for:
@@ -739,9 +752,10 @@ async function runFastSearch(toolParams, conversation, mode) {
  * @param {object} toolParams
  * @param {ChatConversation} conversation
  * @param {FastSearchStats} stats - Mutated in place as the flow progresses.
+ * @param {AbortSignal} [signal] - Cancels the snippet check.
  * @returns {Promise<FastSearchWorkflowResult|SearchHandoffResult>}
  */
-async function runFastSearchFlow(toolParams, conversation, stats) {
+async function runFastSearchFlow(toolParams, conversation, stats, signal) {
   const query = toolParams?.query;
   if (typeof query !== "string" || !query.trim()) {
     stats.error = SEARCH_TELEMETRY_ERRORS.INVALID_QUERY;
@@ -786,33 +800,34 @@ async function runFastSearchFlow(toolParams, conversation, stats) {
       stats.error = SEARCH_TELEMETRY_ERRORS.NO_RESULTS;
       return fastFailure("no search results");
     }
-    stats.returned = kept.length;
-
-    const urls = kept.map(item => item.url);
-
-    // Record the results as seen and add them to the anonymous-fetch ledger so a
-    // follow-up get_page_content is allowed.
-    conversation.addSeenUrls(urls);
-    conversation.addSerpUrlsForAnonymousFetch(urls);
-
-    // The snippets are excerpts of these pages, so they ground the answer the
-    // same way a full page read does on the grounded path.
-    conversation.addCitations(
-      kept.map(item =>
-        item.title ? { url: item.url, title: item.title } : { url: item.url }
-      )
-    );
-
+    let snippetChars = 0;
+    let snippetCharsDropped = 0;
     const results = kept.map(item => {
       const snippet = normalizeAndTruncateText(item.snippet);
-      stats.snippetChars += snippet.text.length;
-      stats.snippetCharsDropped += snippet.droppedChars;
+      snippetChars += snippet.text.length;
+      snippetCharsDropped += snippet.droppedChars;
       return {
         title: sanitizeUntrustedContent(item.title || ""),
         url: item.url,
         snippet: snippet.text,
       };
     });
+
+    await PromptInjectionGuard.check(
+      conversation,
+      results.map(item => JSON.stringify(item)),
+      signal
+    );
+    signal?.throwIfAborted();
+    const urls = kept.map(item => item.url);
+    conversation.addSeenUrls(urls);
+    conversation.addSerpUrlsForAnonymousFetch(urls);
+    conversation.addCitations(
+      kept.map(({ url, title }) => (title ? { url, title } : { url }))
+    );
+    stats.returned = kept.length;
+    stats.snippetChars = snippetChars;
+    stats.snippetCharsDropped = snippetCharsDropped;
 
     lazy.console.log("[Tool] searchTheWeb (fast)", {
       query,
@@ -836,9 +851,8 @@ async function runFastSearchFlow(toolParams, conversation, stats) {
 /**
  * Grounded path. Runs one Exa retrieval, drives the on-demand page reads
  * (bounded by MAX_PAGES), generates and validates the grounded answer, and
- * returns the structured result. Errors are returned rather than thrown: a
- * failed retrieval routes the turn to the Google handoff, and any other error
- * comes back as a result with could_answer false for the assistant to handle.
+ * returns the structured result. A failed retrieval routes the turn to the
+ * Google handoff. A blocked snippet batch or cancellation stops the turn.
  *
  * @param {object} toolParams
  * @param {string} toolParams.query - Search query (may be rewritten by the assistant).
@@ -877,6 +891,13 @@ async function runGroundedSearch(toolParams, conversation, signal) {
     return failure([], [], "no search results");
   }
 
+  await PromptInjectionGuard.check(
+    conversation,
+    [formatSearchResults(results)],
+    signal
+  );
+  signal?.throwIfAborted();
+
   // Record all results as seen and add them to the anonymous-fetch ledger. The
   // per-turn read limit (MAX_PAGES) caps how many are actually read.
   conversation.addSeenUrls(searchedUrls);
@@ -885,9 +906,9 @@ async function runGroundedSearch(toolParams, conversation, signal) {
   const fetchableSet = new Set(searchedUrls);
   const readUrls = [];
   const readSet = new Set();
+  let remaining = MAX_PAGES;
 
   const readPage = async requestedUrls => {
-    const remaining = MAX_PAGES - readUrls.length;
     if (remaining <= 0) {
       return ["Page read limit reached. Answer using what you have gathered."];
     }
@@ -899,48 +920,22 @@ async function runGroundedSearch(toolParams, conversation, signal) {
         "No further readable pages are available. Answer using what you have gathered.",
       ];
     }
-    fresh.forEach(url => {
-      readSet.add(url);
-      readUrls.push(url);
-    });
+    remaining -= fresh.length;
+    const urls = [...new Set(fresh)];
+    urls.forEach(url => readSet.add(url));
 
     const readTimeoutMs = Services.prefs.getIntPref(
       READ_TIMEOUT_PREF,
       READ_TIMEOUT_DEFAULT_MS
     );
 
-    // Reads pages individually (but async) with timeouts as specified so that a
-    // single read failure doesn't kill the whole batch
-    const readOne = async url => {
-      const controller = new AbortController();
-      let timeoutId;
-      const timeout = new Promise(resolve => {
-        timeoutId = lazy.setTimeout(() => {
-          lazy.console.warn(
-            `[SearchWorkflow] page read timed out reading ${url} after ${readTimeoutMs}ms; abandoning stuck fetch`
-          );
-          controller.abort();
-          resolve([
-            `Timed out reading ${url}. Answer with what you have gathered.`,
-          ]);
-        }, readTimeoutMs);
-      });
-      try {
-        const fetchPromise = GetPageContent.getPageContentText(
-          { url_list: [url], signal: controller.signal },
-          conversation
-        );
-        // If the timeout wins (stuck load), the fetch stays pending; swallow its
-        // late settle so it can't surface as an unhandled rejection.
-        fetchPromise.catch(() => {});
-        return await Promise.race([fetchPromise, timeout]);
-      } finally {
-        lazy.clearTimeout(timeoutId);
-      }
-    };
-
-    const perUrl = await Promise.all(fresh.map(readOne));
-    return perUrl.flat();
+    const pages = await GetPageContent.getPageContent(
+      { url_list: urls, signal, readTimeoutMs },
+      conversation
+    );
+    signal?.throwIfAborted();
+    readUrls.push(...pages.filter(page => page.ok).map(page => page.url));
+    return pages.map(page => page.content);
   };
 
   let parsed;
@@ -956,6 +951,7 @@ async function runGroundedSearch(toolParams, conversation, signal) {
       flowId: conversation.id,
     });
   } catch (e) {
+    signal?.throwIfAborted();
     lazy.console.error("answer generation failed:", e);
     return failure(searchedUrls, readUrls, e.message);
   }
