@@ -6,6 +6,7 @@
 /** @import { Conversation } from "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs" */
 /** @import { A2UISurface, ValidationEnv, ValidationError } from "moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs" */
 /** @import { AITabSource } from "moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs" */
+/** @import { PromptInjectionBlocked } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs" */
 /** @import { AITabRow } from "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs" */
 
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
@@ -172,7 +173,7 @@ export const AITAB_PERSIST_ACTIONS = Object.freeze({
  *
  * A failure's `cause` is what was thrown, if anything was.
  *
- * @typedef {{metadata: AITabMetadata, surface: A2UISurface, deniedUrls: string[], stored?: AITabRow} | {cause?: unknown, code: string, error: string}} AITabResult
+ * @typedef {{metadata: AITabMetadata, surface: A2UISurface, deniedUrls: string[], stored?: AITabRow} | {cause?: unknown, code: string, error: string, blocked?: PromptInjectionBlocked}} AITabResult
  */
 
 /**
@@ -455,7 +456,9 @@ export class AITab {
       Glean.smartWindow.aitabCreateComplete.record(completeExtra);
     }
 
-    return result.error ? { error: result.error, code: result.code } : result;
+    return "cause" in result
+      ? { error: result.error, code: result.code }
+      : result;
   }
 
   /**
@@ -770,7 +773,7 @@ export class AITab {
       // more specific than anything this turn could fall back to.
       prior?.page.title ||
       focusText ||
-      (urls.length === 1 && urlsUsed[0].title) ||
+      (urlsUsed.length === 1 && urlsUsed[0].title) ||
       lazy.l10n.formatValueSync("ai-tab-default-page-title");
 
     /** @type {AITabMetadata} */
