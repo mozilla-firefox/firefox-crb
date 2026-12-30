@@ -20,10 +20,6 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "SearchEngine",
       maxLogLevel: lazy.SearchUtils.loggingEnabled ? "Debug" : "Warn",
     }),
-  settingsRedesignEnabled: {
-    pref: "browser.settings-redesign.enabled",
-    default: false,
-  },
 });
 
 // Longer search terms provide no user benefit and make the submission URL
@@ -1353,12 +1349,8 @@ export class SearchEngine {
    * @returns {boolean}
    */
   get hideOneOffButton() {
-    if (lazy.settingsRedesignEnabled) {
-      // This setting is no longer supported after the settings redesign, so
-      // always return false.
-      return false;
-    }
-    return this.getAttr("hideOneOffButton") || false;
+    // This setting is no longer supported, so always return false.
+    return false;
   }
 
   /**
