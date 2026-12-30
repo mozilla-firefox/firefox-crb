@@ -98,6 +98,55 @@ add_task(async function test_nothing_to_ground_suggests_nothing() {
   }
 });
 
+add_task(async function test_mixed_pages_exclude_withheld_metadata() {
+  const { MemoriesManager } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs"
+  );
+  const engine = new MockEngineManager();
+  const memories = sinon
+    .stub(MemoriesManager, "getRelevantMemories")
+    .resolves([]);
+  const blocked = await setupGetPageContentTests(
+    "<title>Withheld title</title><p>Withheld body</p>"
+  );
+  const allowed = await setupGetPageContentTests(
+    "<title>Price tracker</title><p>Current price is $19</p>"
+  );
+  const [first] = blocked.url_list;
+  const [second] = allowed.url_list;
+  document.documentElement.setAttribute("ai-window", "true");
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(
+      async batches => {
+        const suggestion = MonitorSetup.suggest({
+          watchUrls: [first, second],
+          pageTitles: { [first]: "Withheld title", [second]: "Price tracker" },
+        });
+        const { request, respond } = await engine.captureRequest({
+          purpose: PURPOSES.MONITOR,
+        });
+        const prompt = JSON.stringify(request.args);
+        respond(JSON.stringify({ title: "Price", condition: "Price drops" }));
+        await suggestion;
+
+        Assert.equal(batches.length, 2);
+        Assert.equal(memories.firstCall.args[0], "Price tracker");
+        Assert.stringContains(prompt, "Current price is $19");
+        Assert.stringContains(prompt, second);
+        Assert.ok(!prompt.includes("Withheld"));
+        Assert.ok(!prompt.includes(first));
+      },
+      text => (text.includes("Withheld") ? 0.99 : 0.01)
+    );
+  } finally {
+    document.documentElement.removeAttribute("ai-window");
+    memories.restore();
+    await blocked.cleanup();
+    await allowed.cleanup();
+    await engine.cleanupMocks();
+  }
+});
+
 // A press waits SUGGESTION_TIMEOUT_MS for the model. This limit stands in for
 // it: long enough for the request to reach the engine, short enough to wait out.
 const SHORT_TIMEOUT_MS = 1000;
