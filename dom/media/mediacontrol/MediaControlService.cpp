@@ -264,6 +264,11 @@ void MediaControlService::GenerateTestMediaControlKey(MediaControlKey aKey,
       mMediaKeysHandler->OnActionPerformed(MediaControlAction(
           aKey, MediaControlActionParams::FromVolume(aSeekValue)));
       break;
+    case MediaControlKey::Enterpictureinpicture:
+      mMediaKeysHandler->OnActionPerformed(MediaControlAction(
+          aKey, MediaControlActionParams::FromEnterPictureInPictureReason(
+                    MediaSessionEnterPictureInPictureReason::Useraction)));
+      break;
     default:
       mMediaKeysHandler->OnActionPerformed(MediaControlAction(aKey));
   }

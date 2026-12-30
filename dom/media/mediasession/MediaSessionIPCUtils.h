@@ -77,6 +77,11 @@ struct ParamTraits<mozilla::dom::MediaSessionAction>
     : public mozilla::dom::WebIDLEnumSerializer<
           mozilla::dom::MediaSessionAction> {};
 
+template <>
+struct ParamTraits<mozilla::dom::MediaSessionEnterPictureInPictureReason>
+    : public mozilla::dom::WebIDLEnumSerializer<
+          mozilla::dom::MediaSessionEnterPictureInPictureReason> {};
+
 }  // namespace IPC
 
 #endif  // DOM_MEDIA_MEDIASESSION_MEDIASESSIONIPCUTILS_H_

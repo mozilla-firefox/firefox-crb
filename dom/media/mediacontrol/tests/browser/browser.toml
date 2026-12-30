@@ -8,6 +8,7 @@ support-files = [
   "file_audiosessiontype_audible.html",
   "file_audiosessiontype_iframe.html",
   "file_empty_title.html",
+  "file_enter_picture_in_picture.html",
   "file_error_media.html",
   "file_iframe_media.html",
   "file_interrupt_blocks_start.html",
@@ -28,6 +29,7 @@ support-files = [
   "../../../test/gizmo.mp4",
   "../../../test/gizmo-noaudio.webm",
   "../../../test/gizmo-short.mp4",
+  "../../../test/owl.mp3",
   "../../../test/single-xing-header-no-content-length.mp3",
   "!/toolkit/components/pictureinpicture/tests/head.js",
   "../../../../../toolkit/content/tests/browser/silentAudioTrack.webm",
@@ -63,6 +65,8 @@ support-files = [
 tags = "os_integration"
 
 ["browser_media_control_captured_audio.js"]
+
+["browser_media_control_enter_picture_in_picture.js"]
 
 ["browser_media_control_keys_event.js"]
 

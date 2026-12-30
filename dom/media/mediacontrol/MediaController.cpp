@@ -198,6 +198,14 @@ void MediaController::SeekTo(double aSeekTime, bool aFastSeek) {
       MediaControlKey::Seekto, MediaControlActionParams(aSeekTime, aFastSeek)));
 }
 
+void MediaController::EnterPictureInPicture(
+    MediaSessionEnterPictureInPictureReason aReason) {
+  LOG("Enter Picture-in-Picture, reason={}", GetEnumString(aReason).get());
+  UpdateMediaControlActionToContentMediaIfNeeded(MediaControlAction(
+      MediaControlKey::Enterpictureinpicture,
+      MediaControlActionParams::FromEnterPictureInPictureReason(aReason)));
+}
+
 void MediaController::Stop() {
   LOG("Stop");
   UpdateMediaControlActionToContentMediaIfNeeded(
