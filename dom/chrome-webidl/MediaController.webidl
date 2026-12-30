@@ -21,6 +21,7 @@ enum MediaControlKey {
   "mute",
   "unmute",
   "setvolume",
+  "enterpictureinpicture",
 };
 
 /**
@@ -87,6 +88,7 @@ interface MediaController : EventTarget {
   undefined seekForward(double seekOffset);
   undefined skipAd();
   undefined seekTo(double seekTime, optional boolean fastSeek = false);
+  undefined enterPictureInPicture(MediaSessionEnterPictureInPictureReason reason);
 };
 
 [ChromeOnly,Exposed=Window,HeaderFile="mozilla/dom/MediaControlService.h"]

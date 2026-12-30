@@ -25,6 +25,7 @@ struct MediaControlActionParams {
   Maybe<AbsoluteSeek> mAbsolute;
   Maybe<double> mRelativeSeekOffset;
   Maybe<double> mVolume;
+  Maybe<MediaSessionEnterPictureInPictureReason> mEnterPictureInPictureReason;
 
   MediaControlActionParams() = default;
   MediaControlActionParams(double aSeekTime, bool aFastSeek)
@@ -35,6 +36,13 @@ struct MediaControlActionParams {
   static MediaControlActionParams FromVolume(double aVolume) {
     MediaControlActionParams params;
     params.mVolume = Some(aVolume);
+    return params;
+  }
+
+  static MediaControlActionParams FromEnterPictureInPictureReason(
+      MediaSessionEnterPictureInPictureReason aReason) {
+    MediaControlActionParams params;
+    params.mEnterPictureInPictureReason = Some(aReason);
     return params;
   }
 };
