@@ -14,6 +14,7 @@
 #include "nsContentUtils.h"
 #include "nsPIDOMWindow.h"
 #include "mozilla/ErrorResult.h"
+#include "mozilla/StaticPrefs_intl.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/BindingDeclarations.h"
 #include "mozilla/dom/LocalizationBinding.h"
@@ -27,23 +28,22 @@ namespace intl {
 // The state where the application contains incomplete localization resources
 // is much more common than for other types of core resources.
 //
-// In result, our localization is designed to handle missing resources
-// gracefully, and we need a more fine-tuned way to communicate those problems
-// to developers.
+// Our localization system is therefore designed to handle missing resources
+// differently depending on the situation:
 //
-// In particular, we want developers and early adopters to be able to reason
-// about missing translations, without bothering end user in production, where
-// the user cannot react to that.
+// In release and beta builds, we want to avoid bothering the end user,
+// and do not log errors as is done in other builds.
 //
-// We currently differentiate between nightly/dev-edition builds or automation
-// where we report the errors, and beta/release, where we silence them.
+// In automation, errors are by default fatal. Where necessary,
+// set the intl.l10n.fatal_errors_in_automation pref false
+// to throw an exception instead.
 //
 // A side effect of the conditional model of strict vs loose error handling is
 // that we don't have a way to write integration tests for behavior we expect
 // out of production environment. See bug 1741430.
 [[maybe_unused]] static bool MaybeReportErrorsToGecko(
     const nsTArray<nsCString>& aErrors, ErrorResult& aRv,
-    nsIGlobalObject* aGlobal) {
+    nsIGlobalObject* aGlobal, bool aFatalInAutomation = true) {
   if (!aErrors.IsEmpty()) {
 #if defined(NIGHTLY_BUILD) || defined(MOZ_DEV_EDITION) || defined(DEBUG)
     dom::Document* doc = nullptr;
@@ -63,6 +63,10 @@ namespace intl {
 #endif
 
     if (xpc::IsInAutomation()) {
+      MOZ_DIAGNOSTIC_ASSERT(
+          !aFatalInAutomation ||
+              !StaticPrefs::intl_l10n_fatal_errors_in_automation(),
+          "Localization error in automation, see the preceding log output");
       aRv.ThrowInvalidStateError(aErrors.ElementAt(0));
       return true;
     }

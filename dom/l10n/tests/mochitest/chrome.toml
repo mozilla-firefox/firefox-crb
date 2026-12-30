@@ -1,4 +1,5 @@
 [DEFAULT]
+prefs = ["intl.l10n.fatal_errors_in_automation=false"]
 
 ["document_l10n/test_connectRoot_webcomponent.html"]
 

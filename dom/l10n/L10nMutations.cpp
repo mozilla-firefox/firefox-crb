@@ -212,7 +212,8 @@ class L10nMutationFinalizationHandler final : public PromiseNativeHandler {
     nsTArray<nsCString> errors{
         "[dom/l10n] Errors during l10n mutation frame."_ns,
     };
-    MaybeReportErrorsToGecko(errors, IgnoreErrors(), mGlobal);
+    MaybeReportErrorsToGecko(errors, IgnoreErrors(), mGlobal,
+                             /* aFatalInAutomation = */ false);
     Settled();
   }
 

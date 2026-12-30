@@ -1932,32 +1932,38 @@ add_task(async function test_remoteText_translations_are_sequenced() {
 });
 
 add_task(async function test_remoteText_unresolvable_id() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["intl.l10n.fatal_errors_in_automation", false]],
+  });
   const win = BrowserWindowTracker.getTopWindow();
   const doc = win.document;
   InfoBar.maybeLoadCustomElement(win);
   InfoBar.maybeInsertFTL(win);
 
   const el = doc.createElement("remote-text");
-  el.setAttribute("fluent-variable-name", "Ada");
-  el.setAttribute("fluent-remote-id", "cfr-doorhanger-extension-author");
-  doc.documentElement.appendChild(el);
+  try {
+    el.setAttribute("fluent-variable-name", "Ada");
+    el.setAttribute("fluent-remote-id", "cfr-doorhanger-extension-author");
+    doc.documentElement.appendChild(el);
 
-  const text = () =>
-    (el.shadowRoot?.textContent ?? "").replace(/[\u2068\u2069]/g, "");
-  await TestUtils.waitForCondition(
-    () => text(),
-    "Initial render is translated"
-  );
+    const text = () =>
+      (el.shadowRoot?.textContent ?? "").replace(/[\u2068\u2069]/g, "");
+    await TestUtils.waitForCondition(
+      () => text(),
+      "Initial render is translated"
+    );
 
-  el.setAttribute("fluent-remote-id", "no-such-remote-text-message");
-  await el._translated;
-  Assert.equal(
-    text(),
-    "by Ada",
-    "An unresolvable id leaves the previous text in place"
-  );
-
-  el.remove();
+    el.setAttribute("fluent-remote-id", "no-such-remote-text-message");
+    await el._translated;
+    Assert.equal(
+      text(),
+      "by Ada",
+      "An unresolvable id leaves the previous text in place"
+    );
+  } finally {
+    el.remove();
+    await SpecialPowers.popPrefEnv();
+  }
 });
 
 async function showWithInlineIcons(inline_icons, html) {

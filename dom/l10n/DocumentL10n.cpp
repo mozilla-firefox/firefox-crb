@@ -103,7 +103,8 @@ class L10nReadyHandler final : public PromiseNativeHandler {
         "[dom/l10n] Could not complete initial document translation."_ns,
     };
     IgnoredErrorResult rv;
-    MaybeReportErrorsToGecko(errors, rv, mDocumentL10n->GetParentObject());
+    MaybeReportErrorsToGecko(errors, rv, mDocumentL10n->GetParentObject(),
+                             /* aFatalInAutomation = */ false);
 
     /**
      * We resolve the mReady here even if we encountered failures, because

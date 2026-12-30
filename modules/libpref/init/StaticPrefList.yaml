@@ -9730,6 +9730,13 @@
   value: 10
   mirror: always
 
+# Whether a Fluent localization error is a fatal diagnostic assertion in
+# automation. Tests that intentionally trigger errors should set this to false.
+- name: intl.l10n.fatal_errors_in_automation
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 #ifdef XP_WIN
   # Whether Gecko creates or does not create native caret for legacy ATOK
   # (2011 - 2015).
