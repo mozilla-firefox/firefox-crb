@@ -12,6 +12,13 @@
 [scriptable, uuid(13fa7d76-f976-4711-a00c-29ac9c1881e1)]
 interface nsIMarionette : nsISupports
 {
+  /**
+   * Indicates whether Marionette has been enabled, e.g. via the -marionette
+   * command line flag. Unlike `running` this is already set before the
+   * first application window opens. Only available in the parent process.
+   */
+  readonly attribute boolean enabled;
+
   /** Indicates whether Marionette is running. */
   readonly attribute boolean running;
 

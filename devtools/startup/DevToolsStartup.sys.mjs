@@ -28,6 +28,7 @@ const kDebuggerPrefs = [
 const DEVTOOLS_POLICY_DISABLED_PREF = "devtools.policy.disabled";
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -44,6 +45,16 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://devtools/client/performance-new/popup/menu-button.sys.mjs",
   WebChannel: "resource://gre/modules/WebChannel.sys.mjs",
 });
+
+if (AppConstants.ENABLE_WEBDRIVER) {
+  XPCOMUtils.defineLazyServiceGetters(lazy, {
+    Marionette: ["@mozilla.org/remote/marionette;1", Ci.nsIMarionette],
+    RemoteAgent: ["@mozilla.org/remote/agent;1", Ci.nsIRemoteAgent],
+  });
+} else {
+  lazy.Marionette = { enabled: false };
+  lazy.RemoteAgent = { enabled: false };
+}
 
 // We don't want to spend time initializing the full loader here so we create
 // our own lazy require.
@@ -864,10 +875,15 @@ export class DevToolsStartup {
       Services.prefs.addObserver(featureFlagPref, enable);
     }
 
-    if (!Cu.isInAutomation && Services.env.exists("MOZ_PROFILER_STARTUP")) {
+    if (
+      !Cu.isInAutomation &&
+      !lazy.Marionette.enabled &&
+      !lazy.RemoteAgent.enabled &&
+      Services.env.exists("MOZ_PROFILER_STARTUP")
+    ) {
       // If the profiler is active due to startup profiling, show the profiler
-      // button in the nav bar. But do not do it in automation to avoid
-      // side-effects with existing tests.
+      // button in the nav bar. But do not do it in automation, including
+      // WebDriver sessions, to avoid side-effects with existing tests.
       lazy.ProfilerMenuButton.ensureButtonInNavbar();
     }
   }
