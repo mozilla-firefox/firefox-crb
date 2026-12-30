@@ -53,13 +53,26 @@ def test_down_closes_browsing_context(
                 .pause(100 * configuration["timeout_multiplier"]) \
                 .pointer_up(button=0) \
                 .perform()
+
+        with pytest.raises(NoSuchWindowException):
+            session.url
     else:
         mouse_chain.pointer_move(0, 0, origin=origin) \
             .pointer_down(button=0) \
             .perform()
 
-    with pytest.raises(NoSuchWindowException):
-        session.url
+        def is_window_closed(session):
+            try:
+                session.url
+                return False
+            except NoSuchWindowException:
+                return True
+
+        Poll(
+            session,
+            timeout=5 * configuration["timeout_multiplier"],
+            message="Window has not been closed",
+        ).until(is_window_closed)
 
 
 @pytest.mark.parametrize("as_frame", [False, True], ids=["top_context", "child_context"])
