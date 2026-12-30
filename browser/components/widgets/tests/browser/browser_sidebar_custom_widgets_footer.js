@@ -15,13 +15,21 @@ const { PURPOSES } = ChromeUtils.importESModule(
 const { MockRegistrar } = ChromeUtils.importESModule(
   "resource://testing-common/MockRegistrar.sys.mjs"
 );
+const { GENERATION_ERRORS } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
+);
+const { GeneratedWidgetsProvider } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs"
+);
 
 const CONTROL_PREF = "browser.ai.control.generatedWidgets";
 const DEFAULT_PREF = "browser.ai.control.default";
+const PROMPT = "weather in Paris";
 const OTHER_PROMPT = "tides in Brest";
 const BLOCKED_HEADING = "Your AI controls block custom widgets";
 const BLOCKED_MESSAGE =
   "To create a widget, enable custom widgets in your settings.";
+const BLOCKED_ANNOUNCEMENT = `${BLOCKED_HEADING} ${BLOCKED_MESSAGE}`;
 
 let mockEngine;
 let createSpy;
@@ -126,7 +134,6 @@ async function typePrompt(panel, prompt) {
  *   run: Promise}>} the captured request and the WidgetCreator.create call it
  *   belongs to
  */
-// eslint-disable-next-line no-unused-vars
 async function submitPrompt(panel) {
   EventUtils.synthesizeKey("KEY_Enter", {}, panel.documentGlobal);
   let { request, respond, reject } = await mockEngine.captureRequest({
@@ -160,6 +167,29 @@ async function editWidget(panel, id) {
   );
   button.scrollIntoView();
   EventUtils.synthesizeMouseAtCenter(button, {}, panel.documentGlobal);
+}
+
+/**
+ * Blocks custom widgets while a submitted request runs, so it fails as
+ * blocked.
+ *
+ * @param {?Element} panel - The Custom Widgets sidebar, or null if it's closed.
+ * @param {{respond: Function, run: Promise}} submitted - from submitPrompt()
+ */
+async function failBlocked(panel, { respond, run }) {
+  await setBlocked(true);
+  let recorded = BrowserTestUtils.waitForEvent(
+    WidgetsController.lastFailure,
+    "update"
+  );
+  respond(simulateWriteFileResponse(WIDGET_FILES));
+  await Assert.rejects(
+    run,
+    error => error.code == GENERATION_ERRORS.BLOCKED,
+    "The request fails as blocked"
+  );
+  await recorded;
+  await panel?.updateComplete;
 }
 
 add_task(
@@ -347,7 +377,12 @@ add_task(
     await panel.updateComplete;
     ok(isShown(blockedMessage(panel)), "The message stays");
     ok(!isShown(panel.composer), "The composer stays hidden");
-    ok(editButtonFor(panel, id).disabled, "Edit is disabled for the cards");
+    cardFor(panel, id).frame.focus();
+    let button = await TestUtils.waitForCondition(
+      () => editButtonFor(panel, id),
+      "Edit button shown"
+    );
+    ok(button.disabled, "Edit is disabled for the cards");
 
     await unblock();
     await waitForBlockedMessage(panel, false);
@@ -355,5 +390,438 @@ add_task(
     let chip = panel.composer.shadowRoot.querySelector("smartwindow-chip");
     ok(chip, "The chip is shown");
     is(chip.label, "Test weather", "The chip names the widget");
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_goes_to_footer() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    ok(!isShown(panel.placeholder), "No placeholder is shown");
+    await waitForBlockedMessage(panel);
+
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    ok(isShown(panel.composer), "The composer is shown");
+    is(panel.composer.value, PROMPT, "The composer has the failed prompt");
+    ok(
+      !panel.composer.shadowRoot.querySelector("#error"),
+      "No error above the field"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_edit_keeps_chip() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    let panel = await openWidgetsSidebar();
+    await editWidget(panel, id);
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    await waitForBlockedMessage(panel);
+
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    ok(isShown(panel.composer), "The composer is shown");
+    is(panel.composer.value, PROMPT, "The composer has the failed prompt");
+    await panel.composer.updateComplete;
+    let chip = panel.composer.shadowRoot.querySelector("smartwindow-chip");
+    is(chip?.label, "Test weather", "The chip names the widget");
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_opened_later() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    closeWidgetsSidebar();
+    await failBlocked(null, submitted);
+
+    panel = await openWidgetsSidebar();
+    await waitForBlockedMessage(panel);
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    ok(isShown(panel.composer), "The composer is shown");
+    is(panel.composer.value, PROMPT, "The composer has the failed prompt");
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_not_shown_again() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    is(panel.composer.value, PROMPT, "The composer has the failed prompt");
+
+    closeWidgetsSidebar();
+    panel = await openWidgetsSidebar();
+    await panel.updateComplete;
+    is(panel.widgets.failed, null, "The failure is dismissed");
+    is(panel.composer.value, "", "The composer is empty");
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_keeps_other_window_draft() {
+    let panel = await openWidgetsSidebar();
+    let win = await BrowserTestUtils.openNewBrowserWindow();
+    try {
+      let otherPanel = await openWidgetsSidebar(win);
+      await typePrompt(otherPanel, OTHER_PROMPT);
+
+      await SimpleTest.promiseFocus(window);
+      await typePrompt(panel, PROMPT);
+      await failBlocked(panel, await submitPrompt(panel));
+      await otherPanel.updateComplete;
+
+      await unblock();
+      await waitForBlockedMessage(otherPanel, false);
+      ok(isShown(otherPanel.composer), "The other composer is shown");
+      is(otherPanel.composer.value, OTHER_PROMPT, "The draft is kept");
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+      await SimpleTest.promiseFocus(window);
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_survives_for_new_window() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    await waitForBlockedMessage(panel);
+
+    let win = await BrowserTestUtils.openNewBrowserWindow();
+    try {
+      let otherPanel = await openWidgetsSidebar(win);
+      await waitForBlockedMessage(otherPanel);
+      ok(panel.widgets.failed, "The failure is kept while blocked");
+
+      await unblock();
+      await waitForBlockedMessage(otherPanel, false);
+      ok(isShown(otherPanel.composer), "The other composer is shown");
+      is(
+        otherPanel.composer.value,
+        PROMPT,
+        "The other composer has the failed prompt"
+      );
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+      await SimpleTest.promiseFocus(window);
+    }
+  })
+);
+
+function waitForSettingsButtonFocus(panel) {
+  return TestUtils.waitForCondition(
+    () =>
+      panel.shadowRoot.activeElement == panel.blockedSettingsButton &&
+      panel.ownerDocument.activeElement == panel,
+    "Go to settings focused"
+  );
+}
+
+/**
+ * Waits for the blocked message translation and the settings button to render.
+ *
+ * @param {Element} panel - the sidebar-widget-studio
+ */
+async function settleBlockedMessage(panel) {
+  await panel.updateComplete;
+  await panel.ownerDocument.l10n.translateElements([
+    panel.shadowRoot.querySelector("#blocked-message-text"),
+  ]);
+  await panel.blockedSettingsButton.updateComplete;
+  await TestUtils.waitForTick();
+}
+
+add_task(
+  withBaseline(async function test_focus_moves_to_settings_button_and_back() {
+    let panel = await openWidgetsSidebar();
+    await waitForComposerFocus(panel);
+
+    await setBlocked(true);
+    await waitForBlockedMessage(panel);
+    await waitForSettingsButtonFocus(panel);
+    ok(true, "Focus moves to Go to settings");
+
+    await unblock();
+    await waitForBlockedMessage(panel, false);
+    await waitForComposerFocus(panel);
+    ok(true, "Focus moves back to the composer");
+  })
+);
+
+add_task(
+  withBaseline(async function test_focus_from_placeholder() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    await TestUtils.waitForCondition(
+      () => panel.shadowRoot.activeElement == panel.placeholder,
+      "Placeholder focused"
+    );
+
+    await failBlocked(panel, submitted);
+    await waitForBlockedMessage(panel);
+    await waitForSettingsButtonFocus(panel);
+    ok(true, "Focus moves from the placeholder to Go to settings");
+  })
+);
+
+add_task(
+  withBaseline(async function test_focus_target_skips_hidden_composer() {
+    await setBlocked(true);
+    let panel = await openWidgetsSidebar();
+    await waitForBlockedMessage(panel);
+    await settleBlockedMessage(panel);
+
+    SidebarController.panelHeader.closeButton.focus();
+    isnot(
+      panel.shadowRoot.activeElement,
+      panel.blockedSettingsButton,
+      "Go to settings is not focused before the sidebar focus event"
+    );
+    await panel.handleSidebarFocusedEvent();
+    is(
+      panel.shadowRoot.activeElement,
+      panel.blockedSettingsButton,
+      "Sidebar focus moves to Go to settings"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_focus_stays_in_page() {
+    let panel = await openWidgetsSidebar();
+    await waitForComposerFocus(panel);
+    gBrowser.selectedBrowser.focus();
+    await setBlocked(true);
+    await waitForBlockedMessage(panel);
+    await settleBlockedMessage(panel);
+    is(
+      document.activeElement,
+      gBrowser.selectedBrowser,
+      "Focus stays in the page"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_not_announced_without_focus() {
+    let panel = await openWidgetsSidebar();
+    await waitForComposerFocus(panel);
+    gBrowser.selectedBrowser.focus();
+    ok(!panel.ownerDocument.hasFocus(), "The sidebar has no focus");
+    let ariaNotify = sinon.spy(panel, "ariaNotify");
+    try {
+      await setBlocked(true);
+      await waitForBlockedMessage(panel);
+      await settleBlockedMessage(panel);
+      is(ariaNotify.callCount, 0, "No announcement");
+    } finally {
+      ariaNotify.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_failure_announced_without_focus() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    gBrowser.selectedBrowser.focus();
+    let ariaNotify = sinon.spy(panel, "ariaNotify");
+    try {
+      await failBlocked(panel, submitted);
+      await waitForBlockedMessage(panel);
+      await settleBlockedMessage(panel);
+      Assert.deepEqual(
+        ariaNotify.args,
+        [[BLOCKED_ANNOUNCEMENT, { priority: "high" }]],
+        "The failed request is announced once"
+      );
+    } finally {
+      ariaNotify.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_build_while_blocked_focuses_widget() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let { respond, run } = await submitPrompt(panel);
+    await TestUtils.waitForCondition(
+      () => panel.shadowRoot.activeElement == panel.placeholder,
+      "Placeholder focused"
+    );
+    let install = sinon
+      .stub(GeneratedWidgetsProvider, "install")
+      .callsFake(async (...args) => {
+        await setBlocked(true);
+        await panel.updateComplete;
+        return install.wrappedMethod.apply(GeneratedWidgetsProvider, args);
+      });
+    try {
+      respond(simulateWriteFileResponse(WIDGET_FILES));
+      await mockEngine.respondTo({
+        purpose: PURPOSES.WIDGET_GENERATION,
+        response: "Done.",
+      });
+      let { id } = await run;
+      let frame = () => cardFor(panel, id)?.frame;
+      await TestUtils.waitForCondition(
+        () =>
+          panel.ownerDocument.activeElement == frame() ||
+          panel.shadowRoot.activeElement == panel.blockedSettingsButton,
+        "Focus moves on"
+      );
+      ok(isShown(blockedMessage(panel)), "The blocked message is shown");
+      is(
+        panel.ownerDocument.activeElement,
+        frame(),
+        "The new widget card is focused"
+      );
+    } finally {
+      install.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_edit_while_blocked_focuses_settings() {
+    let id = await installGeneratedWidget({ name: "Test weather" });
+    await setBlocked(true);
+    let panel = await openWidgetsSidebar();
+    await waitForBlockedMessage(panel);
+    await settleBlockedMessage(panel);
+
+    await editWidget(panel, id);
+    await TestUtils.waitForCondition(() => panel.editing, "Editing");
+    await panel.updateComplete;
+    await panel.blockedSettingsButton.updateComplete;
+    await TestUtils.waitForTick();
+    is(
+      panel.shadowRoot.activeElement,
+      panel.blockedSettingsButton,
+      "Focus moves to Go to settings"
+    );
+  })
+);
+
+add_task(
+  withBaseline(async function test_focus_stays_in_other_window() {
+    let panel = await openWidgetsSidebar();
+    await waitForComposerFocus(panel);
+    let win = await BrowserTestUtils.openNewBrowserWindow();
+    try {
+      is(
+        panel.shadowRoot.activeElement,
+        panel.composer,
+        "The composer is still the sidebar's focused element"
+      );
+      ok(!panel.ownerDocument.hasFocus(), "The sidebar has no focus");
+      await setBlocked(true);
+      await waitForBlockedMessage(panel);
+      await settleBlockedMessage(panel);
+      await TestUtils.waitForTick();
+      is(Services.focus.activeWindow, win, "The other window stays active");
+      isnot(
+        panel.shadowRoot.activeElement,
+        panel.blockedSettingsButton,
+        "Go to settings is not focused"
+      );
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+      await SimpleTest.promiseFocus(window);
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_announces_blocked_once() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    let submitted = await submitPrompt(panel);
+    let ariaNotify = sinon.spy(panel, "ariaNotify");
+    try {
+      await failBlocked(panel, submitted);
+      await waitForBlockedMessage(panel);
+      await TestUtils.waitForCondition(() => ariaNotify.called, "Announced");
+      await settleBlockedMessage(panel);
+      is(ariaNotify.callCount, 1, "One announcement");
+      Assert.deepEqual(
+        ariaNotify.firstCall.args,
+        [BLOCKED_ANNOUNCEMENT, { priority: "high" }],
+        "The blocked message is announced at high priority"
+      );
+    } finally {
+      ariaNotify.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_announces_again_after_unblock() {
+    let panel = await openWidgetsSidebar();
+    let ariaNotify = sinon.spy(panel, "ariaNotify");
+    try {
+      await setBlocked(true);
+      await waitForBlockedMessage(panel);
+      await TestUtils.waitForCondition(() => ariaNotify.called, "Announced");
+
+      await unblock();
+      await waitForBlockedMessage(panel, false);
+      await setBlocked(true);
+      await waitForBlockedMessage(panel);
+      await TestUtils.waitForCondition(
+        () => ariaNotify.callCount == 2,
+        "Announced again"
+      );
+      await settleBlockedMessage(panel);
+      is(ariaNotify.callCount, 2, "Two announcements");
+    } finally {
+      ariaNotify.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_no_announcement_on_open() {
+    let lookup = holdSignedInUser();
+    await setBlocked(true);
+    let panel = await openWidgetsSidebar(window, { waitForStatus: false });
+    ok(panel.authentication.isStatusPending, "The status is loading");
+    let ariaNotify = sinon.spy(panel, "ariaNotify");
+    try {
+      setSignedIn(true);
+      lookup.resolve(null);
+      await waitForSignInStatus(panel);
+      await waitForBlockedMessage(panel);
+      await settleBlockedMessage(panel);
+      is(ariaNotify.callCount, 0, "No announcement on open");
+    } finally {
+      ariaNotify.restore();
+    }
+  })
+);
+
+add_task(
+  withBaseline(async function test_blocked_failure_fills_once() {
+    let panel = await openWidgetsSidebar();
+    await typePrompt(panel, PROMPT);
+    await failBlocked(panel, await submitPrompt(panel));
+    is(panel.composer.value, PROMPT, "The hidden composer has the prompt");
+
+    panel.composer.value = "";
+    panel.requestUpdate();
+    await panel.updateComplete;
+    is(panel.composer.value, "", "The prompt is not filled again");
   })
 );

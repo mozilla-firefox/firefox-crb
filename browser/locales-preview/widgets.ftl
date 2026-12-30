@@ -6,12 +6,6 @@
 ## above the text field for describing a widget. Each has an optional heading
 ## that says what went wrong and a message that says what to do.
 
-# Custom widgets are turned off in AI Controls. “AI controls” in the heading
-# refers to the AI controls section of Settings.
-widget-generation-error-blocked =
-    .heading = Your AI controls block custom widgets
-    .message = To create a widget, enable custom widgets in your settings.
-
 # The account can’t be verified.
 widget-generation-error-auth =
     .heading = Couldn’t confirm your account
