@@ -6,11 +6,14 @@ support-files = [
   "canvas_suites.js",
   "file_canvas_document.xhtml",
   "file_canvas_document.xhtml^headers^",
+  "file_canvas_documents_csp_sandbox.html",
+  "file_canvas_documents_csp_sandbox.html^headers^",
   "file_canvas_host.html",
   "file_canvas_host_service_worker.js",
   "file_canvas_host_shared_worker.js",
   "file_canvas_host_worker.js",
   "head.js",
+  "head_documents.js",
 ]
 prefs = [
   "dom.imagecapture.enabled=true",
@@ -42,6 +45,14 @@ prefs = [
 skip-if = [
   "tsan", # TSan aborts once the GPU driver has been loaded too many times.
 ]
+
+["browser_canvas_documents_frames.js"]
+
+["browser_canvas_documents_popups.js"]
+
+["browser_canvas_documents_special.js"]
+
+["browser_canvas_documents_windowless.js"]
 
 ["browser_canvas_keys.js"]
 
