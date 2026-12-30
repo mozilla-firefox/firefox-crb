@@ -19142,7 +19142,13 @@ interface nsIContentAnalysisRule extends nsISupports {
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIContentAnalysisWasmRunner) --> */
 interface nsIContentAnalysisWasmRunner extends nsISupports {
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysisWasmRunner_analyze) --> */
-  analyze(aRequestBytes: u8[], aContentBytes: u8[], aRules: nsIContentAnalysisRule[]): Promise<any>;
+  analyze(aUserActionId: string, aRequest: Blob, aContent: Blob, aRules: nsIContentAnalysisRule[]): Promise<any>;
+  /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysisWasmRunner_cancel) --> */
+  cancel(aUserActionId: string): void;
+  /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysisWasmRunner_ensureModuleReady) --> */
+  ensureModuleReady(): Promise<any>;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisWasmRunner_cachedModuleVersion) --> */
+  readonly cachedModuleVersion: string;
 }
 
 // https://searchfox.org/firefox-main/source/toolkit/components/contextualidentity/nsISiteContainerService.idl

@@ -1,5 +1,9 @@
 [DEFAULT]
 head = "head.js"
 support-files = ["content_analysis_wasm.wasm"]
+# Every test here exercises the built-in DLP engine.
+run-if = ["enterprise"]
 
 ["test_wasm_backend.js"]
+
+["test_wasm_module_cache.js"]
