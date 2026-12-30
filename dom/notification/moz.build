@@ -5,6 +5,8 @@
 with Files("**"):
     BUG_COMPONENT = ("Core", "DOM: Notifications")
 
+DIRS += ["history"]
+
 MOZ_SRC_FILES += [
     "MemoryNotificationDB.sys.mjs",
     "NotificationDB.sys.mjs",
