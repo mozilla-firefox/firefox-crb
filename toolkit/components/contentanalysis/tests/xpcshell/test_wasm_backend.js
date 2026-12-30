@@ -9,10 +9,10 @@
 // and hands both to the in-process wasm DLP module via nsIContentAnalysisWasmRunner.
 //
 // The wasm module is bundled in a WebExtension and read through the real
-// production path, exactly as test_wasm_runner.js does. This test depends on the
-// example rule set hard-coded in WasmModuleBackend::BuildExampleRules (block
-// uploads to cloud-storage domains, warn on AI domains).
-// TODO - refactor the rules code so we can just specify them from the test here
+// production path, exactly as test_wasm_runner.js does. The rules are handed to
+// the backend through the browser.contentanalysis.dlp_rules pref, as the
+// DataLossPrevention policy does (block uploads to cloud-storage domains, warn
+// on AI domains, block content marked CONFIDENTIAL).
 
 const { AddonManager } = ChromeUtils.importESModule(
   "resource://gre/modules/AddonManager.sys.mjs"
@@ -43,6 +43,39 @@ Services.prefs.setStringPref(
   ""
 );
 Services.prefs.setStringPref("browser.contentanalysis.deny_url_regex_list", "");
+Services.prefs.setStringPref(
+  "browser.contentanalysis.dlp_rules",
+  JSON.stringify({
+    DLPRules: {
+      Rules: [
+        {
+          Name: "warn-ai-paste",
+          Enabled: true,
+          Actions: ["TextPaste", "FileUpload"],
+          Domains: ["chatgpt.com", "claude.ai", "gemini.google.com"],
+          Type: "warn",
+          Message:
+            "Pasting work data into AI services may violate company policy.",
+        },
+        {
+          Name: "block-cloud-uploads",
+          Enabled: true,
+          Actions: ["FileUpload"],
+          Domains: ["drive.google.com", "dropbox.com", "wetransfer.com"],
+          Type: "block",
+        },
+        {
+          Name: "block-confidential-content",
+          Enabled: true,
+          ContentPatterns: ["\\bCONFIDENTIAL\\b"],
+          Type: "block",
+          Message:
+            "Content marked CONFIDENTIAL may not leave the organization.",
+        },
+      ],
+    },
+  })
+);
 
 const contentAnalysis = Cc["@mozilla.org/contentanalysis;1"].getService(
   Ci.nsIContentAnalysis
