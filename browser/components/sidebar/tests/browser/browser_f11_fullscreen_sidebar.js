@@ -207,6 +207,108 @@ add_task(async function test_launcher_edge_reveals_sidebar() {
   await exitFullscreen();
 });
 
+// Regression test for Bug 2088874: with expand on hover the expanded launcher
+// floats over the content area, so the part of it past its collapsed width must
+// not count as content and send the chrome away.
+add_task(async function test_expand_on_hover_launcher_keeps_toolbox_shown() {
+  await SidebarTestUtils.ensureLauncherVisible(window);
+  SidebarTestUtils.closePanel(window);
+  const { sidebarContainer } = SidebarController;
+  const y = Math.round(window.innerHeight / 2);
+  const moveTo = x =>
+    EventUtils.synthesizeMouse(
+      document.documentElement,
+      x,
+      y,
+      { type: "mousemove" },
+      window
+    );
+
+  window.windowUtils.disableNonTestMouseEvents(true);
+  registerCleanupFunction(() =>
+    window.windowUtils.disableNonTestMouseEvents(false)
+  );
+  moveTo(Math.round(window.innerWidth / 2));
+  await SpecialPowers.pushPrefEnv({
+    set: [["sidebar.visibility", "expand-on-hover"]],
+  });
+
+  for (const positionStart of [true, false]) {
+    info(`Testing with sidebar.position_start=${positionStart}`);
+    await SpecialPowers.pushPrefEnv({
+      set: [["sidebar.position_start", positionStart]],
+    });
+    await TestUtils.waitForCondition(
+      () =>
+        document.documentElement.hasAttribute("sidebar-expand-on-hover") &&
+        !SidebarController._state.launcherExpanded,
+      "Expand on hover is enabled with the launcher collapsed"
+    );
+    await SidebarController.waitUntilStable();
+    await enterFullscreenAndWaitForHiddenToolbox();
+
+    const onToolboxShown = TestUtils.topicObserved(
+      "fullscreen-nav-toolbox",
+      (subject, data) => data == "shown"
+    );
+    moveTo(positionStart ? 0 : window.innerWidth - 1);
+    await onToolboxShown;
+    await window.promiseDocumentFlushed(() => {});
+    const collapsedWidth = sidebarContainer.getBoundingClientRect().width;
+
+    moveTo(
+      positionStart
+        ? collapsedWidth / 2
+        : window.innerWidth - collapsedWidth / 2
+    );
+    await BrowserTestUtils.waitForMutationCondition(
+      sidebarContainer,
+      { attributes: true },
+      () => sidebarContainer.hasAttribute("sidebar-launcher-expanded")
+    );
+    await SidebarController.waitUntilStable();
+
+    const { left, right, width } = sidebarContainer.getBoundingClientRect();
+    Assert.greater(width, collapsedWidth + 20, "The launcher has expanded");
+    moveTo(positionStart ? right - 10 : left + 10);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    ok(
+      !FullScreen.navToolboxHidden,
+      "Nav toolbox stays shown over the expanded launcher"
+    );
+    ok(
+      SidebarController._state.launcherExpanded,
+      "The launcher stays expanded under the pointer"
+    );
+
+    if (!FullScreen.navToolboxHidden) {
+      const onToolboxHidden = TestUtils.topicObserved(
+        "fullscreen-nav-toolbox",
+        (subject, data) => data == "hidden"
+      );
+      moveTo(positionStart ? right + 50 : left - 50);
+      await onToolboxHidden;
+    }
+    ok(
+      FullScreen.navToolboxHidden,
+      "Moving past the expanded launcher into the content hides the toolbox"
+    );
+
+    await exitFullscreen();
+    moveTo(Math.round(window.innerWidth / 2));
+    await TestUtils.waitForCondition(
+      () => !SidebarController._state.launcherExpanded,
+      "The launcher has collapsed"
+    );
+    await SidebarController.waitUntilStable();
+    await SpecialPowers.popPrefEnv();
+  }
+
+  await SpecialPowers.popPrefEnv();
+  await SidebarController.waitUntilStable();
+  window.windowUtils.disableNonTestMouseEvents(false);
+});
+
 // Regression test for Bug 2064638: the macOS menubar sliding down reveals the
 // chrome with the pointer already in the content, and sends an update for every
 // frame of the slide. Moving in the content still has to put the chrome away,
