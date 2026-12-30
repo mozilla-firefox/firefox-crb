@@ -59,6 +59,9 @@ support-files = "favicon.svg"
 ["browser_policy_cookie_settings.js"]
 https_first_disabled = true
 
+["browser_policy_data_loss_prevention.js"]
+run-if = ["enterprise"]
+
 ["browser_policy_default_browser_setting.js"]
 
 ["browser_policy_disable_buttons.js"]

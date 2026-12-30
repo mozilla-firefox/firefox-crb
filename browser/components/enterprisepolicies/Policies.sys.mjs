@@ -23,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
   BookmarksPolicies: "resource:///modules/policies/BookmarksPolicies.sys.mjs",
+  ContentAnalysisPolicies:
+    "moz-src:///browser/components/enterprisepolicies/helpers/ContentAnalysisPolicies.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
@@ -779,179 +781,12 @@ export var Policies = {
   },
 
   ContentAnalysis: {
-    onBeforeAddons(manager, param) {
-      // For security reasons, all of the Content Analysis related prefs should be locked in
-      // this method, even if the values aren't specified in Enterprise Policies.
-      lazy.PoliciesUtils.setPrefIfPresentAndLock(
-        param,
-        "PipePathName",
-        "browser.contentanalysis.pipe_path_name"
-      );
-      if ("AgentTimeout" in param) {
-        if (!Number.isInteger(param.AgentTimeout)) {
-          lazy.log.error(
-            `Non-integer value for AgentTimeout: ${param.AgentTimeout}`
-          );
-        } else {
-          lazy.PoliciesUtils.setAndLockPref(
-            "browser.contentanalysis.agent_timeout",
-            param.AgentTimeout
-          );
-        }
-      } else {
-        Services.prefs.lockPref("browser.contentanalysis.agent_timeout");
-      }
-      lazy.PoliciesUtils.setPrefIfPresentAndLock(
-        param,
-        "AllowUrlRegexList",
-        "browser.contentanalysis.allow_url_regex_list"
-      );
-      lazy.PoliciesUtils.setPrefIfPresentAndLock(
-        param,
-        "DenyUrlRegexList",
-        "browser.contentanalysis.deny_url_regex_list"
-      );
-      lazy.PoliciesUtils.setPrefIfPresentAndLock(
-        param,
-        "AgentName",
-        "browser.contentanalysis.agent_name"
-      );
-      lazy.PoliciesUtils.setPrefIfPresentAndLock(
-        param,
-        "ClientSignature",
-        "browser.contentanalysis.client_signature"
-      );
-      lazy.PoliciesUtils.setPrefIfPresentAndLock(
-        param,
-        "MaxConnectionsCount",
-        "browser.contentanalysis.max_connections"
-      );
-      const resultPrefs = [
-        ["DefaultResult", "default_result"],
-        ["TimeoutResult", "timeout_result"],
-      ];
-      for (const pref of resultPrefs) {
-        if (pref[0] in param) {
-          if (
-            !Number.isInteger(param[pref[0]]) ||
-            param[pref[0]] < 0 ||
-            param[pref[0]] > 2
-          ) {
-            lazy.log.error(
-              `Non-integer or out of range value for ${pref[0]}: ${param[pref[0]]}`
-            );
-            Services.prefs.lockPref(`browser.contentanalysis.${pref[1]}`);
-          } else {
-            lazy.PoliciesUtils.setAndLockPref(
-              `browser.contentanalysis.${pref[1]}`,
-              param[pref[0]]
-            );
-          }
-        } else {
-          Services.prefs.lockPref(`browser.contentanalysis.${pref[1]}`);
-        }
-      }
-      const boolPrefs = [
-        ["IsPerUser", "is_per_user"],
-        ["ShowBlockedResult", "show_blocked_result"],
-        ["BypassForSameTabOperations", "bypass_for_same_tab_operations"],
-      ];
-      for (const pref of boolPrefs) {
-        if (pref[0] in param) {
-          lazy.PoliciesUtils.setAndLockPref(
-            `browser.contentanalysis.${pref[1]}`,
-            !!param[pref[0]]
-          );
-        } else {
-          Services.prefs.lockPref(`browser.contentanalysis.${pref[1]}`);
-        }
-      }
-      // The third element is the value to use when InterceptionPoints is
-      // present but this interception point is not mentioned in it.  It is
-      // true for everything that predates per-entry defaults; new
-      // interception points that are off by default must use false here so
-      // that policy files written before they existed don't silently opt in,
-      // and similarly we should not change any of these values to avoid
-      // changing existing clients.
-      const interceptionPointPrefs = [
-        ["Clipboard", "clipboard", true],
-        ["ClipboardCopy", "clipboard_copy", false],
-        ["Download", "download", true],
-        ["DragAndDrop", "drag_and_drop", true],
-        ["FileUpload", "file_upload", true],
-        ["Print", "print", true],
-      ];
-      if ("InterceptionPoints" in param) {
-        for (const pref of interceptionPointPrefs) {
-          let value = pref[2];
-          if (pref[0] in param.InterceptionPoints) {
-            if ("Enabled" in param.InterceptionPoints[pref[0]]) {
-              value = !!param.InterceptionPoints[pref[0]].Enabled;
-            }
-          }
-          lazy.PoliciesUtils.setAndLockPref(
-            `browser.contentanalysis.interception_point.${pref[1]}.enabled`,
-            value
-          );
-        }
-      } else {
-        for (const pref of interceptionPointPrefs) {
-          Services.prefs.lockPref(
-            `browser.contentanalysis.interception_point.${pref[1]}.enabled`
-          );
-        }
-      }
-      const plainTextOnlyPrefs = [
-        ["Clipboard", "clipboard"],
-        ["ClipboardCopy", "clipboard_copy"],
-        ["DragAndDrop", "drag_and_drop"],
-      ];
-      if ("InterceptionPoints" in param) {
-        for (const pref of plainTextOnlyPrefs) {
-          // Need to set and lock this value even if the enterprise
-          // policy isn't set so users can't change it
-          let value = true;
-          if (pref[0] in param.InterceptionPoints) {
-            if ("PlainTextOnly" in param.InterceptionPoints[pref[0]]) {
-              value = !!param.InterceptionPoints[pref[0]].PlainTextOnly;
-            }
-          }
-          lazy.PoliciesUtils.setAndLockPref(
-            `browser.contentanalysis.interception_point.${pref[1]}.plain_text_only`,
-            value
-          );
-        }
-      } else {
-        for (const pref of plainTextOnlyPrefs) {
-          Services.prefs.lockPref(
-            `browser.contentanalysis.interception_point.${pref[1]}.plain_text_only`
-          );
-        }
-      }
-      if ("Enabled" in param) {
-        const enabled = !!param.Enabled;
-        lazy.PoliciesUtils.setAndLockPref(
-          "browser.contentanalysis.enabled",
-          enabled
-        );
-        const ca = Cc["@mozilla.org/contentanalysis;1"].getService(
-          Ci.nsIContentAnalysis
-        );
-        ca.isSetByEnterprisePolicy = true;
-      } else {
-        // Probably not strictly necessary, but let's lock everything
-        // to be consistent.
-        Services.prefs.lockPref("browser.contentanalysis.enabled");
-      }
-      // This will eventually be set by policy.
-      lazy.PoliciesUtils.setAndLockPref(
-        "browser.contentanalysis.use_wasm_backend",
-        false
-      );
-      lazy.PoliciesUtils.setAndLockPref(
-        "browser.contentanalysis.wasm_module_extension_require_signature",
-        true
-      );
+    onBeforeAddons(manager) {
+      // All Content Analysis prefs -- external-agent-only, the prefs shared with
+      // the built-in DataLossPrevention policy, and common (non-backend) prefs --
+      // are set and locked by reconcileContentAnalysis so the two policies
+      // arbitrate consistently.
+      lazy.ContentAnalysisPolicies.reconcileContentAnalysis(manager);
     },
   },
 
@@ -1089,6 +924,30 @@ export var Policies = {
         newCookieBehaviorPB,
         param.Locked
       );
+    },
+  },
+
+  DataLossPrevention: {
+    onBeforeAddons(manager, param) {
+      // The policy engine does not yet reject a policy the running build does
+      // not support (its "x-compatibility"), and the built-in engine only has a
+      // module to run in enterprise builds, so refuse it here.
+      if (!AppConstants.MOZ_ENTERPRISE) {
+        lazy.log.error(
+          "DataLossPrevention is only supported in enterprise builds."
+        );
+        return;
+      }
+      // Surface rule problems the schema can't express (invalid ContentPatterns
+      // regexes) in about:policies#errors. Built-in DLP otherwise drives the
+      // same Content Analysis service as the external ContentAnalysis policy;
+      // reconcileContentAnalysis owns the shared prefs and the precedence.
+      for (const error of lazy.ContentAnalysisPolicies.validateDlpRules(
+        param.Rules ?? []
+      ).errors) {
+        lazy.log.error(error);
+      }
+      lazy.ContentAnalysisPolicies.reconcileContentAnalysis(manager);
     },
   },
 
