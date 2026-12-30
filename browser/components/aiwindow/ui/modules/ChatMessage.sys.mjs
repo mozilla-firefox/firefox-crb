@@ -4,6 +4,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { Message } from "moz-src:///browser/components/aiwindow/models/Message.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  l10n: () => new Localization(["preview/aiWindow.ftl"], true),
+});
 
 /** @typedef {import("./ChatConversation.sys.mjs").PooledHistoryResult} PooledHistoryResult */
 /** @typedef {import("./ChatConversation.sys.mjs").Citation} Citation */
@@ -329,7 +334,7 @@ export class ChatMinimal {
   /**
    * @param {object} params
    * @param {string} params.convId
-   * @param {string} params.title
+   * @param {?string} params.title
    * @param {?string} [params.pageUrl] - URL of the page the chat was about,
    *   used to render a site favicon. Null for chats not tied to a page.
    */
@@ -344,7 +349,7 @@ export class ChatMinimal {
   }
 
   get title() {
-    return this.#title;
+    return this.#title || lazy.l10n.formatValueSync("aiwindow-untitled-chat");
   }
 
   get pageUrl() {
