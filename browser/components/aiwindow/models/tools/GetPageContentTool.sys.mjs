@@ -98,22 +98,24 @@ class GetPageContentToolImpl extends Tool {
    *   content, or the sentence explaining why it could not be read. Has an
    *   `error` only when no page could be read.
    */
-  async run(params, { conversation, mode, signal }) {
+  async run({ url_list }, { conversation, mode, signal }) {
+    const formatPage = ({ content, metadata }) => {
+      const described = metadata && describePageMetadata(metadata);
+      return described ? `${content}\n\n${described}` : content;
+    };
     const pages = await lazy.GetPageContent.getPageContent(
       {
-        ...params,
-        stopSignal: signal,
+        url_list,
+        signal,
         includeMetadata: Services.prefs.getBoolPref(
           "browser.smartwindow.pageMetadata.enabled",
           false
         ),
       },
-      conversation
+      conversation,
+      formatPage
     );
-    const result = pages.map(({ content, metadata }) => {
-      const described = metadata && describePageMetadata(metadata);
-      return described ? `${content}\n\n${described}` : content;
-    });
+    const result = pages.map(formatPage);
     // A failure after the user pressed Stop is not the page's fault.
     const wasStopped = ({ errorType }) => errorType === "aborted";
     for (const [index, page] of pages.entries()) {
@@ -129,6 +131,8 @@ class GetPageContentToolImpl extends Tool {
         error_type: outcome === "error" ? page.errorType : undefined,
       });
     }
+    signal?.throwIfAborted();
+    lazy.GetPageContent.throwIfOnlyBlocked(pages);
     if (pages.some(({ ok }) => ok)) {
       return { result };
     }
