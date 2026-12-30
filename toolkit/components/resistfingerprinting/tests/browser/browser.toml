@@ -65,8 +65,6 @@ skip-if = [
 
 ["browser_navigator_online.js"]
 
-["browser_resistfingerprinting_getbuffersubdata.js"]
-
 ["browser_resistfingerprinting_readpixels_placeholder.js"]
 
 ["browser_rfp_canvasplaceholder_pdfjs.js"]
