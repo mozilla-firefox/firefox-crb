@@ -304,7 +304,12 @@ class InputModule extends RootBiDiModule {
 
     // Bug 1821460: Fetch top-level browsing context.
     const inputState = this.#getInputState(context);
-    const actionsOptions = { ...this.#actionsOptions, context };
+    const actionsOptions = {
+      ...this.#actionsOptions,
+      assertBrowsingContextOpen: () =>
+        this._getNavigable(contextId, { supportsPrivilegedScope: true }),
+      context,
+    };
 
     const actionChain = await lazy.actions.Chain.fromJSON(
       inputState,
