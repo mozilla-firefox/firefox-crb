@@ -683,18 +683,26 @@ void js::TraceManuallyBarrieredGCCellPtr(JSTracer* trc, JS::GCCellPtr* thingp,
                                          const char* name) {
 #ifdef JS_GC_CONCURRENT_MARKING
   JS::GCCellPtr ptr = thingp->atomicGet();
+  if (!ptr) {
+    return;
+  }
+
+  // The edge may have been updated after its owner was published (e.g. by
+  // JSScript::atomizeString), so fence before reading the cell.
+  MemoryAcquireFence(trc);
+
   Cell* thing = ptr.asCell();
   JS::TraceKind kind = ptr.kind();
 #else
   Cell* thing = thingp->asCell();
   JS::TraceKind kind = thingp->kind();
-#endif
 
   if (!thing) {
     return;
   }
+#endif
 
-  Cell* traced = MapGCThingTyped(thing, thing->getTraceKind(),
+  Cell* traced = MapGCThingTyped(thing, kind,
                                  [trc, name](auto t) -> Cell* {
                                    TraceManuallyBarrieredEdge(trc, &t, name);
                                    return t;
