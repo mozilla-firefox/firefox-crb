@@ -169,8 +169,8 @@ class FunctionFlags {
     MUTABLE_FLAGS = RESOLVED_NAME | RESOLVED_LENGTH,
 
     // Flags preserved when cloning a function.
-    STABLE_ACROSS_CLONES =
-        CONSTRUCTOR | LAMBDA | SELF_HOSTED | FUNCTION_KIND_MASK | GHOST_FUNCTION
+    STABLE_ACROSS_CLONES = CONSTRUCTOR | LAMBDA | SELF_HOSTED |
+        FUNCTION_KIND_MASK | GHOST_FUNCTION
   };
 
   uint16_t flags_;
@@ -399,6 +399,7 @@ class FunctionFlags {
   FunctionFlags& setBaseScript() { return setFlags(BASESCRIPT); }
   FunctionFlags& clearBaseScript() { return clearFlags(BASESCRIPT); }
 
+  FunctionFlags& clearGuessedAtom() { return clearFlags(HAS_GUESSED_ATOM); }
   FunctionFlags& clearLazyAccessorName() {
     return clearFlags(LAZY_ACCESSOR_NAME);
   }
