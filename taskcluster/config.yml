@@ -329,6 +329,7 @@ treeherder:
         'feature-fxsuggest': 'feature-fxsuggest'
         'feature-google-data-impor': 'feature-google-data-import'
         'feature-importer': 'feature-importer'
+        'feature-listen-sheet': 'feature-listen-sheet'
         'feature-listentopage': 'feature-listentopage'
         'feature-intent': 'feature-intent'
         'feature-ipprotection': 'feature-ipprotection'

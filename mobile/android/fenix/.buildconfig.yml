@@ -38,6 +38,7 @@ projects:
     - components:concept-sync
     - components:concept-tabstray
     - components:concept-toolbar
+    - components:concept-tts
     - components:feature-accounts
     - components:feature-accounts-push
     - components:feature-addons
@@ -54,6 +55,7 @@ projects:
     - components:feature-intent
     - components:feature-ipprotection
     - components:feature-keyboardshortcut
+    - components:feature-listen-sheet
     - components:feature-listentopage
     - components:feature-logins
     - components:feature-media

@@ -45,6 +45,7 @@ import mozilla.components.feature.tabdata.coordinator.currentTabSettings
 import mozilla.components.feature.tabs.WindowFeature
 import mozilla.components.lib.accelerometer.sensormanager.LifecycleAwareSensorManagerAccelerometer
 import mozilla.components.lib.shake.detectShakes
+import mozilla.components.support.base.feature.LifecycleAwareFeature
 import mozilla.components.support.base.feature.UserInteractionHandler
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.ktx.kotlin.isContentUrl
@@ -77,6 +78,7 @@ import org.mozilla.fenix.home.HomeFragment
 import org.mozilla.fenix.ipprotection.store.Surface as IPProtectionSurface
 import org.mozilla.fenix.ipprotection.ui.IPProtectionBottomSheetFragment
 import org.mozilla.fenix.listentopage.ListenSheetIntegration
+import org.mozilla.fenix.listentopage.ListenSheetIntegration2
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.onboarding.OnboardingFragmentDirections
 import org.mozilla.fenix.onboarding.OnboardingReason
@@ -94,7 +96,7 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
     private val openInAppOnboardingObserver = ViewBoundFeatureWrapper<OpenInAppOnboardingObserver>()
     private val translationsBinding = ViewBoundFeatureWrapper<TranslationsBinding>()
     private val translationsBannerIntegration = ViewBoundFeatureWrapper<TranslationsBannerIntegration>()
-    private val listenSheetIntegration = ViewBoundFeatureWrapper<ListenSheetIntegration>()
+    private val listenSheetIntegration = ViewBoundFeatureWrapper<LifecycleAwareFeature>()
     private val powerSavingModeReaderViewBinding = ViewBoundFeatureWrapper<PowerSavingModeReaderViewBinding>()
     private val continuousOnboardingFeature = ViewBoundFeatureWrapper<ContinuousOnboardingFeature>()
     private var qrScanFenixFeature: ViewBoundFeatureWrapper<QrScanFenixFeature>? =
@@ -352,8 +354,30 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
             return
         }
 
-        listenSheetIntegration.set(
-            feature =
+        val onCustomizeReaderViewClicked = {
+            context.components.appStore.dispatch(AppAction.ReaderViewAction.ReaderViewControlsShown)
+        }
+        val feature =
+            if (settings.listenToPageRefactorEnabled) {
+                ListenSheetIntegration2(
+                    container = binding.browserLayout,
+                    browserStore = context.components.core.store,
+                    engineView = binding.engineView,
+                    isAddressBarAtBottom = settings.toolbarPosition == ToolbarPosition.BOTTOM,
+                    isEnabled = listenSettings.enabled,
+                    onListenClicked = {
+                        context.components.core.store.state.selectedTab?.let { tab ->
+                            context.components.listenToPage.store.dispatch(
+                                ListenAction.User.Session.ListenRequested(
+                                    tabId = tab.id,
+                                    url = tab.readerState.activeUrl ?: tab.content.url,
+                                )
+                            )
+                        }
+                    },
+                    onCustomizeReaderViewClicked = onCustomizeReaderViewClicked,
+                )
+            } else {
                 ListenSheetIntegration(
                     container = binding.browserLayout,
                     browserStore = context.components.core.store,
@@ -371,10 +395,12 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                             )
                         }
                     },
-                    onCustomizeReaderViewClicked = {
-                        context.components.appStore.dispatch(AppAction.ReaderViewAction.ReaderViewControlsShown)
-                    },
-                ),
+                    onCustomizeReaderViewClicked = onCustomizeReaderViewClicked,
+                )
+            }
+
+        listenSheetIntegration.set(
+            feature = feature,
             owner = this,
             view = rootView,
         )
