@@ -10,6 +10,7 @@ import { Provider } from "react-redux";
 import React from "react";
 import ReactDOM from "react-dom";
 import { reducers } from "common/Reducers.sys.mjs";
+import { WebNotificationHistory } from "content-src/lib/web-notification-history.mjs";
 
 export const NewTab = ({ store }) => (
   <Provider store={store}>
@@ -58,6 +59,7 @@ export function renderWithoutState() {
   syncPageVisibleClass();
   const store = initStore(reducers);
   new DetectUserSessionStart(store).sendEventOrAddListener();
+  new WebNotificationHistory(store).start();
 
   doRequestWhenReady().then(() => {
     // If state events happened before we got here, we can request state again.
@@ -79,6 +81,7 @@ export function renderCache(initialState) {
   }
   const store = initStore(reducers, initialState);
   new DetectUserSessionStart(store).sendEventOrAddListener();
+  new WebNotificationHistory(store).start();
 
   doRequestWhenReady().then(() => {
     // If state events happened before we got here,

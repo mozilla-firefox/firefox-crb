@@ -66,7 +66,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   TopSitesFeed: "resource://newtab/lib/TopSitesFeed.sys.mjs",
   WallpaperFeed: "resource://newtab/lib/Wallpapers/WallpaperFeed.sys.mjs",
   WeatherFeed: "resource://newtab/lib/WeatherFeed.sys.mjs",
-  WebNotificationsFeed: "resource://newtab/lib/WebNotificationsFeed.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetter(
@@ -2808,13 +2807,6 @@ const FEEDS_DATA = [
     name: "weatherfeed",
     factory: () => new lazy.WeatherFeed(),
     title: "Handles fetching and caching weather data",
-    value: true,
-  },
-  {
-    name: "webnotificationsfeed",
-    factory: () => new lazy.WebNotificationsFeed(),
-    title:
-      "Captures web notifications (Service-Worker and page) for newtab surfaces",
     value: true,
   },
   {

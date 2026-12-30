@@ -1427,7 +1427,6 @@ export interface Modules {
   "resource://newtab/lib/Wallpapers/WallpaperFileNames.mjs": typeof import("resource://newtab/lib/Wallpapers/WallpaperFileNames.mjs"),
   "resource://newtab/lib/Wallpapers/WallpaperThemeUtils.mjs": typeof import("resource://newtab/lib/Wallpapers/WallpaperThemeUtils.mjs"),
   "resource://newtab/lib/WeatherFeed.sys.mjs": typeof import("resource://newtab/lib/WeatherFeed.sys.mjs"),
-  "resource://newtab/lib/WebNotificationsFeed.sys.mjs": typeof import("resource://newtab/lib/WebNotificationsFeed.sys.mjs"),
   "resource://newtab/lib/Widgets/ExtensionWidgetsFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/ExtensionWidgetsFeed.sys.mjs"),
   "resource://newtab/lib/Widgets/FramedWidgetsFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/FramedWidgetsFeed.sys.mjs"),
   "resource://newtab/lib/Widgets/ListsFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/ListsFeed.sys.mjs"),

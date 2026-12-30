@@ -6904,9 +6904,6 @@
       "resource://newtab/lib/WeatherFeed.sys.mjs": [
         "../../../browser/extensions/newtab/lib/WeatherFeed.sys.mjs"
       ],
-      "resource://newtab/lib/WebNotificationsFeed.sys.mjs": [
-        "../../../browser/extensions/newtab/lib/WebNotificationsFeed.sys.mjs"
-      ],
       "resource://newtab/lib/Widgets/ExtensionWidgetsFeed.sys.mjs": [
         "../../../browser/extensions/newtab/lib/Widgets/ExtensionWidgetsFeed.sys.mjs"
       ],

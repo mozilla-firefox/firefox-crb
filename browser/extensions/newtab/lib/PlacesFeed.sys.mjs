@@ -228,6 +228,10 @@ export class PlacesFeed {
       },
     };
 
+    if (action.data.userContextId !== undefined) {
+      params.userContextId = action.data.userContextId;
+    }
+
     // Pass the browser that receives the load to the rest of the feeds, so
     // TelemetryFeed can measure active time on the page this opens. Only links
     // that opted in by setting dwell_label qualify, except in a private
