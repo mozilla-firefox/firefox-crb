@@ -199,7 +199,8 @@ static bool AppendImportValue(JSContext* cx, const Import& import,
                               HandleValue importFieldValue,
                               ImportValues* imports) {
   switch (import.kind) {
-    case DefinitionKind::Function: {
+    case DefinitionKind::Function:
+    case DefinitionKind::FunctionExact: {
       if (!IsCallableNonCCW(importFieldValue) &&
           !IsWasmSuspendingWrapper(importFieldValue)) {
         return ThrowBadImportType(cx, import.field, "Function");
@@ -408,6 +409,7 @@ bool js::wasm::GetImports(JSContext* cx, const Module& module,
     uint32_t importTypeIndex = 0;
     switch (import.kind) {
       case DefinitionKind::Function:
+      case DefinitionKind::FunctionExact:
         importTypeIndex = funcIndex++;
         break;
       case DefinitionKind::Table:
@@ -990,6 +992,7 @@ bool js::WasmModuleExecute(JSContext* cx, Handle<ModuleObject*> record) {
     uint32_t importTypeIndex = 0;
     switch (imp.kind) {
       case DefinitionKind::Function:
+      case DefinitionKind::FunctionExact:
         importTypeIndex = funcIndex++;
         break;
       case DefinitionKind::Table:
@@ -2045,6 +2048,7 @@ static JSString* KindToString(JSContext* cx, const KindNames& names,
                               DefinitionKind kind) {
   switch (kind) {
     case DefinitionKind::Function:
+    case DefinitionKind::FunctionExact:
       return cx->names().function;
     case DefinitionKind::Table:
       return names.table;
@@ -2109,6 +2113,7 @@ bool WasmModuleObject::imports(JSContext* cx, unsigned argc, Value* vp) {
 #ifdef ENABLE_WASM_TYPE_REFLECTIONS
       switch (import.kind) {
         case DefinitionKind::Function:
+        case DefinitionKind::FunctionExact:
           numFuncImport++;
           break;
         case DefinitionKind::Table:
@@ -2157,7 +2162,8 @@ bool WasmModuleObject::imports(JSContext* cx, unsigned argc, Value* vp) {
 #ifdef ENABLE_WASM_TYPE_REFLECTIONS
     RootedObject typeObj(cx);
     switch (import.kind) {
-      case DefinitionKind::Function: {
+      case DefinitionKind::Function:
+      case DefinitionKind::FunctionExact: {
         size_t funcIndex = numFuncImport++;
         const FuncType& funcType = codeMeta.getFuncType(funcIndex);
         typeObj = FuncTypeToObject(cx, funcType);
@@ -2306,6 +2312,9 @@ bool WasmModuleObject::exports(JSContext* cx, unsigned argc, Value* vp) {
         const TagDesc& tag = codeMeta.tags[exp.tagIndex()];
         typeObj = TagTypeToObject(cx, tag.type->argTypes());
         break;
+      }
+      case DefinitionKind::FunctionExact: {
+        MOZ_CRASH("Unexpected function_export");
       }
     }
 
