@@ -279,6 +279,132 @@ add_task(async function test_toolbar_sidebar_badges() {
   await SpecialPowers.popPrefEnv();
 });
 
+/**
+ * Runs taskFn with horizontal tabs and the launcher closed, then restores
+ * both, along with every pref taskFn pushed through pushPrefs.
+ */
+async function withLauncherClosed(taskFn) {
+  await SpecialPowers.pushPrefEnv({
+    set: [[VERTICAL_TABS_PREF, false]],
+  });
+  let envs = 0;
+  const pushPrefs = async (...prefs) => {
+    await SpecialPowers.pushPrefEnv({ set: prefs });
+    envs++;
+  };
+  const popPrefs = async () => {
+    await SpecialPowers.popPrefEnv();
+    envs--;
+  };
+  try {
+    await SidebarTestUtils.waitForTabstripOrientation(window, "horizontal");
+
+    let toolbarButton = document.getElementById("sidebar-button");
+    let badgeEl = toolbarButton.querySelector(".toolbarbutton-badge");
+
+    EventUtils.synthesizeMouseAtCenter(toolbarButton, {}, window);
+    await SidebarController.waitUntilStable();
+    Assert.ok(!SidebarController.launcherVisible, "The launcher is closed");
+
+    const hasDot = () => badgeEl.classList.contains("feature-callout");
+    await taskFn({ hasDot, pushPrefs, popPrefs });
+  } finally {
+    for (let i = 0; i < envs; i++) {
+      await SpecialPowers.popPrefEnv();
+    }
+    if (!SidebarController.launcherVisible) {
+      EventUtils.synthesizeMouseAtCenter(
+        document.getElementById("sidebar-button"),
+        {},
+        window
+      );
+      await SidebarController.waitUntilStable();
+    }
+    await SpecialPowers.popPrefEnv();
+    await SidebarTestUtils.waitForTabstripOrientation(window, "vertical");
+  }
+}
+
+add_task(async function test_toolbar_badge_with_two_badged_tools() {
+  await withLauncherClosed(async ({ hasDot, pushPrefs }) => {
+    const setBadges = (aichat, passwords) =>
+      pushPrefs(
+        ["sidebar.notification.badge.aichat", aichat],
+        ["sidebar.notification.badge.passwords", passwords]
+      );
+
+    await setBadges(true, false);
+    SidebarController.handleToolBadges();
+    Assert.ok(hasDot(), "Dot shows after a full refresh");
+    SidebarController.handleToolBadges("passwords");
+    Assert.ok(
+      hasDot(),
+      "A tool without a badge doesn't clear another tool's toolbar dot"
+    );
+
+    await setBadges(false, true);
+    SidebarController.handleToolBadges();
+    Assert.ok(hasDot(), "Dot shows for the second tool alone");
+    SidebarController.handleToolBadges("aichat");
+    Assert.ok(hasDot(), "Refreshing the unbadged first tool keeps the dot");
+
+    await setBadges(true, true);
+    Assert.ok(hasDot(), "Dot shows with both badged");
+    await pushPrefs(["sidebar.notification.badge.passwords", false]);
+    Assert.ok(hasDot(), "Clearing one of two badges keeps the dot");
+    await pushPrefs(["sidebar.notification.badge.aichat", false]);
+    Assert.ok(!hasDot(), "Dot clears once no tool is badged");
+  });
+});
+
+add_task(async function test_toolbar_dot_follows_tool_visibility() {
+  await withLauncherClosed(async ({ hasDot, pushPrefs, popPrefs }) => {
+    const chatTool = SidebarController.toolsAndExtensions.get(
+      "viewGenaiChatSidebar"
+    );
+    Assert.ok(
+      SidebarController.sidebarRevampTools.split(",").includes("aichat"),
+      "The chatbot is in the sidebar tools pref"
+    );
+    Assert.ok(
+      !chatTool.disabled && !chatTool.hidden,
+      "The chatbot tool starts enabled and visible"
+    );
+    Assert.ok(!SidebarController.isOpen, "The sidebar panel is closed");
+    Assert.notEqual(
+      SidebarController.currentID,
+      "viewGenaiChatSidebar",
+      "The chatbot panel isn't the current one"
+    );
+    Assert.ok(!hasDot(), "No dot to start with");
+
+    await pushPrefs(["browser.ml.chat.enabled", false]);
+    await pushPrefs(["sidebar.notification.badge.aichat", true]);
+    Assert.ok(!hasDot(), "A hidden chatbot doesn't show the dot");
+    await pushPrefs(["browser.ml.chat.enabled", true]);
+    Assert.ok(hasDot(), "Turning the chatbot on shows the dot");
+
+    await pushPrefs(["sidebar.main.tools", "passwords,syncedtabs,history"]);
+    Assert.ok(!hasDot(), "Removing the chatbot removes the dot");
+    await popPrefs();
+    Assert.ok(hasDot(), "Adding the chatbot back shows the dot");
+
+    // Each observe() call removes the switcher menu item of every visible
+    // sidebar that already has one, so the second call puts them back.
+    const isAIWindowStub = sinon
+      .stub(SidebarController, "isAIWindow")
+      .returns(true);
+    try {
+      SidebarController.observe(window, "ai-window-state-changed");
+      Assert.ok(!hasDot(), "Entering an AI window removes the dot");
+    } finally {
+      isAIWindowStub.restore();
+      SidebarController.observe(window, "ai-window-state-changed");
+    }
+    Assert.ok(hasDot(), "Leaving the AI window shows the dot again");
+  });
+});
+
 add_task(async function test_states_for_hide_sidebar_vertical() {
   info(
     `starting test with pref values: verticalTabs: ${Services.prefs.getBoolPref(VERTICAL_TABS_PREF)},
