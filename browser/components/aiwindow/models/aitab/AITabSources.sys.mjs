@@ -4,6 +4,7 @@
 
 /** @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs" */
 /** @import { Conversation } from "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs" */
+/** @import { PromptInjectionBlocked } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs" */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
@@ -22,6 +23,10 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs",
   getTabWithURL:
     "moz-src:///browser/components/aiwindow/models/TabUtils.sys.mjs",
+  PromptInjectionGuard:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
+  sanitizeUntrustedContent:
+    "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   console: () =>
     console.createInstance({
@@ -51,7 +56,8 @@ export const CANCELED_RESULT = Object.freeze({
  *
  * @typedef {object} AITabSource
  * @property {string} url - The page the content was pulled from.
- * @property {string} title - The open tab's label, falling back to the URL.
+ * @property {string} title - The checked title or, with the guard disabled,
+ *   the open tab's label. Falls back to the URL.
  * @property {string} favIconUrl - A `page-icon:` URL for `url`.
  * @property {string|null} imageUrl - Cached og:image, or null when there is none.
  * @property {string} extractedText - Untruncated readable page text.
@@ -150,7 +156,8 @@ export class AITabSources {
    *   check, so a page the chat may not read contributes nothing.
    * @param {AbortSignal} [options.signal] - Cancels the extractions.
    * @returns {Promise<{urlsUsed: AITabSource[], readUrls: string[],
-   *   deniedUrls: string[], sourceText: string}|{error: string}>} The sources
+   *   deniedUrls: string[], sourceText: string}|
+   *   {error: string, code: string, blocked?: PromptInjectionBlocked}>} The sources
    *   in the order requested, the URLs among them that could be read, those
    *   the conversation's security properties refused, and the text for the
    *   prompt, or a description of why there is nothing to build from.
@@ -165,6 +172,7 @@ export class AITabSources {
     // Pull the readable content for each requested URL (order-aligned with
     // urls). Structured results, so a refusal is distinguishable from page
     // text rather than being composed into the page as if it were content.
+    const guardEnabled = lazy.PromptInjectionGuard.enabled;
     let contents = [];
     if (urls.length) {
       contents = await lazy.GetPageContent.getPageContent(
@@ -181,6 +189,14 @@ export class AITabSources {
       // partial read, or inline content alongside unreadable pages, still
       // generates from what is there.
       if (!rawText && !contents.some(result => result.ok)) {
+        const blocked = contents.find(page => page.blocked)?.blocked;
+        if (blocked) {
+          return {
+            error: blocked.message,
+            code: "prompt_injection_blocked",
+            blocked,
+          };
+        }
         // A security refusal outranks any other failure: the user can only
         // fix it by bringing the page in themselves, not by retrying.
         const denied = urls.filter(
@@ -203,7 +219,10 @@ export class AITabSources {
     // one per requested tab, plus one for inline content — so the model prompt
     // stays bounded no matter how many tabs are included. A modification can
     // bring neither, in which case there is nothing to budget.
-    const texts = urls.map((url, index) => contents[index]?.content ?? "");
+    const texts = urls.map((url, index) => {
+      const page = contents[index];
+      return page?.blocked ? "" : (page?.content ?? "");
+    });
     const budgets = AITabSources.shareBudget(
       [...texts, ...(rawText ? [rawText] : [])].map(text =>
         AITabSources.#tokenizedLength(text)
@@ -215,9 +234,15 @@ export class AITabSources {
     const urlsUsed = [];
     const sourceParts = [];
     for (const [index, url] of urls.entries()) {
-      // Prefer the open tab's title for the heading; fall back to the URL.
-      const tab = lazy.getTabWithURL(url);
-      const heading = tab?.label || url;
+      if (contents[index]?.blocked) {
+        continue;
+      }
+      // Use only the checked title when guarded, otherwise the tab label.
+      // Wrap titles for the prompt and fall back to the URL if absent.
+      const title = guardEnabled
+        ? contents[index]?.title
+        : lazy.getTabWithURL(url)?.label;
+      const promptHeading = lazy.sanitizeUntrustedContent(title) || url;
       const text = texts[index];
       // Best-effort og:image lookup ("" when none cached), gated on the same
       // access-control decision as the page text so a refused URL leaks no
@@ -227,7 +252,7 @@ export class AITabSources {
         : "";
       urlsUsed.push({
         url,
-        title: heading,
+        title: title || url,
         favIconUrl: `page-icon:${url}`,
         imageUrl: imageUrl || null,
         extractedText: text,
@@ -236,7 +261,7 @@ export class AITabSources {
       // Trim each page's text to its share of the budget before sending to the
       // model.
       const budgetedText = AITabSources.#truncateToBudget(text, budgets[index]);
-      const headLines = [`## ${heading}`, `URL: ${url}`];
+      const headLines = [`## ${promptHeading}`, `URL: ${url}`];
       // Omit the Image: line when absent so the model never echoes an empty
       // value.
       if (imageUrl) {

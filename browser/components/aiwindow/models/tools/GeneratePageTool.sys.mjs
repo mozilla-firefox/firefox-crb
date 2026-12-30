@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/** @import { PromptInjectionBlocked } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs" */
+
 import { Tool } from "moz-src:///browser/components/aiwindow/models/tools/Tool.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -107,7 +109,7 @@ export function isAITabModification(modify_slug) {
  *    toolResult: {message: string, page: {slug: string}},
  *    uiData?: {uiType: "aitab",
  *      properties: {state: "choose", viewerURL: string, title: string}}} |
- *   {success: false, toolResult: string, errorCode?: string}
+ *   {success: false, toolResult: string, errorCode?: string, blocked?: PromptInjectionBlocked}
  * >} The model response on success, plus UI data for a new page (a
  *   modification has none), or an error message on failure, with
  *   generateAITab's code when generation is what failed.
@@ -147,6 +149,14 @@ export async function createAITab(
     },
     conversation
   );
+  if (result.blocked) {
+    return {
+      success: false,
+      toolResult: result.error,
+      errorCode: result.code,
+      blocked: result.blocked,
+    };
+  }
   if (result.error) {
     const guidance =
       AITAB_ERROR_GUIDANCE[result.code] ?? INTERNAL_ERROR_GUIDANCE;
@@ -333,11 +343,14 @@ class GeneratePageToolImpl extends Tool {
    *   Ends the turn when the card is shown.
    */
   async run(params, { conversation, signal, browsingContext }) {
-    const { success, toolResult, uiData } = await createAITab(
+    const { success, toolResult, uiData, blocked } = await createAITab(
       params,
       conversation,
       signal
     );
+    if (blocked) {
+      throw blocked;
+    }
     if (uiData) {
       return { result: toolResult, ui: uiData, endsTurn: true };
     }
