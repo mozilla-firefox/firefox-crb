@@ -1066,6 +1066,12 @@ export function monitorErrorCode(error, timedOut = false) {
   return categorizeError(error);
 }
 
+function formatMonitorPage({ content, metadata }, hasProductData = false) {
+  const products = metadata && lazy.describeProducts(metadata);
+  const extra = hasProductData && !metadata ? PRODUCT_DATA_UNREAD : products;
+  return { text: extra ? `${content}\n\n${extra}` : content, products };
+}
+
 async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
   throwIfAborted(signal);
   const results = await withAbortSignal(
@@ -1077,7 +1083,8 @@ async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
         settleDelayMs: lazy.pageSettleDelayMs,
         loadTimeoutMs,
       },
-      conversation
+      conversation,
+      page => formatMonitorPage(page).text
     ),
     signal
   );
@@ -1146,19 +1153,11 @@ async function extractMonitorPageContent(
   }
 
   const hasProductData = results.some(({ metadata }) => metadata);
-  const pages = results.map(({ content, metadata }) => ({
-    content:
-      hasProductData && !metadata
-        ? `${content}\n\n${PRODUCT_DATA_UNREAD}`
-        : content,
-    products: metadata && lazy.describeProducts(metadata),
-  }));
+  const pages = results.map(page => formatMonitorPage(page, hasProductData));
   return {
     hasProductData,
     pageContent: pages
-      .map(({ content, products }) =>
-        products ? `${content}\n\n${products}` : content
-      )
+      .map(({ text }) => text)
       .join("\n\n<----- PAGE BREAK ---->\n\n"),
     productData: pages
       .map(({ products }) => products)
