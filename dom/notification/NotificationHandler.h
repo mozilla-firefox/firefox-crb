@@ -34,6 +34,12 @@ class NotificationHandler final : public nsINotificationHandler {
                             const nsAString& aActionName, bool aAutoClosed,
                             Promise** aResult) override;
 
+  NS_IMETHOD RespondOnClickWithEntry(nsIPrincipal* aPrincipal,
+                                     JS::Handle<JS::Value> aEntry,
+                                     const nsAString& aActionName,
+                                     JSContext* aCx,
+                                     bool* aDispatched) override;
+
  private:
   ~NotificationHandler() = default;
 };
