@@ -90,10 +90,12 @@ struct BuiltinModuleIds {
   bool intGemm = false;
   bool jsString = false;
   bool jsStringConstants = false;
+  bool jsPrototypes = false;
   SharedChars jsStringConstantsNamespace;
 
   bool hasNone() const {
-    return !selfTest && !intGemm && !jsString && !jsStringConstants;
+    return !selfTest && !intGemm && !jsString && !jsStringConstants &&
+           !jsPrototypes;
   }
 };
 
@@ -107,7 +109,8 @@ struct FeatureOptions {
         mozIntGemm(false),
         isBuiltinModule(false),
         jsStringBuiltins(false),
-        jsStringConstants(false) {}
+        jsStringConstants(false),
+        jsPrototypesBuiltins(false) {}
 
   // Whether we should try to disable our optimizing compiler. Only available
   // with `IsSimdPrivilegedContext`.
@@ -125,6 +128,9 @@ struct FeatureOptions {
   // feature is also enabled.
   bool jsStringConstants;
   SharedChars jsStringConstantsNamespace;
+  // Enable JS prototype builtins for this module, only available if the custom
+  // descriptors feature is also enabled.
+  bool jsPrototypesBuiltins;
 
   // Parse the compile options bag.
   [[nodiscard]] bool init(JSContext* cx, HandleValue val);
