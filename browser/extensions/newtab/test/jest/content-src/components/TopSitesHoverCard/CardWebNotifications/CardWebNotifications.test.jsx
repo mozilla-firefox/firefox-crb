@@ -4,6 +4,15 @@ import { combineReducers, createStore } from "redux";
 import { INITIAL_STATE, reducers } from "common/Reducers.sys.mjs";
 import { actionTypes as at } from "common/Actions.mjs";
 import { CardWebNotifications } from "content-src/components/TopSitesHoverCard/CardWebNotifications/CardWebNotifications";
+import {
+  activateWebNotification,
+  markWebNotificationsRead,
+} from "content-src/lib/web-notification-history.mjs";
+
+jest.mock("content-src/lib/web-notification-history.mjs", () => ({
+  activateWebNotification: jest.fn(),
+  markWebNotificationsRead: jest.fn(),
+}));
 
 const ORIGIN = "https://example.com";
 
@@ -65,6 +74,11 @@ function dispatchedActions(dispatch) {
 describe("<CardWebNotifications>", () => {
   const link = { url: `${ORIGIN}/path`, label: "Example" };
 
+  beforeEach(() => {
+    activateWebNotification.mockClear();
+    markWebNotificationsRead.mockClear();
+  });
+
   it("renders nothing when the site has no notifications", () => {
     const { container } = renderCard(link, {});
     expect(container.querySelectorAll(".top-sites-hover-card")).toHaveLength(0);
@@ -115,8 +129,8 @@ describe("<CardWebNotifications>", () => {
     expect(activators[1].tagName).toBe("BUTTON");
   });
 
-  it("dispatches WEB_NOTIFICATIONS_CLICK when a notification is activated", () => {
-    const { container, dispatch } = renderCard(link, {
+  it("activates a notification when clicked", () => {
+    const { container } = renderCard(link, {
       notifications: {
         a: {
           id: "a",
@@ -132,11 +146,7 @@ describe("<CardWebNotifications>", () => {
         "button.top-sites-hover-card-notification-activate"
       )
     );
-    expect(
-      dispatchedActions(dispatch).some(
-        action => action.type === at.WEB_NOTIFICATIONS_CLICK
-      )
-    ).toBe(true);
+    expect(activateWebNotification).toHaveBeenCalledWith("a");
   });
 
   it("dispatches SHOW_PERSONALIZE with its source from the settings button", () => {
@@ -153,8 +163,8 @@ describe("<CardWebNotifications>", () => {
     });
   });
 
-  it("dispatches WEB_NOTIFICATIONS_DISMISS from the per-row dismiss", () => {
-    const { container, dispatch } = renderCard(link, {
+  it("marks one notification read from the per-row dismiss", () => {
+    const { container } = renderCard(link, {
       notifications: {
         a: {
           id: "a",
@@ -170,26 +180,18 @@ describe("<CardWebNotifications>", () => {
         "button.top-sites-hover-card-notification-dismiss"
       )
     );
-    const action = dispatchedActions(dispatch).find(
-      a => a.type === at.WEB_NOTIFICATIONS_DISMISS
-    );
-    expect(action).toBeTruthy();
-    expect(action.data).toEqual({ origin: ORIGIN, id: "a" });
+    expect(markWebNotificationsRead).toHaveBeenCalledWith(["a"]);
   });
 
-  it("dispatches WEB_NOTIFICATIONS_DISMISS_ALL from mark-all-read", () => {
-    const { container, dispatch } = renderCard(link, {
+  it("marks every notification of the site read from mark-all-read", () => {
+    const { container } = renderCard(link, {
       notifications: NOTIFICATIONS,
       byOrigin: BY_ORIGIN,
     });
     fireEvent.click(
       container.querySelector("button.top-sites-hover-card-mark-read")
     );
-    expect(
-      dispatchedActions(dispatch).some(
-        action => action.type === at.WEB_NOTIFICATIONS_DISMISS_ALL
-      )
-    ).toBe(true);
+    expect(markWebNotificationsRead).toHaveBeenCalledWith(["d", "b", "c", "a"]);
   });
 
   describe("notification icons", () => {

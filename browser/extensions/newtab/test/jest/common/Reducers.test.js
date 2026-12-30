@@ -1396,12 +1396,6 @@ describe("Reducers", () => {
   });
 
   describe("WebNotifications", () => {
-    const notification = {
-      id: "n1",
-      origin: "https://example.com",
-      persistent: true,
-      title: "hi",
-    };
     it("should return INITIAL_STATE by default", () => {
       const nextState = WebNotifications(undefined, {
         type: "some_action",
@@ -1442,40 +1436,6 @@ describe("Reducers", () => {
       expect(nextState.error).toEqual(errorData);
       expect(nextState.initialized).toBe(true);
       expect(nextState.notifications).toEqual(prevState.notifications);
-    });
-    it("should merge one notification into the index on WEB_NOTIFICATIONS_ADDED", () => {
-      const action = {
-        type: at.WEB_NOTIFICATIONS_ADDED,
-        data: { notification },
-      };
-      const nextState = WebNotifications(undefined, action);
-      expect(nextState.notifications.n1).toBe(notification);
-      expect(nextState.byOrigin["https://example.com"]).toEqual(["n1"]);
-    });
-    it("should not duplicate an existing id on WEB_NOTIFICATIONS_ADDED", () => {
-      const prevState = {
-        ...INITIAL_STATE.WebNotifications,
-        notifications: { n1: notification },
-        byOrigin: { "https://example.com": ["n1"] },
-      };
-      const nextState = WebNotifications(prevState, {
-        type: at.WEB_NOTIFICATIONS_ADDED,
-        data: { notification },
-      });
-      expect(nextState.byOrigin["https://example.com"]).toEqual(["n1"]);
-    });
-    it("should drop ids and prune empty origins on WEB_NOTIFICATIONS_REMOVED", () => {
-      const prevState = {
-        ...INITIAL_STATE.WebNotifications,
-        notifications: { n1: notification },
-        byOrigin: { "https://example.com": ["n1"] },
-      };
-      const nextState = WebNotifications(prevState, {
-        type: at.WEB_NOTIFICATIONS_REMOVED,
-        data: { removed: [{ origin: "https://example.com", id: "n1" }] },
-      });
-      expect(nextState.notifications).toEqual({});
-      expect(nextState.byOrigin["https://example.com"]).toBeUndefined();
     });
   });
 });

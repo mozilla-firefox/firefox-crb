@@ -10,6 +10,10 @@ import {
   originFromUrl,
 } from "content-src/lib/web-notification-match.mjs";
 import { proxiedIconUrl } from "content-src/lib/web-notification-icon.mjs";
+import {
+  activateWebNotification,
+  markWebNotificationsRead,
+} from "content-src/lib/web-notification-history.mjs";
 import { CUSTOMIZE_PANEL_SOURCES } from "content-src/lib/constants.mjs";
 import React from "react";
 
@@ -122,8 +126,10 @@ function NotificationList({
  *
  * This is one discrete content card behind the TopSitesHoverCard shell, which
  * renders exactly one variant per tile (see hover-card-content.jsx). Clicking a
- * service-worker notification fires its origin and dismisses it; the dismiss and
- * mark-all controls remove entries durably via WebNotificationsFeed.
+ * notification activates it, which also marks it as read, the same way a native
+ * notification click would, and opens its site if no service worker took the
+ * click; the dismiss and mark-all controls only mark entries as read in the
+ * notification history.
  *
  * @param link The top site link object for the hovered tile.
  */
@@ -152,29 +158,29 @@ function CardWebNotifications({ link }) {
     });
   };
 
-  const activate = notification =>
+  // TODO: Temporary. Opens the site in a new tab when no service worker took
+  // the click, even if the site is already open in another tab.
+  const activate = async notification => {
+    const activation = await activateWebNotification(notification.id);
+    if (!activation || activation.dispatched) {
+      return;
+    }
     dispatch(
-      ac.AlsoToMain({
-        type: at.WEB_NOTIFICATIONS_CLICK,
-        data: { origin: notification.origin, id: notification.id },
+      ac.OnlyToMain({
+        type: at.OPEN_LINK,
+        data: {
+          url: activation.originNoSuffix,
+          userContextId: activation.userContextId,
+          where: "tabshifted",
+        },
       })
     );
+  };
 
-  const dismiss = notification =>
-    dispatch(
-      ac.AlsoToMain({
-        type: at.WEB_NOTIFICATIONS_DISMISS,
-        data: { origin: notification.origin, id: notification.id },
-      })
-    );
+  const dismiss = notification => markWebNotificationsRead([notification.id]);
 
   const dismissAll = () =>
-    dispatch(
-      ac.AlsoToMain({
-        type: at.WEB_NOTIFICATIONS_DISMISS_ALL,
-        data: { origin: notifications[0].origin },
-      })
-    );
+    markWebNotificationsRead(notifications.map(({ id }) => id));
 
   return (
     <div className="top-sites-hover-card" role="group">
