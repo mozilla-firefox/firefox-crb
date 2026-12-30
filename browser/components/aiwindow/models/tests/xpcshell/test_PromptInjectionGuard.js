@@ -6,6 +6,15 @@ do_get_profile();
 const { PromptInjectionGuard: guard } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs"
 );
+const { ToolBroker } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/tools/ToolBroker.sys.mjs"
+);
+const { ChatConversation } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+);
+const { getActionLogConfigForTool } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ToolActionLog.sys.mjs"
+);
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
@@ -20,6 +29,9 @@ const server = new HttpServer();
 const MODEL = "moz-ipi-guard-small-v1";
 
 add_setup(function setup() {
+  Services.fog.initializeFOG();
+  ToolBroker.init();
+  prefs.setBoolPref("enabled", true);
   server.start(-1);
   prefs.setStringPref(
     "endpoint",
@@ -27,6 +39,7 @@ add_setup(function setup() {
   );
   prefs.setStringPref("fastlyPi", "  test-token  ");
   registerCleanupFunction(async () => {
+    prefs.clearUserPref("enabled");
     prefs.clearUserPref("endpoint");
     prefs.clearUserPref("fastlyPi");
     await new Promise(resolve => server.stop(resolve));
@@ -207,23 +220,200 @@ add_task(
   }
 );
 
-add_task(async function test_timeout_is_distinct_from_cancellation() {
+async function withStalledClassifier(task) {
   let pending;
   server.registerPathHandler("/classify", (request, response) => {
     response.processAsync();
     pending = response;
   });
-  const controller = new AbortController();
   prefs.setIntPref("timeoutMs", 100);
   try {
-    await Assert.rejects(guard.scan("page", controller.signal), /TimeoutError/);
-    Assert.ok(!controller.signal.aborted);
-    controller.abort();
-    await Assert.rejects(guard.scan("page", controller.signal), /AbortError/);
+    await task();
   } finally {
     prefs.clearUserPref("timeoutMs");
     pending?.finish();
   }
+}
+
+add_task(async function test_timeout_is_distinct_from_cancellation() {
+  const controller = new AbortController();
+  await withStalledClassifier(async () => {
+    await Assert.rejects(guard.scan("page", controller.signal), /TimeoutError/);
+  });
+  Assert.ok(!controller.signal.aborted);
+  controller.abort();
+  await Assert.rejects(guard.scan("page", controller.signal), /AbortError/);
+});
+
+function assertCheckEvents(expected) {
+  const events = Glean.smartWindow.promptInjectionCheck.testGetValue() ?? [];
+  Assert.deepEqual(
+    events.map(event => event.extra.status),
+    expected
+  );
+  for (const { extra } of events) {
+    Assert.deepEqual(Object.keys(extra).sort(), ["duration_ms", "status"]);
+    Assert.greaterOrEqual(Number(extra.duration_ms), 0);
+  }
+}
+
+add_task(async function test_concurrent_checks_start_immediately() {
+  Services.fog.testResetFOG();
+  const requests = serveWindows(scoredWindow(0, 4, 0.1));
+  const checks = Array.from({ length: 8 }, () => guard.check(null, ["page"]));
+  prefs.setBoolPref("enabled", false);
+  try {
+    await Promise.all(checks);
+    assertCheckEvents(checks.map(() => "clear"));
+    Assert.equal(
+      requests.length,
+      checks.length,
+      "Every check started before the guard was disabled"
+    );
+  } finally {
+    prefs.setBoolPref("enabled", true);
+  }
+});
+
+add_task(async function test_action_log_and_model_messages() {
+  Services.fog.testResetFOG();
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Summarize");
+  const before = conversation.getMessagesInChatCompletionsFormat();
+  const requests = serveWindows(
+    scoredWindow(0, 3, 0.82),
+    scoredWindow(2, 5, 0.99),
+    scoredWindow(4, 7, 0.8199)
+  );
+  const texts = ["a", " ", "b", "c"];
+  prefs.setBoolPref("enabled", false);
+  await guard.check(conversation, texts);
+  prefs.setBoolPref("enabled", true);
+  await guard.check(conversation, [" ", ""]);
+  Assert.equal(requests.length, 0);
+  assertCheckEvents([]);
+
+  prefs.setStringPref("blockThreshold", "invalid");
+  try {
+    await Assert.rejects(guard.check(conversation, texts), /withheld/);
+    const { name, body } = conversation.messages.at(-1).content;
+    Assert.deepEqual(body, { status: "blocked" });
+    const { label } = getActionLogConfigForTool(name, body);
+    Assert.equal(label.l10nId, "action-log-injection-blocked");
+    Assert.deepEqual(
+      requests.map(r => r.body.text),
+      ["a\n\nb\n\nc"]
+    );
+
+    prefs.setStringPref("blockThreshold", "1");
+    await guard.check(conversation, texts);
+    Assert.equal(conversation.messages.at(-1).content.body.status, "clear");
+
+    prefs.clearUserPref("fastlyPi");
+    await guard.check(conversation, texts);
+    Assert.equal(
+      conversation.messages.at(-1).content.body.status,
+      "unavailable"
+    );
+    Assert.equal(requests.length, 2);
+    assertCheckEvents(["blocked", "clear", "unavailable"]);
+    Assert.deepEqual(conversation.getMessagesInChatCompletionsFormat(), before);
+  } finally {
+    prefs.clearUserPref("blockThreshold");
+    prefs.setStringPref("fastlyPi", "test-token");
+  }
+});
+
+add_task(async function test_timeout_allows_content_with_warning() {
+  Services.fog.testResetFOG();
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Read");
+  await withStalledClassifier(async () => {
+    const { name, body } = await guard.check(conversation, ["page"]);
+    Assert.equal(body.status, "timeout");
+    Assert.equal(
+      getActionLogConfigForTool(name, body).label.l10nId,
+      "action-log-injection-unavailable"
+    );
+  });
+  assertCheckEvents(["timeout"]);
+});
+
+add_task(async function test_cancel_during_classification() {
+  Services.fog.testResetFOG();
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Summarize");
+  const controller = new AbortController();
+  server.registerPathHandler("/classify", () => controller.abort());
+
+  await Assert.rejects(
+    guard.check(conversation, ["sample"], controller.signal),
+    /AbortError/
+  );
+  Assert.equal(conversation.messages.at(-1).content.body.status, "canceled");
+  assertCheckEvents(["canceled"]);
+});
+
+add_task(async function test_custom_endpoint() {
+  Services.fog.testResetFOG();
+  const custom = "browser.smartwindow.customEndpoint";
+  const conversation = new ChatConversation({});
+  conversation.engine = { isCustomEndpoint: true };
+  conversation.addUserMessage("Read");
+  try {
+    Services.prefs.setStringPref(custom, "https://example.org/");
+    const requests = serveWindows(scoredWindow(0, 4, 0.99));
+    await Assert.rejects(guard.check(conversation, ["test"]), /withheld/);
+    Assert.equal(requests.length, 1, "Custom endpoints are checked by default");
+
+    prefs.setBoolPref("applyToCustomEndpoint", false);
+    await guard.check(conversation, ["test"]);
+    const { name, body } = conversation.messages.at(-1).content;
+    Assert.equal(body.status, "skipped");
+    Assert.equal(
+      getActionLogConfigForTool(name, body).label.l10nId,
+      "action-log-injection-skipped"
+    );
+    await guard.check(null, ["test"]);
+    Assert.equal(
+      requests.length,
+      1,
+      "The opt-out also applies to background checks with a custom endpoint configured"
+    );
+
+    conversation.engine = { isCustomEndpoint: false };
+    await Assert.rejects(guard.check(conversation, ["test"]), /withheld/);
+    conversation.engine = null;
+    await Assert.rejects(guard.check(conversation, ["test"]), /withheld/);
+    Assert.equal(
+      requests.length,
+      3,
+      "Chats without an active custom endpoint are still checked"
+    );
+    assertCheckEvents(["blocked", "skipped", "skipped", "blocked", "blocked"]);
+  } finally {
+    prefs.clearUserPref("applyToCustomEndpoint");
+    Services.prefs.clearUserPref(custom);
+  }
+});
+
+add_task(async function test_input_rejection_is_not_an_outage() {
+  Services.fog.testResetFOG();
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Read");
+  for (const status of [400, 413, 422]) {
+    serveClassifier({}, status);
+    await Assert.rejects(
+      guard.check(conversation, ["test"]),
+      /withheld/,
+      "HTTP " + status
+    );
+    Assert.equal(conversation.messages.at(-1).content.body.status, "rejected");
+  }
+  serveClassifier({ detail: "Unknown model_name" }, 400);
+  await guard.check(conversation, ["test"]);
+  Assert.equal(conversation.messages.at(-1).content.body.status, "unavailable");
+  assertCheckEvents(["rejected", "rejected", "rejected", "unavailable"]);
 });
 
 add_task(async function test_outages_do_not_skip_later_checks() {
