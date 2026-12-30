@@ -213,7 +213,7 @@ radio {
   margin-inline-start: var(--space-xsmall);
 }
 
-/** SRD applications section START **/
+/** Applications section START **/
 #applicationsHandlersView {
   --box-group-max-height: 500px;
   container-type: inline-size;
@@ -232,9 +232,9 @@ radio {
     display: none;
   }
 }
-/** SRD applications section END **/
+/** Applications section END **/
 
-/** SRD Search Pane START **/
+/** Search Pane START **/
 
 #defaultEngineNormal,
 #defaultPrivateEngine {
@@ -246,7 +246,7 @@ radio {
   --box-group-max-height: 500px;
 }
 
-/** SRD Search Pane END **/
+/** Search Pane END **/
 
 .text-link {
   margin-block-end: 0;
@@ -367,7 +367,7 @@ html|dialog,
   min-width: 30ch;
 }
 
-/** SRD Sync Pane START **/
+/** Sync Pane START **/
 
 #fxaAccountDisabled {
   margin-block-end: calc(-1 * var(--space-large));
@@ -402,9 +402,9 @@ html|dialog,
   }
 }
 
-/** SRD Sync Pane END **/
+/** Sync Pane END **/
 
-/** SRD Choose What To Sync dialog START **/
+/** Choose What To Sync dialog START **/
 
 .sync-engines-list checkbox .checkbox-icon {
   display: flex;
@@ -469,7 +469,7 @@ html|dialog,
   list-style-image: url("chrome://formautofill/content/icon-credit-card-generic.svg");
 }
 
-/** SRD Choose What To Sync dialog END **/
+/** Choose What To Sync dialog END **/
 
 #search-results-back-button {
   margin-block: var(--space-small) var(--space-xxsmall);
@@ -629,7 +629,7 @@ richlistitem .text-link:hover {
   white-space: pre-wrap;
 }
 
-/** SRD setting-chooser control START **/
+/** Setting-chooser control START **/
 .setting-chooser-item {
   flex: 1;
 
@@ -646,7 +646,7 @@ richlistitem .text-link:hover {
     transform: scaleX(-1);
   }
 }
-/** SRD setting-chooser control END **/
+/** Setting-chooser control END **/
 
 /** Browser icon picker (Windows-only) START **/
 .browser-icon-item {
@@ -675,20 +675,20 @@ richlistitem .text-link:hover {
 }
 /** Browser icon picker END **/
 
-/** SRD rows control for Homepage START **/
+/** Rows control for Homepage START **/
 setting-group[groupid="homepage"] {
   --select-max-width: fit-content;
   --select-min-width: 15em;
 }
-/** SRD rows control for Homepage END **/
+/** Rows control for Homepage END **/
 
-/** SRD rows control for New Tab START **/
+/** Rows control for New Tab START **/
 setting-group[groupid="home"] {
   --select-max-width: 17rem;
 }
-/** SRD rows control for New Tab END **/
+/** Rows control for New Tab END **/
 
-/** SRD Primary Password START **/
+/** Primary Password START **/
 #statusPrimaryPassword .primary-pw-status {
   display: flex;
   align-items: center;
@@ -701,7 +701,7 @@ setting-group[groupid="home"] {
   -moz-context-properties: fill;
   fill: var(--icon-color-success);
 }
-/** SRD Primary Password END **/
+/** Primary Password END **/
 
 setting-group[groupid="aiFeatures"] {
   --select-max-width: fit-content;
@@ -817,17 +817,17 @@ setting-pane[onsearchpane] {
   margin-block-start: var(--space-large);
 }
 
-/** SRD DNS over HTTPS START **/
+/** DNS over HTTPS START **/
 #dohProviderSelect {
   --select-max-width: 235px;
 }
-/** SRD DNS over HTTPS END **/
+/** DNS over HTTPS END **/
 
 #browserContainersbox moz-message-bar {
   margin-block-start: 0;
 }
 
-/** SRD Enhanced Tracking Protection START **/
+/** Enhanced Tracking Protection START **/
 #etpBannerEl {
   border-radius: var(--border-radius-large);
   background-clip: content-box;
@@ -854,7 +854,7 @@ setting-pane[onsearchpane] {
   display: flex;
   gap: var(--space-small);
 }
-/** SRD Enhanced Tracking Protection END **/
+/** Enhanced Tracking Protection END **/
 
 #addresses-list-header,
 #payments-list-header,

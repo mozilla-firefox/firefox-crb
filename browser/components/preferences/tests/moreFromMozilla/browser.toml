@@ -1,7 +1,4 @@
 [DEFAULT]
-prefs = [
-  "browser.settings-redesign.enabled=true",
-]
 support-files = [
   "head.js",
 ]

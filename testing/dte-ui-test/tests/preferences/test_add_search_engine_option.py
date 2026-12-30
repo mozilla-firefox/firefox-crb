@@ -21,12 +21,6 @@ def test_case():
 
 
 @pytest.fixture()
-def add_to_prefs_list():
-    """Add to list of prefs to set"""
-    return [("browser.settings-redesign.enabled", True)]
-
-
-@pytest.fixture()
 def engine_url(httpserver: HTTPServer) -> str:
     """Serve a stand-in results page, %s is where the search term goes."""
     httpserver.expect_request("/search").respond_with_data(

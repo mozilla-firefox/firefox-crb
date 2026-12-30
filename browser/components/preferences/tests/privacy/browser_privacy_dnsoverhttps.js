@@ -79,10 +79,10 @@ add_setup(async function setup() {
   setMockParentalControlEnabled(false);
 });
 
-// Regression test for Bug 2037133: the dohStatusBox in the settings-redesign
-// DoH advanced sub-pane was falsely showing the "bad URL" error because a
-// missed `name` -> `displayName` rename caused `!name` to always be true.
-add_task(async function testStatusBoxRedesignPane() {
+// Regression test for Bug 2037133: the dohStatusBox in the DoH advanced
+// sub-pane was falsely showing the "bad URL" error because a missed
+// `name` -> `displayName` rename caused `!name` to always be true.
+add_task(async function testStatusBoxSubPane() {
   await DoHTestUtils.loadRemoteSettingsConfig({
     providers: "example-1, example-2",
     rolloutEnabled: true,
@@ -269,7 +269,7 @@ add_task(async function testAdvancedButtonStatus() {
 
 // Regression test for Bug 2043551: the dohFallbackIfCustom checkbox and the
 // TRR mode pref had their "fallback" semantics inverted, so picking strict
-// mode in the redesigned DoH advanced pane stored TRRFIRST (and vice versa).
+// mode in the DoH advanced pane stored TRRFIRST (and vice versa).
 add_task(async function testFallbackIfCustomMatchesTRRMode() {
   await DoHTestUtils.loadRemoteSettingsConfig({
     providers: "example-1, example-2",

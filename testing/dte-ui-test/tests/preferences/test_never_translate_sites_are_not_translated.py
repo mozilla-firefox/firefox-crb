@@ -36,7 +36,6 @@ def test_case():
 def add_to_prefs_list():
     """Add to list of prefs to set"""
     return [
-        ("browser.settings-redesign.enabled", True),
         ("browser.translations.enable", True),
         ("services.settings.server", REMOTE_SETTINGS_SERVER),
         # Off for now, or the first visit uses up the site's one popup.

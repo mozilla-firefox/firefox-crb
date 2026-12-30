@@ -31,12 +31,6 @@ def test_case():
 
 
 @pytest.fixture()
-def add_to_prefs_list():
-    """Add to list of prefs to set"""
-    return [("browser.settings-redesign.enabled", True)]
-
-
-@pytest.fixture()
 def page_urls(tmp_path):
     """Copy the test pages to tmp_path and return their file:// URLs"""
     for page in PAGES:
