@@ -653,6 +653,8 @@ export interface Modules {
   "moz-src:///dom/media/webvtt/vtt.sys.mjs": typeof import("moz-src:///dom/media/webvtt/vtt.sys.mjs"),
   "moz-src:///dom/notification/MemoryNotificationDB.sys.mjs": typeof import("moz-src:///dom/notification/MemoryNotificationDB.sys.mjs"),
   "moz-src:///dom/notification/NotificationDB.sys.mjs": typeof import("moz-src:///dom/notification/NotificationDB.sys.mjs"),
+  "moz-src:///dom/notification/history/JsonNotificationHistoryDB.sys.mjs": typeof import("moz-src:///dom/notification/history/JsonNotificationHistoryDB.sys.mjs"),
+  "moz-src:///dom/notification/history/MemoryNotificationHistoryDB.sys.mjs": typeof import("moz-src:///dom/notification/history/MemoryNotificationHistoryDB.sys.mjs"),
   "moz-src:///dom/push/ChromePushSubscription.sys.mjs": typeof import("moz-src:///dom/push/ChromePushSubscription.sys.mjs"),
   "moz-src:///dom/push/PushBroadcastService.sys.mjs": typeof import("moz-src:///dom/push/PushBroadcastService.sys.mjs"),
   "moz-src:///dom/push/PushCrypto.sys.mjs": typeof import("moz-src:///dom/push/PushCrypto.sys.mjs"),
