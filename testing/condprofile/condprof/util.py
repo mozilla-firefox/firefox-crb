@@ -4,6 +4,7 @@
 import contextlib
 import os
 import platform
+import posixpath
 import shutil
 import sys
 import tempfile
@@ -324,6 +325,32 @@ def latest_nightly(binary=None):
             elif platform.system() == "Linux":
                 # XXX we should keep it for next time
                 shutil.rmtree("firefox")
+
+
+# adb push and pull run as the shell user, which cannot enter app data
+# directories, so copies to and from there are staged through /data/local/tmp
+# with the shell commands mozdevice runs through su. Only rooted devices put
+# the profile in app data (see default_remote_test_root); on unrooted devices
+# it is pushed and pulled directly.
+ANDROID_STAGING_DIR = "/data/local/tmp/condprof-profile"
+
+
+def default_remote_test_root(device, app_name):
+    """Where the app can open the pushed profile with a raw path.
+
+    Rooted devices get the app's internal data directory, the same place
+    geckodriver's "app" storage uses; the push goes through su. The per-app
+    external directory is not an option there: files root creates in it
+    after `pm clear` are invisible to the app under scoped storage, and
+    Gecko exits with "Could not find profile folder". Unrooted devices get
+    a condprof directory under /sdcard/Download, which the
+    MANAGE_EXTERNAL_STORAGE grant in AndroidDevice.prepare() opens up; the
+    subdirectory keeps the cleanup in prepare() away from anything else a
+    user keeps in Download."""
+    if device.is_rooted:
+        return posixpath.join("/data", "data", app_name, "test_root")
+    external = device.shell_output("echo $EXTERNAL_STORAGE").strip() or "/sdcard"
+    return posixpath.join(external, "Download", "condprof")
 
 
 def write_yml_file(yml_file, yml_data):
