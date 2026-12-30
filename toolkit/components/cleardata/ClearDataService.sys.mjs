@@ -1244,6 +1244,60 @@ const SessionHistoryCleaner = {
   },
 };
 
+// Notification histories are owned by components outside toolkit. Each one
+// registers a listener in the "web-notification-listeners" category and purges
+// its histories when it gets this topic with a filter.
+function purgeNotificationHistories(filter) {
+  for (const { value } of Services.catMan.enumerateCategory(
+    "web-notification-listeners"
+  )) {
+    try {
+      Cc[value]
+        .getService(Ci.nsIObserver)
+        .observe(null, "notification-history-purge", JSON.stringify(filter));
+    } catch (e) {
+      console.error(e);
+    }
+  }
+}
+
+const NotificationHistoryCleaner = {
+  async deleteByHost(aHost) {
+    purgeNotificationHistories({ sites: [maybeFixupIpv6(aHost)] });
+  },
+
+  deleteByPrincipal(aPrincipal) {
+    return this.deleteByHost(aPrincipal.host);
+  },
+
+  deleteBySite(aSchemelessSite) {
+    return this.deleteByHost(aSchemelessSite);
+  },
+
+  async deleteByRange(aFrom, aTo) {
+    purgeNotificationHistories({
+      receivedSince: aFrom / 1000,
+      receivedBefore: aTo / 1000,
+    });
+  },
+
+  async deleteByOriginAttributes(aOriginAttributesString) {
+    const { userContextId, privateBrowsingId, ...rest } = JSON.parse(
+      aOriginAttributesString
+    );
+    if (privateBrowsingId || Object.keys(rest).length) {
+      return;
+    }
+    purgeNotificationHistories(
+      userContextId === undefined ? {} : { userContextId }
+    );
+  },
+
+  async deleteAll() {
+    purgeNotificationHistories({});
+  },
+};
+
 const AuthTokensCleaner = {
   // TODO: Bug 1726742
   async deleteByPrincipal(aPrincipal, aIsUserRequest) {
@@ -2229,6 +2283,7 @@ const FLAGS_MAP = [
       HistoryCleaner,
       SessionHistoryCleaner,
       AboutHomeStartupCacheCleaner,
+      NotificationHistoryCleaner,
     ],
   },
 
