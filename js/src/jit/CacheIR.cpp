@@ -64,6 +64,7 @@
 #include "vm/ThrowMsgKind.h"     // ThrowCondition
 #include "vm/TypeofEqOperand.h"  // TypeofEqOperand
 #include "vm/Watchtower.h"
+#include "wasm/WasmGcObject.h"
 #include "wasm/WasmInstance.h"
 
 #include "jit/BaselineFrame-inl.h"
@@ -494,6 +495,7 @@ AttachDecision GetPropIRGenerator::tryAttachStub() {
       TRY_ATTACH(tryAttachObjectLength(obj, objId, id));
       TRY_ATTACH(tryAttachNative(obj, objId, id, receiverId));
       TRY_ATTACH(tryAttachModuleNamespace(obj, objId, id));
+      TRY_ATTACH(tryAttachWasmGcObject(obj, objId, id, receiverId));
       TRY_ATTACH(tryAttachWindowProxy(obj, objId, id));
       TRY_ATTACH(tryAttachCrossCompartmentWrapper(obj, objId, id));
       TRY_ATTACH(
@@ -2116,6 +2118,56 @@ AttachDecision GetPropIRGenerator::tryAttachDOMProxyUnshadowed(
   }
 
   trackAttached("GetProp.DOMProxyUnshadowed");
+  return AttachDecision::Attach;
+}
+
+AttachDecision GetPropIRGenerator::tryAttachWasmGcObject(
+    HandleObject obj, ObjOperandId objId, HandleId id,
+    ValOperandId receiverId) {
+  // Sites with many shapes must be left to the megamorphic stub.
+  if (!obj->is<WasmGcObject>() || isSuper() ||
+      mode_ != ICState::Mode::Specialized) {
+    return AttachDecision::NoAction;
+  }
+
+  // These objects have no own properties, and their prototype is fixed by their
+  // shape.
+  JSObject* protoObj = obj->staticPrototype();
+  if (!protoObj || !protoObj->is<NativeObject>()) {
+    return AttachDecision::NoAction;
+  }
+
+  NativeObject* holder = nullptr;
+  Maybe<PropertyInfo> prop;
+  NativeGetPropKind kind =
+      CanAttachNativeGetProp(cx_, protoObj, id, &holder, &prop, pc_);
+  if (kind == NativeGetPropKind::None) {
+    return AttachDecision::NoAction;
+  }
+  auto* nativeProtoObj = &protoObj->as<NativeObject>();
+
+  maybeEmitIdGuard(id);
+  writer.guardShape(objId, obj->shape());
+
+  if (kind == NativeGetPropKind::Missing) {
+    ObjOperandId protoId = writer.loadObject(nativeProtoObj);
+    EmitMissingPropResult(writer, nativeProtoObj, protoId);
+  } else {
+    GeneratePrototypeGuards(writer, obj, holder, objId);
+    ObjOperandId holderId = writer.loadObject(holder);
+    TestMatchingHolder(writer, holder, holderId);
+
+    if (kind == NativeGetPropKind::Slot) {
+      EmitLoadSlotResult(writer, holderId, holder, *prop);
+    } else {
+      emitGuardGetterSetterSlot(holder, *prop, holderId, AccessorKind::Getter,
+                                /* holderIsConstant = */ true);
+      emitCallGetterResultNoGuards(kind, nativeProtoObj, holder, *prop,
+                                   receiverId);
+    }
+  }
+
+  trackAttached("GetProp.WasmGcObject");
   return AttachDecision::Attach;
 }
 
@@ -4454,6 +4506,7 @@ AttachDecision SetPropIRGenerator::tryAttachStub() {
       if (IsPropertySetOp(JSOp(*pc_))) {
         TRY_ATTACH(tryAttachSetArrayLength(obj, objId, id, rhsValId));
         TRY_ATTACH(tryAttachSetter(obj, objId, id, rhsValId));
+        TRY_ATTACH(tryAttachWasmGcObjectSetter(obj, objId, id, rhsValId));
         TRY_ATTACH(tryAttachWindowProxy(obj, objId, id, rhsValId));
         TRY_ATTACH(tryAttachProxy(obj, objId, id, rhsValId));
         TRY_ATTACH(tryAttachMegamorphicSetSlot(obj, objId, id, rhsValId));
@@ -4843,6 +4896,41 @@ AttachDecision SetPropIRGenerator::tryAttachSetter(HandleObject obj,
   emitCallSetterNoGuards(nobj, holder, *prop, receiverId, rhsId);
 
   trackAttached("SetProp.Setter");
+  return AttachDecision::Attach;
+}
+
+AttachDecision SetPropIRGenerator::tryAttachWasmGcObjectSetter(
+    HandleObject obj, ObjOperandId objId, HandleId id, ValOperandId rhsId) {
+  MOZ_ASSERT(IsPropertySetOp(JSOp(*pc_)));
+
+  if (!obj->is<WasmGcObject>() || mode_ != ICState::Mode::Specialized) {
+    return AttachDecision::NoAction;
+  }
+
+  // As for reads, the shape determines the prototype, and only an accessor on
+  // the prototype chain can make a write to these objects succeed.
+  JSObject* protoObj = obj->staticPrototype();
+  if (!protoObj || !protoObj->is<NativeObject>()) {
+    return AttachDecision::NoAction;
+  }
+
+  NativeObject* holder = nullptr;
+  Maybe<PropertyInfo> prop;
+  if (!CanAttachSetter(cx_, pc_, protoObj, id, &holder, &prop)) {
+    return AttachDecision::NoAction;
+  }
+  auto* nativeProtoObj = &protoObj->as<NativeObject>();
+
+  maybeEmitIdGuard(id);
+  writer.guardShape(objId, obj->shape());
+  GeneratePrototypeGuards(writer, obj, holder, objId);
+  ObjOperandId holderId = writer.loadObject(holder);
+  TestMatchingHolder(writer, holder, holderId);
+  emitGuardGetterSetterSlot(holder, *prop, holderId, AccessorKind::Setter,
+                            /* holderIsConstant = */ true);
+  emitCallSetterNoGuards(nativeProtoObj, holder, *prop, objId, rhsId);
+
+  trackAttached("SetProp.WasmGcObjectSetter");
   return AttachDecision::Attach;
 }
 
@@ -13289,9 +13377,10 @@ AttachDecision CallIRGenerator::tryAttachWasmCall(HandleFunction calleeFunc) {
       case wasm::ValType::V128:
         MOZ_CRASH("Function should not have a Wasm JitEntry");
       case wasm::ValType::Ref:
-        // canHaveJitEntry restricts args to externref, where all JS values are
-        // valid and can be boxed.
-        MOZ_ASSERT(sig.args()[i].refType().isExtern(),
+        // canHaveJitEntry restricts args to externref and anyref, where all
+        // JS values are valid and can be boxed.
+        MOZ_ASSERT(sig.args()[i].refType().isExtern() ||
+                       sig.args()[i].refType().isAny(),
                    "Unexpected type for Wasm JitEntry");
         break;
     }

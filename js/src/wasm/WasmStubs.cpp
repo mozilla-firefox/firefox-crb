@@ -1122,7 +1122,8 @@ static bool GenerateJitEntry(MacroAssembler& masm, size_t funcExportIndex,
       }
       case ValType::Ref: {
         // Guarded against by temporarilyUnsupportedReftypeForEntry()
-        MOZ_RELEASE_ASSERT(funcType.args()[i].refType().isExtern());
+        MOZ_RELEASE_ASSERT(funcType.args()[i].refType().isExtern() ||
+                           funcType.args()[i].refType().isAny());
 
         // If the value is a double that is a negative denormal and denormals
         // are disabled, then `branchValueConvertsToWasmAnyRefInline` will view

@@ -24136,7 +24136,9 @@ void CodeGenerator::emitIonToWasmCallBase(LIonToWasmCallBase<NumDefs>* lir) {
         MOZ_CRASH("unexpected argument type when calling from ion to wasm");
       case wasm::ValType::Ref:
         // temporarilyUnsupportedReftypeForEntry() restricts args to externref
-        MOZ_RELEASE_ASSERT(sig.args()[i].refType().isExtern());
+        // and anyref
+        MOZ_RELEASE_ASSERT(sig.args()[i].refType().isExtern() ||
+                           sig.args()[i].refType().isAny());
         // Argument is boxed on the JS side to an anyref, so passed as a
         // pointer here.
         argMir = sig.args()[i].toMIRType();

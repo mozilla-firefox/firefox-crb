@@ -74,17 +74,13 @@ class FuncType {
   }
   // For JS->wasm jit entries, temporarily disallow certain types until the
   // stubs generator is improved.
-  //   * ref params may be nullable externrefs
-  //   * ref results may not be type indices
+  //   * ref params may be nullable externref or anyref, as they accept any
+  //     JS value
   // V128 types are excluded per spec but are guarded against separately.
   bool temporarilyUnsupportedReftypeForEntry() const {
     for (ValType arg : args()) {
-      if (arg.isRefType() && (!arg.isExternRef() || !arg.isNullable())) {
-        return true;
-      }
-    }
-    for (ValType result : results()) {
-      if (result.isTypeRef()) {
+      if (arg.isRefType() &&
+          (!(arg.isExternRef() || arg.isAnyRef()) || !arg.isNullable())) {
         return true;
       }
     }

@@ -1209,7 +1209,8 @@ static int32_t CoerceInPlace_JitEntry(int funcIndex, Instance* instance,
       }
       case ValType::Ref: {
         // Guarded against by temporarilyUnsupportedReftypeForEntry()
-        MOZ_RELEASE_ASSERT(funcType.args()[i].refType().isExtern());
+        MOZ_RELEASE_ASSERT(funcType.args()[i].refType().isExtern() ||
+                           funcType.args()[i].refType().isAny());
         // Perform any fallible boxing that may need to happen so that the JIT
         // code does not need to.
         if (AnyRef::valueNeedsBoxing(arg)) {
