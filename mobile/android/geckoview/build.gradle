@@ -547,6 +547,11 @@ apiLint {
         '^org.mozilla.geckoview.BuildConfig$',
         '^org.mozilla.geckoview.R$',
     ]
+    // Experimental APIs are opt-in and unstable, so they are left out of api.txt entirely and are
+    // not covered by the compatibility or style checks.
+    skipAnnotations = [
+        'org.mozilla.geckoview.ExperimentalGeckoViewApi',
+    ]
     lintFilters = ['GV']
     deprecationAnnotation = 'org.mozilla.geckoview.DeprecationSchedule'
     libraryVersion = mozconfig.substs.MOZILLA_VERSION.split('\\.')[0] as Integer

@@ -22,6 +22,7 @@ exclude: true
 - Added experimental [`PictureInPictureController.SessionPictureInPicture.Delegate.onPictureInPictureResized`][164.6], called when the video shown in the picture-in-picture window changes size, so the window can be fit to its new aspect ratio. ([bug 2102503]({{bugzilla}}2102503))
 - Added [`GeckoSession.UnhandledKeyEventDelegate`][164.7] to allow handling unhandled key events. This is useful to implement keyboard shortcut.
 - Added [`ContentBlocking.Settings.Builder.trackerHostsRetentionDays`][164.8], [`ContentBlocking.Settings.setTrackerHostsRetentionDays`][164.9], [`ContentBlocking.Settings.getTrackerHostsRetentionDays`][164.10], [`ContentBlockingController.getTrackingDbTrackerHostsByDateRange`][164.11] and [`ContentBlockingController.TrackingDbTrackerHost`][164.12] to opt in to storing and querying the domains of blocked trackers over a date range. ([bug 2100542]({{bugzilla}}2100542))
+- APIs annotated with [`@ExperimentalGeckoViewApi`][142.4] are no longer listed in `api.txt` and are no longer covered by the API compatibility check. The APIs themselves are unchanged: they are still present, still documented, and still require `@OptIn`. ([bug 1973715]({{bugzilla}}1973715))
 
 [164.1]: {{javadoc_uri}}/WebNotificationDelegate.html#onShowNotification(org.mozilla.geckoview.WebNotification)
 [164.2]: {{javadoc_uri}}/WebNotificationDelegate.html#onCloseNotification(org.mozilla.geckoview.WebNotification)
@@ -2184,4 +2185,4 @@ to allow adding gecko profiler markers.
 [65.24]: {{javadoc_uri}}/CrashReporter.html#sendCrashReport(android.content.Context,android.os.Bundle,java.lang.String)
 [65.25]: {{javadoc_uri}}/GeckoResult.html
 
-[api-version]: 6a49593c2def0d5724de794a0100fb73776e81f5
+[api-version]: 94c80cfdd3f523057f637ba80c5f7db3fec52cc0
