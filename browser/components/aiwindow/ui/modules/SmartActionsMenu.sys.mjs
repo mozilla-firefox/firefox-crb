@@ -45,6 +45,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   readStructuredMetadata:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs",
+  SmartActionsGlean:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsGlean.sys.mjs",
   SmartActionsToolbar:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
   console: () =>
@@ -205,14 +207,14 @@ function onCommand(win, item, shown) {
 
 /**
  * @param {DocumentFragment} items - Includes the Suggestions Toolbar submenu.
- * @param {string} _source - Where the visibility choice was made.
+ * @param {string} source - Where the visibility choice was made.
  */
-function setupVisibility(items, _source) {
+function setupVisibility(items, source) {
   for (const item of items.querySelectorAll("[data-visible]")) {
     const visible = item.dataset.visible == "true";
     item.toggleAttribute("checked", prefValues.visible == visible);
     item.addEventListener("command", () =>
-      Services.prefs.setBoolPref(PREFS.visible, visible)
+      lazy.SmartActionsGlean.setVisible(visible, source)
     );
   }
 }
@@ -226,6 +228,14 @@ export const SmartActionsMenu = {
     const items = win.MozXULElement.parseXULToFragment(VISIBILITY_MARKUP);
     setupVisibility(items, "toolbar_menu");
     const menu = items.firstElementChild;
+    menu.addEventListener("popupshowing", () =>
+      lazy.SmartActionsGlean.recordMenuShown("toolbar_menu", {
+        experimental: false,
+      })
+    );
+    menu.addEventListener("command", event =>
+      lazy.SmartActionsGlean.recordMenuCommand(event.target, "toolbar_menu")
+    );
     return menu;
   },
 
@@ -233,10 +243,10 @@ export const SmartActionsMenu = {
    * Builds the bar's options and any experimental items.
    *
    * @param {XULPopupElement} popup - The bar's menu, opened on the bar.
-   * @param {"options_button"|"context"} _menu - What opened it, for telemetry.
+   * @param {"options_button"|"context"} menu - What opened it, for telemetry.
    * @returns {DocumentFragment} The menu items.
    */
-  createOptionsItems(popup, _menu) {
+  createOptionsItems(popup, menu) {
     const win = popup.documentGlobal;
     const items = win.MozXULElement.parseXULToFragment(OPTIONS_MARKUP);
     setupVisibility(items, "options_menu");
@@ -272,6 +282,10 @@ export const SmartActionsMenu = {
       '[data-l10n-id="smart-actions-customize"]'
     );
     customize.hidden = !customize.querySelector("[data-action]:not([hidden])");
+    lazy.SmartActionsGlean.recordMenuShown(menu, {
+      experimental: prefValues.experimental && prefValues.experimentalMenu,
+      on: shown?.action,
+    });
     const prompts = items.querySelector("[data-prompts]");
     if (prompts) {
       fillPromptMenu(prompts).catch(error =>
@@ -280,6 +294,7 @@ export const SmartActionsMenu = {
     }
     for (const item of items.children) {
       item.addEventListener("command", event => {
+        lazy.SmartActionsGlean.recordMenuCommand(event.target, menu);
         onCommand(win, event.target, shown);
       });
     }
