@@ -498,7 +498,8 @@ WasmModuleBackend::GetDiagnosticInfo() {
   }
   auto info = MakeRefPtr<ContentAnalysisDiagnosticInfo>(
       mConnectedToAgent, std::move(version),
-      /* aFailedSignatureVerification */ false, mRequestCount);
+      /* aFailedSignatureVerification */ false, mRequestCount,
+      /* aIsBuiltInAgent */ true);
   return DiagnosticInfoPromise::CreateAndResolve(info, __func__);
 }
 

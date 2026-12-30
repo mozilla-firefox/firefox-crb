@@ -26,6 +26,9 @@
     />
     <link rel="localization" href="branding/brand.ftl"/>
     <link rel="localization" href="toolkit/about/aboutSupport.ftl"/>
+#ifdef MOZ_ENTERPRISE
+    <link rel="localization" href="toolkit/enterprise/enterprise.ftl"/>
+#endif
     <link rel="localization" href="toolkit/global/resetProfile.ftl"/>
     <link rel="localization" href="toolkit/global/processTypes.ftl"/>
   </head>
@@ -976,9 +979,15 @@
             <td id="content-analysis-connected-to-agent"/>
           </tr>
           <tr>
-            <th class="column" data-l10n-id="content-analysis-agent-path"/>
+            <th class="column" id="content-analysis-agent-path-label" data-l10n-id="content-analysis-agent-path"/>
             <td id="content-analysis-agent-path"/>
           </tr>
+#ifdef MOZ_ENTERPRISE
+          <tr>
+            <th class="column" id="content-analysis-agent-builtin-version-label" data-l10n-id="content-analysis-agent-builtin-version"/>
+            <td id="content-analysis-agent-builtin-version"/>
+          </tr>
+#endif
           <tr>
             <th class="column" data-l10n-id="content-analysis-agent-failed-signature-verification"/>
             <td id="content-analysis-agent-failed-signature-verification"/>
