@@ -24,6 +24,10 @@ import {
 } from "../Utils.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { openAIEngine } from "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs";
+import {
+  PromptInjectionBlocked,
+  PromptInjectionGuard,
+} from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
@@ -169,11 +173,22 @@ export async function runSessionMemoryPipeline(
 
   // Step 1: Per-batch generation. Accumulate candidates across all batches.
   for (let i = 0; i < sessions.length; i += batchSize) {
-    const batch = sessions.slice(i, i + batchSize);
+    let batch = sessions.slice(i, i + batchSize);
     const batchMaxEndMs = batch.reduce(
       (max, session) => Math.max(max, session.session_end_ms),
       0
     );
+
+    if (PromptInjectionGuard.enabled) {
+      const checked = await Promise.all(
+        batch.map(session => checkSessionHistory(conversation, session))
+      );
+      batch = checked.filter(Boolean);
+      if (!batch.length) {
+        processedThroughMs = Math.max(processedThroughMs, batchMaxEndMs);
+        continue;
+      }
+    }
 
     stats.generation_batches++;
     let batchHandled = false;
@@ -267,6 +282,52 @@ export async function runSessionMemoryPipeline(
   );
   stats.filter_dropped = candidateMemories.length - memories.length;
   return { memories, processedThroughMs };
+}
+
+/**
+ * Check each memory's page titles independently, preserving prompt order.
+ *
+ * @template T
+ * @param {object} conversation
+ * @param {T[]} entries
+ * @param {function(T): Array<{title: string}>} getPages
+ * @returns {Promise<T[]>}
+ */
+export async function filterMemorySources(conversation, entries, getPages) {
+  if (!PromptInjectionGuard.enabled) {
+    return entries;
+  }
+  const allowed = await Promise.all(
+    entries.map(entry =>
+      isHistoryAllowed(
+        conversation,
+        getPages(entry).map(page => page.title)
+      )
+    )
+  );
+  return entries.filter((_, index) => allowed[index]);
+}
+
+async function isHistoryAllowed(conversation, history) {
+  try {
+    await PromptInjectionGuard.check(conversation, history);
+    return true;
+  } catch (error) {
+    if (error instanceof PromptInjectionBlocked) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function checkSessionHistory(conversation, session) {
+  const history = [...session.search_queries, ...session.titles];
+  if (!history.length || (await isHistoryAllowed(conversation, history))) {
+    return session;
+  }
+  return session.chats.length
+    ? { ...session, search_queries: [], titles: [], history_source_ids: [] }
+    : null;
 }
 
 /**

@@ -9,6 +9,8 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  PromptInjectionGuard:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   AITAB_PAGE_TYPES:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs",
@@ -36,6 +38,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs",
   ExaSearchProvider:
     "moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs",
+  filterMemorySources:
+    "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs",
   getConversationsById:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesChatSource.sys.mjs",
   getConversationSourceIdsFromMemory:
@@ -984,6 +988,11 @@ export const DigestManager = {
   async _createDigestReportAITab(digest, results, signal) {
     const conversation = new lazy.ChatConversation({});
 
+    const rawContent = results
+      .map(({ title, url, snippet }) => `${title}\n${url}\n${snippet}`)
+      .join("\n\n");
+    await lazy.PromptInjectionGuard.check(null, [rawContent], signal);
+
     // Add source content URLs to the appropriate conversation ledgers
     const urls = results.map(result => result.url);
     conversation.addSeenUrls(urls);
@@ -1000,9 +1009,7 @@ export const DigestManager = {
     // This does not use vanilla AI Tab prompts.
     const result = await lazy.AITab.generateAITab(
       {
-        rawContent: results
-          .map(({ title, url, snippet }) => `${title}\n${url}\n${snippet}`)
-          .join("\n\n"),
+        rawContent,
         focus: digest.description,
         pageType: lazy.AITAB_PAGE_TYPES.DIGEST,
         howInitiated: "digest",
@@ -1099,9 +1106,15 @@ export const DigestManager = {
 
     // Attach page titles and user chat messages to the candidate memories
     // These are used as context to generate suggestion text attributes
-    const entries = await this._attachChatsToMemories(
-      await this._attachPagesToMemories(newMemories)
+    const checked = await lazy.filterMemorySources(
+      conversation,
+      await this._attachPagesToMemories(newMemories),
+      entry => entry.pages
     );
+    if (!checked.length) {
+      return [];
+    }
+    const entries = await this._attachChatsToMemories(checked);
     conversation.setSystemMessage(systemPrompt);
     conversation.addUserMessage(
       lazy.renderPrompt(userPrompt, {
@@ -1543,6 +1556,7 @@ export const DigestManager = {
           message =>
             message.role === lazy.MESSAGE_ROLE.USER &&
             message.isActiveBranch &&
+            !message.content?.withheld &&
             typeof message.content?.body === "string" &&
             message.content.body.trim()
         )

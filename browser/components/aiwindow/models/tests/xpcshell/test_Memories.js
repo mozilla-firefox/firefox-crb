@@ -1138,6 +1138,75 @@ add_task(async function test_runSessionMemoryPipeline_happy_path() {
   }
 });
 
+add_task(async function test_withheld_history_keeps_chats_and_clean_sessions() {
+  const { PromptInjectionGuard } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs"
+  );
+  const sb = sinon.createSandbox();
+  const pref = "browser.smartwindow.promptInjectionGuard.enabled";
+  Services.prefs.setBoolPref(pref, true);
+  try {
+    const scan = sb
+      .stub(PromptInjectionGuard, "scan")
+      .callsFake(async text => text.includes("Withheld"));
+    const conversation = new Conversation({
+      feature: MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM,
+      model: TEST_MODEL,
+      serviceType: SERVICE_TYPES.MEMORIES,
+      purpose: PURPOSES.MEMORY_GENERATION,
+      engine: makeSessionsPipelineEngine(),
+    });
+    const messages = sb.spy(conversation, "addUserMessage");
+    const [sample] = SAMPLE_SESSIONS;
+    const mixed = {
+      ...sample,
+      titles: ["Withheld title"],
+      search_queries: ["Private search"],
+    };
+    const historyOnly = {
+      ...sample,
+      session_end_ms: sample.session_end_ms + 1,
+      titles: [],
+      search_queries: ["Withheld query"],
+      chats: [],
+    };
+    const clean = { ...sample, chats: [] };
+    const result = await runSessionMemoryPipeline(
+      conversation,
+      [mixed, clean, historyOnly],
+      { batchSize: 2 }
+    );
+    Assert.equal(result.processedThroughMs, historyOnly.session_end_ms);
+    Assert.equal(scan.callCount, 3);
+    Assert.ok(
+      scan
+        .getCalls()
+        .every(call => !call.args[0].includes("tell me about firefox"))
+    );
+    const prompt = messages.firstCall.args[0];
+    Assert.stringContains(prompt, "tell me about firefox");
+    Assert.stringContains(prompt, sample.titles[0]);
+    Assert.stringContains(prompt, sample.search_queries[0]);
+    Assert.ok(!prompt.includes("Withheld"));
+    Assert.ok(!prompt.includes("Private search"));
+    Assert.equal(mixed.titles[0], "Withheld title");
+
+    messages.resetHistory();
+    const skipped = await runSessionMemoryPipeline(conversation, [historyOnly]);
+    Assert.ok(
+      messages.notCalled,
+      "No generation for an entirely withheld batch"
+    );
+    Assert.deepEqual(skipped, {
+      memories: [],
+      processedThroughMs: historyOnly.session_end_ms,
+    });
+  } finally {
+    Services.prefs.clearUserPref(pref);
+    sb.restore();
+  }
+});
+
 /**
  * Tests that a rate-limited (429) batch aborts the pipeline by re-throwing, so
  * the caller can back off and the whole run is retried next time.

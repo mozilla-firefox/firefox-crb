@@ -1169,6 +1169,7 @@ export class AIChatContent extends MozLitElement {
       ordinal,
       messageId,
       body: content.body,
+      hideRetry: content.hideRetry,
       messageL10n: content.l10nId
         ? {
             id: content.l10nId,
@@ -2070,7 +2071,7 @@ export class AIChatContent extends MozLitElement {
                 .appliedMemories=${msg.appliedMemories}
                 .showCallout=${msg.showCallout}
                 .hideRetry=${parts.some(
-                  part => part.toolUIData?.isResumeActivity
+                  part => part.hideRetry || part.toolUIData?.isResumeActivity
                 )}
               ></assistant-message-footer>
             `

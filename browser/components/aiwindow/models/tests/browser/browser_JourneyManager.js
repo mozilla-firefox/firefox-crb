@@ -156,7 +156,11 @@ async function addJourneyTestMemories(memories) {
               new ChatMessage({
                 ordinal,
                 role: message.role,
-                content: { type: "text", body: message.body },
+                content: {
+                  type: "text",
+                  body: message.body,
+                  withheld: message.withheld,
+                },
               })
           ),
         });
@@ -347,6 +351,11 @@ add_task(async function test_generateAndPersistJourneys() {
               role: MESSAGE_ROLE.ASSISTANT,
               body: "B2 keep 3",
             },
+            {
+              role: MESSAGE_ROLE.USER,
+              body: "B2 withheld selection",
+              withheld: true,
+            },
           ],
         }),
       ],
@@ -405,6 +414,7 @@ add_task(async function test_generateAndPersistJourneys() {
       for (const excludedContent of [
         "B2 system dropped",
         "B2 tool dropped",
+        "B2 withheld selection",
         "B2 oldest dropped",
         "Page A4",
       ]) {
@@ -2495,4 +2505,68 @@ add_task(async function test_excluded_and_dismissed_journeys_dont_match() {
       "A dismissed journey doesn’t match"
     );
   });
+});
+
+add_task(async function test_journey_filters_each_memory_before_inference() {
+  const engine = new MockEngineManager();
+  let memories = [];
+  try {
+    memories = await addJourneyTestMemories([
+      makeMemory("Private blocked summary", {
+        created_at: 2000,
+        pages: [makePage("Blocked source")],
+      }),
+      makeMemory("Private clean summary", {
+        created_at: 1000,
+        pages: [makePage("Clean source")],
+      }),
+    ]);
+    await AIWindowTestUtils.withBlockingClassifier(
+      async batches => {
+        const stats = {};
+        const pending = JourneyManager.generateAndPersistJourneys(memories, {
+          stats,
+        });
+        const { request, respond } = await engine.captureRequest({
+          purpose: PURPOSES.CHAT,
+        });
+        const prompt = request.args.at(-1).content;
+        Assert.stringContains(
+          prompt,
+          "id: 0\nmemory_summary: Private clean summary"
+        );
+        Assert.ok(!prompt.includes("Private blocked summary"));
+        Assert.ok(!prompt.includes("Blocked source"));
+        respond(
+          JSON.stringify([{ id: 0, headline: "Clean", status: "Active" }])
+        );
+        const saved = await pending;
+        Assert.deepEqual(
+          saved.map(item => item.memoryId),
+          [memories[1].id]
+        );
+        Assert.deepEqual(batches.sort(), ["Blocked source", "Clean source"]);
+        Assert.equal(stats.journey_memory_candidates, 1);
+        Assert.equal(stats.generation_batches_skipped, 0);
+
+        const blockedStats = {};
+        Assert.deepEqual(
+          await JourneyManager.generateAndPersistJourneys(memories, {
+            stats: blockedStats,
+          }),
+          []
+        );
+        Assert.equal(batches.at(-1), "Blocked source");
+        Assert.equal(blockedStats.journey_memory_candidates, 0);
+        Assert.equal(blockedStats.generation_batches, undefined);
+        Assert.equal(blockedStats.generation_batches_skipped, undefined);
+        engine.assertAllRequestsHandled();
+      },
+      text => (text.includes("Blocked source") ? 0.99 : 0)
+    );
+  } finally {
+    await engine.cleanupMocks();
+    await JourneyStore.clear();
+    await cleanupJourneyTestMemories(memories);
+  }
 });
