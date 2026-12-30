@@ -455,6 +455,11 @@ class WasmArrayObject : public WasmGcObject,
   void storeVal(const wasm::Val& val, uint32_t itemIndex);
   void fillVal(const wasm::Val& val, uint32_t itemIndex, uint32_t len);
 
+  // Gets item from the array.
+  // The array item expected to be a reference type.
+  bool getItemAsRef(JSContext* cx, uint32_t itemIndex,
+                    wasm::MutableHandleAnyRef ref);
+
 #ifdef DEBUG
   static bool IsValidlyAlignedDataPointer(const void* v) {
     return (uintptr_t(v) & (ArrayDataAlignment - 1)) == 0;
