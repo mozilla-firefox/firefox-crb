@@ -12,14 +12,14 @@ import org.mozilla.fenix.home.sports.Team
 /** Fake data used for the Homepage Sports Widget Compose previews and debug tool. */
 internal object FakeSportsPreview {
 
-    val usa = Team(name = "USA", id = 1L, iconUrl = "https://example.com/usa.png")
-    val par = Team(name = "PAR", id = 2L, iconUrl = "https://example.com/par.png")
+    val wrexham = Team(name = "Wrexham AFC", id = 1L, iconUrl = "https://example.com/wrexham.png")
+    val wolves = Team(name = "Wolverhampton Wanderers FC", id = 2L, iconUrl = "https://example.com/wolves.png")
 
     /** Builds a fake [Match]. */
     fun match(
         globalEventId: Long = 1L,
-        home: Team = usa,
-        away: Team = par,
+        home: Team = wrexham,
+        away: Team = wolves,
         date: String = "Jun 28",
         time: String = "2:00 PM",
         homeScore: Int? = null,
@@ -181,6 +181,83 @@ internal enum class FakeMatchCardScenario(val label: String) {
                         ),
                     label = "FA Cup",
                 )
+            )
+    },
+    Delayed("Delayed") {
+        override fun build() =
+            listOf(
+                MatchCard(
+                    matches = listOf(FakeSportsPreview.match(matchStatus = MatchStatus.Delayed)),
+                    label = "ABC Championship",
+                )
+            )
+    },
+    Suspended("Suspended") {
+        override fun build() =
+            listOf(
+                MatchCard(
+                    matches =
+                        listOf(
+                            FakeSportsPreview.match(
+                                homeScore = 1,
+                                awayScore = 2,
+                                matchStatus = MatchStatus.Suspended,
+                            )
+                        ),
+                    label = "ABC Championship",
+                )
+            )
+    },
+    Postponed("Postponed") {
+        override fun build() =
+            listOf(
+                MatchCard(
+                    matches = listOf(FakeSportsPreview.match(matchStatus = MatchStatus.Postponed)),
+                    label = "ABC Championship",
+                )
+            )
+    },
+    PastLiveUpcoming("Past, live and upcoming") {
+        override fun build() =
+            listOf(
+                MatchCard(
+                    matches =
+                        listOf(
+                            FakeSportsPreview.match(
+                                globalEventId = 1L,
+                                date = "Jun 21",
+                                time = "2:00 PM",
+                                homeScore = 2,
+                                awayScore = 1,
+                                matchStatus = MatchStatus.Final,
+                            )
+                        ),
+                    label = "ABC Championship",
+                ),
+                MatchCard(
+                    matches =
+                        listOf(
+                            FakeSportsPreview.match(
+                                globalEventId = 2L,
+                                date = "Jun 28",
+                                homeScore = 1,
+                                awayScore = 1,
+                                matchStatus = MatchStatus.Live(clock = "67"),
+                            )
+                        ),
+                    label = "ABC Championship",
+                ),
+                MatchCard(
+                    matches =
+                        listOf(
+                            FakeSportsPreview.match(
+                                globalEventId = 3L,
+                                date = "Jul 5",
+                                matchStatus = MatchStatus.Scheduled,
+                            )
+                        ),
+                    label = "ABC Championship",
+                ),
             )
     },
     FollowAllSchedule("Follow all schedule") {

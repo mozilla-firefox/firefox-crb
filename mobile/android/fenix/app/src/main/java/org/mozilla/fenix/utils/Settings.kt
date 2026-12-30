@@ -2862,6 +2862,13 @@ class Settings(
             default = false,
         )
 
+    /** The base host the Wrexham widget fetches its matches from instead of production, or empty for production. */
+    var wrexhamMockServerHost by
+        stringPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_wrexham_mock_server_host),
+            default = "",
+        )
+
     /** Adjust Activated User sent */
     var growthUserActivatedSent by
         booleanPreference(
