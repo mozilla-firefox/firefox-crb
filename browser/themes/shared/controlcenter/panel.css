@@ -14,6 +14,8 @@
   --trustpanel-redesign-gradient-start: light-dark(rgba(212, 193, 255, 0.7), rgba(89, 57, 168, 0.5));
   --trustpanel-redesign-gradient-end: light-dark(rgba(245, 236, 255, 0.7), rgba(62, 41, 118, 0.5));
   --trustpanel-redesign-bg-disabled: light-dark(var(--color-gray-10, #efedf2), var(--color-gray-65, #312f33));
+  --trustpanel-redesign-card-bg: light-dark(#f8f3ff, var(--trustpanel-redesign-gradient-end));
+  --trustpanel-redesign-card-bg-hover: light-dark(#f0e6ff, var(--trustpanel-redesign-gradient-start));
 
   /* Redesign-specific icon size */
   --trustpanel-etp-indicator-size: 7px;
@@ -1283,6 +1285,143 @@
 
   #trustpanel-popup[tracking-protection="disabled"] & {
     background: var(--trustpanel-redesign-bg-disabled);
+  }
+}
+
+#trustpanel-compact-summary-redesign {
+  margin: var(--space-small) var(--space-large);
+  gap: var(--space-small);
+  align-self: stretch;
+}
+
+.trustpanel-compact-summary-card {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-large);
+  border-radius: var(--border-radius-medium);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  background: var(--trustpanel-redesign-card-bg);
+}
+
+#trustpanel-popup[tracking-protection="disabled"] .trustpanel-compact-summary-card {
+  background: var(--trustpanel-redesign-bg-disabled);
+}
+
+#trustpanel-compact-etp-off-card-redesign {
+  color: var(--text-color-deemphasized);
+}
+
+@media (forced-colors) {
+  .trustpanel-compact-summary-card,
+  #trustpanel-popup[tracking-protection="disabled"] .trustpanel-compact-summary-card {
+    background: Canvas;
+    color: CanvasText;
+    border: var(--border-width) solid currentColor;
+  }
+}
+
+#trustpanel-compact-etp-card-redesign {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-small);
+
+  &[disabled] label {
+    color: var(--button-text-color-ghost-disabled);
+    opacity: var(--button-opacity-disabled);
+  }
+}
+
+#trustpanel-compact-etp-label-wrapper-redesign {
+  align-items: flex-start;
+  gap: var(--space-small);
+  min-width: 0;
+}
+
+#trustpanel-compact-etp-label-redesign {
+  margin: 0;
+}
+
+#trustpanel-compact-etp-indicator-redesign {
+  width: var(--icon-size-xsmall);
+  height: var(--icon-size-xsmall);
+  margin-block-start: var(--space-xsmall);
+  background-image: url("chrome://browser/skin/controlcenter/etp-indicator-12.svg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  flex-shrink: 0;
+
+  #trustpanel-popup[tracking-protection="disabled"] & {
+    background-image: url("chrome://browser/skin/controlcenter/etp-off-indicator-12.svg");
+    -moz-context-properties: stroke;
+    stroke: var(--icon-color);
+    opacity: var(--opacity-deemphasized-strong);
+  }
+}
+
+#trustpanel-compact-toggle-redesign {
+  flex: 0 0 auto;
+}
+
+#trustpanel-compact-trackers-redesign {
+  flex-direction: column;
+  align-items: flex-start;
+  appearance: none;
+  border: none;
+  color: inherit;
+  text-align: start;
+
+  @media (forced-colors) {
+    background: Canvas;
+    color: CanvasText;
+    border: var(--border-width) solid currentColor;
+  }
+
+  &:hover {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--trustpanel-redesign-card-bg-hover);
+
+    @media (forced-colors) {
+      background: SelectedItem;
+      color: SelectedItemText;
+    }
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-inset);
+  }
+}
+
+#trustpanel-compact-tracker-caption-redesign {
+  align-items: flex-end;
+  gap: var(--space-xsmall);
+}
+
+#trustpanel-compact-tracker-label-redesign {
+  margin: 0;
+
+  span {
+    display: block;
+    font-size: var(--font-size-heading-large);
+    line-height: 1;
+  }
+}
+
+#trustpanel-compact-tracker-arrow-redesign {
+  width: var(--icon-size-xsmall);
+  height: var(--icon-size-xsmall);
+  list-style-image: none;
+  background-image: url("chrome://global/skin/icons/arrow-right.svg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  -moz-context-properties: fill;
+  fill: currentColor;
+
+  &:dir(rtl) {
+    scale: -1 1;
   }
 }
 
