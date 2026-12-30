@@ -8,6 +8,26 @@ describe("recent chats", () => {
     await ChatStore.deleteAllConversations();
   });
 
+  it("labels a saved chat that has no title", async () => {
+    const chat = new ChatConversation({});
+    chat.addUserMessage("").content.withheld = true;
+    await ChatStore.updateConversation(chat);
+    historyMenu = await openHistoryMenu();
+    try {
+      const row = await TestUtils.waitForCondition(
+        () => historyMenu.querySelector(".recent-chat-item"),
+        "The untitled chat appears in History"
+      );
+      const l10n = new Localization(["preview/aiWindow.ftl"]);
+      Assert.equal(
+        row.getAttribute("label"),
+        await l10n.formatValue("aiwindow-untitled-chat")
+      );
+    } finally {
+      await closeHistoryMenu(historyMenu);
+    }
+  });
+
   describe("clicking history menu with chats in history", () => {
     beforeEach(async () => {
       await addTestConversations();
