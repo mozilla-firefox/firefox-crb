@@ -4,6 +4,7 @@ MOCHITEST_CHROME_MANIFESTS += [
 
 BROWSER_CHROME_MANIFESTS += [
     "browser/browser.toml",
+    "browser_canvas/browser.toml",
 ]
 
 XPCSHELL_TESTS_MANIFESTS += ["xpcshell/xpcshell.toml"]
