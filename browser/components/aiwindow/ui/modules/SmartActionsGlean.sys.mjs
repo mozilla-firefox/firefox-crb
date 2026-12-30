@@ -38,9 +38,12 @@ const SWITCHES = {
  */
 
 const lazy = XPCOMUtils.declareLazy({
+  CryptoUtils: "moz-src:///services/crypto/modules/utils.sys.mjs",
   errorPlace: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   generationErrorType:
     "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs",
+  knownPageKind:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
 });
@@ -79,8 +82,22 @@ function isLoading({ l10nId }) {
  *   source or type.
  * @returns {object} The extra keys naming the action.
  */
-function describeAction({ source = "suggest", suggestion, type = "suggest" }) {
-  return { source, type: suggestion?.type ?? type };
+function describeAction({
+  l10nId,
+  source = "suggest",
+  suggestion,
+  type = "suggest",
+}) {
+  return {
+    id: suggestion
+      ? lazy.CryptoUtils.sha256(suggestion.label.trim().toLowerCase()).slice(
+          0,
+          4
+        )
+      : l10nId,
+    source,
+    type: suggestion?.type ?? type,
+  };
 }
 
 /**
@@ -179,6 +196,7 @@ export const SmartActionsGlean = {
       filename,
       flow_id: request.flowId,
       lineno,
+      page_kind: request.pageKind ?? "none",
       prompt_version: request.promptVersion ?? "",
       result,
       skip_reason: request.skipped,
@@ -236,9 +254,11 @@ export const SmartActionsGlean = {
       cached: !!flowId && view.request?.flowId == flowId,
       count: actions.length,
       flow_id: flowId,
+      ids: described.map(({ id }) => id).join(","),
       lengths:
         flowId &&
         actions.map(({ suggestion }) => suggestion?.label.length).join(","),
+      page_kind: lazy.knownPageKind(win.gBrowser.selectedBrowser),
       same_page: samePage,
       sources: described.map(({ source }) => source).join(","),
       surface,
@@ -278,6 +298,7 @@ export const SmartActionsGlean = {
       count: count ?? shown?.names.length,
       input,
       length: action.suggestion?.label.length,
+      page_kind: lazy.knownPageKind(win.gBrowser.selectedBrowser),
       position:
         position ?? (shown && shown.names.indexOf(actionName(action)) + 1),
       shown_ms: shown && Math.round(ChromeUtils.now() - shown.at),
