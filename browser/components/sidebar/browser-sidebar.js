@@ -101,7 +101,10 @@ var SidebarController = {
       "_prefVisible",
       pref,
       false,
-      () => sidebar._updateMenus?.()
+      () => {
+        sidebar._updateMenus?.();
+        this.updateToolbarButton();
+      }
     );
     Object.defineProperty(sidebar, "visible", {
       get: () =>
@@ -881,6 +884,7 @@ var SidebarController = {
           for (const sidebar of this.sidebars.values()) {
             sidebar._updateMenus?.();
           }
+          this.updateToolbarButton();
         }
         break;
       }
@@ -1497,7 +1501,7 @@ var SidebarController = {
    * Update `checked` state and tooltip text of the toolbar button.
    */
   updateToolbarButton(toolbarButton = this.toolbarButton) {
-    if (!toolbarButton || this.inSingleTabWindow) {
+    if (!toolbarButton || this.inSingleTabWindow || this.uninitializing) {
       return;
     }
     if (!this.sidebarRevampEnabled) {
@@ -1574,30 +1578,31 @@ var SidebarController = {
    * Handles badges display for the toolbar and sidebar.
    * Check if a tool(toolID) has requested a badge from pref (i.e) sidebar.notification.badge.{toolID})
    * Ensure that badges are shown or cleared based on the sidebar visibility and user interaction.
+   * toolID limits which sidebar badges are updated. The toolbar dot always
+   * reflects every visible, enabled tool with a badge.
    *
    * @param {string|null} toolID
    */
   handleToolBadges(toolID = null) {
     const toolPrefList = this.SidebarManager.getBadgeTools();
+    const isSidebarClosed = !this._state?.launcherVisible;
+    const getCommandID = pref =>
+      [...this.toolsAndExtensions.keys()].find(id => toolsNameMap[id] === pref);
+    const getBadgePref = pref =>
+      Services.prefs.getBoolPref(`sidebar.notification.badge.${pref}`, false);
 
     for (const pref of toolPrefList) {
       if (toolID && toolID !== pref) {
         continue;
       }
 
-      const badgePref = Services.prefs.getBoolPref(
-        `sidebar.notification.badge.${pref}`,
-        false
-      );
-      const commandID = [...this.toolsAndExtensions.keys()].find(
-        id => toolsNameMap[id] === pref
-      );
+      const badgePref = getBadgePref(pref);
+      const commandID = getCommandID(pref);
 
       if (!commandID) {
         continue;
       }
 
-      const isSidebarClosed = !this._state?.launcherVisible;
       const isCurrentView = this._state?.command === commandID;
 
       // Don't show sidebar badge if sidebar is open and user is already viewing the tool panel
@@ -1608,21 +1613,18 @@ var SidebarController = {
         continue;
       }
 
-      // Show badge on toolbar if we would have shown it on a visible tool but sidebar is closed
-      const tool = this.toolsAndExtensions.get(commandID);
-      if (
-        this.sidebarRevampEnabled &&
-        badgePref &&
-        !tool.disabled &&
-        !tool.hidden &&
-        isSidebarClosed
-      ) {
-        this._showToolbarButtonBadge();
-      } else {
-        this._clearToolbarButtonBadge();
-      }
-
       window.dispatchEvent(new CustomEvent("SidebarItemChanged"));
+    }
+
+    const hasBadgedTool = toolPrefList.some(pref => {
+      const commandID = getCommandID(pref);
+      const tool = commandID && this.toolsAndExtensions.get(commandID);
+      return tool && !tool.disabled && !tool.hidden && getBadgePref(pref);
+    });
+    if (this.sidebarRevampEnabled && isSidebarClosed && hasBadgedTool) {
+      this._showToolbarButtonBadge();
+    } else {
+      this._clearToolbarButtonBadge();
     }
   },
 
@@ -1819,6 +1821,7 @@ var SidebarController = {
     });
     if (changed) {
       window.dispatchEvent(new CustomEvent("SidebarItemChanged"));
+      this.handleToolBadges();
     }
   },
 
