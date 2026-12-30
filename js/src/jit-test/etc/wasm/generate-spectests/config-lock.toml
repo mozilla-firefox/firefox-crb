@@ -11,6 +11,10 @@ name = 'compact-import-section'
 commit = 'baa86dc09'
 
 [[repos]]
+name = 'custom-descriptors'
+commit = '99291ab16'
+
+[[repos]]
 name = 'stack-switching'
 commit = '8fe7145d2'
 
