@@ -591,14 +591,6 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
-            semanticHistoryEmbeddingType: {
-                type: string;
-                setPref: {
-                    branch: string;
-                    pref: string;
-                };
-                description: string;
-            };
             semanticHistoryDomainScopedSearch: {
                 type: string;
                 setPref: {
@@ -5998,6 +5990,21 @@ export const FeatureManifest: {
             };
             prefs: {
                 type: string;
+                description: string;
+            };
+        };
+    };
+    embeddingsGenerator: {
+        description: string;
+        owner: string;
+        hasExposure: boolean;
+        variables: {
+            preferredEmbeddingEngines: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
                 description: string;
             };
         };

@@ -15,6 +15,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 /** @typedef {import("./MemoriesConstants.sys.mjs").MemoriesGenerationRunStats} MemoriesGenerationRunStats */
 
 const lazy = XPCOMUtils.declareLazy({
+  EMBEDDING_TEXT_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   extractVectorFromTensor:
     "moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs",
   getPlacesSemanticHistoryManager:
@@ -1123,6 +1124,7 @@ async function resolveUrlsBySummarySimilarity(memories, distanceThreshold) {
 
       const tensor = await semanticManager.embedder.embed(queryText, {
         purpose: "memories:query-history",
+        textType: lazy.EMBEDDING_TEXT_TYPE.QUERY,
       });
       const vector = PlacesUtils.tensorToSQLBindable(
         lazy.extractVectorFromTensor(tensor)

@@ -16,6 +16,7 @@ const lazy = XPCOMUtils.declareLazy({
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   CountVectorizer: "chrome://global/content/ml/NLPUtils.sys.mjs",
   cosSim: "chrome://global/content/ml/NLPUtils.sys.mjs",
+  EMBEDDING_TEXT_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   embeddingsGeneratorFactory:
     "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   getTabList: "moz-src:///browser/components/aiwindow/models/TabUtils.sys.mjs",
@@ -159,16 +160,21 @@ class GetOpenTabsToolImpl extends Tool {
     const maxRankTabs = 5 * lazy.MAX_TABS;
     const tabs = lazy.getTabList(topic ? maxRankTabs : lazy.MAX_TABS);
 
-    if (topic) {
+    if (topic && tabs.length) {
       const rankStart = ChromeUtils.now(); // for profiling topic-based ranking
       try {
         const titles = tabs.map(t =>
           lazy.SmartTabGroupingManager.preprocessText(t.title || "")
         );
-        const [topicEmbedding, ...titleEmbeddings] =
-          await _embeddingFunctions.embedTexts([topic, ...titles], {
-            purpose: "tool-open-tabs:index-and-query",
-          });
+        const [[topicEmbedding], titleEmbeddings] = await Promise.all([
+          _embeddingFunctions.embedTexts([topic], {
+            purpose: "tool-open-tabs:query",
+            textType: lazy.EMBEDDING_TEXT_TYPE.QUERY,
+          }),
+          _embeddingFunctions.embedTexts(titles, {
+            purpose: "tool-open-tabs:index",
+          }),
+        ]);
 
         const topicTokens = new Set(lazy.tokenizer.tokenize(topic));
 

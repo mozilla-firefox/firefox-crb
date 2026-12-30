@@ -15,6 +15,7 @@ import { Tool } from "moz-src:///browser/components/aiwindow/models/tools/Tool.s
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  EMBEDDING_TEXT_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   cosSim: "chrome://global/content/ml/NLPUtils.sys.mjs",
   embeddingsGeneratorFactory:
     "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
@@ -68,13 +69,16 @@ async function getRelevantNavigation(query) {
   if (!navEmbeddings) {
     const result = await embeddingsGenerator.embedMany(
       navEntries.map(e => e.embeddingText),
-      { purpose: "tool-navigation:index" }
+      {
+        purpose: "tool-navigation:index",
+      }
     );
     navEmbeddings = result.output ?? result;
   }
 
   const queryResult = await embeddingsGenerator.embed(query.toLowerCase(), {
     purpose: "tool-navigation:query",
+    textType: lazy.EMBEDDING_TEXT_TYPE.QUERY,
   });
   let queryEmbedding = queryResult.output ?? queryResult;
   if (Array.isArray(queryEmbedding) && queryEmbedding.length === 1) {

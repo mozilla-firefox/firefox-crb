@@ -524,10 +524,32 @@ pdfjs-ui-open-perf:
             --output $MOZ_FETCHES_DIR/../artifacts
             toolkit/components/pdfjs/test/perf/browser_pdfjs_ui_open_perf.js
 
-semantichistory-perf-wasm: &semantichistory-perf
-    description: Run the semantic history search end-to-end performance test (wasm ONNX backend)
+semantichistory-perf-native:
+    description: Run the semantic history search end-to-end performance test (native ONNX backend)
     treeherder:
-        symbol: perftest(semantichistory-w)
+        symbol: perftest(semantichistory-n)
+        tier: 2
+    attributes:
+        batch: false
+        cron: false
+    run-on-projects: [mozilla-central]
+    worker:
+        env:
+            MOZ_ML_BACKENDS: onnx-native
+    run:
+        command: >-
+            mkdir -p $MOZ_FETCHES_DIR/../artifacts &&
+            cd $MOZ_FETCHES_DIR &&
+            python3 python/mozperftest/mozperftest/runner.py
+            --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
+            --flavor mochitest
+            --output $MOZ_FETCHES_DIR/../artifacts
+            browser/components/urlbar/tests/browser-ml/browser_urlbar_semantic_history_perf.js
+
+ml-perf-embeddings-de-en-wasm: &ml-perf-embeddings-de-en
+    description: Run English and German embeddings model perf tests (wasm ONNX backend)
+    treeherder:
+        symbol: perftest(ml-perf-emb-de-en-w)
         tier: 2
     attributes:
         batch: false
@@ -544,13 +566,13 @@ semantichistory-perf-wasm: &semantichistory-perf
             --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
-            browser/components/urlbar/tests/browser-ml/browser_urlbar_semantic_history_perf.js
+            toolkit/components/ml/tests/browser/browser_ml_de_en_embeddings_perf.js
 
-semantichistory-perf-native:
-    <<: *semantichistory-perf
-    description: Run the semantic history search end-to-end performance test (native ONNX backend)
+ml-perf-embeddings-de-en-native:
+    <<: *ml-perf-embeddings-de-en
+    description: Run English and German embeddings model perf tests (native ONNX backend)
     treeherder:
-        symbol: perftest(semantichistory-n)
+        symbol: perftest(ml-perf-emb-de-en-n)
         tier: 2
     worker:
         env:
