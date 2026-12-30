@@ -17,7 +17,7 @@ export default {
   component: "smartwindow-digest-prompt",
 };
 
-const Template = ({ digestStatus, highlighted }) => html`
+const Template = ({ digestStatus, highlighted, bestSuggestion }) => html`
   <link
     rel="stylesheet"
     href="chrome://browser/content/aiwindow/ai-window-shared.css"
@@ -36,6 +36,7 @@ const Template = ({ digestStatus, highlighted }) => html`
           schedule: { type: "daily", hour: 9, minute: 0 },
           status: digestStatus,
           url: "about:smartpage?page=morning-news",
+          bestSuggestion,
           // Keeps the highlight on while the story is open.
           highlightExpiresAt: highlighted
             ? Date.now() + 24 * 60 * 60 * 1000
@@ -52,5 +53,9 @@ Enabled.args = { digestStatus: "enabled", highlighted: false };
 export const EnabledHighlighted = Template.bind({});
 EnabledHighlighted.args = { digestStatus: "enabled", highlighted: true };
 
-export const Suggested = Template.bind({});
-Suggested.args = { digestStatus: "suggested", highlighted: false };
+export const BestSuggestion = Template.bind({});
+BestSuggestion.args = {
+  digestStatus: "suggested",
+  highlighted: false,
+  bestSuggestion: true,
+};

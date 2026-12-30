@@ -132,7 +132,7 @@ export class SmartWindowDigestToast extends MozLitElement {
   }
 
   #onAuxClick(event) {
-    if (event.button == 1) {
+    if (event.button === 1) {
       this.#onClick(event);
     }
   }

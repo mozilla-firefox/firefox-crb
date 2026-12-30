@@ -461,6 +461,62 @@ describe("smartwindow-digest-prompt", () => {
     );
   });
 
+  describe("best suggestion", () => {
+    let openBestSuggestion;
+
+    beforeEach(async () => {
+      openBestSuggestion = sinon
+        .stub(DigestActivity, "openBestSuggestion")
+        .callsFake(event => event.preventDefault());
+      ({ tab, el, digestEl } = await renderDigestPrompt({
+        status: "suggested",
+        bestSuggestion: true,
+      }));
+    });
+
+    afterEach(() => {
+      openBestSuggestion.restore();
+    });
+
+    it("should label the prompt as a digest to try", () => {
+      const label = digestEl.querySelector(".sw-digest-prompt-title");
+      Assert.equal(
+        label.dataset.l10nId,
+        "smartwindow-digest-prompt-try",
+        "The label should offer to try the digest"
+      );
+      Assert.deepEqual(
+        JSON.parse(label.dataset.l10nArgs),
+        { title: "Morning News" },
+        "The label should name the digest"
+      );
+    });
+
+    it("should show no smart page icon", () => {
+      Assert.ok(
+        !digestEl.querySelector(".sw-digest-prompt-icon"),
+        "Only an enabled digest's prompt shows the icon"
+      );
+    });
+
+    it("should turn the digest on and open its report when clicked", () => {
+      EventUtils.synthesizeMouseAtCenter(
+        digestEl.querySelector(".sw-prompt-link"),
+        {},
+        tab.linkedBrowser.contentWindow
+      );
+
+      Assert.ok(
+        openBestSuggestion.calledOnceWith(sinon.match.any, gDigestId),
+        "Clicking should turn the digest on and open its report"
+      );
+      Assert.ok(
+        runDigestGeneration.notCalled,
+        "Clicking shouldn't start a new report"
+      );
+    });
+  });
+
   describe("DigestActivity", () => {
     it("should highlight a digest for 20 minutes after it is enabled", () => {
       const before = Date.now();
