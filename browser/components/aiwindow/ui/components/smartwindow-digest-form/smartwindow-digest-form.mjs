@@ -374,8 +374,12 @@ export class SmartWindowDigestForm extends MozLitElement {
       if (this.#isEdit) {
         this.#showUpdatedHint();
       } else {
+        lazy.DigestActivity.startReport(digest);
         lazy.DigestActivity.markEnabled(digest.id);
-        this.#showToast({ type: "success", digest });
+        lazy.DigestActivity.showToast(this.ownerDocument, {
+          type: "success",
+          digest,
+        });
       }
       this.#dispatch("digest-form:save-success", {
         digest,
@@ -384,17 +388,14 @@ export class SmartWindowDigestForm extends MozLitElement {
       });
     } catch (error) {
       console.error("Failed to save digest:", error);
-      this.#showToast({ type: "error", mode: this.mode });
+      lazy.DigestActivity.showToast(this.ownerDocument, {
+        type: "error",
+        mode: this.mode,
+      });
       this.#dispatch("digest-form:save-error", { error, mode: this.mode });
     } finally {
       this.saving = false;
     }
-  }
-
-  #showToast(props) {
-    const toast = this.ownerDocument.createElement("smartwindow-digest-toast");
-    Object.assign(toast, props);
-    this.ownerDocument.body.append(toast);
   }
 
   #showUpdatedHint() {

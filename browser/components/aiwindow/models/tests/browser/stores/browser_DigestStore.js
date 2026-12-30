@@ -99,6 +99,7 @@ describe("DigestStore", () => {
         last_read_time: 2500,
         next_run_time: 3000,
         enabled_at: 1500,
+        needs_refresh: true,
       });
       await IOUtils.writeJSON(
         path,
@@ -108,7 +109,7 @@ describe("DigestStore", () => {
       Assert.deepEqual(
         await store.getDigests(),
         [allNull, allSet],
-        "ai_tab_slug, schedule, length, best_suggestion, last_run_time, last_read_time, next_run_time, and enabled_at load unchanged whether empty, null, or set"
+        "ai_tab_slug, schedule, length, best_suggestion, last_run_time, last_read_time, next_run_time, enabled_at, and needs_refresh load unchanged whether empty, null, or set"
       );
     });
 
@@ -195,6 +196,21 @@ describe("DigestStore", () => {
         await store.getDigests(),
         [{ ...withoutLength, length: null }],
         "A digest without a length loads with a null length"
+      );
+    });
+
+    it("should load a digest saved before needs_refresh existed as not needing a refresh", async () => {
+      const withoutNeedsRefresh = makeDigest();
+      delete withoutNeedsRefresh.needs_refresh;
+      await IOUtils.writeJSON(
+        path,
+        { version: 1, digests: [withoutNeedsRefresh] },
+        { compress: true }
+      );
+      Assert.deepEqual(
+        await store.getDigests(),
+        [{ ...withoutNeedsRefresh, needs_refresh: false }],
+        "A digest without needs_refresh loads as not needing a refresh"
       );
     });
 
@@ -336,6 +352,7 @@ describe("DigestStore", () => {
           last_read_time: null,
           next_run_time: null,
           enabled_at: null,
+          needs_refresh: false,
           created_at: digest.created_at,
           updated_at: digest.created_at,
         },
@@ -440,6 +457,8 @@ describe("DigestStore", () => {
         { enabled_at: -1 },
         { enabled_at: "1000" },
         { enabled_at: undefined },
+        { needs_refresh: null },
+        { needs_refresh: "true" },
         { created_at: null },
         { updated_at: Infinity },
         { unknown: true },
@@ -919,6 +938,7 @@ describe("DigestStore", () => {
         last_read_time: 1500,
         next_run_time: 4000,
         enabled_at: 800,
+        needs_refresh: true,
       });
       const suggestedNeverRun = makeDigest({
         id: "suggested-never-run",
@@ -1002,6 +1022,14 @@ describe("DigestStore", () => {
         ],
         [
           { field: "enabled_at", comparator: EQUAL_TO, value: 800 },
+          [enabledReadDaily],
+        ],
+        [
+          { field: "needs_refresh", comparator: EQUAL_TO, value: false },
+          [enabledUnreadWeekly, suggestedNeverRun, disabledUnscheduled],
+        ],
+        [
+          { field: "needs_refresh", comparator: EQUAL_TO, value: true },
           [enabledReadDaily],
         ],
         [
@@ -1532,7 +1560,13 @@ describe("DigestStore", () => {
 
     it("should drop digests missing required fields", async () => {
       const fields = Object.keys(makeDigest()).filter(
-        field => !["length", "best_suggestion", "enabled_at"].includes(field)
+        field =>
+          ![
+            "length",
+            "best_suggestion",
+            "enabled_at",
+            "needs_refresh",
+          ].includes(field)
       );
       const invalidDigests = fields.map(field => {
         const digest = makeDigest({ id: `missing-${field}` });
@@ -1560,6 +1594,7 @@ describe("DigestStore", () => {
         { last_read_time: "1000" },
         { next_run_time: "1000" },
         { enabled_at: "1000" },
+        { needs_refresh: "true" },
         { created_at: 1.5 },
         { updated_at: null },
       ];
@@ -1773,6 +1808,7 @@ function makeDigest(overrides = {}) {
     last_read_time: null,
     next_run_time: 1000,
     enabled_at: 500,
+    needs_refresh: false,
     created_at: 500,
     updated_at: 500,
     ...overrides,
