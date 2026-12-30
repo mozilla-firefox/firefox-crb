@@ -77,7 +77,12 @@ add_task(function test_recipe_without_anchor() {
     info([
       {
         "@type": "Recipe",
-        recipeIngredient: ["2 cups dried pinto beans", "1 onion"],
+        recipeIngredient: [
+          "1.5 teaspoons cumin",
+          "Salt",
+          "2 cups dried pinto beans",
+          "1 onion",
+        ],
         recipeInstructions: [
           {
             "@type": "HowToStep",
@@ -88,7 +93,7 @@ add_task(function test_recipe_without_anchor() {
       },
     ]).steps,
     "2 cups dried pinto beans",
-    "Jumps to the first ingredient when no step is on this page"
+    "Jumps to the first with a whole amount when no step is on this page"
   );
 });
 
