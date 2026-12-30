@@ -485,6 +485,10 @@ static inline void TraceWholeCell(TenuringTracer& mover,
   jitcode->traceChildren(&mover);
 }
 
+static inline void TraceWholeCell(TenuringTracer& mover, Shape* shape) {
+  shape->traceChildren(&mover);
+}
+
 template <typename T>
 void TenuringTracer::traceBufferedCells(Arena* arena, ArenaCellSet* cells) {
   for (size_t i = 0; i < MaxArenaCellIndex; i += cells->BitsPerWord) {
@@ -525,6 +529,9 @@ void ArenaCellSet::trace(TenuringTracer& mover) {
       break;
     case JS::TraceKind::JitCode:
       mover.traceBufferedCells<jit::JitCode>(arena, this);
+      break;
+    case JS::TraceKind::Shape:
+      return mover.traceBufferedCells<Shape>(arena, this);
       break;
     default:
       MOZ_CRASH("Unexpected trace kind");
