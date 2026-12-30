@@ -507,7 +507,9 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
             // GrantPermissionsActivity in another process, and SCAN_BUTTON returns as soon as the request
             // intent is sent, roughly half a second before that activity is displayed.
             .mozClick(SystemSettingsSelectors.PERMISSION_DENY_BUTTON, WaitPolicy.Poll(waitingTime))
-            .mozClick(SearchBarSelectors.SCAN_BUTTON)
+            // Poll as well: this re-click lands while Fenix is resuming from the just-dismissed permission activity,
+            // so the search bar's compose hierarchy is briefly gone and a single look can miss it.
+            .mozClick(SearchBarSelectors.SCAN_BUTTON, WaitPolicy.Poll(waitingTime))
             .mozClick(
                 SystemSettingsSelectors.PERMISSION_DENY_AND_DONT_ASK_AGAIN_BUTTON,
                 WaitPolicy.Poll(waitingTime),
