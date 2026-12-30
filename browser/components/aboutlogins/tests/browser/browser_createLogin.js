@@ -552,3 +552,99 @@ add_task(async function test_create_duplicate_login() {
   });
   EXPECTED_ERROR_MESSAGE = null;
 });
+
+add_task(async function test_create_login_with_non_ascii_characters() {
+  const WEBSITE = "mozilla.org";
+  const ORIGIN = "https://mozilla.org";
+  const USERNAME = "£$µ→“ユーザー";
+  const PASSWORD = "£$µ→“パス🦊";
+  let browser = gBrowser.selectedBrowser;
+
+  // Typing in the page keeps each key in the field that has focus.
+  async function typeInto(name, text) {
+    await SpecialPowers.spawn(browser, [name, text], (aName, aText) => {
+      let loginItem = content.document.querySelector("login-item");
+      let input = loginItem.shadowRoot.querySelector(`input[name='${aName}']`);
+      input.focus();
+      EventUtils.sendString(aText, content);
+      Assert.equal(input.value, aText, `The ${aName} field has the typed text`);
+    });
+  }
+
+  await SpecialPowers.spawn(browser, [], () => {
+    let loginList = Cu.waiveXrays(content.document.querySelector("login-list"));
+    loginList._createLoginButton.click();
+  });
+  await typeInto("origin", WEBSITE);
+  await typeInto("username", USERNAME);
+  await typeInto("password", PASSWORD);
+
+  let loginAdded = TestUtils.topicObserved(
+    "passwordmgr-storage-changed",
+    (_, data) => data == "addLogin"
+  );
+  await SpecialPowers.spawn(browser, [], () => {
+    let loginItem = content.document.querySelector("login-item");
+    loginItem.shadowRoot.querySelector(".save-changes-button").click();
+  });
+  await loginAdded;
+
+  let logins = await Services.logins.searchLoginsAsync({ origin: ORIGIN });
+  Assert.equal(logins.length, 1, "One login was saved for the origin");
+  Assert.equal(logins[0].origin, ORIGIN, "Saved origin matches");
+  Assert.equal(logins[0].username, USERNAME, "Saved username matches");
+  Assert.equal(logins[0].password, PASSWORD, "Saved password matches");
+
+  await SpecialPowers.spawn(
+    browser,
+    [logins[0].guid, WEBSITE, USERNAME],
+    async (aGuid, aWebsite, aUsername) => {
+      let loginList = content.document.querySelector("login-list");
+      let listItem = await ContentTaskUtils.waitForCondition(
+        () => loginList.shadowRoot.querySelector(`[data-guid='${aGuid}']`),
+        "Waiting for the new login in the list"
+      );
+      await listItem.updateComplete;
+      Assert.equal(
+        listItem.shadowRoot.querySelector(".title").textContent.trim(),
+        aWebsite,
+        "The list shows the website"
+      );
+      Assert.equal(
+        listItem.shadowRoot.querySelector(".subtitle").textContent.trim(),
+        aUsername,
+        "The list shows the exact username"
+      );
+    }
+  );
+
+  // Revealing needs the faked OS login, as in the tasks above.
+  if (!OSKeyStoreTestUtils.canTestOSKeyStoreLogin()) {
+    return;
+  }
+  let reauthObserved = Promise.resolve();
+  if (OSKeyStore.canReauth()) {
+    reauthObserved = forceAuthTimeoutAndWaitForOSKeyStoreLogin({
+      loginResult: true,
+    });
+  }
+  await SpecialPowers.spawn(browser, [], () => {
+    let loginItem = content.document.querySelector("login-item");
+    loginItem.shadowRoot.querySelector(".reveal-password-checkbox").click();
+  });
+  await reauthObserved;
+  await SpecialPowers.spawn(browser, [PASSWORD], async aPassword => {
+    let loginItem = content.document.querySelector("login-item");
+    let passwordInput = await ContentTaskUtils.waitForCondition(() => {
+      let input = loginItem.shadowRoot.querySelector("input[name='password']");
+      return input?.type == "text" && ContentTaskUtils.isVisible(input)
+        ? input
+        : null;
+    }, "Waiting for the password to be revealed");
+    Assert.equal(
+      passwordInput.value,
+      aPassword,
+      "The revealed password matches"
+    );
+  });
+});
