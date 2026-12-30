@@ -5990,6 +5990,8 @@ interface nsIUDPSocketInternal extends nsISupports {
 interface nsINotificationHandler extends nsISupports {
   /** <!-- binding_to(idl, method, XPIDL_nsINotificationHandler_respondOnClick) --> */
   respondOnClick(aPrincipal: nsIPrincipal, aNotificationId: string, aActionName: string, aAutoClosed: boolean): Promise<any>;
+  /** <!-- binding_to(idl, method, XPIDL_nsINotificationHandler_respondOnClickWithEntry) --> */
+  respondOnClickWithEntry(aPrincipal: nsIPrincipal, aEntry: any, aActionName: string): boolean;
 }
 
 // https://searchfox.org/firefox-main/source/dom/permission/nsIPermissionMonitor.idl

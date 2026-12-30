@@ -32,4 +32,33 @@ interface nsINotificationHandler : nsISupports
     in AString aActionName,
     in boolean aAutoClosed
   );
+
+  /**
+   * Like respondOnClick, but takes the notification entry directly instead
+   * of looking it up by ID in NotificationStorage. For a caller that keeps
+   * its own copy of the entry, such as the notification history, so a
+   * NotificationStorage record already gone (it is dropped once the
+   * notification closes) does not downgrade a dispatch that could still
+   * reach its service worker into a plain window open.
+   *
+   * Never follows the entry's or its actions' `navigate`, and never opens a
+   * window: an entry with a service worker scope is dispatched as if it had
+   * no `navigate`, and when nothing is dispatched the caller decides what to
+   * open.
+   *
+   * @param aPrincipal The principal that this notification is for.
+   * @param aEntry An object implementing nsINotificationStorageEntry; a
+   *        plain JS object with matching property names works.
+   * @param aActionName The notification action in case the action button is
+   *        clicked.
+   * @returns false if the entry has no service worker scope or no active
+   *          service worker took the click. True if it was dispatched, or
+   *          dropped because its scope does not belong to aPrincipal.
+   */
+  [implicit_jscontext]
+  boolean respondOnClickWithEntry(
+    in nsIPrincipal aPrincipal,
+    in jsval aEntry,
+    in AString aActionName
+  );
 };
