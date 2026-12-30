@@ -64,7 +64,7 @@ export class InputModelSelect extends MozLitElement {
     selectedModelId: { type: String, reflect: true },
     defaultModelChoiceId: { type: String },
     availableModels: { type: Object },
-    panelOpen: { type: Boolean, state: true },
+    panelOpen: { type: Boolean, reflect: true },
     sidebarMode: { type: Boolean, reflect: true },
   };
 

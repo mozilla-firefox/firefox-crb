@@ -13,10 +13,6 @@ ChromeUtils.defineESModuleGetters(this, {
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
 });
 
-add_setup(async function () {
-  stubKeywordIntentEngine();
-});
-
 describe("Smartbar input CTA", () => {
   const page = useSharedAIWindow();
   let browser;
@@ -67,10 +63,11 @@ describe("Smartbar input CTA", () => {
   });
 
   it("locks search without submitting when an engine is picked", async () => {
-    // Trigger 'chat' intent
+    // Lock chat first, so picking an engine has to switch it to search.
     const query = "tell me a joke";
     await stubOpenSERP(browser);
     await typeInSmartbar(browser, query);
+    await selectExplicitSmartbarAction(browser, "chat");
     await waitForSmartbarAction(browser, "chat");
 
     await selectSmartbarSearchEngine(browser);
@@ -89,7 +86,7 @@ describe("Smartbar input CTA", () => {
     const searchResult = await getStubOpenSERPResult(browser);
     Assert.ok(
       searchResult.called,
-      "Submitting after picking an engine should run a search even when the guess was 'chat'"
+      "Submitting after picking an engine should run a search even when chat was locked"
     );
     Assert.equal(
       searchResult.terms,
@@ -98,13 +95,13 @@ describe("Smartbar input CTA", () => {
     );
   });
 
-  // The action button defaults to "Ask" before any typing, so the action and
-  // its dropdown are always available.
-  it("offers the Ask action with its dropdown before typing", async () => {
+  // The action button defaults to "Search" on New Tab before any typing, so
+  // the action and its dropdown are always available.
+  it("offers the Search action with its dropdown before typing", async () => {
     await BrowserTestUtils.waitForMutationCondition(
       inputCta,
       { attributes: true },
-      () => inputCta.action == "chat"
+      () => inputCta.action == "search"
     );
     await inputCta.updateComplete;
 
@@ -122,9 +119,9 @@ describe("Smartbar input CTA", () => {
 
   it("keeps a manual pick while typing", async () => {
     await typeInSmartbar(browser, "tell me a joke");
-    await waitForSmartbarAction(browser, "chat");
-    await selectExplicitSmartbarAction(browser, "search");
     await waitForSmartbarAction(browser, "search");
+    await selectExplicitSmartbarAction(browser, "chat");
+    await waitForSmartbarAction(browser, "chat");
 
     // Continued typing must not override the locked choice with the live
     // guess.
@@ -132,7 +129,7 @@ describe("Smartbar input CTA", () => {
 
     Assert.equal(
       smartbar.smartbarAction,
-      "search",
+      "chat",
       "A manual pick should stay locked while typing"
     );
   });
@@ -140,14 +137,14 @@ describe("Smartbar input CTA", () => {
   // Submitting clears the manual lock and restores the default action, so the
   // bar guesses again from scratch.
   it("resets to the default action after a submit", async () => {
-    await stubOpenSERP(browser);
-    await typeInSmartbar(browser, "tell me about cats");
-    await selectExplicitSmartbarAction(browser, "search");
-    await waitForSmartbarAction(browser, "search");
+    await stubLoadURL(browser);
+    await typeInSmartbar(browser, "example.com");
+    await selectExplicitSmartbarAction(browser, "navigate");
+    await waitForSmartbarAction(browser, "navigate");
 
     await submitSmartbar(browser, { action: null });
 
-    await waitForSmartbarAction(browser, "chat");
+    await waitForSmartbarAction(browser, "search");
   });
 
   // "Go" is blocked while the text isn't URL-shaped: the primary button is
@@ -184,57 +181,6 @@ describe("Smartbar input CTA", () => {
     );
   });
 
-  it("shows search for a search query until it is cleared", async () => {
-    const query = "Search for the museum opening hours this Saturday";
-
-    // UrlbarProviderAiChat reuses the last intent for a related string within
-    // its debounce window, so typing can keep a prefix's intent; search() runs
-    // a single query.
-    smartbar.search(query);
-    await smartbar.lastQueryContextPromise;
-
-    await waitForAttribute(
-      inputCta,
-      "action",
-      () => inputCta.action == "search",
-      `The CTA shows search for "${query}"`
-    );
-    await clearSmartbarByBackspace(browser, smartbar, query.length);
-    await waitForAttribute(
-      inputCta,
-      "action",
-      () => inputCta.action == "chat",
-      `The CTA falls back to chat after clearing "${query}"`
-    );
-  });
-
-  it("shows chat for a question until it is cleared", async () => {
-    const query = "Can you help me plan a weekend trip?";
-
-    smartbar.search(query);
-    const context = await smartbar.lastQueryContextPromise;
-    Assert.equal(
-      context.searchString,
-      query,
-      "The query covers the full question"
-    );
-    Assert.equal(
-      context.results[0]?.type,
-      UrlbarShared.RESULT_TYPE.AI_CHAT,
-      "The question produced a Chat result"
-    );
-    await inputCta.updateComplete;
-
-    Assert.equal(inputCta.action, "chat", `The CTA shows chat for "${query}"`);
-    await clearSmartbarByBackspace(browser, smartbar, query.length);
-    await waitForAttribute(
-      inputCta,
-      "action",
-      () => inputCta.action == "chat",
-      `The CTA falls back to chat after clearing "${query}"`
-    );
-  });
-
   it("shows navigate for a domain until it is cleared", async () => {
     const query = "mozilla.com";
 
@@ -250,12 +196,119 @@ describe("Smartbar input CTA", () => {
     await waitForAttribute(
       inputCta,
       "action",
-      () => inputCta.action == "chat",
-      `The CTA falls back to chat after clearing "${query}"`
+      () => inputCta.action == "search",
+      `The CTA falls back to search after clearing "${query}"`
     );
   });
 
   // The AI chat provider adds no result for a URL, even when it finishes last.
+  // "/w" is a file path on some platforms and a search on others.
+  it("stops showing chat once Escape closes the command palette", async () => {
+    await typeInSmartbar(browser, "/w");
+    await waitForSmartbarAction(browser, "chat");
+
+    EventUtils.synthesizeKey("KEY_Escape", {}, browser.contentWindow);
+
+    Assert.notEqual(smartbar.smartbarAction, "chat", "Enter doesn't ask");
+    Assert.equal(
+      inputCta.action,
+      smartbar.smartbarAction,
+      "The button shows what Enter does"
+    );
+  });
+
+  it("navigates to a URL with a search restriction token after it", async () => {
+    await stubLoadURL(browser, { captureURL: true });
+    await typeInSmartbar(browser, "https://example.com/foo ?");
+    await waitForSmartbarAction(browser, "navigate");
+
+    const committed = promiseSmartbarCommit(browser);
+    await submitSmartbar(browser, { action: null });
+
+    const { action } = await committed;
+    Assert.equal(action, "navigate", "Enter does what the button shows");
+  });
+
+  it("opens the .com site for a word with Ctrl+Enter", async () => {
+    await stubLoadURL(browser, { captureURL: true });
+    await promiseSmartbarSuggestionsOpen(browser, () =>
+      typeInSmartbar(browser, "example")
+    );
+    await waitForSmartbarAction(browser, "search");
+
+    EventUtils.synthesizeKey(
+      "KEY_Enter",
+      AppConstants.platform == "macosx" ? { metaKey: true } : { ctrlKey: true },
+      browser.contentWindow
+    );
+
+    const { called, url } = await getStubLoadURLResult(browser);
+    Assert.ok(called, "The site opens");
+    Assert.stringContains(url, "www.example.com", "The word is completed");
+  });
+
+  describe("with a history row's URL left in the input", () => {
+    const url = "https://example.com/smartbar-cta-history/";
+
+    beforeEach(async () => {
+      await PlacesTestUtils.addVisits([{ title: "CTA history", uri: url }]);
+      await stubLoadURL(browser, { captureURL: true });
+      await promiseSmartbarSuggestionsOpen(browser, () =>
+        typeInSmartbar(browser, "smartbar-cta-history")
+      );
+      await waitForSmartbarAction(browser, "search");
+      for (
+        let i = 0;
+        i < 10 && smartbar.view.selectedResult?.payload.url != url;
+        i++
+      ) {
+        EventUtils.synthesizeKey("KEY_ArrowDown", {}, browser.contentWindow);
+      }
+      Assert.equal(
+        smartbar.view.selectedResult?.payload.url,
+        url,
+        "The history row is selected"
+      );
+      EventUtils.synthesizeKey("KEY_Escape", {}, browser.contentWindow);
+      Assert.ok(!smartbar.view.isOpen, "The suggestions closed");
+    });
+
+    afterEach(async () => {
+      await PlacesUtils.history.clear();
+    });
+
+    it("navigates to the URL", async () => {
+      Assert.equal(inputCta.action, "navigate", "The button opens the URL");
+
+      const committed = promiseSmartbarCommit(browser);
+      await submitSmartbar(browser, { action: null });
+
+      Assert.equal((await committed).action, "navigate", "Enter opens the URL");
+      const { called } = await getStubLoadURLResult(browser);
+      Assert.ok(called, "The URL loads");
+    });
+  });
+
+  it("opens a dropped link instead of the highlighted row", async () => {
+    await stubLoadURL(browser, { captureURL: true });
+    await promiseSmartbarSuggestionsOpen(browser, () =>
+      typeInSmartbar(browser, "cats")
+    );
+    await selectExplicitSmartbarAction(browser, "navigate");
+    Assert.ok(smartbar.view.isOpen, "The suggestions are open");
+
+    // EventUtils can't drag into a page from outside it.
+    const { DataTransfer, DragEvent } = browser.contentWindow;
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "https://example.org/dropped");
+    smartbar.inputField.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer })
+    );
+
+    const { url } = await getStubLoadURLResult(browser);
+    Assert.equal(url, "https://example.org/dropped", "The dropped link opens");
+  });
+
   describe("with a slow AI chat provider", () => {
     const sandbox = useSandbox();
     let releaseChat;
@@ -279,7 +332,7 @@ describe("Smartbar input CTA", () => {
       releaseChat = null;
     });
 
-    it("navigates once the chat provider finishes without a result", async () => {
+    it("navigates to a URL without waiting for the chat provider", async () => {
       smartbar.focus();
       EventUtils.sendString("mozilla.com", browser.contentWindow);
       await waitForChange(
@@ -293,19 +346,10 @@ describe("Smartbar input CTA", () => {
         },
         "Wait for the URL heuristic while the chat provider is held"
       );
-      Assert.notEqual(
+      Assert.equal(
         inputCta.action,
         "navigate",
-        "The button waits for the pending chat provider"
-      );
-
-      releaseChat();
-
-      await waitForAttribute(
-        inputCta,
-        "action",
-        () => inputCta.action === "navigate",
-        "The button navigates once the chat provider finishes without a result"
+        "The chat provider never has a result for a URL"
       );
     });
   });
@@ -395,16 +439,15 @@ describe("Smartbar input CTA", () => {
     });
 
     it("opens a keyboard-selected row over a locked action", async () => {
-      // The query stays in "chat" mode (no "search" keyword), with the
-      // seeded history visit appearing as a URL row below the heuristic.
+      // The seeded history visit appears as a URL row below the heuristic.
       await promiseSmartbarSuggestionsOpen(browser, () =>
         typeInSmartbar(browser, "aiwindow-locked-row")
       );
-      await waitForSmartbarAction(browser, "chat");
-      // Lock an action that differs from the row: if the lock won, Enter
-      // would run a search instead of navigating to the row's URL.
-      await selectExplicitSmartbarAction(browser, "search");
       await waitForSmartbarAction(browser, "search");
+      // Lock an action that differs from the row: if the lock won, Enter
+      // would chat instead of navigating to the row's URL.
+      await selectExplicitSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "chat");
       await stubLoadURL(browser, { captureURL: true });
       const row = await waitForChange(
         smartbar.querySelector(".urlbarView-results"),
@@ -445,7 +488,7 @@ describe("Smartbar input CTA", () => {
       Assert.equal(
         loadedUrl,
         testUrl,
-        "Enter should open the selected row, not run the locked search"
+        "Enter should open the selected row, not run the locked chat"
       );
     });
   });
