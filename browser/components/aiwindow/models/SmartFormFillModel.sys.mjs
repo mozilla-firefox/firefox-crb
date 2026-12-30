@@ -10,6 +10,7 @@ import {
 } from "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { openAIEngine } from "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs";
+import { PromptInjectionGuard } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import {
   buildConversation,
   loadPrompt,
@@ -391,6 +392,31 @@ function resolveUrlTokens(text, tokenToUrl) {
   return stripUnresolvedUrlTokens(expandUrlTokens(text, tokenToUrl));
 }
 
+async function checkFormInputs(conversation, request, signal) {
+  if (!PromptInjectionGuard.enabled) {
+    return;
+  }
+  const { page, fields, tabs, context } = request;
+  const texts = [page.title.substring(0, TITLE_CHAR_LIMIT), context?.pageText];
+  for (const field of fields) {
+    texts.push(
+      field.label,
+      field.name,
+      field.placeholder,
+      field.autocomplete,
+      field.textBefore,
+      field.textAfter
+    );
+    for (const option of field.options ?? []) {
+      texts.push(option.label);
+    }
+  }
+  for (const tab of tabs ?? context?.relevantTabs ?? []) {
+    texts.push(tab.title.substring(0, TITLE_CHAR_LIMIT), tab.tabContent);
+  }
+  await PromptInjectionGuard.check(conversation, texts, signal);
+}
+
 /**
  * Generates values for one batch of fields. URLs the batch reports back are
  * still URL tokens: generateFormValues() resolves them once every batch is in.
@@ -400,16 +426,18 @@ function resolveUrlTokens(text, tokenToUrl) {
  * @param {AbortSignal} [param1.signal]
  * @param {ModelInfoCallback} [param1.onDispatch]
  * @param {UrlTokenizer} param1.urlTokenizer
+ * @param {Function} param1.checkInputs - Shared by all batches for this form.
  *
  * @returns {Promise<GenerateFormValuesBatchResponse>}
  */
 async function generateFormValuesBatch(
   request,
-  { signal, onDispatch, urlTokenizer } = {}
+  { signal, onDispatch, urlTokenizer, checkInputs } = {}
 ) {
   signal?.throwIfAborted();
 
   const conversation = await buildConversation(MODEL_FEATURES.SMART_FORM_FILL);
+  await checkInputs(conversation);
   signal?.throwIfAborted();
 
   const model = conversation.engine.model;
@@ -504,6 +532,7 @@ export const SmartFormFillModel = {
     const conversation = await buildConversation(
       MODEL_FEATURES.SMART_FORM_FILL
     );
+    await checkFormInputs(conversation, request, signal);
     signal?.throwIfAborted();
 
     const model = conversation.engine.model;
@@ -567,6 +596,7 @@ export const SmartFormFillModel = {
     const conversation = await buildConversation(
       MODEL_FEATURES.SMART_FORM_FILL
     );
+    await checkFormInputs(conversation, request, signal);
     signal?.throwIfAborted();
 
     const model = conversation.engine.model;
@@ -643,6 +673,9 @@ export const SmartFormFillModel = {
   async generateFormValues(request, { signal, onDispatch } = {}) {
     signal?.throwIfAborted();
 
+    let inputCheck;
+    const checkInputs = conversation =>
+      (inputCheck ??= checkFormInputs(conversation, request, signal));
     const urlTokenizer = new UrlTokenizer();
     const requests = [];
     for (
@@ -659,7 +692,7 @@ export const SmartFormFillModel = {
               index + MAX_FIELDS_PER_GENERATION_REQUEST
             ),
           },
-          { signal, onDispatch, urlTokenizer }
+          { signal, onDispatch, urlTokenizer, checkInputs }
         )
       );
     }
