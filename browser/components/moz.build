@@ -48,6 +48,7 @@ DIRS += [
     "multilineeditor",
     "newtab",
     "nimbus",
+    "notificationhistory",
     "originattributes",
     "pagedata",
     "passwordmgr",
