@@ -805,7 +805,6 @@ Preferences.addSetting({
 
 SettingGroupManager.registerGroups({
   browserLanguage: {
-    inProgress: true,
     l10nId: "browser-language-heading",
     headingLevel: 2,
     iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
@@ -840,7 +839,6 @@ SettingGroupManager.registerGroups({
     ],
   },
   websiteLanguage: {
-    inProgress: true,
     l10nId: "website-language-heading",
     headingLevel: 2,
     iconSrc: "chrome://global/skin/icons/defaultFavicon.svg",
@@ -888,7 +886,6 @@ SettingGroupManager.registerGroups({
     ],
   },
   translations: {
-    inProgress: true,
     subcategory: "translations",
     l10nId: "settings-translations-header",
     iconSrc: "chrome://browser/skin/translations.svg",

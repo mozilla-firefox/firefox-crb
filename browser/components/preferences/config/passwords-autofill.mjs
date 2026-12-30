@@ -164,10 +164,6 @@ export class PasswordSettingHelpers {
   }
 }
 
-const MANAGE_ADDRESSES_URL =
-  "chrome://formautofill/content/manageAddresses.xhtml";
-const MANAGE_CREDITCARDS_URL =
-  "chrome://formautofill/content/manageCreditCards.xhtml";
 const {
   MANAGE_ADDRESSES_L10N_IDS,
   EDIT_ADDRESS_L10N_IDS,
@@ -298,11 +294,7 @@ Preferences.addSetting({
     FormAutofill.isAutofillTypeAvailable(lazy.AutofillDataTypes.ADDRESS),
   onUserClick: e => {
     e.preventDefault();
-    if (Services.prefs.getBoolPref("browser.settings-redesign.enabled")) {
-      window.gotoPref("paneManageAddresses");
-    } else {
-      window.gSubDialog.open(MANAGE_ADDRESSES_URL);
-    }
+    window.gotoPref("paneManageAddresses");
   },
 });
 
@@ -373,12 +365,7 @@ Preferences.addSetting({
     FormAutofill.isAutofillTypeAvailable(lazy.AutofillDataTypes.CREDIT_CARD),
   onUserClick: e => {
     e.preventDefault();
-
-    if (Services.prefs.getBoolPref("browser.settings-redesign.enabled")) {
-      window.gotoPref("paneManagePayments");
-    } else {
-      window.gSubDialog.open(MANAGE_CREDITCARDS_URL);
-    }
+    window.gotoPref("paneManagePayments");
   },
 });
 Preferences.addSetting({
@@ -869,7 +856,6 @@ Preferences.addSetting({
 
 SettingGroupManager.registerGroups({
   passwords: {
-    inProgress: false,
     id: "passwordsGroup",
     subcategory: "logins",
     l10nId: "forms-passwords-header",

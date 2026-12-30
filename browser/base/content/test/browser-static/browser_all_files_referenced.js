@@ -240,6 +240,9 @@ var allowlist = [
   { file: "resource://builtin-addons/ipp-activator/breakages/tab.json" },
 
   // Starting from here, files in the allowlist are bugs that need fixing.
+  // Bug 2112507 - Only opened by tests, to be removed.
+  { file: "chrome://formautofill/content/manageAddresses.xhtml" },
+  { file: "chrome://formautofill/content/manageCreditCards.xhtml" },
   // Bug 1339424 (wontfix?)
   {
     file: "resource://app/localization/en-US/browser/jumpLists.ftl",
