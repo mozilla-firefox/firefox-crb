@@ -19072,6 +19072,8 @@ interface nsIContentAnalysisDiagnosticInfo extends nsISupports {
   readonly failedSignatureVerification: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisDiagnosticInfo_requestCount) --> */
   readonly requestCount: i64;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisDiagnosticInfo_isBuiltInAgent) --> */
+  readonly isBuiltInAgent: boolean;
 }
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIContentAnalysis) --> */
