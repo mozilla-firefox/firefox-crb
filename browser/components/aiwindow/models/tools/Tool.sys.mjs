@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { PromptInjectionBlocked } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
@@ -242,7 +243,11 @@ export class Tool {
         throw new Error(`${this.name} returned no outcome`);
       }
     } catch (error) {
-      record("execution_failed");
+      record(
+        error instanceof PromptInjectionBlocked
+          ? "prompt_injection_blocked"
+          : "execution_failed"
+      );
       throw error;
     }
     if (outcome.handoff) {
