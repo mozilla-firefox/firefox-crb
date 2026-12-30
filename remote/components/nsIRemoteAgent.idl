@@ -18,6 +18,14 @@
 interface nsIRemoteAgent : nsISupports
 {
   /**
+   * Indicates whether the Remote Agent has been enabled, e.g. via the
+   * --remote-debugging-port command line flag. Unlike `running` this is
+   * already set before the first application window opens. Only available
+   * in the parent process.
+   */
+  readonly attribute boolean enabled;
+
+  /**
    * Indicates whether the Remote Agent is running.
    */
   readonly attribute boolean running;

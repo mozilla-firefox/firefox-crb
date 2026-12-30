@@ -15683,6 +15683,8 @@ interface nsIExpatSink extends nsISupports {
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIMarionette) --> */
 interface nsIMarionette extends nsISupports {
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIMarionette_enabled) --> */
+  readonly enabled: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIMarionette_running) --> */
   readonly running: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIMarionette_isBrowserAutomationRunning) --> */
@@ -15693,6 +15695,8 @@ interface nsIMarionette extends nsISupports {
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIRemoteAgent) --> */
 interface nsIRemoteAgent extends nsISupports {
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIRemoteAgent_enabled) --> */
+  readonly enabled: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIRemoteAgent_running) --> */
   readonly running: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIRemoteAgent_isBrowserAutomationRunning) --> */
