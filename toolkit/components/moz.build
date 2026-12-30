@@ -171,6 +171,9 @@ if CONFIG["MOZ_UNIFFI_FIXTURES"]:
 if CONFIG["NIGHTLY_BUILD"]:
     DIRS += ["aboutinference"]
 
+if CONFIG["MOZ_ENTERPRISE"]:
+    DIRS += ["enterprise"]
+
 if CONFIG["OS_ARCH"] == "WINNT":
     DIRS += ["push"]
 

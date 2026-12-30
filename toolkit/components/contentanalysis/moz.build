@@ -12,16 +12,26 @@ UNIFIED_SOURCES += [
     "ContentAnalysisBackendFactory.cpp",
     "ContentAnalysisRuleParser.cpp",
     "ExternalAgentBackend.cpp",
-    "WasmModuleBackend.cpp",
 ]
 
 MOZ_SRC_FILES += [
-    "content-analysis-wasm-sandbox.js",
     "ContentAnalysisUtils.sys.mjs",
-    "ContentAnalysisWasmChild.sys.mjs",
-    "ContentAnalysisWasmParent.sys.mjs",
-    "ContentAnalysisWasmRunner.sys.mjs",
 ]
+
+# The built-in DLP engine is only available in enterprise builds, which are the
+# only ones that can fetch a module from the enterprise console.
+if CONFIG["MOZ_ENTERPRISE"]:
+    UNIFIED_SOURCES += [
+        "WasmModuleBackend.cpp",
+    ]
+
+    MOZ_SRC_FILES += [
+        "content-analysis-wasm-sandbox.js",
+        "ContentAnalysisWasmCache.sys.mjs",
+        "ContentAnalysisWasmChild.sys.mjs",
+        "ContentAnalysisWasmParent.sys.mjs",
+        "ContentAnalysisWasmRunner.sys.mjs",
+    ]
 
 UNIFIED_SOURCES += [
     "../../../third_party/content_analysis_sdk/browser/src/client_base.cc",
@@ -77,5 +87,9 @@ SOURCE_HEADERS += [
     "ContentAnalysisRuleParser.h",
     "ContentAnalysisShared.h",
     "ExternalAgentBackend.h",
-    "WasmModuleBackend.h",
 ]
+
+if CONFIG["MOZ_ENTERPRISE"]:
+    SOURCE_HEADERS += [
+        "WasmModuleBackend.h",
+    ]
