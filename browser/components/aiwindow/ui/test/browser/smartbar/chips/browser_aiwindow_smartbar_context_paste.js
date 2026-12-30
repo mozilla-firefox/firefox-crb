@@ -163,6 +163,24 @@ describe("Smartbar text context menu", () => {
         "Paste and Go loads the pasted URL"
       );
     });
+
+    it("searches for pasted text when the default is chat", async () => {
+      SpecialPowers.clipboardCopyString("best pizza nyc");
+      smartbar.defaultSmartbarAction = "chat";
+      await openAndCloseContextMenu(smartbar, menupopup);
+      const pasteAndSearch = menupopup.querySelector(`[anonid="paste-and-go"]`);
+      sb.stub(smartbar.parentController, "loadURL").returns({});
+      sb.stub(smartbar.parentController, "openSERP");
+      const committed = BrowserTestUtils.waitForEvent(
+        smartbar,
+        "smartbar-commit"
+      );
+
+      pasteAndSearch.doCommand();
+
+      const { detail } = await committed;
+      Assert.equal(detail.action, "search", "Paste and Search searches");
+    });
   });
 });
 

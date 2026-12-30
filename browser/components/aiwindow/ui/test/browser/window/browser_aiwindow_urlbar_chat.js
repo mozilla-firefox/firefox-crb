@@ -4,8 +4,8 @@
 /**
  * Tests for the Ask result in the urlbar.
  *
- * The ask result in the urlbar should appear for certain prompts in the smart
- * window. When picked, it routes the chat to whichever mode the window is in:
+ * The ask result in the urlbar should appear in the smart window for prompts
+ * that aren't URLs. When picked, it routes the chat to whichever mode the window is in:
  * the fullpage assistant when its content page is selected, otherwise the
  * assistant sidebar.
  */
@@ -30,28 +30,6 @@ let win;
 useFilePrefs([["browser.ml.enable", true]]);
 
 add_setup(async function () {
-  const fakeIntentEngine = {
-    run({ args: [[query]] }) {
-      const searchKeywords = ["search", "hello"];
-      const formattedPrompt = query.toLowerCase();
-      const isSearch = searchKeywords.some(keyword =>
-        formattedPrompt.includes(keyword)
-      );
-
-      if (isSearch) {
-        return [
-          { label: "search", score: 0.95 },
-          { label: "chat", score: 0.05 },
-        ];
-      }
-      return [
-        { label: "chat", score: 0.95 },
-        { label: "search", score: 0.05 },
-      ];
-    },
-  };
-  gIntentEngineStub.resolves(fakeIntentEngine);
-
   await UrlbarSearchUtils.init();
 
   await Services.fog.testFlushAllChildren();
@@ -146,6 +124,13 @@ describe("Ask result in the urlbar of a Smart Window", () => {
         "The selected result should be in the correct position."
       );
       await page.engine.captureRequest({ purpose: "chat" });
+      const [{ extra }] = Glean.smartWindow.chatSubmit.testGetValue();
+      Assert.equal(extra.location, "urlbar", "chat_submit has the location");
+      Assert.equal(
+        extra.detected_intent,
+        "search",
+        "chat_submit reports the urlbar's search default"
+      );
       Assert.ok(
         AIWindowUI.isSidebarOpen(win),
         "The chat should start in the sidebar on a web page."

@@ -10,10 +10,6 @@
 
 "use strict";
 
-add_setup(async function () {
-  stubKeywordIntentEngine();
-});
-
 describe("Smartbar in the Smart Window", () => {
   const page = useSharedAIWindow();
   let aiWindow;
@@ -202,11 +198,7 @@ describe("Smartbar in the Smart Window", () => {
   it("clears after a search submit", async () => {
     const searchQuery = "Search for tickets to the botanical garden";
     await stubLoadURL(browser);
-    // UrlbarProviderAiChat reuses the last intent for a related string within
-    // its debounce window, so typing can keep a prefix's intent; search() runs
-    // a single query.
-    smartbar.search(searchQuery);
-    await smartbar.lastQueryContextPromise;
+    await typeInSmartbar(browser, searchQuery);
     await waitForSmartbarAction(browser, "search");
     await assertSmartbarValue(
       browser,
@@ -263,6 +255,7 @@ describe("Smartbar in the Smart Window", () => {
   });
 
   describe("in the sidebar", () => {
+    const mock = useMockEngine();
     let sidebarBrowser;
 
     beforeEach(async () => {
@@ -278,6 +271,79 @@ describe("Smartbar in the Smart Window", () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
         "smartbar-slot should follow smartwindow-prompts in sidebar DOM order"
       );
+    });
+
+    it("asks a question when Enter doesn't wait for results", async () => {
+      await stubLoadURL(sidebarBrowser, { captureURL: true });
+      const finished = promiseChatTurnFinished(
+        AIWindowUI.findAiWindow(sidebarBrowser)
+      );
+
+      const { action } = await submitWithoutResults(
+        sidebarBrowser,
+        "tell me a joke"
+      );
+
+      Assert.equal(action, "chat", "Enter does what the button shows");
+      await mock.engine.respondTo({ purpose: "chat", response: "A joke." });
+      const { detail } = await finished;
+      Assert.equal(detail.outcome, "completed", "The chat was answered");
+      const { called } = await getStubLoadURLResult(sidebarBrowser);
+      Assert.ok(!called, "Enter does not search");
+    });
+
+    it("asks after focus leaves the Smartbar and returns", async () => {
+      await typeInSmartbar(sidebarBrowser, "tell me a joke");
+      await waitForSmartbarAction(sidebarBrowser, "chat");
+      const sidebarAIWindow = AIWindowUI.findAiWindow(sidebarBrowser);
+      sidebarAIWindow.smartbar.inputField.blur();
+      const finished = promiseChatTurnFinished(sidebarAIWindow);
+
+      await submitSmartbar(sidebarBrowser, { action: null });
+
+      await mock.engine.respondTo({ purpose: "chat", response: "A joke." });
+      const { detail } = await finished;
+      Assert.equal(detail.outcome, "completed", "The chat was answered");
+    });
+
+    it("asks a prompt whose last line is a URL", async () => {
+      await stubLoadURL(sidebarBrowser, { captureURL: true });
+
+      const { action, value } = await submitWithoutResults(
+        sidebarBrowser,
+        "summarize\nexample.com"
+      );
+
+      Assert.equal(action, "chat", "Enter asks");
+      Assert.equal(value, "summarize\nexample.com", "Both lines are sent");
+      const { called } = await getStubLoadURLResult(sidebarBrowser);
+      Assert.ok(!called, "Enter doesn't open the joined lines");
+    });
+
+    it("only opens a full URL when Enter doesn't wait for results", async () => {
+      await stubLoadURL(sidebarBrowser, { captureURL: true });
+
+      const { action } = await submitWithoutResults(
+        sidebarBrowser,
+        "https://example.com/"
+      );
+
+      Assert.equal(action, "navigate", "Enter doesn't also ask about the URL");
+      const { called } = await getStubLoadURLResult(sidebarBrowser);
+      Assert.ok(called, "Enter opens the URL");
+    });
+
+    it("opens a URL when Enter doesn't wait for results", async () => {
+      await stubLoadURL(sidebarBrowser, { captureURL: true });
+
+      const { action } = await submitWithoutResults(
+        sidebarBrowser,
+        "example.com"
+      );
+
+      Assert.equal(action, "navigate", "Enter navigates to a URL");
+      const { called } = await getStubLoadURLResult(sidebarBrowser);
+      Assert.ok(called, "Enter opens the URL");
     });
   });
 });
@@ -299,4 +365,20 @@ async function getPromptsAndSmartbarSlot(browser) {
     },
     "Wait for prompts and the Smartbar slot"
   );
+}
+
+/**
+ * Presses Enter on text that has no results yet. Setting the value runs no
+ * query, as when Enter stops waiting for a slow one.
+ *
+ * @param {MozBrowser} browser - The browser showing ai-window.
+ * @param {string} text
+ * @returns {Promise<{action: string, value: string, submitType: string}>}
+ */
+async function submitWithoutResults(browser, text) {
+  await SimpleTest.promiseFocus(browser);
+  AIWindowUI.findAiWindow(browser).smartbar.value = text;
+  const committed = promiseSmartbarCommit(browser);
+  await submitSmartbar(browser, { action: null });
+  return committed;
 }
