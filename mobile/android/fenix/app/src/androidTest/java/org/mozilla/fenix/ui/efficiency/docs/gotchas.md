@@ -6,7 +6,7 @@ catch them. Use it two ways: (1) a **review checklist** against new page objects
 
 Each entry: **symptom → cause → check**. Add new ones as we find them; link the Jira/bug where relevant.
 
-Last updated: 2026-09-04.
+Last updated: 2026-12-30.
 
 ---
 
@@ -180,3 +180,13 @@ Last updated: 2026-09-04.
 - `navigateToPage()` returns `BasePage`: chain only `moz*`/BasePage methods off it. Call a page-specific
   method on the page object on its own line — UNLESS that page overrides `navigateToPage` with a covariant
   return type (e.g. BrowserPage), in which case chaining its own methods is fine. (compile error otherwise)
+
+### B9. Page objects use verbs, not Compose actions
+
+- **Why:** `performClick`, `performTouchInput` and the other `perform*` functions skip the shared interaction
+  handling, reporting and failure diagnostics of the `moz*` verbs.
+- **Check:** the `ComposeActionInPageObject` detekt rule flags every `perform*` call in `pageObjects/`. Waiting and
+  reading, such as `waitUntil` and `fetchSemanticsNodes`, are allowed.
+- **Exception:** when no verb can express the action, such as clicking the nth child of a list, use
+  `@Suppress("ComposeActionInPageObject")` on the function and say why in its comment. Prefer adding a verb when
+  other pages could use it (`guides/extending-basepage.md`).
