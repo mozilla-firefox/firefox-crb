@@ -19,6 +19,7 @@ import org.mozilla.test.B;
 import org.mozilla.test.C;
 import org.mozilla.test.DeprecationSchedule;
 import org.mozilla.test.TestClass;
+import org.mozilla.test.TestExperimentalBase;
 import org.mozilla.test.testsorta.TestSort;
 
 package org.mozilla.test {
@@ -219,6 +220,30 @@ package org.mozilla.test {
   public static class TestClass.TestTypeVariable<T> {
     ctor public TestTypeVariable();
     method public void testTypeVariableMethod(T);
+  }
+
+  @Retention(value=RetentionPolicy.CLASS) @Target(value={ElementType.TYPE, ElementType.TYPE_USE, ElementType.METHOD, ElementType.CONSTRUCTOR, ElementType.PACKAGE}) public interface TestExperimentalApi {
+  }
+
+  @Retention(value=RetentionPolicy.CLASS) @Target(value={ElementType.TYPE, ElementType.TYPE_USE, ElementType.METHOD, ElementType.CONSTRUCTOR}) public interface TestExperimentalApiExtra {
+  }
+
+  @A public class TestExperimentalDerived extends TestExperimentalBase {
+    ctor public TestExperimentalDerived();
+  }
+
+  public class TestExperimentalMembers {
+    ctor public TestExperimentalMembers();
+    method public String includedDecoyMethod();
+    method public List<String> includedNestedTypeUse();
+    method public int includedPrimitiveMethod();
+    method public String includedReferenceMethod();
+    method public void includedVoidMethod();
+    field public static final @org.mozilla.test.TestExperimentalApi int INCLUDED_TYPE_USE_FIELD = 1;
+  }
+
+  public static class TestExperimentalMembers.IncludedNested {
+    ctor public IncludedNested();
   }
 
 }

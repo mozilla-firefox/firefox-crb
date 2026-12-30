@@ -40,6 +40,8 @@ abstract class ApiCompatLintTask : Javadoc() {
 
     @get:Input abstract val skipClassesRegex: ListProperty<String>
 
+    @get:Input abstract val skipAnnotations: ListProperty<String>
+
     /**
      * Serves only to make the paths recorded in [apiMapFile] relative, so it stays out of the cache key: the outputs
      * hold no absolute paths, and including this one would stop cache entries being shared between checkouts.
@@ -66,6 +68,7 @@ abstract class ApiCompatLintTask : Javadoc() {
         opts.addPathOption("sourcepath").setValue(sourcePath.files.toList())
         opts.addStringOption("root-dir", rootDir.get())
         opts.addListOption("skip-class-regex", skipClassesRegex.get())
+        opts.addListOption("skip-annotations", skipAnnotations.get())
 
         super.generate()
     }

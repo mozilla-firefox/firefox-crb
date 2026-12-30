@@ -34,6 +34,10 @@ sp.check_call([
     args.java_root,
     "-skip-class-regex",
     "TestSkippedClass$:^org.mozilla.test.TestClass.TestSkippedClass2$",
+    # The second name matches nothing, which checks that splitting works and that unknown
+    # annotations are inert.
+    "-skip-annotations",
+    "org.mozilla.test.TestExperimentalApi:org.mozilla.test.TestNoSuchAnnotation",
     "-output",
     output,
 ])
@@ -61,7 +65,7 @@ sp.check_call([
 with open(unfiltered) as f:
     unfiltered_text = f.read()
 
-for expected in ["class TestClass ", "TestSkippedClass"]:
+for expected in ["class TestClass ", "TestSkippedClass", "TestExperimentalBase"]:
     if expected not in unfiltered_text:
         print("")
         print(f"ERROR: {expected!r} is missing when no skip options are passed.")

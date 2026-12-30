@@ -97,6 +97,7 @@ apiLint {
     currentApiRelativeFilePath = 'api.txt'
     jsonResultFileName = 'apilint-result.json'
     skipClassesRegex = []
+    skipAnnotations = []
     changelogFileName = null
     lintFilters = null
     allowedPackages = null
@@ -121,6 +122,19 @@ contains the result of apilint.
 any regex contained in this array. E.g. `BuildConfig$` will match any class
 named `BuildConfig`, `^org.mozilla` will match any class in the package
 `org.mozilla`.
+
+<code><b>skipAnnotations</b></code> Fully qualified names of annotations that leave
+the annotated program element out of the `api.txt` file. Classes, methods,
+constructors, fields and packages are all supported, and excluding a class also
+excludes its nested types. Only annotations on the declaration count: an
+annotation that applies only to the element's type, such as a `TYPE_USE`
+annotation on a field when the annotation does not allow `FIELD`, leaves the
+element in the file. Excluded elements get neither a compatibility check
+nor a lint check, so changing them never requires an `api.txt` or changelog
+update. Unlike `skipClassesRegex` these names are matched exactly, not as
+regexes. Exclusion is not inherited: a class that extends an excluded class
+stays in the file, and its `extends` clause will then name a type the file does
+not declare.
 
 <code><b>changelogFileName</b></code> Relative path to the changelog file,
 optional. See also [Changelog](#changelog).
