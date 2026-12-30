@@ -33,6 +33,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * @property {object|null} [streamError] - When set, the stream fails after
  *   streamChunks with this error payload instead of finishing, like a server
  *   that errors mid-reply.
+ * @property {number} [failedRequests] - How many requests to answer with a 503
+ *   before replying. Defaults to 0.
  * @property {(body: object) => void} [onRequest] - Called with the parsed body
  *   of every request.
  * @property {string} [completion] - Content of a non-streamed response.
@@ -77,10 +79,12 @@ export const MockOpenAIServer = {
     usage,
     finishReason = "stop",
     streamError = null,
+    failedRequests = 0,
     onRequest,
     completion = "Mock response",
   } = {}) {
     const server = new lazy.HttpServer();
+    let failuresLeft = failedRequests;
 
     server.registerPathHandler("/v1/chat/completions", (request, response) => {
       let body = {};
@@ -89,9 +93,15 @@ export const MockOpenAIServer = {
       } catch (_) {}
       onRequest?.(body);
 
+      response.setHeader("Access-Control-Allow-Origin", "*", false);
+      if (failuresLeft > 0) {
+        failuresLeft--;
+        response.setStatusLine(request.httpVersion, 503, "Service Unavailable");
+        return;
+      }
+
       const created = Math.floor(Date.now() / 1000);
       response.setStatusLine(request.httpVersion, 200, "OK");
-      response.setHeader("Access-Control-Allow-Origin", "*", false);
 
       if (!body.stream) {
         response.setHeader("Content-Type", "application/json", false);
