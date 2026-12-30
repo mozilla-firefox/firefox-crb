@@ -138,6 +138,7 @@ const CHAT_HISTORY_MAX_MESSAGE_LENGTH = 2000;
 function isRealChatMessage({ role, content, isActiveBranch, toolUIData }) {
   if (
     isActiveBranch === false ||
+    content?.withheld ||
     content?.type !== "text" ||
     typeof content.body !== "string" ||
     !content.body.trim()
