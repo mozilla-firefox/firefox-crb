@@ -6305,6 +6305,8 @@ interface nsIQuotaManagerService extends nsISupports {
 interface nsIQuotaManagerServiceInternal extends nsISupports {
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerServiceInternal_setThumbnailPrivateIdentityId) --> */
   setThumbnailPrivateIdentityId(aThumbnailPrivateIdentityId: u32): void;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIQuotaManagerServiceInternal_loadQuotaDurationMs) --> */
+  readonly loadQuotaDurationMs: double;
 }
 
 // https://searchfox.org/firefox-main/source/dom/quota/nsIQuotaRequests.idl
