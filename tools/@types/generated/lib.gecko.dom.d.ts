@@ -2426,6 +2426,20 @@ interface HWInferencePlacement {
     kinds?: HWInferenceDeviceKind[];
 }
 
+interface HWInferenceResourceSnapshot {
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceResourceSnapshot_cpuTimeMs) --> */
+    cpuTimeMs: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceResourceSnapshot_memoryBytes) --> */
+    memoryBytes: number;
+}
+
+interface HWInferenceResources {
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceResources_after) --> */
+    after: HWInferenceResourceSnapshot;
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceResources_before) --> */
+    before: HWInferenceResourceSnapshot;
+}
+
 interface HasChildrenOptions {
     /** <!-- binding_to(idl, attribute, WEBIDL_HasChildrenOptions_ignoreAbsent) --> */
     ignoreAbsent?: boolean;
@@ -6822,27 +6836,13 @@ interface TextGenerationRequest {
     stopTokens?: number[];
 }
 
-interface TextGenerationResourceSnapshot {
-    /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResourceSnapshot_cpuTimeMs) --> */
-    cpuTimeMs: number;
-    /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResourceSnapshot_memoryBytes) --> */
-    memoryBytes: number;
-}
-
-interface TextGenerationResources {
-    /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResources_after) --> */
-    after: TextGenerationResourceSnapshot;
-    /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResources_before) --> */
-    before: TextGenerationResourceSnapshot;
-}
-
 interface TextGenerationResult {
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResult_content) --> */
     content: string;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResult_reason) --> */
     reason: TextGenerationFinishReason;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResult_resources) --> */
-    resources: TextGenerationResources;
+    resources: HWInferenceResources;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationResult_usage) --> */
     usage: TextGenerationUsage;
 }
