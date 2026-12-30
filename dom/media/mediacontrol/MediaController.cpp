@@ -665,9 +665,9 @@ void MediaController::HandleSupportedMediaSessionActionsChanged(
   nsTArray<MediaControlKey> newSupportedKeys;
   GetDefaultSupportedKeys(newSupportedKeys);
   for (const auto& action : aSupportedAction) {
-    MediaControlKey key = ConvertMediaSessionActionToControlKey(action);
-    if (!newSupportedKeys.Contains(key)) {
-      newSupportedKeys.AppendElement(key);
+    Maybe<MediaControlKey> key = ConvertMediaSessionActionToControlKey(action);
+    if (key && !newSupportedKeys.Contains(*key)) {
+      newSupportedKeys.AppendElement(*key);
     }
   }
   // As the supported key event should only be notified when supported keys
