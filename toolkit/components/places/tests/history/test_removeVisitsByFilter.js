@@ -301,6 +301,67 @@ add_task(async function test_removeVisitsByFilter() {
   await PlacesUtils.history.clear();
 });
 
+add_task(async function test_exclusiveEndDate() {
+  await PlacesUtils.history.clear();
+  const beginDate = new Date(2024, 0, 1);
+  const exclusiveEndDate = new Date(2024, 0, 2);
+  const begin = PlacesUtils.toPRTime(beginDate);
+  const end = PlacesUtils.toPRTime(exclusiveEndDate);
+  for (const [path, visitDate] of [
+    ["before", begin - 1],
+    ["first", begin],
+    ["last", end - 1],
+    ["after", end],
+  ]) {
+    const url = `https://example.com/${path}`;
+    await PlacesTestUtils.addVisits({ url, visitDate });
+    // addVisits() truncates dates to milliseconds.
+    await PlacesTestUtils.updateDatabaseValues(
+      "moz_historyvisits",
+      { visit_date: visitDate },
+      {
+        place_id: await PlacesTestUtils.getDatabaseValue("moz_places", "id", {
+          url,
+        }),
+      }
+    );
+  }
+
+  Assert.ok(
+    await PlacesUtils.history.removeVisitsByFilter({
+      beginDate,
+      exclusiveEndDate,
+    }),
+    "Visits were removed"
+  );
+  for (const [path, expected] of [
+    ["before", true],
+    ["first", false],
+    ["last", false],
+    ["after", true],
+  ]) {
+    Assert.equal(
+      await PlacesUtils.history.hasVisits(`https://example.com/${path}`),
+      expected,
+      `The "${path}" visit is ${expected ? "kept" : "removed"}`
+    );
+  }
+
+  Assert.ok(
+    await PlacesUtils.history.removeVisitsByFilter({ exclusiveEndDate }),
+    "exclusiveEndDate can be the only filter"
+  );
+  Assert.ok(
+    !(await PlacesUtils.history.hasVisits("https://example.com/before")),
+    "The earlier visit is removed"
+  );
+  Assert.ok(
+    await PlacesUtils.history.hasVisits("https://example.com/after"),
+    "The visit at the end date is kept"
+  );
+  await PlacesUtils.history.clear();
+});
+
 // Test the various error cases
 add_task(async function test_error_cases() {
   Assert.throws(
@@ -343,6 +404,26 @@ add_task(async function test_error_cases() {
         endDate: new Date(0),
       }),
     /TypeError: `beginDate` should be at least as old/
+  );
+  Assert.throws(
+    () => PlacesUtils.history.removeVisitsByFilter({ exclusiveEndDate: "now" }),
+    /TypeError: Expected a valid Date/
+  );
+  Assert.throws(
+    () =>
+      PlacesUtils.history.removeVisitsByFilter({
+        beginDate: new Date(1000),
+        exclusiveEndDate: new Date(1000),
+      }),
+    /TypeError: `beginDate` should be before `exclusiveEndDate`/
+  );
+  Assert.throws(
+    () =>
+      PlacesUtils.history.removeVisitsByFilter({
+        endDate: new Date(1000),
+        exclusiveEndDate: new Date(1000),
+      }),
+    /TypeError: Should not have both `endDate` and `exclusiveEndDate`/
   );
   Assert.throws(
     () => PlacesUtils.history.removeVisitsByFilter({ limit: {} }),
