@@ -41,20 +41,33 @@ function caPrefName(suffix) {
   return `browser.contentanalysis.${suffix}`;
 }
 
+const KEEP_BLOCKED_DATA_PREF = caPrefName(
+  "interception_point.clipboard_copy.keep_blocked_data_for_same_site_and_tab"
+);
+
 // The default of browser.contentanalysis.wasm_backend_max_content_bytes. Keep
 // in sync with StaticPrefList.yaml.
 const DLP_MAX_CONTENT_BYTES = 2080374784;
 
 // ContentAnalysis InterceptionPoints member name -> pref suffix.
+// The third element is the value to use when InterceptionPoints is
+// present but this interception point is not mentioned in it.  It is
+// true for everything that predates per-entry defaults; new
+// interception points that are off by default must use false here so
+// that policy files written before they existed don't silently opt in,
+// and similarly we should not change any of these values to avoid
+// changing existing clients.
 const CA_INTERCEPTION_POINTS = [
-  ["Clipboard", "clipboard"],
-  ["Download", "download"],
-  ["DragAndDrop", "drag_and_drop"],
-  ["FileUpload", "file_upload"],
-  ["Print", "print"],
+  ["Clipboard", "clipboard", true],
+  ["ClipboardCopy", "clipboard_copy", false],
+  ["Download", "download", true],
+  ["DragAndDrop", "drag_and_drop", true],
+  ["FileUpload", "file_upload", true],
+  ["Print", "print", true],
 ];
 const CA_PLAIN_TEXT_POINTS = [
   ["Clipboard", "clipboard"],
+  ["ClipboardCopy", "clipboard_copy"],
   ["DragAndDrop", "drag_and_drop"],
 ];
 
@@ -198,6 +211,11 @@ function applyBuiltinDlp(dlpParam) {
     );
   }
 
+  // The pref only exists in Enterprise builds.
+  if (AppConstants.MOZ_ENTERPRISE) {
+    lazy.PoliciesUtils.setAndLockPref(KEEP_BLOCKED_DATA_PREF, true);
+  }
+
   lazy.PoliciesUtils.setPrefIfPresentAndLock(
     dlpParam,
     "AllowUrlRegexList",
@@ -252,6 +270,9 @@ function disableContentAnalysis(caParam) {
       lazy.PoliciesUtils.unsetAndUnlockPref(
         caPrefName(`interception_point.${suffix}.plain_text_only`)
       );
+    }
+    if (AppConstants.MOZ_ENTERPRISE) {
+      lazy.PoliciesUtils.unsetAndUnlockPref(KEEP_BLOCKED_DATA_PREF);
     }
     return;
   }
@@ -343,8 +364,7 @@ function applyContentAnalysisConfig(caParam) {
     }
   }
   if ("InterceptionPoints" in caParam) {
-    for (let [key, suffix] of CA_INTERCEPTION_POINTS) {
-      let value = true;
+    for (let [key, suffix, value] of CA_INTERCEPTION_POINTS) {
       let point = caParam.InterceptionPoints[key];
       if (point && "Enabled" in point) {
         value = !!point.Enabled;
@@ -365,6 +385,14 @@ function applyContentAnalysisConfig(caParam) {
         value
       );
     }
+    // The pref only exists in Enterprise builds.
+    if (AppConstants.MOZ_ENTERPRISE) {
+      lazy.PoliciesUtils.setAndLockPref(
+        KEEP_BLOCKED_DATA_PREF,
+        caParam.InterceptionPoints.ClipboardCopy?.KeepBlockedDataForSamePage ??
+          true
+      );
+    }
   } else {
     for (let [, suffix] of CA_INTERCEPTION_POINTS) {
       Services.prefs.lockPref(
@@ -375,6 +403,9 @@ function applyContentAnalysisConfig(caParam) {
       Services.prefs.lockPref(
         caPrefName(`interception_point.${suffix}.plain_text_only`)
       );
+    }
+    if (AppConstants.MOZ_ENTERPRISE) {
+      Services.prefs.lockPref(KEEP_BLOCKED_DATA_PREF);
     }
   }
 }

@@ -46,6 +46,9 @@ XPCOMUtils.defineLazyPreferenceGetter(
   true
 );
 
+const LOCAL_COPY_CHANGED_TOPIC = "clipboard-local-copy-changed";
+const LOCAL_COPY_BADGE = "local-copy";
+
 export const ContentAnalysis = {
   _SHOW_NOTIFICATIONS: true,
 
@@ -110,6 +113,14 @@ export const ContentAnalysis = {
   warnDialogRequestTokens: new Set(),
 
   /**
+   * The blocked or warned local copy the user has already seen in the panel,
+   * so the indicator dot only draws attention to it once.
+   *
+   * @type {{sequenceNumber: number, state: number}?}
+   */
+  _seenLocalCopy: null,
+
+  /**
    * The nsIContentAnalysis to use instead of lazy.gContentAnalysis. Should
    * only be used for tests.
    *
@@ -151,11 +162,6 @@ export const ContentAnalysis = {
    * @param {Window} window - The window to monitor
    */
   initialize(window) {
-    if (!this.contentAnalysis.isActive) {
-      this.uninitialize();
-      return;
-    }
-    let doc = window.document;
     if (!this.isInitialized) {
       this.isInitialized = true;
       this.initializeObservers();
@@ -174,16 +180,32 @@ export const ContentAnalysis = {
       });
     }
 
-    // Do this even if initialized so the icon shows up on new windows, not just the
-    // first one.
-    for (let indicator of doc.getElementsByClassName(
-      "content-analysis-indicator"
-    )) {
-      doc.l10n.setAttributes(indicator, "content-analysis-indicator-tooltip", {
-        agentName: lazy.agentName,
-      });
+    // Do this even if initialized so the icon shows up on new windows, not just
+    // the first one.
+    this.updateWindowContentAnalysisState(window);
+  },
+
+  /**
+   * Show or hide the Content Analysis indicator in a window to match the
+   * service's current active state.
+   *
+   * @param {Window} window - The window to update
+   */
+  updateWindowContentAnalysisState(window) {
+    let doc = window.document;
+    // Check the enabled pref before touching this.contentAnalysis so opening a
+    // window doesn't construct the service (and its backend) for a profile that
+    // never turns Content Analysis on. isActive still requires the pref, so
+    // this short-circuit changes nothing when active.
+    let isActive =
+      Services.prefs.getBoolPref("browser.contentanalysis.enabled", false) &&
+      this.contentAnalysis.isActive;
+    if (isActive) {
+      doc.documentElement.setAttribute("contentanalysisactive", "true");
+      this._updateLocalCopyIndicator(window, this._getLocalCopyInfo());
+    } else {
+      doc.documentElement.removeAttribute("contentanalysisactive");
     }
-    doc.documentElement.setAttribute("contentanalysisactive", "true");
   },
 
   async uninitialize() {
@@ -191,6 +213,7 @@ export const ContentAnalysis = {
       this.isInitialized = false;
       this.requestTokenToRequestInfo.clear();
       this.userActionToBusyDialogMap.clear();
+      this._seenLocalCopy = null;
       this.uninitializeObservers();
     }
   },
@@ -201,9 +224,11 @@ export const ContentAnalysis = {
   initializeObservers() {
     Services.obs.addObserver(this, "dlp-request-made");
     Services.obs.addObserver(this, "dlp-response");
+    Services.obs.addObserver(this, "dlp-warn-resolved");
     Services.obs.addObserver(this, "quit-application");
     Services.obs.addObserver(this, "quit-application-granted");
     Services.obs.addObserver(this, "quit-application-requested");
+    Services.obs.addObserver(this, LOCAL_COPY_CHANGED_TOPIC);
   },
 
   /**
@@ -212,9 +237,11 @@ export const ContentAnalysis = {
   uninitializeObservers() {
     Services.obs.removeObserver(this, "dlp-request-made");
     Services.obs.removeObserver(this, "dlp-response");
+    Services.obs.removeObserver(this, "dlp-warn-resolved");
     Services.obs.removeObserver(this, "quit-application");
     Services.obs.removeObserver(this, "quit-application-granted");
     Services.obs.removeObserver(this, "quit-application-requested");
+    Services.obs.removeObserver(this, LOCAL_COPY_CHANGED_TOPIC);
   },
 
   // nsIObserver
@@ -324,12 +351,21 @@ export const ContentAnalysis = {
           this.requestTokenToRequestInfo.set(request.requestToken, {
             browsingContext,
             resourceNameOrOperationType,
+            url: request.url?.spec ?? "",
+            analysisType: request.analysisType,
+            reason: request.reason,
+            clipboardCopyKeptLocally: request.clipboardCopyKeptLocally,
           });
-          this._queueSlowCAMessage(
-            request,
-            resourceNameOrOperationType,
-            browsingContext
-          );
+          // A copy kept on the local clipboard does not hold up the page, so
+          // there is nothing to be busy about; the indicator dot shows the
+          // copy is pending instead.
+          if (!request.clipboardCopyKeptLocally) {
+            this._queueSlowCAMessage(
+              request,
+              resourceNameOrOperationType,
+              browsingContext
+            );
+          }
         }
         break;
       case "dlp-response": {
@@ -342,9 +378,10 @@ export const ContentAnalysis = {
           );
         }
 
-        let windowAndResourceNameOrOperationType =
-          this.requestTokenToRequestInfo.get(response.requestToken);
-        if (!windowAndResourceNameOrOperationType) {
+        let requestInfo = this.requestTokenToRequestInfo.get(
+          response.requestToken
+        );
+        if (!requestInfo) {
           // We may get multiple responses, for example, if we are blocked or
           // canceled after receiving our verdict because we were part of a
           // multipart transaction.  Just ignore that.
@@ -354,10 +391,16 @@ export const ContentAnalysis = {
           return;
         }
         this.requestTokenToRequestInfo.delete(response.requestToken);
-        this._removeSlowCAMessage(response.userActionId, response.requestToken);
+        const isLocalClipboardCopy = requestInfo.clipboardCopyKeptLocally;
+        if (!isLocalClipboardCopy) {
+          this._removeSlowCAMessage(
+            response.userActionId,
+            response.requestToken
+          );
+        }
         if (
-          windowAndResourceNameOrOperationType.resourceNameOrOperationType
-            ?.operationType === Ci.nsIContentAnalysisRequest.eDownload
+          requestInfo.resourceNameOrOperationType?.operationType ===
+          Ci.nsIContentAnalysisRequest.eDownload
         ) {
           // Don't show warn/block/error dialogs for downloads; they're shown
           // inside the downloads panel.
@@ -368,15 +411,38 @@ export const ContentAnalysis = {
         // Don't show dialog if this is a cached response
         if (!response?.isCachedResponse) {
           await this._showCAResult(
-            windowAndResourceNameOrOperationType.resourceNameOrOperationType,
-            windowAndResourceNameOrOperationType.browsingContext,
+            requestInfo.resourceNameOrOperationType,
+            requestInfo.browsingContext,
             response.requestToken,
             response.userActionId,
             responseResult,
             response.isSyntheticResponse,
             response.cancelError,
-            response.ruleMessage
+            response.ruleMessage,
+            isLocalClipboardCopy
           );
+        }
+        break;
+      }
+      case "dlp-warn-resolved": {
+        const response = aSubj.QueryInterface(Ci.nsIContentAnalysisResponse);
+        if (!response) {
+          throw new Error(
+            "Got dlp-warn-resolved message but no response object was passed"
+          );
+        }
+        // A warning answered from the panel, or cancelled because the copy
+        // it was about is gone, no longer needs denying at quit.
+        this.warnDialogRequestTokens.delete(response.requestToken);
+        break;
+      }
+      case LOCAL_COPY_CHANGED_TOPIC: {
+        const info = this._getLocalCopyInfo();
+        for (let window of lazy.BrowserWindowTracker.orderedWindows) {
+          this._updateLocalCopyIndicator(window, info);
+          this._updateLocalCopyPanel(window.document, info, {
+            onlyIfShowing: true,
+          });
         }
         break;
       }
@@ -390,15 +456,218 @@ export const ContentAnalysis = {
    * @param {*} panelUI Maintains state for the main menu panel
    */
   async showPanel(element, panelUI) {
-    element.ownerDocument.l10n.setAttributes(
+    const doc = element.ownerDocument;
+    doc.l10n.setAttributes(
       lazy.PanelMultiView.getViewNode(
-        element.ownerDocument,
+        doc,
         "content-analysis-panel-description"
       ),
       "content-analysis-panel-text-styled2",
       { agentName: lazy.agentName }
     );
+    const info = this._getLocalCopyInfo();
+    this._updateLocalCopyPanel(doc, info);
+    if (
+      info?.state === Ci.nsIContentAnalysisLocalCopyInfo.BLOCKED ||
+      info?.state === Ci.nsIContentAnalysisLocalCopyInfo.WARN
+    ) {
+      // Opening the panel is what the dot for a verdict asks for.
+      this._seenLocalCopy = {
+        sequenceNumber: info.sequenceNumber,
+        state: info.state,
+      };
+      for (let window of lazy.BrowserWindowTracker.orderedWindows) {
+        this._updateLocalCopyIndicator(window, info);
+      }
+    }
     panelUI.showSubView("content-analysis-panel", element);
+  },
+
+  /**
+   * @returns {nsIContentAnalysisLocalCopyInfo?} what the clipboard is keeping
+   *   locally, or null if nothing (or the feature is off).
+   */
+  _getLocalCopyInfo() {
+    return this.contentAnalysis.getLocalClipboardCopyInfo();
+  },
+
+  /**
+   * Whether the indicator should carry a dot for the local copy: always while
+   * a verdict is outstanding, and for a warned or blocked copy until the user
+   * has opened the panel for it (never for a blocked copy when blocked results
+   * are not to be shown).
+   *
+   * @param {nsIContentAnalysisLocalCopyInfo?} aInfo
+   * @returns {boolean}
+   */
+  _shouldShowLocalCopyDot(aInfo) {
+    if (!aInfo) {
+      return false;
+    }
+    const seen =
+      aInfo.sequenceNumber === this._seenLocalCopy?.sequenceNumber &&
+      aInfo.state === this._seenLocalCopy?.state;
+    switch (aInfo.state) {
+      case Ci.nsIContentAnalysisLocalCopyInfo.PENDING:
+        return true;
+      case Ci.nsIContentAnalysisLocalCopyInfo.WARN:
+        return !seen;
+      case Ci.nsIContentAnalysisLocalCopyInfo.BLOCKED:
+        return lazy.showBlockedResult && !seen;
+    }
+    return false;
+  },
+
+  /**
+   * Sets or removes the dot on a window's indicator button(s), along with a
+   * tooltip (which is also the accessible name) describing it.
+   *
+   * @param {Window} aWindow
+   * @param {nsIContentAnalysisLocalCopyInfo?} aInfo
+   */
+  _updateLocalCopyIndicator(aWindow, aInfo) {
+    const show = this._shouldShowLocalCopyDot(aInfo);
+    const doc = aWindow.document;
+    let localCopyTooltipId;
+    if (show) {
+      switch (aInfo.state) {
+        case Ci.nsIContentAnalysisLocalCopyInfo.PENDING:
+          localCopyTooltipId =
+            "content-analysis-indicator-local-copy-pending-tooltip";
+          break;
+        case Ci.nsIContentAnalysisLocalCopyInfo.WARN:
+          localCopyTooltipId =
+            "content-analysis-indicator-local-copy-warn-tooltip";
+          break;
+        default:
+          localCopyTooltipId =
+            "content-analysis-indicator-local-copy-blocked-tooltip";
+          break;
+      }
+    }
+    for (let indicator of doc.getElementsByClassName(
+      "content-analysis-indicator"
+    )) {
+      if (show) {
+        indicator.setAttribute("badge-status", LOCAL_COPY_BADGE);
+        doc.l10n.setAttributes(indicator, localCopyTooltipId, {
+          agentName: lazy.agentName,
+        });
+      } else {
+        indicator.removeAttribute("badge-status");
+        doc.l10n.setAttributes(
+          indicator,
+          "content-analysis-indicator-tooltip",
+          {
+            agentName: lazy.agentName,
+          }
+        );
+      }
+    }
+  },
+
+  /**
+   * Fills (or hides) the local copy section of the Data protection panel.
+   *
+   * @param {Document} aDoc
+   * @param {nsIContentAnalysisLocalCopyInfo?} aInfo
+   * @param {object} [aOptions]
+   * @param {boolean} [aOptions.onlyIfShowing] - Do nothing unless the panel
+   *   is currently open in aDoc.
+   */
+  _updateLocalCopyPanel(aDoc, aInfo, { onlyIfShowing = false } = {}) {
+    const view = lazy.PanelMultiView.getViewNode(
+      aDoc,
+      "content-analysis-panel"
+    );
+    const container = lazy.PanelMultiView.getViewNode(
+      aDoc,
+      "content-analysis-local-copy"
+    );
+    if (!view || !container) {
+      return;
+    }
+    if (
+      onlyIfShowing &&
+      !(view.hasAttribute("visible") && view.closest("panel")?.state == "open")
+    ) {
+      return;
+    }
+    if (!container.hasAttribute("data-local-copy-listening")) {
+      container.setAttribute("data-local-copy-listening", "true");
+      lazy.PanelMultiView.getViewNode(
+        aDoc,
+        "content-analysis-local-copy-release"
+      ).addEventListener("click", () => this._releaseLocalCopy());
+    }
+
+    container.hidden = !aInfo;
+    if (!aInfo) {
+      return;
+    }
+    const node = id => lazy.PanelMultiView.getViewNode(aDoc, id);
+
+    let statusId;
+    switch (aInfo.state) {
+      case Ci.nsIContentAnalysisLocalCopyInfo.PENDING:
+        statusId = "content-analysis-local-copy-status-pending";
+        break;
+      case Ci.nsIContentAnalysisLocalCopyInfo.WARN:
+        statusId = "content-analysis-local-copy-status-warn";
+        break;
+      default:
+        statusId = "content-analysis-local-copy-status-blocked";
+        break;
+    }
+    aDoc.l10n.setAttributes(
+      node("content-analysis-local-copy-status"),
+      statusId
+    );
+
+    const preview = node("content-analysis-local-copy-preview");
+    if (aInfo.preview) {
+      preview.removeAttribute("data-l10n-id");
+      preview.textContent = aInfo.preview;
+    } else {
+      aDoc.l10n.setAttributes(
+        preview,
+        "content-analysis-local-copy-formatted-content"
+      );
+    }
+
+    const source = node("content-analysis-local-copy-source");
+    source.hidden = !aInfo.sourceHost;
+    if (aInfo.sourceHost) {
+      aDoc.l10n.setAttributes(source, "content-analysis-local-copy-source", {
+        host: aInfo.sourceHost,
+      });
+    }
+
+    // As in the warn and block dialogs (see _appendRuleMessage).
+    const ruleMessage = aInfo.ruleMessage.trim();
+    node("content-analysis-local-copy-admin-message").hidden = !ruleMessage;
+    node("content-analysis-local-copy-admin-message-text").textContent =
+      ruleMessage;
+
+    node("content-analysis-local-copy-buttons").hidden =
+      aInfo.state !== Ci.nsIContentAnalysisLocalCopyInfo.WARN;
+  },
+
+  /**
+   * Releases the warned local copy from the panel: answers the warning with
+   * "allow", which puts the copy on the system clipboard. The panel offers no
+   * way to deny; an unanswered warning is denied when the copy is superseded
+   * or at quit.
+   */
+  _releaseLocalCopy() {
+    const info = this._getLocalCopyInfo();
+    if (info?.state !== Ci.nsIContentAnalysisLocalCopyInfo.WARN) {
+      return;
+    }
+    const token = info.warnRequestToken;
+    // As for the dialog, the quit handler may already have answered it.
+    this.warnDialogRequestTokens.delete(token);
+    this.contentAnalysis.respondToWarnDialog(token, true);
   },
 
   /**
@@ -867,6 +1136,10 @@ export const ContentAnalysis = {
    * @param {string} aRuleMessage
    *   Admin-authored message from the rule that produced this verdict, or "" if
    *   it supplied none.
+   * @param {boolean} [aIsLocalClipboardCopy]
+   *   Whether this is a copy the clipboard keeps locally. Warn and block
+   *   verdicts for those are reported through the indicator and
+   *   panel rather than dialogs.
    * @returns {Promise<NotificationInfo?>} a notification object (if shown)
    */
   async _showCAResult(
@@ -877,7 +1150,8 @@ export const ContentAnalysis = {
     aCAResult,
     aIsSyntheticResponse,
     aRequestCancelError,
-    aRuleMessage
+    aRuleMessage,
+    aIsLocalClipboardCopy = false
   ) {
     let message = null;
     let timeoutMs = 0;
@@ -899,6 +1173,13 @@ export const ContentAnalysis = {
         timeoutMs = this._RESULT_NOTIFICATION_FAST_TIMEOUT_MS;
         break;
       case Ci.nsIContentAnalysisResponse.eWarn: {
+        if (aIsLocalClipboardCopy) {
+          // The user answers from the panel (see _releaseLocalCopy);
+          // until then the copy is on the local clipboard only. Track the
+          // token so an unanswered warning is denied at quit like a dialog.
+          this.warnDialogRequestTokens.add(aRequestToken);
+          return null;
+        }
         let allow = false;
         try {
           this.warnDialogRequestTokens.add(aRequestToken);
@@ -944,6 +1225,14 @@ export const ContentAnalysis = {
         return null;
       }
       case Ci.nsIContentAnalysisResponse.eBlock: {
+        if (aIsLocalClipboardCopy && !aIsSyntheticResponse) {
+          // The copy already went on without the page waiting for it; the
+          // panel entry (and dot, subject to show_blocked_result) reports the
+          // block without interrupting. A synthetic block (for example, the
+          // agent could not be reached) is still reported below, since the
+          // panel has no way to say why the copy was blocked.
+          return null;
+        }
         if (!aIsSyntheticResponse && !lazy.showBlockedResult) {
           // Don't show anything
           return null;
