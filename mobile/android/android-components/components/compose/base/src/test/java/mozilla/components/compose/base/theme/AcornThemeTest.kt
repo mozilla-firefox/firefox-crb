@@ -4,8 +4,16 @@
 
 package mozilla.components.compose.base.theme
 
+import android.content.res.Configuration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -36,6 +44,35 @@ class AcornThemeTest {
     @Test
     fun `WHEN the theme is Private THEN the private tokens are provided`() {
         assertThemeProvides(Theme.Private, privateColorPalette, acornPrivateColorScheme(), privateAcornGradientScheme)
+    }
+
+    @Test
+    fun `WHEN the configuration changes without changing the theme THEN the unchanged content is not recomposed`() {
+        var screenWidth by mutableIntStateOf(300)
+        var contentCompositions = 0
+        val onContentComposed: () -> Unit = { contentCompositions++ }
+
+        composeTestRule.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { screenWidthDp = screenWidth }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                AcornTheme {
+                    UnchangedContent(onContentComposed)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        repeat(3) {
+            screenWidth++
+            composeTestRule.waitForIdle()
+        }
+
+        assertEquals(1, contentCompositions)
+    }
+
+    @Composable
+    private fun UnchangedContent(onComposed: () -> Unit) {
+        SideEffect(onComposed)
     }
 
     private fun assertThemeProvides(
