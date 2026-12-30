@@ -2130,6 +2130,12 @@ trustpanel-breachalerts-anonymous-breached-header = Have an account on this site
 trustpanel-breachalerts-anonymous-breached-description = { -brand-product-name } found that this site had a data breach in the last 12 months. Find out if you were affected.
 trustpanel-breachalerts-anonymous-breached-button-dismiss = Dismiss
 trustpanel-breachalerts-anonymous-breached-button-check-monitor = Start free scan
+# Variables:
+#   $host (String) - The site the user is visiting, e.g. "example.com".
+trustpanel-breachalerts-breached-header = Have an account on { $host }?
+trustpanel-breachalerts-breached-description = { -brand-short-name } found a <a data-l10n-name="breach-link">data breach</a> in the last 12 months on this site. Scan to see if your info was affected.
+trustpanel-breachalerts-breached-close =
+    .aria-label = Dismiss
 
 ## Reduced Protection Infobar ("ReducedProtectionNotification.sys.mjs")
 
