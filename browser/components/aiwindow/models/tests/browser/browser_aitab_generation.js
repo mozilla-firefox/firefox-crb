@@ -13,6 +13,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  AITabSources:
+    "moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs",
   AITabStore:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   AITabValidation:
@@ -1842,4 +1844,175 @@ add_task(async function test_generateAITab_cannot_reserve_for_a_modification() {
     /cannot reserve a slug for a modification/,
     "A modification keeps its page's slug, so it cannot reserve another"
   );
+});
+
+add_task(async function test_ai_tab_uses_checked_title() {
+  const engine = new lazy.MockEngineManager();
+  const win = await AIWindowTestUtils.openAIWindow();
+  const { url, cleanup } = servePage();
+  const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
+  tab.setAttribute("label", "Guide " + "x".repeat(100) + "Unchecked suffix");
+  async function generateAndCheckHeading() {
+    const pending = lazy.AITab.generateAITab(
+      { urlList: [url] },
+      lazy.newConversation()
+    );
+    const generation = await engine.captureRequest({
+      purpose: lazy.PURPOSES.AITAB,
+    });
+    const prompt = generation.request.args
+      .map(message => message.content)
+      .join("\n");
+    generation.respond(JSON.stringify(GENERATED_SURFACE));
+    const { metadata } = await pending;
+    Assert.stringContains(prompt, '## "Guide ');
+    Assert.ok(!prompt.includes("Unchecked suffix"));
+    return metadata.context.urlsUsed[0].title;
+  }
+  try {
+    Assert.equal(await generateAndCheckHeading(), tab.label);
+    await AIWindowTestUtils.withBlockingClassifier(
+      async batches => {
+        const title = await generateAndCheckHeading();
+        Assert.equal(batches.length, 1);
+        Assert.ok(title.startsWith("Guide "));
+        Assert.stringContains(batches[0], title);
+        Assert.ok(!batches[0].includes("Unchecked suffix"));
+      },
+      () => 0
+    );
+  } finally {
+    await BrowserTestUtils.closeWindow(win);
+    await cleanup();
+    await engine.cleanupMocks();
+  }
+});
+
+add_task(async function test_blocked_source_stops_ai_tab_generation() {
+  Services.fog.testResetFOG();
+  const { url, cleanup } = servePage();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async batches => {
+      const result = await lazy.AITab.generateAITab(
+        { urlList: [url] },
+        lazy.newConversation()
+      );
+      Assert.equal(result.code, "prompt_injection_blocked");
+      Assert.stringContains(result.error, "withheld");
+      Assert.equal(batches.length, 1);
+      Assert.stringContains(batches[0], url);
+      const [complete] = Glean.smartWindow.aitabCreateComplete.testGetValue();
+      Assert.equal(complete.extra.is_success, "false");
+      Assert.equal(complete.extra.error, "prompt_injection_blocked");
+    });
+  } finally {
+    await cleanup();
+  }
+});
+
+add_task(async function test_rejected_ai_tab_source_stops_chat() {
+  Services.fog.testResetFOG();
+  const engine = new lazy.MockEngineManager();
+  const { url, cleanup } = servePage();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(
+      async () => {
+        const conversation = await lazy.newChatConversation();
+        conversation.addUserMessage("Make a page about these hotels");
+        conversation.addAssistantMessage("text", "");
+        const turn = lazy.Chat.fetchWithHistory({ conversation });
+        await engine.respondToWithToolCall({
+          toolName: lazy.GeneratePageTool.name,
+          toolParams: { url_list: [url] },
+        });
+        Assert.equal((await turn).modelRequestCount, 1);
+        Assert.equal(
+          conversation.messages.at(-1).content.l10nId,
+          "prompt-injection-rejected"
+        );
+        const [event] = Glean.smartWindow.toolCall.testGetValue();
+        Assert.equal(event.extra.tool_name, lazy.GeneratePageTool.name);
+        Assert.equal(event.extra.error, "prompt_injection_blocked");
+      },
+      undefined,
+      422
+    );
+  } finally {
+    await cleanup();
+    await engine.cleanupMocks();
+  }
+});
+
+add_task(async function test_blocked_source_keeps_inline_content() {
+  const engine = new lazy.MockEngineManager();
+  const { url, cleanup } = servePage();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async () => {
+      const pending = lazy.AITab.generateAITab(
+        { urlList: [url], rawContent: "Notes about hotels in Porto" },
+        lazy.newConversation()
+      );
+      const generation = await engine.captureRequest({
+        purpose: lazy.PURPOSES.AITAB,
+      });
+      const prompt = JSON.stringify(generation.request.args);
+      Assert.stringContains(prompt, "hotels in Porto");
+      Assert.ok(!prompt.includes("Budget Central Hostel"));
+      const surface = structuredClone(GENERATED_SURFACE);
+      surface.components[1].title = { path: "/nights" };
+      surface.dataModel.nights = 3;
+      generation.respond(JSON.stringify(surface));
+      const result = await pending;
+      Assert.ok(!result.error, "The page is generated from the inline content");
+      Assert.equal(result.metadata.title, "Generated page");
+      Assert.deepEqual(result.metadata.context.urlsUsed, []);
+    });
+  } finally {
+    await cleanup();
+    await engine.cleanupMocks();
+  }
+});
+
+add_task(async function test_blocked_source_uses_no_text_budget() {
+  const { url, cleanup } = servePage();
+  const rawText = "Notes about hotels in Porto";
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async () => {
+      const { sourceText, urlsUsed } = await lazy.AITabSources.collectSources({
+        urls: [url],
+        rawText,
+        sourceTextBudget: rawText.length,
+        conversation: lazy.newConversation(),
+      });
+      Assert.deepEqual(urlsUsed, []);
+      Assert.stringContains(sourceText, rawText);
+    });
+  } finally {
+    await cleanup();
+  }
+});
+
+add_task(async function test_stop_during_check_cancels_ai_tab_generation() {
+  Services.fog.testResetFOG();
+  const { url, cleanup } = servePage();
+  const controller = new AbortController();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(
+      async () => {
+        const result = await lazy.AITab.generateAITab(
+          { urlList: [url], signal: controller.signal },
+          lazy.newConversation()
+        );
+        Assert.equal(result.code, "canceled");
+        const [complete] = Glean.smartWindow.aitabCreateComplete.testGetValue();
+        Assert.equal(complete.extra.error, "canceled");
+      },
+      () => {
+        controller.abort();
+        return 0;
+      }
+    );
+  } finally {
+    await cleanup();
+  }
 });
