@@ -354,6 +354,16 @@ const SNAPSHOT_SCHEMA = {
           required: false,
           type: "boolean",
         },
+        ...(AppConstants.MOZ_ENTERPRISE && {
+          "browser.contentanalysis.enterprise.telemetry.enabled": {
+            required: false,
+            type: "boolean",
+          },
+          "browser.contentanalysis.enterprise.telemetry.urlLogging": {
+            required: false,
+            type: "string",
+          },
+        }),
       },
     },
     places: {

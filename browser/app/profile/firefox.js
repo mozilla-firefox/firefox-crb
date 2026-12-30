@@ -22,6 +22,13 @@
   pref("browser.hiddenWindowChromeURL", "chrome://browser/content/hiddenWindowMac.xhtml");
 #endif
 
+#ifdef MOZ_ENTERPRISE
+  // Keep content analysis (DLP) telemetry on and complete unless the
+  // ContentAnalysisTelemetry policy changes it.
+  pref("browser.contentanalysis.enterprise.telemetry.enabled", true, locked);
+  pref("browser.contentanalysis.enterprise.telemetry.urlLogging", "full", locked);
+#endif
+
 // Set add-ons abuse report related prefs specific to Firefox Desktop.
 pref("extensions.abuseReport.enabled", true);
 

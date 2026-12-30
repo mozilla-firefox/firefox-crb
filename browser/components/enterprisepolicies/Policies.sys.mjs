@@ -790,6 +790,34 @@ export var Policies = {
     },
   },
 
+  ContentAnalysisTelemetry: {
+    onBeforeAddons(manager, param) {
+      // As for DataLossPrevention: the policy engine does not yet reject a
+      // policy the running build does not support, and only enterprise builds
+      // have a recorder for these settings to configure, so refuse it here.
+      if (!AppConstants.MOZ_ENTERPRISE) {
+        lazy.log.error(
+          "ContentAnalysisTelemetry is only supported in enterprise builds."
+        );
+        return;
+      }
+      if (param && typeof param === "object") {
+        // A setting left out is locked to the default the recorder assumes
+        // when its pref is unset, so no user pref can alter it.
+        lazy.PoliciesUtils.setAndLockPref(
+          "browser.contentanalysis.enterprise.telemetry.enabled",
+          typeof param.Enabled === "boolean" ? param.Enabled : true
+        );
+        lazy.PoliciesUtils.setAndLockPref(
+          "browser.contentanalysis.enterprise.telemetry.urlLogging",
+          ["full", "domain", "none"].includes(param.UrlLogging)
+            ? param.UrlLogging
+            : "full"
+        );
+      }
+    },
+  },
+
   Cookies: {
     onBeforeUIStartup(manager, param) {
       lazy.addAllowDenyPermissions("cookie", param.Allow, param.Block);

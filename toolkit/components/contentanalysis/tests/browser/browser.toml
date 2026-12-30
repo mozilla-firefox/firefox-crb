@@ -146,6 +146,9 @@ skip-if = [
 
 ["browser_content_analysis_quit_confirmation_dialog.js"]
 
+["browser_content_analysis_rule_triggered_telemetry.js"]
+skip-if = ["!enterprise"]
+
 ["browser_content_analysis_warn_dialog.js"]
 skip-if = ["!enterprise"]
 support-files = [

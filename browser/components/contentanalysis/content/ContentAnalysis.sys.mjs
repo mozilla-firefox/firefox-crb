@@ -20,6 +20,8 @@ let internalContentAnalysisService = undefined;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  ContentAnalysisTelemetry:
+    "moz-src:///browser/components/contentanalysis/content/ContentAnalysisTelemetry.sys.mjs",
   PanelMultiView:
     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -106,6 +108,14 @@ export const ContentAnalysis = {
    * @type {Map<string, RequestInfo>}
    */
   requestTokenToRequestInfo: new Map(),
+
+  /**
+   * Whether we are resolving warn dialogs because the application is quitting,
+   * in which case the resolutions aren't choices the user made.
+   *
+   * @type {boolean}
+   */
+  _isRespondingToWarnDialogsForQuit: false,
 
   /**
    * @type {Set<string>}
@@ -212,6 +222,7 @@ export const ContentAnalysis = {
     if (this.isInitialized) {
       this.isInitialized = false;
       this.requestTokenToRequestInfo.clear();
+      lazy.ContentAnalysisTelemetry.reset();
       this.userActionToBusyDialogMap.clear();
       this._seenLocalCopy = null;
       this.uninitializeObservers();
@@ -245,7 +256,7 @@ export const ContentAnalysis = {
   },
 
   // nsIObserver
-  async observe(aSubj, aTopic, _aData) {
+  async observe(aSubj, aTopic, aData) {
     switch (aTopic) {
       case "quit-application-requested": {
         const cancelQuit = aSubj.QueryInterface(Ci.nsISupportsPRBool);
@@ -312,11 +323,18 @@ export const ContentAnalysis = {
         // Clear this first so the handler showing the dialog will know not
         // to call respondToWarnDialog() again.
         this.warnDialogRequestTokens = new Set();
-        for (let warnDialogRequestToken of requestTokensToCancel) {
-          this.contentAnalysis.respondToWarnDialog(
-            warnDialogRequestToken,
-            false
-          );
+        // Tells ContentAnalysisTelemetry.recordWarnResolution() that these
+        // resolutions are not choices the user made.
+        this._isRespondingToWarnDialogsForQuit = true;
+        try {
+          for (let warnDialogRequestToken of requestTokensToCancel) {
+            this.contentAnalysis.respondToWarnDialog(
+              warnDialogRequestToken,
+              false
+            );
+          }
+        } finally {
+          this._isRespondingToWarnDialogsForQuit = false;
         }
         break;
       }
@@ -398,6 +416,7 @@ export const ContentAnalysis = {
             response.requestToken
           );
         }
+        lazy.ContentAnalysisTelemetry.recordVerdict(requestInfo, response);
         if (
           requestInfo.resourceNameOrOperationType?.operationType ===
           Ci.nsIContentAnalysisRequest.eDownload
@@ -434,6 +453,11 @@ export const ContentAnalysis = {
         // A warning answered from the panel, or cancelled because the copy
         // it was about is gone, no longer needs denying at quit.
         this.warnDialogRequestTokens.delete(response.requestToken);
+        lazy.ContentAnalysisTelemetry.recordWarnResolution(
+          response,
+          aData,
+          this._isRespondingToWarnDialogsForQuit
+        );
         break;
       }
       case LOCAL_COPY_CHANGED_TOPIC: {

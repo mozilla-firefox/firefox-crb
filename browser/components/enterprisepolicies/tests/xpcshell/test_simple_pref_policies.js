@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
+
 /*
  * Use this file to add tests to policies that are
  * simple pref flips.
@@ -1456,10 +1460,71 @@ const POLICIES_TESTS = [
       "browser.tabs.groups.smart.userEnabled": false,
     },
   },
+
+  // POLICY: ContentAnalysisTelemetry
+  {
+    runIfEnterprise: true,
+    policies: {
+      ContentAnalysisTelemetry: {
+        Enabled: true,
+        UrlLogging: "domain",
+      },
+    },
+    lockedPrefs: {
+      "browser.contentanalysis.enterprise.telemetry.enabled": true,
+      "browser.contentanalysis.enterprise.telemetry.urlLogging": "domain",
+    },
+  },
+  {
+    runIfEnterprise: true,
+    policies: {
+      ContentAnalysisTelemetry: {
+        Enabled: false,
+        UrlLogging: "none",
+      },
+    },
+    lockedPrefs: {
+      "browser.contentanalysis.enterprise.telemetry.enabled": false,
+      "browser.contentanalysis.enterprise.telemetry.urlLogging": "none",
+    },
+  },
+  // A setting the policy leaves out is locked to its default.
+  {
+    runIfEnterprise: true,
+    policies: {
+      ContentAnalysisTelemetry: {
+        Enabled: false,
+      },
+    },
+    lockedPrefs: {
+      "browser.contentanalysis.enterprise.telemetry.enabled": false,
+      "browser.contentanalysis.enterprise.telemetry.urlLogging": "full",
+    },
+  },
+  {
+    runIfEnterprise: true,
+    policies: {
+      ContentAnalysisTelemetry: {
+        UrlLogging: "domain",
+      },
+    },
+    lockedPrefs: {
+      "browser.contentanalysis.enterprise.telemetry.enabled": true,
+      "browser.contentanalysis.enterprise.telemetry.urlLogging": "domain",
+    },
+  },
 ];
 
 add_task(async function test_policy_simple_prefs() {
   for (let test of POLICIES_TESTS) {
+    if (test.runIfEnterprise && !AppConstants.MOZ_ENTERPRISE) {
+      info(
+        `Skipping ${Object.keys(test.policies).join(
+          ", "
+        )}: only supported on enterprise builds`
+      );
+      continue;
+    }
     await setupPolicyEngineWithJson({
       policies: test.policies,
     });
