@@ -105,6 +105,10 @@ class NotificationCallbacksCommon : public nsIAlertCallbacks {
   NotificationCallbacksCommon(const nsAString& aScope, nsIPrincipal* aPrincipal,
                               IPCNotification aNotification);
 
+  // Tells the services of the "web-notification-listeners" category that this
+  // notification was shown, without recording telemetry.
+  void NotifyShownToListeners();
+
  protected:
   virtual ~NotificationCallbacksCommon() = 0;
 
@@ -134,13 +138,21 @@ void UnregisterNotification(nsIPrincipal* aPrincipal, const nsString& aId);
 //
 // The cleanup happens when this is globally the first call, or always if
 // dom.webnotifications.testing.force_storage_cleanup.enabled is set.
+//
+// When the alerts service suppresses notifications for screen sharing, the
+// alert is never shown, but the listeners are still told about it.
 nsresult ShowAlertWithCleanup(nsIAlertNotification* aAlert,
-                              nsIAlertCallbacks* aAlertCallbacks);
+                              NotificationCallbacksCommon* aAlertCallbacks);
 
 nsresult RemovePermission(nsIPrincipal* aPrincipal);
 nsresult OpenSettings(nsIPrincipal* aPrincipal);
 
 nsresult DisableWhenClosed(nsIPrincipal* aPrincipal);
+
+// Tells the services of the "web-notification-listeners" category that the
+// user clicked a notification. aAction is empty for a body click.
+void NotifyClickToListeners(nsIPrincipal* aPrincipal, const nsAString& aId,
+                            const nsAString& aAction);
 
 enum class NotificationStatusChange { Shown, Closed };
 nsresult AdjustPushQuota(nsIPrincipal* aPrincipal,
