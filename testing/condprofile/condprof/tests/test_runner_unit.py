@@ -170,7 +170,7 @@ def test_prepare_android_reads_remote_changelog_for_device(
 def test_prepare_skip_logs_avoids_changelog_fetch(firefox, geckodriver, no_network):
     run = _runner(firefox, geckodriver, None, skip_logs=True)
     run.prepare("settled", "default")
-    assert run.changelog == []
+    assert run.changelog is None
     assert no_network[1] == []
 
 
@@ -251,6 +251,23 @@ def test_run_all_only_builds_the_scenarios_a_baseless_customization_resolves(
     run.prepare("all", '{"max_urls": 1}')
     failures, results = asyncio.run(run.run_all())
     assert (failures, results) == (0, [("settled", '{"max_urls": 1}')])
+
+
+def test_get_or_build_profile_raises_when_nothing_was_built(
+    firefox, geckodriver, monkeypatch
+):
+    class SkippingCreator:
+        def __init__(self, *args, **kw):
+            pass
+
+        async def run(self, headless):
+            return None
+
+    monkeypatch.setattr(runner, "ProfileCreator", SkippingCreator)
+    with pytest.raises(Exception, match="No settled profile was built"):
+        runner.get_or_build_profile(
+            "settled", "default", firefox, geckodriver, None, use_cache=False
+        )
 
 
 def test_create_env_picks_desktop_or_android_env(tmp_path, firefox, geckodriver):
