@@ -342,6 +342,17 @@ class StructType {
   // Whether this struct only contains defaultable fields.
   bool isDefaultable_;
 
+  // Whether this struct is a 'descriptor struct' and has a 'describes' clause
+  // for another struct type. The described struct is found on
+  // TypeDef::describesTypeDef_.
+  bool hasDescribing_;
+
+  // A pointer to the Shape that is 1:1 with a descriptor struct. It is an
+  // engine-managed header field allocated in the IL area, ahead of the
+  // user-declared fields, and is only present when `hasDescribing_` is set.
+  // See the object layout diagram in bug 1989473 comment 6.
+  mozilla::Maybe<FieldAccessPath> describingShapeField_;
+
   static const uint32_t InvalidOffset = 0xFFFFFFFF;
 
   StructType()
@@ -350,16 +361,20 @@ class StructType {
         totalSizeIL_(0),
         payloadOffsetIL_(0),
         allocKind_(gc::AllocKind::INVALID),
-        isDefaultable_(false) {}
+        isDefaultable_(false),
+        hasDescribing_(false),
+        describingShapeField_(mozilla::Nothing()) {}
 
-  explicit StructType(FieldTypeVector&& fields)
+  explicit StructType(FieldTypeVector&& fields, bool hasDescribing = false)
       : fields_(std::move(fields)),
         totalSizeOOL_(0),
         oolPointerOffset_(InvalidOffset),
         totalSizeIL_(0),
         payloadOffsetIL_(0),
         allocKind_(gc::AllocKind::INVALID),
-        isDefaultable_(false) {
+        isDefaultable_(false),
+        hasDescribing_(hasDescribing),
+        describingShapeField_(mozilla::Nothing()) {
     MOZ_RELEASE_ASSERT(fields_.length() <= MaxStructFields);
   }
 
@@ -656,6 +671,8 @@ class TypeDef {
   const TypeDef* superTypeDef_;
   uint16_t subTypingDepth_;
   bool isFinal_;
+  const TypeDef* descriptorTypeDef_;
+  const TypeDef* describesTypeDef_;
   TypeDefKind kind_;
   union {
     FuncType funcType_;
@@ -681,6 +698,8 @@ class TypeDef {
         superTypeDef_(nullptr),
         subTypingDepth_(0),
         isFinal_(true),
+        descriptorTypeDef_(nullptr),
+        describesTypeDef_(nullptr),
         kind_(TypeDefKind::None) {
     setRecGroup(recGroup);
   }
@@ -755,6 +774,10 @@ class TypeDef {
   const TypeDef* superTypeDef() const { return superTypeDef_; }
 
   bool isFinal() const { return isFinal_; }
+
+  const TypeDef* descriptor() const { return descriptorTypeDef_; }
+
+  const TypeDef* describes() const { return describesTypeDef_; }
 
   uint16_t subTypingDepth() const { return subTypingDepth_; }
 
@@ -848,6 +871,16 @@ class TypeDef {
       case TypeDefKind::None:
         break;
     }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    if (descriptorTypeDef_) {
+      hn = mozilla::AddToHash(
+          hn, TypeDef::forIsoEquals(descriptorTypeDef_, &recGroup()));
+    }
+    if (describesTypeDef_) {
+      hn = mozilla::AddToHash(
+          hn, TypeDef::forIsoEquals(describesTypeDef_, &recGroup()));
+    }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
     return hn;
   }
 
@@ -864,6 +897,16 @@ class TypeDef {
         TypeDef::forIsoEquals(rhs.superTypeDef_, &rhs.recGroup())) {
       return false;
     }
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    if (TypeDef::forIsoEquals(lhs.descriptorTypeDef_, &lhs.recGroup()) !=
+        TypeDef::forIsoEquals(rhs.descriptorTypeDef_, &rhs.recGroup())) {
+      return false;
+    }
+    if (TypeDef::forIsoEquals(lhs.describesTypeDef_, &lhs.recGroup()) !=
+        TypeDef::forIsoEquals(rhs.describesTypeDef_, &rhs.recGroup())) {
+      return false;
+    }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
     switch (lhs.kind_) {
       case TypeDefKind::Func:
         return FuncType::isoEquals(&lhs.recGroup(), lhs.funcType_,
@@ -924,6 +967,12 @@ class TypeDef {
   }
 
   void setFinal(const bool value) { isFinal_ = value; }
+
+  void setDescriptor(const TypeDef* descriptor) {
+    descriptorTypeDef_ = descriptor;
+  }
+
+  void setDescribes(const TypeDef* describes) { describesTypeDef_ = describes; }
 
   // Checks if `subTypeDef` is a declared sub type of `superTypeDef`.
   static bool isSubTypeOf(const TypeDef* subTypeDef,
@@ -1127,6 +1176,13 @@ class RecGroup : public AtomicRefCounted<RecGroup> {
           MOZ_CRASH();
         }
       }
+
+      // 'describes' and 'descriptor' must be in the same recursion group.
+      // This is ensured by validation rules.
+      MOZ_RELEASE_ASSERT(!typeDef.describes() ||
+                         &typeDef.describes()->recGroup() == this);
+      MOZ_RELEASE_ASSERT(!typeDef.descriptor() ||
+                         &typeDef.descriptor()->recGroup() == this);
     }
   }
 
@@ -1472,6 +1528,7 @@ inline IsoEqualsTypeCode IsoEqualsTypeCode::forIsoEquals(
   mtc.typeCode = PackedRepr(ptc.typeCode());
   mtc.typeRef = TypeDef::forIsoEquals(ptc.typeDef(), recGroup);
   mtc.nullable = ptc.isNullable();
+  mtc.exact = ptc.isExact();
   return mtc;
 }
 
@@ -1646,6 +1703,12 @@ inline bool RefType::isSubTypeOf(RefType subType, RefType superType) {
 
   // Type references can be subtypes
   if (subType.isTypeRef() && superType.isTypeRef()) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    // When type is exact, only the same exact type can be a subtype.
+    if (superType.isExact()) {
+      return subType.isExact() && subType.typeDef() == superType.typeDef();
+    }
+#endif
     return TypeDef::isSubTypeOf(subType.typeDef(), superType.typeDef());
   }
 

@@ -81,6 +81,9 @@
 //        the IL storage area if we later need to.
 //
 //      See StructLayout::addField comments for the exact algorithm.
+//
+//  (11) If a header field/pointer in the IL area is required, the
+//     addHeaderField call can be used before the addField calls.
 
 namespace js::wasm {
 
@@ -285,6 +288,9 @@ class StructLayout {
   // Add a field of the specified size, and get back its access path, or
   // `false` to indicate OOM.
   bool addField(uint32_t fieldSize, FieldAccessPath* path);
+
+  // Adds a header field to the layout, e.g. shape reference for descriptor.
+  bool addHeaderField(FieldAccessPath* path);
 
   // Return the total IL object size (including reserved area) so far, rounded
   // up to an integral number of words.
