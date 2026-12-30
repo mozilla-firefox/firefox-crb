@@ -203,3 +203,9 @@ pref(layout.display-list.improve-fragmentation,true) == inline-block-slice-7.htm
 pref(layout.display-list.improve-fragmentation,true) == inline-block-slice-8.html inline-block-slice-8-ref.html
 fuzzy-if(useDrawSnapshot&&gtkWidget,0-102,0-13) pref(layout.display-list.improve-fragmentation,true) == inline-block-slice-8b.html inline-block-slice-8b-ref.html
 fuzzy-if(useDrawSnapshot&&gtkWidget,0-102,0-12) pref(layout.display-list.improve-fragmentation,true) == inline-block-slice-8c.html inline-block-slice-8c-ref.html
+
+# Grid row fragmentation
+== grid-fragmentation-tall-row-footer.html grid-fragmentation-tall-row-footer-ref.html
+== grid-fragmentation-unequal-items.html grid-fragmentation-unequal-items-ref.html
+== grid-fragmentation-explicit-size.html grid-fragmentation-explicit-size-ref.html
+== grid-fragmentation-grown-row-footer.html grid-fragmentation-grown-row-footer-ref.html

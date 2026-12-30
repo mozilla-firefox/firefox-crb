@@ -3187,6 +3187,18 @@ struct nsGridContainerFrame::SharedGridData {
   NS_DECLARE_FRAME_PROPERTY_DELETABLE(Prop, SharedGridData)
 };
 
+struct GridRowFragmentationData {
+  struct Fragment {
+    uint32_t mRow;
+    nscoord mFragmentEnd;  // Grid space block-end of this fragment.
+    bool mRowOpen = true;
+  };
+
+  nsTArray<Maybe<Fragment>> mFragments;
+
+  NS_DECLARE_FRAME_PROPERTY_DELETABLE(Prop, GridRowFragmentationData)
+};
+
 struct MOZ_STACK_CLASS nsGridContainerFrame::GridReflowInput {
   GridReflowInput(nsGridContainerFrame* aFrame, const ReflowInput& aRI)
       : GridReflowInput(aFrame, *aRI.mRenderingContext, &aRI,
@@ -3218,6 +3230,14 @@ struct MOZ_STACK_CLASS nsGridContainerFrame::GridReflowInput {
     mSharedGridData = firstInFlow->GetProperty(SharedGridData::Prop());
     MOZ_ASSERT(mSharedGridData, "first-in-flow must have SharedGridData");
 
+    Maybe<GridRowFragmentationData::Fragment> previousRowFragment;
+    if (auto* data =
+            firstInFlow->GetProperty(GridRowFragmentationData::Prop())) {
+      if (fragment - 1 < data->mFragments.Length()) {
+        previousRowFragment = data->mFragments[fragment - 1];
+      }
+    }
+
     // Find the start row for this fragment and undo breaks after that row
     // since the breaks might be different from the last reflow.
     auto& rowSizes = mSharedGridData->mRows.mSizes;
@@ -3248,6 +3268,16 @@ struct MOZ_STACK_CLASS nsGridContainerFrame::GridReflowInput {
       // All of the grid's rows fit inside of previous grid-container fragments,
       // or it's a masonry axis.
       mFragBStart = aConsumedBSize;
+    }
+    if (previousRowFragment &&
+        previousRowFragment->mFragmentEnd == aConsumedBSize) {
+      if (previousRowFragment->mRowOpen) {
+        mResumedRowFragment = previousRowFragment;
+      }
+      mFragBStart = aConsumedBSize;
+      mStartRow = previousRowFragment->mRowOpen
+                      ? std::min(previousRowFragment->mRow + 1, numRows)
+                      : previousRowFragment->mRow;
     }
 
     // Copy the shared track state.
@@ -3611,6 +3641,7 @@ struct MOZ_STACK_CLASS nsGridContainerFrame::GridReflowInput {
   nsGridContainerFrame* const mFrame;
   /** [weak] owned by mFrame's first-in-flow. */
   SharedGridData* mSharedGridData = nullptr;
+  Maybe<GridRowFragmentationData::Fragment> mResumedRowFragment;
   /** Computed border+padding with mSkipSides applied. */
   LogicalMargin mBorderPadding;
   /**
@@ -8088,6 +8119,7 @@ nsGridContainerFrame::GetNearestFragmentainer(
          PresContext()->IsPaginated()) ||
         frameType == LayoutFrameType::ColumnSet) {
       data.emplace();
+      data->mIsPageFragmentainer = frameType == LayoutFrameType::Canvas;
       data->mIsTopOfPage = gridRI->mFlags.mIsTopOfPage;
       if (gridRI->AvailableBSize() != NS_UNCONSTRAINEDSIZE) {
         data->mToFragmentainerEnd = aGridRI.mFragBStart +
@@ -8247,6 +8279,10 @@ void nsGridContainerFrame::ReflowInFlowChild(
   LogicalSize percentBasis(cb.Size(wm).ConvertTo(childWM, wm));
   ReflowInput childRI(pc, *aGridRI.mReflowInput, aChild, childCBSize,
                       Some(percentBasis), {}, {}, csFlags);
+  if (aGridItemInfo && aChild->GetPrevInFlow() && aGridRI.mResumedRowFragment &&
+      aGridItemInfo->mArea.mRows.mStart == aGridRI.mResumedRowFragment->mRow) {
+    childRI.SetComputedBSize(NS_UNCONSTRAINEDSIZE);
+  }
   childRI.mFlags.mIsTopOfPage =
       aFragmentainer ? aFragmentainer->mIsTopOfPage : false;
 
@@ -8604,6 +8640,43 @@ nscoord nsGridContainerFrame::ReflowRowsInFragmentainer(
   const bool isStartRowTopOfPage = isRowTopOfPage;
   // Save our full available size for later.
   const nscoord gridAvailableSize = aFragmentainer.mToFragmentainerEnd;
+  nsIFrame* firstInFlow = FirstInFlow();
+  uint32_t fragmentIndex = 0;
+  for (nsIFrame* prev = GetPrevInFlow(); prev; prev = prev->GetPrevInFlow()) {
+    ++fragmentIndex;
+  }
+  if (auto* data = firstInFlow->GetProperty(GridRowFragmentationData::Prop())) {
+    if (data->mFragments.Length() > fragmentIndex) {
+      data->mFragments.TruncateLength(fragmentIndex);
+    }
+    if (data->mFragments.IsEmpty()) {
+      firstInFlow->RemoveProperty(GridRowFragmentationData::Prop());
+    }
+  }
+  Maybe<GridRowFragmentationData::Fragment> rowFragment;
+  Maybe<GridRowFragmentationData::Fragment> nextRowFragment;
+  const uint32_t initialEndRow = aEndRow;
+  bool fragmentFirstRow = aFragmentainer.mIsPageFragmentainer &&
+                          !GetPrevInFlow() && aStartRow == 0 && aEndRow == 1 &&
+                          !aSortedItems.IsEmpty() &&
+                          aSortedItems[0]->mArea.mRows.mStart == 0;
+  if (fragmentFirstRow) {
+    for (const auto* item : aSortedItems) {
+      if (item->mArea.mRows.mStart != 0) {
+        break;
+      }
+      nsIFrame* itemFrame = item->mFrame;
+      const auto itemWM = itemFrame->GetWritingMode();
+      if (item->mArea.mRows.Extent() != 1 || wm.IsOrthogonalTo(itemWM) ||
+          !GridItemShouldStretch(itemFrame, LogicalAxis::Block) ||
+          !itemFrame->StylePosition()
+               ->BSize(itemWM, AnchorPosResolutionParams::From(itemFrame))
+               ->IsAuto()) {
+        fragmentFirstRow = false;
+        break;
+      }
+    }
+  }
   // Propagate the constrained size to our children.
   aFragmentainer.mToFragmentainerEnd = aAvailableSize;
   // Reflow the items in row order up to |aEndRow| and push items after that.
@@ -8673,8 +8746,61 @@ nscoord nsGridContainerFrame::ReflowRowsInFragmentainer(
                                    GridLineSide::BeforeGridGap) -
         aGridRI.mRows.GridLineEdge(std::max(aStartRow, row),
                                    GridLineSide::AfterGridGap);
+    const nscoord savedFragmentainerEnd = aFragmentainer.mToFragmentainerEnd;
+    const bool resumedRow = aGridRI.mResumedRowFragment &&
+                            row == aGridRI.mResumedRowFragment->mRow &&
+                            child->GetPrevInFlow();
+    const bool constrainFirstRow =
+        ((fragmentFirstRow && row == aStartRow && isRowTopOfPage) ||
+         resumedRow) &&
+        savedFragmentainerEnd > gridAvailableSize;
+    if (constrainFirstRow) {
+      aFragmentainer.mToFragmentainerEnd = gridAvailableSize;
+    }
     ReflowInFlowChild(child, info, aContainerSize, Some(bSize), &aFragmentainer,
                       aGridRI, aContentArea, aDesiredSize, childStatus);
+    aFragmentainer.mToFragmentainerEnd = savedFragmentainerEnd;
+    if (constrainFirstRow && fragmentFirstRow && childStatus.IsIncomplete() &&
+        child->BSize(wm) > gridAvailableSize - aGridRI.mFragBStart) {
+      // An oversized item fragment cannot use the page constrained row path.
+      // Restart the row with the existing fragmentation behavior.
+      fragmentFirstRow = false;
+      aEndRow = initialEndRow;
+      i = -1;
+      isRowTopOfPage = isStartRowTopOfPage;
+      pushedItems.Clear();
+      incompleteItems.Clear();
+      overflowIncompleteItems.Clear();
+      rowFragment.reset();
+      nextRowFragment.reset();
+      continue;
+    }
+    if (resumedRow && info->mArea.mRows.Extent() == 1 &&
+        childStatus.IsFullyComplete()) {
+      auto& track = aGridRI.mRows.mSizes[row];
+      const nscoord measuredEnd = aGridRI.mFragBStart + child->BSize(wm);
+      const nscoord oldEnd = track.mPosition + track.mBase;
+      if (measuredEnd > oldEnd && measuredEnd <= gridAvailableSize) {
+        aGridRI.mRows.ResizeRow(row, measuredEnd - track.mPosition);
+        if (aGridRI.mSharedGridData) {
+          aGridRI.mSharedGridData->mRows.ResizeRow(
+              row, measuredEnd - track.mPosition);
+        }
+        aBSize += measuredEnd - oldEnd;
+        for (uint32_t nextRow = row + 1; nextRow < aEndRow; ++nextRow) {
+          const auto& next = aGridRI.mRows.mSizes[nextRow];
+          if (next.mPosition + next.mBase > gridAvailableSize) {
+            aEndRow = nextRow;
+            aBSize = aGridRI.mRows.GridLineEdge(nextRow,
+                                                GridLineSide::BeforeGridGap);
+            nextRowFragment = Some(
+                GridRowFragmentationData::Fragment{nextRow, aBSize, false});
+            aStatus.SetIncomplete();
+            break;
+          }
+        }
+      }
+    }
     MOZ_ASSERT(childStatus.IsInlineBreakBefore() ||
                    !childStatus.IsFullyComplete() || !child->GetNextInFlow(),
                "fully-complete reflow should destroy any NIFs");
@@ -8698,6 +8824,8 @@ nscoord nsGridContainerFrame::ReflowRowsInFragmentainer(
         isRowTopOfPage = isStartRowTopOfPage;
         overflowIncompleteItems.Clear();
         incompleteItems.Clear();
+        rowFragment.reset();
+        nextRowFragment.reset();
         nscoord bEndRow =
             aGridRI.mRows.GridLineEdge(aEndRow, GridLineSide::BeforeGridGap);
         aFragmentainer.mToFragmentainerEnd = bEndRow;
@@ -8719,6 +8847,8 @@ nscoord nsGridContainerFrame::ReflowRowsInFragmentainer(
       isRowTopOfPage = isStartRowTopOfPage;
       overflowIncompleteItems.Clear();
       incompleteItems.Clear();
+      rowFragment.reset();
+      nextRowFragment.reset();
       aStatus.SetIncomplete();
       continue;
     } else if (childStatus.IsInlineBreakAfter()) {
@@ -8729,6 +8859,11 @@ nscoord nsGridContainerFrame::ReflowRowsInFragmentainer(
                "should've handled InlineBreak::Before above");
     if (childStatus.IsIncomplete()) {
       incompleteItems.Insert(child);
+      if ((constrainFirstRow && fragmentFirstRow) || resumedRow) {
+        rowFragment =
+            Some(GridRowFragmentationData::Fragment{row, gridAvailableSize});
+        aEndRow = std::min(aEndRow, row + 1);
+      }
     } else if (!childStatus.IsFullyComplete()) {
       overflowIncompleteItems.Insert(child);
     }
@@ -8743,6 +8878,18 @@ nscoord nsGridContainerFrame::ReflowRowsInFragmentainer(
       masonryAxisPos.ref()[row] =
           pos + masonryAxisGap - aContentArea.Start(LogicalAxis::Inline, wm);
     }
+  }
+
+  if (rowFragment || nextRowFragment) {
+    auto* data = firstInFlow->GetOrCreateDeletableProperty(
+        GridRowFragmentationData::Prop());
+    data->mFragments.SetLength(fragmentIndex + 1);
+    data->mFragments[fragmentIndex] =
+        rowFragment ? rowFragment : nextRowFragment;
+    if (rowFragment) {
+      aBSize = rowFragment->mFragmentEnd;
+    }
+    aStatus.SetIncomplete();
   }
 
   // Record a break before |aEndRow|.
@@ -10155,6 +10302,7 @@ void nsGridContainerFrame::Reflow(nsPresContext* aPresContext,
           HasAnyStateBits(NS_STATE_GRID_COMPUTED_INFO);
     } else if (!GetNextInFlow()) {
       RemoveProperty(SharedGridData::Prop());
+      RemoveProperty(GridRowFragmentationData::Prop());
     }
   }
 
