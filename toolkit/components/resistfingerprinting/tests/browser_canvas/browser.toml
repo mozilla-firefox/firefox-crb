@@ -65,6 +65,8 @@ skip-if = [
 
 ["browser_canvas_keys.js"]
 
+["browser_canvas_keys_lifetime.js"]
+
 ["browser_canvas_lifecycle.js"]
 
 ["browser_canvas_permissions.js"]
