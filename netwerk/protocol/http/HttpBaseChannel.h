@@ -114,6 +114,10 @@ class HttpBaseChannel : public nsHashPropertyBag,
 
   HttpBaseChannel();
 
+  // https://fetch.spec.whatwg.org/#navigation-tao-check
+  // Unlike the spec, fails when no redirect was recorded.
+  bool NavigationTimingAllowCheck(nsIPrincipal* aDestinationOrigin) const;
+
   [[nodiscard]] virtual nsresult Init(nsIURI* aURI, uint32_t aCaps,
                                       nsProxyInfo* aProxyInfo,
                                       uint32_t aProxyResolveFlags,
@@ -1074,6 +1078,10 @@ class HttpBaseChannel : public nsHashPropertyBag,
   int8_t mRedirectCount{0};
   // Number of internal redirects that has occurred.
   int8_t mInternalRedirectCount{0};
+  // https://fetch.spec.whatwg.org/#request-navigation-timing-allow-values-list
+  // Holds the raw Timing-Allow-Origin header value of each redirect other than
+  // HTTPS upgrades (empty if the header was absent). Parent process only.
+  nsTArray<nsCString> mNavigationTimingAllowValues;
 
   enum class SnifferCategoryType {
     NetContent = 0,

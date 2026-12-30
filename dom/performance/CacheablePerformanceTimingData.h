@@ -73,6 +73,16 @@ class CacheablePerformanceTimingData {
 
   bool AllRedirectsSameOrigin() const { return mAllRedirectsSameOrigin; }
 
+  // Set for navigation timing when cross-origin redirects are exposed to the
+  // destination document, per the HTML "initialize the document object" steps.
+  void SetCrossOriginRedirectsExposedToNavigation(bool aExposed) {
+    mCrossOriginRedirectsExposedToNavigation = aExposed;
+  }
+
+  bool RedirectsExposedToNavigation() const {
+    return mAllRedirectsSameOrigin || mCrossOriginRedirectsExposedToNavigation;
+  }
+
   // Cached result of CheckBodyInfoAccessAllowedForOrigin.
   nsITimedChannel::BodyInfoAccess BodyInfoAccessAllowed() const {
     return mBodyInfoAccessAllowed;
@@ -114,6 +124,8 @@ class CacheablePerformanceTimingData {
   bool mAllRedirectsSameOrigin = false;
 
   bool mAllRedirectsPassTAO = false;
+
+  bool mCrossOriginRedirectsExposedToNavigation = false;
 
   bool mSecureConnection = false;
 

@@ -126,6 +126,41 @@ static void SetNeedToAddURIVisit(nsIChannel* aChannel,
                            aNeedToAddURIVisit);
 }
 
+// Whether the document may see the timing of its cross-origin redirects, per the
+// conditions for setting redirectCount in
+// https://html.spec.whatwg.org/#initialise-the-document-object
+static bool ShouldExposeCrossOriginRedirects(HttpBaseChannel* aChannel) {
+  // "navigationParams's request's client is null, or navigationParams's
+  // request's referrer is not "no-referrer", and"
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  if (!loadInfo->TriggeringPrincipal()->IsSystemPrincipal()) {
+    nsCOMPtr<nsIReferrerInfo> referrerInfo;
+    aChannel->GetReferrerInfo(getter_AddRefs(referrerInfo));
+    nsCOMPtr<nsIURI> referrer =
+        referrerInfo ? referrerInfo->GetComputedReferrer() : nullptr;
+    if (!referrer) {
+      return false;
+    }
+  }
+
+  // "navigation TAO check given navigationParams's response and
+  // navigationParams's origin returns success"
+  nsCOMPtr<nsIPrincipal> destinationOrigin;
+  nsContentUtils::GetSecurityManager()->GetChannelResultPrincipal(
+      aChannel, getter_AddRefs(destinationOrigin));
+  return destinationOrigin &&
+         aChannel->NavigationTimingAllowCheck(destinationOrigin);
+}
+
+static void SetCrossOriginRedirectsExposed(nsIChannel* aChannel) {
+  RefPtr<HttpBaseChannel> baseChannel = do_QueryObject(aChannel);
+  if (baseChannel) {
+    baseChannel->SetPropertyAsBool(
+        u"necko.crossOriginRedirectsExposed"_ns,
+        ShouldExposeCrossOriginRedirects(baseChannel));
+  }
+}
+
 nsSecurityFlags DocumentLoadListener::SecurityFlagsForLoadInfo(
     nsDocShellLoadState* aLoadState) {
   nsSecurityFlags securityFlags =
@@ -2610,6 +2645,8 @@ DocumentLoadListener::RedirectToRealChannel(
       AddURIVisit(mChannel, aLoadFlags);
     }
   }
+
+  SetCrossOriginRedirectsExposed(mChannel);
 
   // Register the new channel and obtain id for it
   nsCOMPtr<nsIRedirectChannelRegistrar> registrar =
