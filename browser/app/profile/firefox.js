@@ -2385,6 +2385,9 @@ pref("pdfjs.previousHandler.alwaysAskBeforeHandling", false);
 // Try to convert PDFs sent as octet-stream
 pref("pdfjs.handleOctetStream", true);
 
+// Keep a history of web notifications for the Sidebar and New Tab.
+pref("browser.notificationHistory.enabled", false);
+
 // Is the sidebar positioned ahead of the content browser
 pref("sidebar.position_start", true);
 pref("sidebar.revamp", true);

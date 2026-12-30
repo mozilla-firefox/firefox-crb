@@ -162,6 +162,25 @@ let JSWINDOWACTORS = {
     remoteTypes: ["privilegedabout"],
   },
 
+  // Gives New Tab access to the notification history. Which history and what
+  // it may call are in NotificationHistoryActors, under the same name.
+  NotificationHistoryNewTab: {
+    parent: {
+      esModuleURI:
+        "moz-src:///browser/components/notificationhistory/NotificationHistoryPageHandler.sys.mjs",
+    },
+    child: {
+      esModuleURI:
+        "moz-src:///browser/components/notificationhistory/NotificationHistoryPageConnection.sys.mjs",
+      events: {
+        DOMDocElementInserted: { capture: true },
+      },
+    },
+    matches: ["about:home*", "about:newtab*"],
+    remoteTypes: ["privilegedabout"],
+    enablePreference: "browser.notificationHistory.enabled",
+  },
+
   AboutProtections: {
     parent: {
       esModuleURI: "resource:///actors/AboutProtectionsParent.sys.mjs",
