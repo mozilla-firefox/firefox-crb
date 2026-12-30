@@ -21,12 +21,19 @@ prefs = [
 
 environment = ["MOZ_ALLOW_EXTERNAL_ML_HUB=true"]
 
-["browser_ml_embeddings_fidelity.js"]
-support-files = ["data/embeddings_reference.json"]
+["browser_ml_embeddings_events.js"]
 skip-if = [
   "asan", # global onnxruntime env leaks its thread pool; trips leakcheck
   "debug", # same
   "os == 'android'",
+  "verify",
+]
+
+["browser_ml_embeddings_fidelity.js"]
+support-files = ["data/embeddings_reference.json"]
+skip-if = [
+  "os == 'android'",
+  "os == 'win' && debug", # Bug 1978606 - Suggest crashes on a late write at shutdown
   "verify",
 ]
 
