@@ -1,4 +1,5 @@
 [DEFAULT]
+requirements = "testing/condprofile/condprof/tests/requirements.txt"
 subsuite = "condprof"
 
 ["test_android.py"]
