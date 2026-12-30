@@ -11,6 +11,7 @@ const fluentStrings = [
   "moz-promo-message",
   "moz-promo-message-heading",
   "moz-promo-message-heading-long",
+  "moz-promo-heading-only",
 ];
 
 export default {
@@ -67,6 +68,9 @@ moz-promo-message-heading =
 moz-promo-message-heading-long =
   .heading = A longer version of the heading to check for text wrapping, neat!
   .message = A much longer message to check text wrapping within the promotional element. A much longer message to check text wrapping within the promotional element.
+moz-promo-heading-only =
+  .heading = Check out this new feature
+moz-promo-slotted-message = Information about a new feature to check out. <a data-l10n-name="learn-more">Learn more</a>
     `,
   },
 };
@@ -82,6 +86,7 @@ const Template = ({
   imageDisplay,
   hasActionButton,
   hasSupportLink,
+  hasMessageSlot,
   hasImageSlot,
   dismissable,
 }) => html`
@@ -97,6 +102,11 @@ const Template = ({
       imageDisplay=${ifDefined(imageDisplay)}
       ?dismissable=${dismissable}
     >
+      ${hasMessageSlot
+        ? html`<span slot="message" data-l10n-id="moz-promo-slotted-message"
+            ><a data-l10n-name="learn-more" href="#"></a
+          ></span>`
+        : ""}
       ${hasActionButton
         ? html` <moz-button slot="actions">Actions button</moz-button>`
         : ""}
@@ -123,6 +133,7 @@ Default.args = {
   l10nId: "moz-promo-message",
   hasActionButton: false,
   hasSupportLink: false,
+  hasMessageSlot: false,
   hasImageSlot: false,
   dismissable: false,
 };
@@ -195,6 +206,14 @@ export const SlottedSupportLink = Template.bind({});
 SlottedSupportLink.args = {
   ...Default.args,
   hasSupportLink: true,
+};
+
+export const SlottedMessageWithInlineLink = Template.bind({});
+SlottedMessageWithInlineLink.args = {
+  ...Vibrant.args,
+  l10nId: "moz-promo-heading-only",
+  hasMessageSlot: true,
+  hasActionButton: true,
 };
 
 export const SlottedImage = Template.bind({});
