@@ -467,7 +467,7 @@ async function getContentSmartFormFillMetadata(browser, selector) {
 /**
  * Opens Smart Form Fill autocomplete without settling its metadata requests.
  *
- * @param {Window} win AI Window containing the form.
+ * @param {Window} win Window containing the form.
  * @param {string} selector Selector for the field to focus.
  *
  * @returns {Promise<{
@@ -477,7 +477,9 @@ async function getContentSmartFormFillMetadata(browser, selector) {
  * }>} Open autocomplete elements.
  */
 async function openLoadingAutocomplete(win, selector) {
-  await getAichatBrowser(win.document.getElementById("ai-window-browser"));
+  if (AIWindow.isAIWindowActive(win)) {
+    await getAichatBrowser(win.document.getElementById("ai-window-browser"));
+  }
 
   const browser = win.gBrowser.selectedBrowser;
   const popup = browser.autoCompletePopup;
@@ -515,7 +517,7 @@ async function openLoadingAutocomplete(win, selector) {
 /**
  * Opens Smart Form Fill autocomplete and resolves its metadata requests.
  *
- * @param {Window} win AI Window containing the form.
+ * @param {Window} win Window containing the form.
  * @param {string} selector Selector for the field to focus.
  * @param {MockEngineManager} engine Mock model manager.
  * @param {object} [options] Metadata response options.
