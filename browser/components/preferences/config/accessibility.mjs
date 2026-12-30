@@ -25,18 +25,6 @@ Preferences.addAll([
   { id: "media.hardwaremediakeys.enabled", type: "bool" },
 ]);
 
-let srdEnabled = Services.prefs.getBoolPref(
-  "browser.settings-redesign.enabled",
-  false
-);
-
-if (!srdEnabled) {
-  Preferences.addAll([
-    { id: "accessibility.browsewithcaret", type: "bool" },
-    { id: "accessibility.typeaheadfind", type: "bool" },
-  ]);
-}
-
 if (AppConstants.platform === "win") {
   Preferences.addAll([{ id: "ui.osk.enabled", type: "bool" }]);
 }
@@ -474,18 +462,6 @@ Preferences.addSetting({
   },
 });
 
-// Bug 2028609: remove these settings when the pref is flipped
-if (!srdEnabled) {
-  Preferences.addSetting({
-    id: "useCursorNavigationAccess",
-    pref: "accessibility.browsewithcaret",
-  });
-  Preferences.addSetting({
-    id: "searchStartTypingAccess",
-    pref: "accessibility.typeaheadfind",
-  });
-}
-
 SettingGroupManager.registerGroups({
   zoom: {
     l10nId: "preferences-default-zoom-label",
@@ -581,19 +557,6 @@ SettingGroupManager.registerGroups({
     headingLevel: 2,
     items: [
       { id: "useOnScreenKeyboard", l10nId: "browsing-use-onscreen-keyboard" },
-      // Bug 2028609: remove these settings when the pref is flipped
-      ...(!srdEnabled
-        ? [
-            {
-              id: "useCursorNavigationAccess",
-              l10nId: "browsing-use-cursor-navigation",
-            },
-            {
-              id: "searchStartTypingAccess",
-              l10nId: "browsing-search-on-start-typing",
-            },
-          ]
-        : []),
       {
         id: "useFullKeyboardNavigation",
         l10nId: "browsing-use-full-keyboard-navigation",

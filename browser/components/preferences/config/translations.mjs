@@ -104,7 +104,6 @@ Preferences.addSetting({
 
 SettingGroupManager.registerGroups({
   translationsAutomaticTranslation: {
-    inProgress: true,
     headingLevel: 2,
     l10nId: "settings-translations-subpage-automatic-translation-header",
     items: [
@@ -238,7 +237,6 @@ SettingGroupManager.registerGroups({
     ],
   },
   translationsDownloadLanguages: {
-    inProgress: true,
     headingLevel: 2,
     l10nId: "settings-translations-subpage-speed-up-translation-header",
     items: [
