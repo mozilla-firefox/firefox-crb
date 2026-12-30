@@ -593,6 +593,8 @@ export const AIWindow = {
    *   openLinkIn. The sidebar keeps the focus only for the current tab.
    * @param {?boolean} [options.inBackground] - Whether a new tab opens in the
    *   background, or null for browser.tabs.loadInBackground.
+   * @returns {Promise<MozBrowser>} The browser selected once the search started,
+   *   which it loads in unless that's in the background or another window.
    */
   async performSearch(
     query,
@@ -619,9 +621,11 @@ export const AIWindow = {
       sapSource,
       avoidBrowserFocus: where == "current",
     });
+    const browser = window.gBrowser.selectedBrowser;
     if (where == "current") {
       await lazy.AIWindowUI.focusSidebar(window);
     }
+    return browser;
   },
 
   /**
@@ -676,11 +680,13 @@ export const AIWindow = {
    *   weekend in Lisbon".
    * @param {string} [options.title] - What to call the page while it is
    *   created. Defaults to the title of the most recently used source page.
+   * @returns {Promise<?string>} The id of the conversation of its own that the
+   *   page keeps, or null when none was made.
    */
   async createAITab(win, urls, source, { focus, title } = {}) {
     const pageUrls = lazy.AITab.selectContextUrls(urls);
     if (!pageUrls.length) {
-      return;
+      return null;
     }
 
     const generation = new AbortController();
@@ -711,17 +717,18 @@ export const AIWindow = {
     }
 
     if (generation.signal.aborted) {
-      return;
+      return null;
     }
     if (result?.errorCode == "content_related") {
       await notification.showDeclined(pageUrls.length);
-      return;
+      return null;
     }
     if (!result?.uiData) {
       await notification.showFailed();
-      return;
+      return null;
     }
     await notification.showReady(result.uiData.properties);
+    return conversation.id;
   },
 
   /**
