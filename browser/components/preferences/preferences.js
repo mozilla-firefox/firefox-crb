@@ -150,33 +150,8 @@ ChromeUtils.defineLazyGetter(this, "gSubDialog", function () {
   });
 });
 
-/** @type {Record<string, boolean>} */
-const srdSectionPrefs = {};
-XPCOMUtils.defineLazyPreferenceGetter(
-  srdSectionPrefs,
-  "all",
-  "browser.settings-redesign.enabled",
-  false
-);
-
 /**
- * @param {string} section
- */
-function srdSectionEnabled(section) {
-  if (!(section in srdSectionPrefs)) {
-    XPCOMUtils.defineLazyPreferenceGetter(
-      srdSectionPrefs,
-      section,
-      `browser.settings-redesign.${section}.enabled`,
-      false
-    );
-  }
-  return srdSectionPrefs.all || srdSectionPrefs[section];
-}
-
-/**
- * Gate for the in-progress Notifications sub-page. Deliberately not part of
- * srdSectionPrefs, whose sections are all on once the redesign is enabled.
+ * Gate for the in-progress Notifications sub-page.
  *
  * @type {Record<string, boolean>}
  */
@@ -250,7 +225,6 @@ const CONFIG_PANES = Object.freeze({
     iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
     groupIds: ["updates", "support", "newsletter"],
     module: "chrome://browser/content/preferences/config/about-firefox.mjs",
-    visible: () => srdSectionPrefs.all,
   },
   accessibility: {
     l10nId: "preferences-accessibility-header",
@@ -263,7 +237,6 @@ const CONFIG_PANES = Object.freeze({
     ],
     module: "chrome://browser/content/preferences/config/accessibility.mjs",
     iconSrc: "chrome://browser/skin/preferences/category-accessibility.svg",
-    visible: () => srdSectionPrefs.all,
   },
   appearance: {
     l10nId: "preferences-appearance-header",
@@ -276,7 +249,6 @@ const CONFIG_PANES = Object.freeze({
     ],
     module: "chrome://browser/content/preferences/config/appearance.mjs",
     iconSrc: "chrome://global/skin/icons/eye.svg",
-    visible: () => srdSectionPrefs.all,
   },
   ai: {
     l10nId: "preferences-ai-controls-header3",
@@ -291,8 +263,6 @@ const CONFIG_PANES = Object.freeze({
     iconSrc: "chrome://browser/skin/downloads/downloads.svg",
     groupIds: ["downloads", "applications"],
     module: "chrome://browser/content/preferences/config/downloads.mjs",
-    visible: () =>
-      Services.prefs.getBoolPref("browser.settings-redesign.enabled", false),
   },
   connectionSecurity: {
     parent: "privacy",
@@ -347,7 +317,6 @@ const CONFIG_PANES = Object.freeze({
       "spellCheck",
     ],
     module: "chrome://browser/content/preferences/config/languages.mjs",
-    visible: () => srdSectionEnabled("languages"),
   },
   manageAddresses: {
     parent: "passwordsAutofill",
@@ -392,7 +361,6 @@ const CONFIG_PANES = Object.freeze({
     iconSrc: "chrome://browser/skin/permissions.svg",
     groupIds: ["notificationsEntry", "permissions", "dataCollection"],
     module: "chrome://browser/content/preferences/config/permissions-data.mjs",
-    visible: () => srdSectionEnabled("permissionsData"),
   },
   notifications: {
     parent: "permissionsData",
@@ -400,12 +368,8 @@ const CONFIG_PANES = Object.freeze({
     // The gate has to be the group list rather than `visible`, which
     // SettingPane.handleVisibility only honors for top-level panes. With no
     // groups, registerPane creates neither the pane nor its category button,
-    // so about:preferences#notifications falls back to the default pane. The
-    // parent is checked too, or the pane would render orphaned without it.
-    groupIds:
-      notificationsSection.enabled && srdSectionEnabled("permissionsData")
-        ? ["websiteNotifications"]
-        : [],
+    // so about:preferences#notifications falls back to the default pane.
+    groupIds: notificationsSection.enabled ? ["websiteNotifications"] : [],
     module: "chrome://browser/content/preferences/config/notifications.mjs",
   },
   personalizeSmartWindow: {
@@ -429,7 +393,6 @@ const CONFIG_PANES = Object.freeze({
     groupIds: ["passwords", "payments", "addresses", "personalInfo"],
     module:
       "chrome://browser/content/preferences/config/passwords-autofill.mjs",
-    visible: () => srdSectionEnabled("passwordsAutofill"),
   },
   privacy: {
     l10nId: "pane-privacy-section",
@@ -480,7 +443,6 @@ const CONFIG_PANES = Object.freeze({
     groupIds: ["moreFromMozillaPromo", "moreFromMozillaProducts"],
     module: "chrome://browser/content/preferences/config/moreFromMozilla.mjs",
     visible: () => NimbusFeatures.moreFromMozilla.getVariable("enabled"),
-    replaces: "moreFromMozilla",
   },
   tabsBrowsing: {
     l10nId: "tabs-browsing-section",
@@ -495,7 +457,6 @@ const CONFIG_PANES = Object.freeze({
     ],
     iconSrc: "chrome://global/skin/icons/cursor-arrow.svg",
     module: "chrome://browser/content/preferences/config/tabs-browsing.mjs",
-    visible: () => srdSectionEnabled("tabsBrowsing"),
   },
   translations: {
     parent: "languages",
@@ -506,7 +467,6 @@ const CONFIG_PANES = Object.freeze({
     ],
     iconSrc: "chrome://browser/skin/translations.svg",
     module: "chrome://browser/content/preferences/config/translations.mjs",
-    visible: () => srdSectionEnabled("translations"),
   },
   vpnSiteRules: {
     parent: "privacy",
@@ -542,9 +502,6 @@ function initSettingGroup(id) {
   }
   for (let group of groups) {
     if (group && config) {
-      if (config.inProgress && !srdSectionEnabled(id)) {
-        group.remove();
-      }
       group.config = config;
       group.getSetting = Preferences.getSetting.bind(Preferences);
     }
@@ -588,8 +545,6 @@ function init_all() {
     /** @type {HTMLElement} */ (document.querySelector(".main-content"))
   );
 
-  let redesignEnabled = srdSectionPrefs.all;
-
   // Restore the cached Firefox Labs nav button visibility so it shows
   // immediately when recipes are expected to be available, before
   // firefoxLabs.mjs loads on first navigation. The module itself updates
@@ -604,10 +559,6 @@ function init_all() {
 
   register_module("paneSearchResults", gSearchResultsPane);
   for (let [id, config] of Object.entries(CONFIG_PANES)) {
-    if (!redesignEnabled && config.replaces) {
-      continue;
-    }
-
     SettingPaneManager.registerPane(id, config);
   }
 
@@ -618,20 +569,18 @@ function init_all() {
     module: "chrome://browser/content/preferences/config/home-startup.mjs",
   });
 
-  if (redesignEnabled) {
-    if (
-      AppConstants.platform == "win" &&
-      Services.prefs.getBoolPref("browser.shell.customIcon.enabled", false) &&
-      !Services.sysinfo.getProperty("hasWinPackageId")
-    ) {
-      SettingPaneManager.registerPane("browserIcon", {
-        parent: "appearance",
-        iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
-        l10nId: "appearance-browser-icon-subpage-title",
-        groupIds: ["browserIconBasic", "browserIconBonus"],
-        module: "chrome://browser/content/preferences/config/browser-icon.mjs",
-      });
-    }
+  if (
+    AppConstants.platform == "win" &&
+    Services.prefs.getBoolPref("browser.shell.customIcon.enabled", false) &&
+    !Services.sysinfo.getProperty("hasWinPackageId")
+  ) {
+    SettingPaneManager.registerPane("browserIcon", {
+      parent: "appearance",
+      iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
+      l10nId: "appearance-browser-icon-subpage-title",
+      groupIds: ["browserIconBasic", "browserIconBonus"],
+      module: "chrome://browser/content/preferences/config/browser-icon.mjs",
+    });
   }
 
   gSearchResultsPane.init();
@@ -744,14 +693,11 @@ async function gotoPref(
     category = category.substring(0, breakIndex);
   }
 
-  // Subcategories could have new destinations when the settings-redesign pref
-  // is enabled. We need to resolve the legacy category and
-  // subcategory before getting the friendly name.
-  if (Services.prefs.getBoolPref("browser.settings-redesign.enabled")) {
-    let resolved = resolveLegacyCategory(category, subcategory);
-    category = resolved.category;
-    subcategory = resolved.subcategory;
-  }
+  // Legacy categories and subcategories could have new destinations. We need to
+  // resolve them before getting the friendly name.
+  let resolved = resolveLegacyCategory(category, subcategory);
+  category = resolved.category;
+  subcategory = resolved.subcategory;
 
   category = friendlyPrefCategoryNameToInternalName(category);
   if (category != "paneSearchResults") {

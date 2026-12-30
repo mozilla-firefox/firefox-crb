@@ -580,7 +580,6 @@ SettingGroupManager.registerGroups({
     ],
   },
   support: {
-    inProgress: true,
     l10nId: "support-application-heading",
     iconSrc: "chrome://global/skin/icons/help.svg",
     headingLevel: 2,

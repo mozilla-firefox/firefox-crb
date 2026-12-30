@@ -275,17 +275,7 @@ export class PrivacySettingHelpers {
   }
 }
 
-const SECURITY_PRIVACY_STATUS_CARD_ENABLED =
-  Services.prefs.getBoolPref("browser.settings-redesign.enabled", false) ||
-  Services.prefs.getBoolPref(
-    "browser.settings-redesign.securityPrivacyStatus.enabled",
-    false
-  );
-
 Preferences.addAll([
-  // Settings UI
-  { id: "browser.settings-redesign.enabled", type: "bool" },
-
   // Content blocking / Tracking Protection
   { id: "privacy.trackingprotection.enabled", type: "bool" },
   { id: "privacy.trackingprotection.pbmode.enabled", type: "bool" },
@@ -452,60 +442,58 @@ Preferences.addAll([
   { id: "browser.dataFeatureRecommendations.enabled", type: "bool" },
 ]);
 
-if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
-  Preferences.addAll([
-    // Security and Privacy Warnings
-    { id: "privacy.ui.status_card.testing.show_issue", type: "bool" },
-    {
-      id: "browser.preferences.config_warning.warningTest.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningAllowFingerprinters.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningThirdPartyCookies.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningPasswordManager.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningPopupBlocker.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningExtensionInstall.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningDoH.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningECH.dismissed",
-      type: "bool",
-    },
-    {
-      id: "browser.preferences.config_warning.warningProxyAutodetection.dismissed",
-      type: "bool",
-    },
-    {
-      id: "network.dns.echconfig.enabled",
-      type: "bool",
-    },
-    {
-      id: "network.dns.http3_echconfig.enabled",
-      type: "bool",
-    },
-    {
-      id: "network.proxy.type",
-      type: "int",
-    },
-  ]);
-}
+Preferences.addAll([
+  // Security and Privacy Warnings
+  { id: "privacy.ui.status_card.testing.show_issue", type: "bool" },
+  {
+    id: "browser.preferences.config_warning.warningTest.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningAllowFingerprinters.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningThirdPartyCookies.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningPasswordManager.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningPopupBlocker.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningExtensionInstall.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningDoH.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningECH.dismissed",
+    type: "bool",
+  },
+  {
+    id: "browser.preferences.config_warning.warningProxyAutodetection.dismissed",
+    type: "bool",
+  },
+  {
+    id: "network.dns.echconfig.enabled",
+    type: "bool",
+  },
+  {
+    id: "network.dns.http3_echconfig.enabled",
+    type: "bool",
+  },
+  {
+    id: "network.proxy.type",
+    type: "int",
+  },
+]);
 
 SettingGroupManager.registerGroups({
   httpsOnly: {
@@ -1617,295 +1605,293 @@ class WarningSettingConfig {
   }
 }
 
-if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningTest",
-      {
-        showIssue: "privacy.ui.status_card.testing.show_issue",
-      },
-      ({ showIssue }) => showIssue.hasUserValue && !showIssue.locked,
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningAllowFingerprinters",
-      {
-        fingerprintingEnabled:
-          "privacy.trackingprotection.fingerprinting.enabled",
-      },
-      ({ fingerprintingEnabled }) =>
-        !fingerprintingEnabled.value && !fingerprintingEnabled.locked,
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningThirdPartyCookies",
-      {
-        cookieBehavior: "network.cookie.cookieBehavior",
-      },
-      ({ cookieBehavior }) =>
-        (cookieBehavior.value == 0 ||
-          cookieBehavior.value == 3 ||
-          cookieBehavior.value == 4) &&
-        !cookieBehavior.locked,
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningPasswordManager",
-      {
-        enabled: SAVE_PASSWORDS,
-      },
-      ({ enabled }) => !enabled.value && !enabled.locked,
-      true,
-      "services.passwordSavingEnabled"
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningPopupBlocker",
-      {
-        enabled: POPUP_POLICY,
-      },
-      ({ enabled }) => !enabled.value && !enabled.locked,
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningExtensionInstall",
-      {
-        blockInstalls: WARN_ADDON_INSTALL,
-      },
-      ({ blockInstalls }) => !blockInstalls.value && !blockInstalls.locked,
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningDoH",
-      {
-        dohMode: "network.trr.mode",
-      },
-      ({ dohMode }) => dohMode.value == 5 && !dohMode.locked,
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningECH",
-      {
-        echEnabled: "network.dns.echconfig.enabled",
-        https3echEnabled: "network.dns.http3_echconfig.enabled",
-      },
-      ({ echEnabled, https3echEnabled }) =>
-        (!echEnabled.value && !echEnabled.locked) ||
-        (!https3echEnabled.value && !https3echEnabled.locked),
-      true
-    )
-  );
-
-  Preferences.addSetting(
-    new WarningSettingConfig(
-      "warningProxyAutodetection",
-      {
-        proxyType: "network.proxy.type",
-      },
-      ({ proxyType }) => proxyType.value == 2 && !proxyType.locked,
-      true
-    )
-  );
-
-  /** @type {SettingControlConfig[]} */
-  const SECURITY_WARNINGS = [
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningTest",
     {
-      l10nId: "security-privacy-issue-warning-test",
-      id: "warningTest",
+      showIssue: "privacy.ui.status_card.testing.show_issue",
     },
-    {
-      l10nId: "security-privacy-issue-warning-fingerprinters",
-      id: "warningAllowFingerprinters",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-third-party-cookies",
-      id: "warningThirdPartyCookies",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-password-manager",
-      id: "warningPasswordManager",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-popup-blocker",
-      id: "warningPopupBlocker",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-extension-install",
-      id: "warningExtensionInstall",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-safe-browsing",
-      id: "warningSafeBrowsing",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-doh2",
-      id: "warningDoH",
-    },
-    {
-      l10nId: "security-privacy-issue-warning-ech2",
-      id: "warningECH",
-    },
+    ({ showIssue }) => showIssue.hasUserValue && !showIssue.locked,
+    true
+  )
+);
 
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningAllowFingerprinters",
     {
-      l10nId: "security-privacy-issue-warning-proxy-autodetection",
-      id: "warningProxyAutodetection",
+      fingerprintingEnabled:
+        "privacy.trackingprotection.fingerprinting.enabled",
     },
-  ];
+    ({ fingerprintingEnabled }) =>
+      !fingerprintingEnabled.value && !fingerprintingEnabled.locked,
+    true
+  )
+);
 
-  Preferences.addSetting(
-    /** @type {{ makeSecurityWarningItems: () => SettingControlConfig[] } & SettingConfig} */ ({
-      id: "securityWarningsGroup",
-      makeSecurityWarningItems() {
-        return SECURITY_WARNINGS.map(({ id, l10nId }) => ({
-          id,
-          l10nId,
-          control: "moz-box-item",
-          options: [
-            {
-              control: "moz-button",
-              l10nId: "issue-card-reset-button",
-              controlAttrs: { slot: "actions", size: "small", id: "reset" },
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningThirdPartyCookies",
+    {
+      cookieBehavior: "network.cookie.cookieBehavior",
+    },
+    ({ cookieBehavior }) =>
+      (cookieBehavior.value == 0 ||
+        cookieBehavior.value == 3 ||
+        cookieBehavior.value == 4) &&
+      !cookieBehavior.locked,
+    true
+  )
+);
+
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningPasswordManager",
+    {
+      enabled: SAVE_PASSWORDS,
+    },
+    ({ enabled }) => !enabled.value && !enabled.locked,
+    true,
+    "services.passwordSavingEnabled"
+  )
+);
+
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningPopupBlocker",
+    {
+      enabled: POPUP_POLICY,
+    },
+    ({ enabled }) => !enabled.value && !enabled.locked,
+    true
+  )
+);
+
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningExtensionInstall",
+    {
+      blockInstalls: WARN_ADDON_INSTALL,
+    },
+    ({ blockInstalls }) => !blockInstalls.value && !blockInstalls.locked,
+    true
+  )
+);
+
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningDoH",
+    {
+      dohMode: "network.trr.mode",
+    },
+    ({ dohMode }) => dohMode.value == 5 && !dohMode.locked,
+    true
+  )
+);
+
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningECH",
+    {
+      echEnabled: "network.dns.echconfig.enabled",
+      https3echEnabled: "network.dns.http3_echconfig.enabled",
+    },
+    ({ echEnabled, https3echEnabled }) =>
+      (!echEnabled.value && !echEnabled.locked) ||
+      (!https3echEnabled.value && !https3echEnabled.locked),
+    true
+  )
+);
+
+Preferences.addSetting(
+  new WarningSettingConfig(
+    "warningProxyAutodetection",
+    {
+      proxyType: "network.proxy.type",
+    },
+    ({ proxyType }) => proxyType.value == 2 && !proxyType.locked,
+    true
+  )
+);
+
+/** @type {SettingControlConfig[]} */
+const SECURITY_WARNINGS = [
+  {
+    l10nId: "security-privacy-issue-warning-test",
+    id: "warningTest",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-fingerprinters",
+    id: "warningAllowFingerprinters",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-third-party-cookies",
+    id: "warningThirdPartyCookies",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-password-manager",
+    id: "warningPasswordManager",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-popup-blocker",
+    id: "warningPopupBlocker",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-extension-install",
+    id: "warningExtensionInstall",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-safe-browsing",
+    id: "warningSafeBrowsing",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-doh2",
+    id: "warningDoH",
+  },
+  {
+    l10nId: "security-privacy-issue-warning-ech2",
+    id: "warningECH",
+  },
+
+  {
+    l10nId: "security-privacy-issue-warning-proxy-autodetection",
+    id: "warningProxyAutodetection",
+  },
+];
+
+Preferences.addSetting(
+  /** @type {{ makeSecurityWarningItems: () => SettingControlConfig[] } & SettingConfig} */ ({
+    id: "securityWarningsGroup",
+    makeSecurityWarningItems() {
+      return SECURITY_WARNINGS.map(({ id, l10nId }) => ({
+        id,
+        l10nId,
+        control: "moz-box-item",
+        options: [
+          {
+            control: "moz-button",
+            l10nId: "issue-card-reset-button",
+            controlAttrs: { slot: "actions", size: "small", id: "reset" },
+          },
+          {
+            control: "moz-button",
+            l10nId: "issue-card-dismiss-button",
+            controlAttrs: {
+              slot: "actions",
+              size: "small",
+              iconsrc: "chrome://global/skin/icons/close.svg",
+              id: "dismiss",
             },
-            {
-              control: "moz-button",
-              l10nId: "issue-card-dismiss-button",
-              controlAttrs: {
-                slot: "actions",
-                size: "small",
-                iconsrc: "chrome://global/skin/icons/close.svg",
-                id: "dismiss",
-              },
-            },
-          ],
-        }));
-      },
-      getControlConfig(config) {
-        if (!config.items) {
-          return { ...config, items: this.makeSecurityWarningItems() };
-        }
-        return config;
-      },
-    })
-  );
-
-  Preferences.addSetting({
-    id: "etpStrictEnabled",
-    pref: "browser.contentblocking.category",
-    get: prefValue => prefValue == "strict",
-  });
-
-  Preferences.addSetting({
-    id: "etpCustomEnabled",
-    pref: "browser.contentblocking.category",
-    get: prefValue => prefValue == "custom",
-  });
-
-  Preferences.addSetting(
-    /** @type {{ cachedValue: number } & SettingConfig} */ ({
-      id: "trackerCount",
-      cachedValue: null,
-      setup(emitChange) {
-        const aMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-        return lazy.PrivacyMetricsService.getTotalSince(aMonthAgo, total => {
-          this.cachedValue = total;
-          emitChange();
-        });
-      },
-      get() {
-        return this.cachedValue;
-      },
-    })
-  );
-
-  Preferences.addSetting(
-    /** @type {{ cachedValue: any } & SettingConfig} */ ({
-      id: "appUpdateStatus",
-      cachedValue: undefined,
-      setup(emitChange) {
-        if (!lazy.AppConstants.MOZ_UPDATER || lazy.isPackagedApp) {
-          return () => {};
-        }
-        // Reuse the AppUpdater driven by about-firefox.mjs's updateState
-        // setting so we don't kick off a parallel update check and download.
-        let sharedAppUpdater = window.gAppUpdater?._appUpdater;
-        let appUpdater = sharedAppUpdater ?? new lazy.AppUpdater();
-        /**
-         * @param {number} appStatus
-         * @param {any[]} _args
-         */
-        let listener = (appStatus, ..._args) => {
-          this.cachedValue = appStatus;
-          emitChange();
-        };
-        appUpdater.addListener(listener);
-        if (sharedAppUpdater) {
-          this.cachedValue = appUpdater.status;
-        } else {
-          appUpdater.check();
-        }
-        return () => {
-          appUpdater.removeListener(listener);
-          if (!sharedAppUpdater) {
-            appUpdater.stop();
-          }
-        };
-      },
-      get() {
-        return this.cachedValue;
-      },
-      set(value) {
-        this.cachedValue = value;
-      },
-    })
-  );
-
-  Preferences.addSetting({
-    id: "privacyCard",
-    deps: [
-      "appUpdateStatus",
-      "trackerCount",
-      "etpStrictEnabled",
-      "etpCustomEnabled",
-      ...SECURITY_WARNINGS.map(warning => warning.id),
-    ],
-  });
-
-  Preferences.addSetting({
-    id: "warningCard",
-    deps: SECURITY_WARNINGS.map(warning => warning.id),
-    _telemetrySent: false,
-    visible(deps) {
-      const count = Object.values(deps).filter(
-        depSetting => depSetting.visible
-      ).length;
-      if (!this._telemetrySent) {
-        Glean.securityPreferencesWarnings.warningsShown.record({ count });
-        this._telemetrySent = true;
+          },
+        ],
+      }));
+    },
+    getControlConfig(config) {
+      if (!config.items) {
+        return { ...config, items: this.makeSecurityWarningItems() };
       }
-      return count > 0;
+      return config;
     },
-  });
-}
+  })
+);
+
+Preferences.addSetting({
+  id: "etpStrictEnabled",
+  pref: "browser.contentblocking.category",
+  get: prefValue => prefValue == "strict",
+});
+
+Preferences.addSetting({
+  id: "etpCustomEnabled",
+  pref: "browser.contentblocking.category",
+  get: prefValue => prefValue == "custom",
+});
+
+Preferences.addSetting(
+  /** @type {{ cachedValue: number } & SettingConfig} */ ({
+    id: "trackerCount",
+    cachedValue: null,
+    setup(emitChange) {
+      const aMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      return lazy.PrivacyMetricsService.getTotalSince(aMonthAgo, total => {
+        this.cachedValue = total;
+        emitChange();
+      });
+    },
+    get() {
+      return this.cachedValue;
+    },
+  })
+);
+
+Preferences.addSetting(
+  /** @type {{ cachedValue: any } & SettingConfig} */ ({
+    id: "appUpdateStatus",
+    cachedValue: undefined,
+    setup(emitChange) {
+      if (!lazy.AppConstants.MOZ_UPDATER || lazy.isPackagedApp) {
+        return () => {};
+      }
+      // Reuse the AppUpdater driven by about-firefox.mjs's updateState
+      // setting so we don't kick off a parallel update check and download.
+      let sharedAppUpdater = window.gAppUpdater?._appUpdater;
+      let appUpdater = sharedAppUpdater ?? new lazy.AppUpdater();
+      /**
+       * @param {number} appStatus
+       * @param {any[]} _args
+       */
+      let listener = (appStatus, ..._args) => {
+        this.cachedValue = appStatus;
+        emitChange();
+      };
+      appUpdater.addListener(listener);
+      if (sharedAppUpdater) {
+        this.cachedValue = appUpdater.status;
+      } else {
+        appUpdater.check();
+      }
+      return () => {
+        appUpdater.removeListener(listener);
+        if (!sharedAppUpdater) {
+          appUpdater.stop();
+        }
+      };
+    },
+    get() {
+      return this.cachedValue;
+    },
+    set(value) {
+      this.cachedValue = value;
+    },
+  })
+);
+
+Preferences.addSetting({
+  id: "privacyCard",
+  deps: [
+    "appUpdateStatus",
+    "trackerCount",
+    "etpStrictEnabled",
+    "etpCustomEnabled",
+    ...SECURITY_WARNINGS.map(warning => warning.id),
+  ],
+});
+
+Preferences.addSetting({
+  id: "warningCard",
+  deps: SECURITY_WARNINGS.map(warning => warning.id),
+  _telemetrySent: false,
+  visible(deps) {
+    const count = Object.values(deps).filter(
+      depSetting => depSetting.visible
+    ).length;
+    if (!this._telemetrySent) {
+      Glean.securityPreferencesWarnings.warningsShown.record({ count });
+      this._telemetrySent = true;
+    }
+    return count > 0;
+  },
+});
 
 Preferences.addSetting({
   id: "ipProtectionVisible",
@@ -2096,10 +2082,6 @@ Preferences.addSetting({
   pref: "browser.ipProtection.features.siteInclusions",
 });
 Preferences.addSetting({
-  id: "settingsRedesignEnabled",
-  pref: "browser.settings-redesign.enabled",
-});
-Preferences.addSetting({
   id: "ipProtectionExceptions",
   deps: [
     "ipProtectionVisible",
@@ -2210,19 +2192,16 @@ Preferences.addSetting({
     "ipProtectionVisible",
     "ipProtectionSiteInclusionsFeatureEnabled",
     "ipProtectionNotOptedIn",
-    "settingsRedesignEnabled",
     "ipProtectionAutoStartFeatureEnabled",
   ],
   visible: ({
     ipProtectionVisible,
     ipProtectionSiteInclusionsFeatureEnabled,
     ipProtectionNotOptedIn,
-    settingsRedesignEnabled,
   }) =>
     ipProtectionVisible.value &&
     ipProtectionSiteInclusionsFeatureEnabled.value &&
-    !ipProtectionNotOptedIn.value &&
-    settingsRedesignEnabled.value,
+    !ipProtectionNotOptedIn.value,
   getControlConfig(config, { ipProtectionAutoStartFeatureEnabled }) {
     return {
       ...config,

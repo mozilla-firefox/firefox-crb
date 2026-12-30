@@ -125,25 +125,18 @@ if (lazy.AppConstants.platform === "win") {
   Preferences.addAll([{ id: "browser.taskbar.previews.enable", type: "bool" }]);
 }
 
-let srdEnabled = Services.prefs.getBoolPref(
-  "browser.settings-redesign.enabled",
-  false
-);
-
-if (srdEnabled) {
-  Preferences.addAll([
-    /* Accessibility
-   * accessibility.browsewithcaret
-     - true enables keyboard navigation and selection within web pages using a
-       visible caret, false uses normal keyboard navigation with no caret
-   * accessibility.typeaheadfind
-     - when set to true, typing outside text areas and input boxes will
-       automatically start searching for what's typed within the current
-       document; when set to false, no search action happens */
-    { id: "accessibility.browsewithcaret", type: "bool" },
-    { id: "accessibility.typeaheadfind", type: "bool" },
-  ]);
-}
+Preferences.addAll([
+  /* Accessibility
+ * accessibility.browsewithcaret
+   - true enables keyboard navigation and selection within web pages using a
+     visible caret, false uses normal keyboard navigation with no caret
+ * accessibility.typeaheadfind
+   - when set to true, typing outside text areas and input boxes will
+     automatically start searching for what's typed within the current
+     document; when set to false, no search action happens */
+  { id: "accessibility.browsewithcaret", type: "bool" },
+  { id: "accessibility.typeaheadfind", type: "bool" },
+]);
 
 // Tabs settings
 
