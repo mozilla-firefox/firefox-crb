@@ -4,8 +4,8 @@
 "use strict";
 
 // Regression test for Bug 2044851: when the DNSOverHTTPS enterprise policy
-// locks the underlying prefs, the redesigned about:preferences#dnsOverHttps
-// pane must surface that lock on every interactive DoH control.
+// locks the underlying prefs, the about:preferences#dnsOverHttps pane must
+// surface that lock on every interactive DoH control.
 
 const LOCKED_SETTING_IDS = [
   "dohRadioGroup",

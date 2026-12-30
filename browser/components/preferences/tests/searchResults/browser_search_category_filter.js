@@ -1,10 +1,9 @@
 "use strict";
 
 /**
- * Tests for the settings-redesign search UI: the per-setting-group
- * filtering inside setting-panes, the "Search results" header, and the
- * heading-level demotion applied to visible panes/groups while search
- * results are displayed.
+ * Tests for the settings search UI: the per-setting-group filtering inside
+ * setting-panes, the "Search results" header, and the heading-level demotion
+ * applied to visible panes/groups while search results are displayed.
  */
 
 async function openSearchWithQuery(query) {

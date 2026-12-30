@@ -16,12 +16,6 @@ def test_case():
     return "4105787"
 
 
-@pytest.fixture()
-def add_to_prefs_list():
-    """Add to list of prefs to set"""
-    return [("browser.settings-redesign.enabled", True)]
-
-
 def test_default_search_engine_dropdown(
     driver: Firefox, about_prefs: AboutPrefs, nav: Navigation, tabs: TabBar
 ):

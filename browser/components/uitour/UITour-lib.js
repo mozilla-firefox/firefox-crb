@@ -934,14 +934,12 @@ if (typeof Mozilla == "undefined") {
   /**
    * @param {string} pane - Pane to open/switch the preferences to.
    * Valid values are the keys of CONFIG_PANES in preferences.js and the
-   * legacy names in LegacyPaneMappings.mjs (which are remapped automatically
-   * when browser.settings-redesign.enabled is true).
+   * legacy names in LegacyPaneMappings.mjs (which are remapped automatically).
    *
    * To open the options for sending telemetry, the health report, and
    * crash reports, call `Mozilla.UITour.openPreferences("privacy-reports")`.
    * UITour handles the route mapping automatically. These settings live
-   * in the Privacy pane under the legacy UI and in the Permissions and Data
-   * pane under the settings-redesign UI.
+   * in the Permissions and Data pane.
    *
    * @since 42
    */

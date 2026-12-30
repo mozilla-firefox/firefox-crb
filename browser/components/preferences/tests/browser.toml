@@ -84,9 +84,9 @@ run-if = ["os == 'mac'"]
 
 ["browser_setting_pane_sub_pane_search.js"]
 
-["browser_spotlight.js"]
+["browser_setting_pane_telemetry.js"]
 
-["browser_srd_telemetry_bucket_migration.js"]
+["browser_spotlight.js"]
 
 ["browser_sub_pane_navigation_selection.js"]
 
