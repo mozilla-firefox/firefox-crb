@@ -15,18 +15,19 @@ namespace content_analysis::sdk {
 class ContentAnalysisRequest;
 }  // namespace content_analysis::sdk
 
-namespace mozilla::contentanalysis {
+namespace mozilla::dom {
+class BlobImpl;
+}  // namespace mozilla::dom
 
-// keep in sync with EXTENSION_ID in ContentAnalysisWasmRunner.sys.mjs
-const auto kWasmModuleExtensionId = u"dlp-wasm-provider@mozilla.org"_ns;
+namespace mozilla::contentanalysis {
 
 // Backend that produces verdicts from an in-process WebAssembly DLP module.
 //
 // The module is loaded and executed by SpiderMonkey's wasm engine through a JS
 // runner (nsIContentAnalysisWasmRunner).  This backend serializes the request
 // to the canonical content_analysis SDK protobuf, hands the bytes to the
-// runner, and converts the response back.  The module is read from the
-// extension named by kWasmModuleExtensionId.
+// runner, and converts the response back.  The module is fetched by the
+// runner from the enterprise console.
 class WasmModuleBackend final : public ContentAnalysisBackend {
  public:
   WasmModuleBackend() = default;
@@ -55,8 +56,7 @@ class WasmModuleBackend final : public ContentAnalysisBackend {
 
   // Hand the request/content/rules to the wasm runner and wire its promise
   // back into ContentAnalysis.
-  nsresult InvokeRunner(const nsTArray<uint8_t>& aRequestBytes,
-                        const nsTArray<uint8_t>& aContentBytes,
+  nsresult InvokeRunner(dom::BlobImpl* aRequest, dom::BlobImpl* aContent,
                         const nsTArray<RefPtr<nsIContentAnalysisRule>>& aRules,
                         const nsACString& aUserActionId, bool aAutoAcknowledge);
 
@@ -70,11 +70,6 @@ class WasmModuleBackend final : public ContentAnalysisBackend {
   // Whether the module most recently ran successfully. Updated whenever an
   // analyze() call to the runner settles.
   bool mConnectedToAgent MOZ_GUARDED_BY(sMainThreadCapability) = false;
-
-  // Whether the most recent analyze() failure was because the module's
-  // extension is not signed.
-  bool mFailedSignatureVerification MOZ_GUARDED_BY(sMainThreadCapability) =
-      false;
 
   // The rules parsed from the dlp_rules pref, and the exact pref string they
   // came from. Comparing the string is what keeps them current if the pref

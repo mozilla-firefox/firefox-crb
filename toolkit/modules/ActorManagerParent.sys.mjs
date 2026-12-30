@@ -29,17 +29,19 @@ let JSPROCESSACTORS = {
   // Runs the content-analysis DLP WebAssembly module in the privilegedabout
   // process. The module is compiled there under a non-system principal
   // because the parent process forbids wasm/eval regardless of principal.
-  ContentAnalysisWasm: {
-    remoteTypes: ["privilegedabout"],
-    parent: {
-      esModuleURI:
-        "moz-src:///toolkit/components/contentanalysis/ContentAnalysisWasmParent.sys.mjs",
+  ...(AppConstants.MOZ_ENTERPRISE && {
+    ContentAnalysisWasm: {
+      remoteTypes: ["privilegedabout"],
+      parent: {
+        esModuleURI:
+          "moz-src:///toolkit/components/contentanalysis/ContentAnalysisWasmParent.sys.mjs",
+      },
+      child: {
+        esModuleURI:
+          "moz-src:///toolkit/components/contentanalysis/ContentAnalysisWasmChild.sys.mjs",
+      },
     },
-    child: {
-      esModuleURI:
-        "moz-src:///toolkit/components/contentanalysis/ContentAnalysisWasmChild.sys.mjs",
-    },
-  },
+  }),
 
   ContentPrefs: {
     parent: {
