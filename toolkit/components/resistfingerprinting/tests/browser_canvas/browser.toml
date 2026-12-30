@@ -19,6 +19,14 @@ prefs = [
   "gfx.webgpu.ignore-blocklist=true",
 ]
 
+["browser_canvas_core_data_worker.js"]
+
+["browser_canvas_core_dedicated_worker.js"]
+
+["browser_canvas_core_service_worker.js"]
+
+["browser_canvas_core_shared_worker.js"]
+
 ["browser_canvas_core_window_2d.js"]
 
 ["browser_canvas_core_window_bitmaprenderer.js"]
