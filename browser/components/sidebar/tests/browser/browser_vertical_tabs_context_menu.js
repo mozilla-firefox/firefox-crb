@@ -28,6 +28,7 @@ registerCleanupFunction(async () => {
 });
 
 async function activateTabContextMenuItem(tab, menuItemId) {
+  await BrowserTestUtils.allTabOpenAnimationsFinished(window);
   const contextMenu = document.getElementById("tabContextMenu");
   await openAndWaitForContextMenu(contextMenu, tab);
   const promiseHidden = BrowserTestUtils.waitForPopupEvent(
@@ -157,6 +158,7 @@ add_task(async function test_close_tab_with_middle_click() {
     OTHER_TEST_URL
   );
 
+  await BrowserTestUtils.allTabOpenAnimationsFinished(window);
   info("Middle-click a background tab.");
   const promiseClosed = BrowserTestUtils.waitForTabClosing(tabToClose);
   EventUtils.synthesizeMouseAtCenter(tabToClose, { button: 1 });
@@ -201,6 +203,7 @@ add_task(async function test_pin_unpin_selected_tabs_with_sidebar_at_end() {
     OTHER_TEST_URL
   );
 
+  await BrowserTestUtils.allTabOpenAnimationsFinished(window);
   info("Select both tabs.");
   EventUtils.synthesizeMouseAtCenter(tab1, { accelKey: true });
   Assert.deepEqual(
