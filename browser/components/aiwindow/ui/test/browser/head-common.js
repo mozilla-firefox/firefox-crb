@@ -85,13 +85,12 @@ ChromeUtils.defineESModuleGetters(this, {
 SearchTestUtils.init(this);
 AIWindowTestUtils.init(this, window);
 
-const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
-);
-
 const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
 );
+
+// The system prompt every chat gets, so turns don't depend on the prompt records.
+const CHAT_TEST_PROMPTS = { chat: "Test system prompt." };
 
 const { JourneyManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs"
@@ -472,14 +471,8 @@ add_setup(async function () {
 
   // Tests that serve other prompt records serve MOCK_RS_RECORDS again after.
   await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
+  PromptRecordsTestUtils.setCustomPrompts(CHAT_TEST_PROMPTS);
   registerCleanupFunction(() => PromptRecordsTestUtils.restore());
-
-  // Stub ChatConversation's loadPrompt so loadSystemPrompt and
-  // injectRealTimeContext don't hit RS.
-  _setLoadPromptForTesting(async () => "Test system prompt.");
-  registerCleanupFunction(() => {
-    _setLoadPromptForTesting(null);
-  });
   registerCleanupFunction(clearSmartWindowUsagePrefs);
 });
 
@@ -1382,10 +1375,11 @@ async function _stubResumeActivityGenerationCore(
     await JourneyStore.addOrUpdateJourney(journey);
   }
   const suggestSpy = sb.spy(JourneyManager, "suggestJourneysToResume");
-  JourneyManager._setGetConversationsByIdForTesting(async () => []);
-  JourneyManager._setLoadPromptForTesting(async () => ({
-    prompt: "Test prompt",
-  }));
+  PromptRecordsTestUtils.setCustomPrompts({
+    ...CHAT_TEST_PROMPTS,
+    [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION]: "Test prompt",
+    [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION_STARTER]: "Test prompt",
+  });
   if (stubToken) {
     sb.stub(AuthProvider, "getToken").resolves(token);
   }
@@ -1402,8 +1396,7 @@ async function _stubResumeActivityGenerationCore(
     suggestSpy,
     memories,
     async cleanup() {
-      JourneyManager._setGetConversationsByIdForTesting(null);
-      JourneyManager._setLoadPromptForTesting(null);
+      PromptRecordsTestUtils.setCustomPrompts(CHAT_TEST_PROMPTS);
       await JourneyStore.clear();
       for (const { url } of urls) {
         await PlacesUtils.history.remove(url);

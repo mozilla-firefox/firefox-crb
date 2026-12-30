@@ -12,9 +12,10 @@ const { MockEngineManager, MockSearchManager } = ChromeUtils.importESModule(
 const { AuthProvider } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs"
 );
-const { MODEL_FEATURES, PURPOSES } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-);
+const { getRemoteClient, MODEL_FEATURES, PURPOSES } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+  );
 const { AIWindowUI } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs"
 );
@@ -39,12 +40,11 @@ const { IntentClassifier } = ChromeUtils.importESModule(
 const { handleMessage } = ChromeUtils.importESModule(
   "moz-src:///browser/components/ai/driver/BrowserAIDriver.sys.mjs"
 );
-const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
 );
 
 const TEST_SYSTEM_PROMPT = "Test system prompt.";
-const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
 
 /** @type {Window} */
 let win;
@@ -63,16 +63,10 @@ add_setup(async function () {
       ];
     },
   });
-  // Honors the customPrompts pref so set_system_prompt_override still works.
-  _setLoadPromptForTesting(async feature => {
-    const raw = Services.prefs.getStringPref(CUSTOM_PROMPTS_PREF, "");
-    const overrides = raw ? JSON.parse(raw) : {};
-    return overrides[feature] ?? TEST_SYSTEM_PROMPT;
-  });
-  registerCleanupFunction(() => {
+  PromptRecordsTestUtils.setCustomPrompts({ chat: TEST_SYSTEM_PROMPT });
+  registerCleanupFunction(async () => {
     IntentClassifier._createEngine.restore();
-    _setLoadPromptForTesting(null);
-    Services.prefs.clearUserPref(CUSTOM_PROMPTS_PREF);
+    await PromptRecordsTestUtils.restore();
   });
 });
 
@@ -767,6 +761,14 @@ add_task(
     const mockEngineManager = new MockEngineManager();
 
     try {
+      const records = await getRemoteClient().get();
+      await PromptRecordsTestUtils.serve(
+        records.map(record =>
+          record.kind === "module" && record.feature === MODEL_FEATURES.CHAT
+            ? { ...record, prompts: TEST_SYSTEM_PROMPT }
+            : record
+        )
+      );
       await handleMessage("set_system_prompt_override", "Override A");
       await handleMessage("set_system_prompt_override", "Override B");
       await handleMessage("set_system_prompt_override", null);
@@ -780,9 +782,8 @@ add_task(
       const sentSystemMessage = (request.args ?? []).find(
         message => message.role === "system"
       );
-      is(
-        sentSystemMessage?.content,
-        TEST_SYSTEM_PROMPT,
+      Assert.ok(
+        sentSystemMessage?.content.startsWith(TEST_SYSTEM_PROMPT),
         "Clearing after two stacked overrides restores the real prompt, " +
           "not the first override."
       );
@@ -792,6 +793,7 @@ add_task(
       await mockEngineManager.cleanupMocks();
       signInStub.restore();
       AIWindowUI.closeSidebar(win);
+      await PromptRecordsTestUtils.restore();
       await handleMessage("set_system_prompt_override", TEST_SYSTEM_PROMPT);
     }
   }

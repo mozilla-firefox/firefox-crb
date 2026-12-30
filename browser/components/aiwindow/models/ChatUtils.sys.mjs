@@ -34,21 +34,6 @@ const lazy = XPCOMUtils.declareLazy({
   },
 });
 
-let _savedLoadPromptDescriptor = null;
-export function _setLoadPromptForTesting(fn) {
-  if (fn !== null) {
-    _savedLoadPromptDescriptor = Object.getOwnPropertyDescriptor(
-      lazy,
-      "loadPrompt"
-    );
-    lazy.loadPrompt = fn;
-  } else if (_savedLoadPromptDescriptor) {
-    // eslint-disable-next-line mozilla/valid-lazy
-    Object.defineProperty(lazy, "loadPrompt", _savedLoadPromptDescriptor);
-    _savedLoadPromptDescriptor = null;
-  }
-}
-
 /**
  * Truncates and spotlights untrusted metadata text to guard against prompt injection by adding an
  *  (Untrusted webpage data) tag.
