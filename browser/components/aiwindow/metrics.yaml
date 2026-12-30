@@ -610,9 +610,11 @@ smart_window:
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2041835
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2068252
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109163
     data_reviews:
       - https://phabricator.services.mozilla.com/D302170
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2068252
+      - https://phabricator.services.mozilla.com/D355227
     data_sensitivity:
       - interaction
     notification_emails: *emails
@@ -643,12 +645,40 @@ smart_window:
           because another tool was selected to finish the turn. "aborted"
           means the response was stopped before the call was started, or
           before get_page_content could read any page.
-          "execution_failed" covers thrown errors and tools that report a
+          "prompt_injection_blocked" means the guard withheld the tool result.
+          "execution_failed" covers other thrown errors and tools that report a
           failure by returning an error-bearing result, as search_the_web does,
           and get_page_content when it could not read any page.
           For the reason a search failed, see the error extra on
           smart_window.search_the_web. For the reason a page could not be read,
           see the error_type extra on smart_window.get_page_content
+
+  prompt_injection_check:
+    type: event
+    description: >
+      Outcome and elapsed time of each Smart Window prompt injection check,
+      including background checks. Used to measure how often checks time out
+      or otherwise allow content without a verdict.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109163
+    data_reviews:
+      - https://phabricator.services.mozilla.com/D355227
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      status:
+        type: string
+        description: >
+          Clear content (clear), detected injection (blocked), input rejected
+          by the classifier (rejected), classifier timeout (timeout), other
+          failure (unavailable), caller cancellation (canceled), or custom
+          endpoint opt-out (skipped).
+      duration_ms:
+        type: quantity
+        unit: ms
+        description: Elapsed time of the check in milliseconds.
 
   model_request:
     type: event
