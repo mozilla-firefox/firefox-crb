@@ -3385,9 +3385,10 @@ struct ExternType {
  public:
   ExternType() : funcTypeIndex() {}
 
-  static ExternType func(uint32_t funcTypeIndex) {
+  static ExternType func(uint32_t funcTypeIndex, bool isExactImport) {
     ExternType result;
-    result.kind_ = DefinitionKind::Function;
+    result.kind_ = isExactImport ? DefinitionKind::FunctionExact
+                                 : DefinitionKind::Function;
     result.funcTypeIndex = funcTypeIndex;
     return result;
   }
@@ -3423,7 +3424,8 @@ struct ExternType {
   DefinitionKind kind() const { return kind_; }
 
   uint32_t asFunc() const {
-    MOZ_RELEASE_ASSERT(kind_ == DefinitionKind::Function);
+    MOZ_RELEASE_ASSERT(kind_ == DefinitionKind::Function ||
+                       kind_ == DefinitionKind::FunctionExact);
     return funcTypeIndex;
   }
 
@@ -3454,12 +3456,19 @@ static bool DecodeImportType(Decoder& d, DefinitionKind importKind,
                              const ModuleMetadata* moduleMeta,
                              ExternType* importType) {
   switch (importKind) {
+    case DefinitionKind::FunctionExact:
+      if (!codeMeta->customDescriptorsEnabled()) {
+        return d.fail("unsupported import kind");
+      }
+      [[fallthrough]];
     case DefinitionKind::Function: {
       uint32_t funcTypeIndex;
       if (!DecodeFuncTypeIndex(d, codeMeta->types, &funcTypeIndex)) {
         return false;
       }
-      *importType = ExternType::func(funcTypeIndex);
+      *importType = ExternType::func(
+          funcTypeIndex,
+          /*isExactImport=*/importKind == DefinitionKind::FunctionExact);
       break;
     }
     case DefinitionKind::Table: {
@@ -3517,11 +3526,16 @@ static bool AddImport(Decoder& d, CacheableName& moduleName,
   }
 
   switch (importType.kind()) {
-    case DefinitionKind::Function: {
+    case DefinitionKind::Function:
+    case DefinitionKind::FunctionExact: {
       if (codeMeta->funcs.length() >= MaxFuncs) {
         return d.fail("too many functions");
       }
-      if (!codeMeta->funcs.emplaceBack(importType.asFunc())) {
+      FuncDesc funcDesc(importType.asFunc());
+      if (importType.kind() == DefinitionKind::Function) {
+        funcDesc.setNonExactImport();
+      }
+      if (!codeMeta->funcs.append(funcDesc)) {
         return false;
       }
       break;
@@ -3713,7 +3727,8 @@ static bool CheckImportsAgainstBuiltinModules(Decoder& d,
         ImportMatchesBuiltinModule(import.module.utf8Bytes(), builtinModules);
 
     switch (import.kind) {
-      case DefinitionKind::Function: {
+      case DefinitionKind::Function:
+      case DefinitionKind::FunctionExact: {
         const FuncDesc& func = codeMeta->funcs[importFuncIndex];
         uint32_t funcIndex = importFuncIndex;
         importFuncIndex += 1;
@@ -6080,6 +6095,7 @@ enum class ComponentTypeBoundKindRaw : uint8_t {
 static const char* DefinitionKindName(DefinitionKind kind) {
   switch (kind) {
     case DefinitionKind::Function:
+    case DefinitionKind::FunctionExact:
       return "function";
     case DefinitionKind::Table:
       return "table";
