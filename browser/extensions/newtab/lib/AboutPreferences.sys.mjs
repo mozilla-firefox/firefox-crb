@@ -445,7 +445,6 @@ export class AboutPreferences {
     });
 
     return {
-      inProgress: true,
       headingLevel: 2,
       l10nId: "home-prefs-content-header",
       iconSrc: "chrome://browser/skin/home.svg",
