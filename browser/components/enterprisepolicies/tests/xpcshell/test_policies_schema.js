@@ -196,6 +196,7 @@ const LIVE_POLICIES = new Set([
   "BlockAboutSupport",
   "ContentAnalysis",
   "Cookies",
+  "DataLossPrevention",
   "DisableDeveloperTools",
   "ExtensionSettings",
   "HttpsOnlyMode",

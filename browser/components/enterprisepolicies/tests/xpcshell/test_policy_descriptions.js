@@ -3,6 +3,9 @@
 
 "use strict";
 
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
 async function fetchText(url) {
   let response = await fetch(url);
   return response.text();
@@ -18,6 +21,17 @@ function parseStringMapping(source) {
     map[m[1]] = m[2];
   }
   return map;
+}
+
+// A policy that no non-enterprise channel ever shipped is described only in
+// enterprise-policies-descriptions.ftl. Every other policy, including the ones
+// that enterprise builds do not support, is described in the main FTL.
+function isEnterpriseOnly(policySchema) {
+  let compatibility = policySchema["x-compatibility"];
+  return (
+    compatibility.firefox.version_added === false &&
+    compatibility.firefox_esr.version_added === false
+  );
 }
 
 function parseDeprecatedPolicies(source) {
@@ -42,6 +56,16 @@ add_task(async function test_policy_descriptions_present() {
     messageIds.add(item.id);
   }
 
+  if (AppConstants.MOZ_ENTERPRISE) {
+    const enterpriseFtlText = await fetchText(
+      "resource://app/localization/en-US/browser/enterprise/enterprise-policies-descriptions.ftl"
+    );
+    const enterpriseResource = new FluentResource(enterpriseFtlText);
+    for (const item of enterpriseResource.textElements()) {
+      messageIds.add(item.id);
+    }
+  }
+
   let aboutPoliciesSource = await fetchText(
     "chrome://browser/content/policies/aboutPolicies.js"
   );
@@ -50,6 +74,12 @@ add_task(async function test_policy_descriptions_present() {
 
   for (let policyName of Object.keys(schema.properties)) {
     if (deprecatedPolicies.includes(policyName)) {
+      continue;
+    }
+    if (
+      !AppConstants.MOZ_ENTERPRISE &&
+      isEnterpriseOnly(schema.properties[policyName])
+    ) {
       continue;
     }
     let stringID = stringMapping[policyName] || policyName;
