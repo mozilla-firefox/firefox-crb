@@ -145,7 +145,11 @@ function journeyAction(browser, onChange) {
     l10nId: "smart-actions-resume-journey",
     label: journey.content.headline,
     previewIcons: entry.previewIcons,
-    run: () => lazy.AIWindowUI.resumeJourneyInSidebar(win, journey),
+    run: async () => {
+      const chatId = await lazy.AIWindowUI.resumeJourneyInSidebar(win, journey);
+      return chatId && { chat_id: chatId };
+    },
+    telemetry: { tab_count: journey.content.previewTabs.length },
     type: "resume",
   };
 }
@@ -269,6 +273,7 @@ function groupAction(browser, info, pages, onChange) {
       );
       return { group_id: id, tab_count: tabCount };
     },
+    telemetry: { tab_count: tabs.length },
   };
 }
 
@@ -351,13 +356,16 @@ function compareAction(browser, info, pages, onChange) {
     ...SMART_PAGE_ACTION,
     ...l10n,
     // The tabs can change while the button shows the same count.
-    run: async () =>
-      lazy.AIWindow.createAITab(
+    run: async () => {
+      const originId = await lazy.AIWindow.createAITab(
         win,
         pageUrls([...sameKindPages(win, info.kind, onChange).keys()]),
         "toolbar",
         { title: await actionLabel(win.document, l10n) }
-      ),
+      );
+      return { created: originId && { origin_id: originId } };
+    },
+    telemetry: { tab_count: count },
   };
 }
 
@@ -409,6 +417,7 @@ function backToResultsAction(browser) {
       browser.gotoIndex(index);
       browser.focus();
     },
+    telemetry: { pages_back: pages.indexOf(index) },
     type: "back_to_results",
   };
 }
