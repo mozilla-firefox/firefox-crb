@@ -5,6 +5,7 @@ support-files = [
   "canvas_dimensions.js",
   "canvas_extra_cases.js",
   "canvas_oracle.js",
+  "canvas_oracle_placeholder.js",
   "canvas_suites.js",
   "file_canvas_cross_origin_isolated.html",
   "file_canvas_cross_origin_isolated.html^headers^",
@@ -60,6 +61,8 @@ skip-if = [
 ["browser_canvas_documents_special.js"]
 
 ["browser_canvas_documents_windowless.js"]
+
+["browser_canvas_exemption_prefs.js"]
 
 ["browser_canvas_exemptions.js"]
 

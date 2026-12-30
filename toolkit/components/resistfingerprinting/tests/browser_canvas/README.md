@@ -118,7 +118,11 @@ scripts and pages; privileged pages and PDF.js. A `noopener` popup and a
 **Permission.** No canvas permission, allowed for the top-level site, allowed
 only for a frame's own origin, denied, a per-site override that removes
 EfficientCanvasRandomization (granular override pref or Remote Settings).
-Only the top-level site's permission counts.
+Only the top-level site's permission counts. Two kinds of site exemption also
+turn randomization off: the ETP allow list ("turn off protections for this
+site"), which applies to the site's frames and workers too but not to full
+RFP, and `privacy.resistFingerprinting.exemptedDomains`, which applies to
+each listed site's own documents and workers, not to other sites it frames.
 
 **Script origin.** The canvas's own document, another same-origin document, a
 same-site document after `document.domain`, an extension content script, a

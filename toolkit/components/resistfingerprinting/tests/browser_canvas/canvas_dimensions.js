@@ -297,6 +297,8 @@ const CanvasDimensions = (() => {
     "deny",
     "granular-override",
     "remote-override",
+    "etp-allow-list",
+    "exempted-domain",
   ];
 
   const SUBJECTS = [
@@ -551,6 +553,11 @@ const CanvasDimensions = (() => {
    * See README.md, "Expected outcomes".
    */
   function expectedOutcome(c) {
+    // Exemptions that depend on how a document relates to the exempted site
+    // are stated by the case itself.
+    if (c.expect) {
+      return c.expect;
+    }
     if (c.content == "write-only") {
       return "error";
     }

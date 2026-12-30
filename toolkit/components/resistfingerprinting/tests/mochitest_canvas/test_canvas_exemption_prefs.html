@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Canvas randomization with the exempted domains pref and the ETP allow list</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="canvas_dimensions.js"></script>
+  <script src="canvas_oracle.js"></script>
+  <script src="canvas_oracle_placeholder.js"></script>
+  <script src="head_plain.js"></script>
+  <script src="head_documents.js"></script>
+  <script src="head_plain_documents.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+/* import-globals-from ../browser_canvas/canvas_oracle_placeholder.js */
+"use strict";
+
+// The plain mochitest port of browser_canvas_exemption_prefs.js, without
+// private windows. The top-level document of this test was loaded before any
+// exemption was set, so the exempted site, example.org, is opened as a
+// noopener popup: a popup with an opener keeps the protection of its opener,
+// this non-exempt test page. Popups opened without an opener are in another
+// browsing context group and reached through the parent process.
+
+SimpleTest.requestLongerTimeout(10);
+
+const EXEMPT_ORIGIN = new URL(CROSS_SITE_BASE).origin;
+const EXEMPT_BASE = CROSS_SITE_BASE;
+const EXEMPT_PAGE = CROSS_SITE_PAGE;
+const EXEMPT_SAME_SITE_BASE = EXEMPT_BASE.replace(
+  "https://example.org",
+  "https://test1.example.org"
+);
+const OTHER_SITE_PAGE = CANVAS_HOST_PAGE;
+const OTHER_SITE_BASE = CANVAS_BASE;
+const EXEMPTED_DOMAINS_PREF = "privacy.resistFingerprinting.exemptedDomains";
+const EXEMPTION_CONFIGS = ["efficient", "randomization"];
+const EXEMPTION_FAMILIES = ["2d-readback", "encode"];
+const WINDOW_AND_WORKER = ["window", "dedicated-worker"];
+// Documents with an opaque origin can only start data: workers.
+const WINDOW_AND_DATA_WORKER = ["window", "data-worker"];
+const PREF = "exempted-domain";
+const ETP = "etp-allow-list";
+
+const caseNameWithoutScenario = CanvasDimensions.caseName;
+CanvasDimensions.caseName = c =>
+  c.scenario
+    ? `${caseNameWithoutScenario(c)} / ${c.scenario}`
+    : caseNameWithoutScenario(c);
+
+/**
+ * Exempts example.org with `kind`, and returns a function undoing it.
+ */
+async function addExemption(kind, { domains = ["example.org"] } = {}) {
+  if (kind == PREF) {
+    await SpecialPowers.pushPrefEnv({
+      set: [[EXEMPTED_DOMAINS_PREF, domains.join(",")]],
+    });
+    return () => SpecialPowers.popPrefEnv();
+  }
+  await SpecialPowers.pushPermissions([
+    { type: "trackingprotection", allow: true, context: EXEMPT_ORIGIN },
+  ]);
+  return () => SpecialPowers.popPermissions();
+}
+
+function pushFullRFP() {
+  return SpecialPowers.pushPrefEnv({
+    set: [
+      ["privacy.resistFingerprinting", true],
+      ["privacy.resistFingerprinting.pbmode", true],
+      ["privacy.fingerprintingProtection", false],
+      ["privacy.fingerprintingProtection.pbmode", false],
+    ],
+  });
+}
+
+// Waits until `target` shows a new, loaded document of `url`, its previous
+// document being marked stale.
+async function waitForFreshDocument(target, url) {
+  await SimpleTest.promiseWaitForCondition(async () => {
+    try {
+      return await SpecialPowers.spawn(
+        target,
+        [url],
+        u =>
+          content.location.href == u &&
+          content.document.readyState == "complete" &&
+          !content.document.documentElement.hasAttribute("stale") &&
+          !!content.wrappedJSObject.CanvasCaseRunner
+      );
+    } catch (e) {
+      return false;
+    }
+  }, "the document loaded " + url);
+}
+
+// The BrowsingContext of the top-level document loaded from `url`, in any
+// browsing context group.
+function topLevelContextByURL(url) {
+  return SpecialPowers.spawnChrome([url], async wantURL => {
+    const { setTimeout } = ChromeUtils.importESModule(
+      "resource://gre/modules/Timer.sys.mjs"
+    );
+    for (let i = 0; i < 300; i++) {
+      for (const win of Services.wm.getEnumerator(null)) {
+        for (const browser of win.document.querySelectorAll("browser")) {
+          const top = browser.browsingContext;
+          if (
+            top?.currentURI?.spec == wantURL &&
+            top.currentWindowGlobal &&
+            !top.currentWindowGlobal.isInitialDocument
+          ) {
+            return top;
+          }
+        }
+      }
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error("No top-level document loaded " + wantURL);
+  });
+}
+
+let gPopupCount = 0;
+function uniqueURL(url) {
+  return `${url}?popup=${++gPopupCount}`;
+}
+
+function closeTopLevel(target) {
+  return SpecialPowers.spawn(target, [], () => content.close());
+}
+
+// The hosts: each opens a document for the cases of a scenario and returns
+// { target, base, close, runGroup? }, `base` being the directory workers load
+// from.
+
+async function openTopLevel({
+  withOpener = false,
+  url = EXEMPT_PAGE,
+  base = EXEMPT_BASE,
+} = {}) {
+  const page = uniqueURL(url);
+  let target;
+  if (withOpener) {
+    target = window.open(page, "_blank");
+  } else {
+    window.open(page, "_blank", "noopener");
+    target = await topLevelContextByURL(page);
+  }
+  await waitForFreshDocument(target, page);
+  return {
+    target,
+    base,
+    close: () => closeTopLevel(target),
+    async reload() {
+      await SpecialPowers.spawn(target, [], () => {
+        content.document.documentElement.setAttribute("stale", "");
+        content.location.reload();
+      });
+      await waitForFreshDocument(target, page);
+    },
+  };
+}
+
+function topLevel(options) {
+  return () => openTopLevel(options);
+}
+
+function frameInExemptTop(frame, base) {
+  return async () => {
+    const host = await openTopLevel();
+    const target = await insertFrame(host.target, frame);
+    return { target, base, close: host.close };
+  };
+}
+
+function parentScriptedAt(kind) {
+  return async () => ({
+    ...(await openTopLevel()),
+    async runGroup(target, cases) {
+      const source = await canvasLibrarySource();
+      const helpers = `${canvasRunnerForDocument}\n${canvasDocumentsRun}`;
+      const json = await SpecialPowers.spawn(
+        target,
+        [kind, JSON.stringify(cases), EXEMPT_BASE, source, helpers],
+        async (k, casesJSON, base, librarySource, helperSource) => {
+          const win = content.wrappedJSObject;
+          if (!win.CanvasCaseRunner) {
+            content.eval(
+              librarySource + "\nwindow.CanvasCaseRunner = CanvasCaseRunner;"
+            );
+          }
+          if (!win.canvasDocumentsRun) {
+            content.eval(helperSource);
+          }
+          return win.canvasDocumentsRun(k, casesJSON, base, librarySource);
+        }
+      );
+      return JSON.parse(json);
+    },
+  });
+}
+
+/**
+ * The popup that the exempted top level, or a frame of it (insertFrame
+ * options), opens by evaluating the script `script()` returns, which returns
+ * the URL it opened.
+ */
+function popupOfExemptTop({ opener, script, base }) {
+  return async () => {
+    const host = await openTopLevel();
+    try {
+      const openerTarget = opener
+        ? await insertFrame(host.target, opener)
+        : host.target;
+      const url = await SpecialPowers.spawn(openerTarget, [script()], s => {
+        content.document.notifyUserGestureActivation();
+        return content.wrappedJSObject.eval(s);
+      });
+      const target = await topLevelContextByURL(url);
+      await waitForLoadedWindow(target, url);
+      return {
+        target,
+        base,
+        async close() {
+          await closeTopLevel(target);
+          await host.close();
+        },
+      };
+    } catch (e) {
+      await host.close();
+      throw e;
+    }
+  };
+}
+
+// Evaluated in an opener: opens `url` and returns it.
+function openingScript(urlExpression) {
+  return `(url => (window.open(url), url))(${urlExpression})`;
+}
+
+// The exempted site in a frame of this test page.
+function exemptFrameInNonExemptTop() {
+  return async () => {
+    const frame = document.createElement("iframe");
+    frame.src = EXEMPT_PAGE;
+    const loaded = new Promise(resolve =>
+      frame.addEventListener("load", resolve, { once: true })
+    );
+    document.body.appendChild(frame);
+    await loaded;
+    return { target: frame, base: EXEMPT_BASE, close: () => frame.remove() };
+  };
+}
+
+const OTHER_SITE_FRAME = { attributes: { src: OTHER_SITE_PAGE } };
+
+// See SCENARIOS in browser_canvas_exemption_prefs.js.
+const SCENARIOS = [
+  {
+    // A noopener popup of this non-exempt test page.
+    name: "exempted top level",
+    document: "noopener-popup",
+    globals: [...WINDOW_AND_WORKER, "service-worker"],
+    exempt: { [PREF]: true, [ETP]: true },
+    open: topLevel(),
+  },
+  {
+    name: "non-exempt top level",
+    document: "noopener-popup",
+    globals: [...WINDOW_AND_WORKER, "service-worker"],
+    exempt: { [PREF]: false, [ETP]: false },
+    open: topLevel({ url: OTHER_SITE_PAGE, base: OTHER_SITE_BASE }),
+  },
+  {
+    // Under RFP a popup keeps the protection of its opener (test (G) of
+    // browser/components/resistfingerprinting/test/browser/browser_canvas_popups.js);
+    // the allow list follows the popup's own top-level site.
+    name: "exempted site in a popup of a non-exempt page",
+    document: "cross-site-popup",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: false, [ETP]: true },
+    open: topLevel({ withOpener: true }),
+  },
+  {
+    // The exempted domains list names hosts, and the frame's own host is
+    // checked; the allow list follows the top-level site.
+    name: "same-site frame of an exempted top level",
+    document: "same-site-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: false, [ETP]: true },
+    open: frameInExemptTop(
+      {
+        attributes: {
+          src: EXEMPT_SAME_SITE_BASE + "file_canvas_host.html",
+        },
+      },
+      EXEMPT_SAME_SITE_BASE
+    ),
+  },
+  {
+    name: "cross-site frame of an exempted top level",
+    document: "cross-site-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: false, [ETP]: true },
+    open: frameInExemptTop(OTHER_SITE_FRAME, OTHER_SITE_BASE),
+  },
+  {
+    // Exempt because both the frame's host and its partition key (the
+    // top-level site) are in the list.
+    name: "exempted cross-site frame of an exempted top level",
+    document: "cross-site-frame",
+    globals: WINDOW_AND_WORKER,
+    domains: ["example.org", "example.com"],
+    exempt: { [PREF]: true },
+    open: frameInExemptTop(OTHER_SITE_FRAME, OTHER_SITE_BASE),
+  },
+  {
+    name: "exempted site framed by a non-exempt top level",
+    document: "cross-site-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: false, [ETP]: false },
+    open: exemptFrameInNonExemptTop(),
+  },
+  {
+    name: "initial about:blank frame of an exempted top level",
+    document: "initial-about-blank-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: parentScriptedAt("initial-about-blank-frame"),
+  },
+  {
+    name: "about:blank popup scripted by an exempted opener",
+    document: "about-blank-popup",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: parentScriptedAt("about-blank-popup"),
+  },
+  {
+    // The popup is a top-level document of a site that is neither listed nor
+    // allow-listed, whatever its opener's frame was.
+    name: "popup opened by a cross-site frame of an exempted top level",
+    document: "popup-from-cross-site-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: false, [ETP]: false },
+    open: popupOfExemptTop({
+      opener: OTHER_SITE_FRAME,
+      script: () => openingScript(JSON.stringify(uniqueURL(OTHER_SITE_PAGE))),
+      base: OTHER_SITE_BASE,
+    }),
+  },
+  {
+    name: "blob: popup of an exempted opener",
+    document: "blob-popup",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: popupOfExemptTop({
+      script: () =>
+        openingScript(
+        `URL.createObjectURL(new Blob([${JSON.stringify(
+          EMPTY_HTML
+        )}], { type: "text/html" }))`
+      ),
+      base: EXEMPT_BASE,
+    }),
+  },
+  {
+    name: "data: frame of an exempted top level",
+    document: "data-frame",
+    globals: WINDOW_AND_DATA_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: frameInExemptTop(
+      {
+        attributes: {
+          src: "data:text/html," + encodeURIComponent(EMPTY_HTML),
+        },
+      },
+      EXEMPT_BASE
+    ),
+  },
+  {
+    name: "javascript: URL frame of an exempted top level",
+    document: "javascript-url-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: frameInExemptTop(
+      {
+        attributes: {
+          src: `javascript:'<!DOCTYPE html><body id="javascript-url"></body>'`,
+        },
+        bodyId: "javascript-url",
+      },
+      EXEMPT_BASE
+    ),
+  },
+  {
+    name: "srcdoc frame of an exempted top level",
+    document: "srcdoc-frame",
+    globals: WINDOW_AND_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: frameInExemptTop({ attributes: { srcdoc: EMPTY_HTML } }, EXEMPT_BASE),
+  },
+  {
+    name: "sandboxed frame of an exempted top level",
+    document: "sandboxed-frame",
+    globals: WINDOW_AND_DATA_WORKER,
+    exempt: { [PREF]: true, [ETP]: true },
+    open: frameInExemptTop(
+      { attributes: { src: EXEMPT_PAGE, sandbox: "allow-scripts" } },
+      EXEMPT_BASE
+    ),
+  },
+  {
+    name: "windowless document of an exempted top level",
+    document: "windowless-createHTMLDocument",
+    globals: ["window"],
+    exempt: { [PREF]: true, [ETP]: true },
+    open: topLevel(),
+  },
+];
+
+function scenarioCases(s, kind, fields) {
+  return s.globals.flatMap(global =>
+    EXEMPTION_FAMILIES.map(family =>
+      representativeCase(family, global, {
+        document: s.document,
+        permission: kind,
+        scenario: s.name,
+        ...(s.exempt[kind] ? { expect: "exact" } : {}),
+        ...fields,
+      })
+    )
+  );
+}
+
+async function checkInHost(host, cases, originals) {
+  const results = await runMixedCases(
+    (target, group) =>
+      host.runGroup
+        ? host.runGroup(target, group)
+        : runCasesIn(target, group, host.base),
+    host.target,
+    cases
+  );
+  for (let i = 0; i < cases.length; i++) {
+    await checkCaseOrPlaceholder(
+      cases[i],
+      results[i],
+      originals.get(caseShape(cases[i]))
+    );
+  }
+}
+
+async function plainOriginals(cases) {
+  return collectPlainOriginals(cases, { openHost: hostFrameOnly() });
+}
+
+/**
+ * Runs the cases of a scenario under each of `configs`, with example.org
+ * exempted by `kind`. `pushConfig(config)` sets the protection up.
+ */
+async function checkScenario(
+  s,
+  kind,
+  { configs = EXEMPTION_CONFIGS, pushConfig = pushCanvasConfig, fields = {} } = {}
+) {
+  const { cases, originals } = await plainOriginals(
+    configs.flatMap(config => scenarioCases(s, kind, { config, ...fields }))
+  );
+  for (const config of configs) {
+    const configCases = cases.filter(c => c.config == config);
+    await pushConfig(config);
+    const undo = await addExemption(kind, { domains: s.domains });
+    let host;
+    try {
+      host = await s.open();
+      await checkInHost(host, configCases, originals);
+    } finally {
+      await host?.close();
+      await undo();
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+}
+
+for (const s of SCENARIOS) {
+  for (const kind of [PREF, ETP]) {
+    if (!(kind in s.exempt)) {
+      continue;
+    }
+    const task = () => checkScenario(s, kind);
+    Object.defineProperty(task, "name", {
+      value: `test_${kind}_${s.name.replace(/\W+/g, "_")}`,
+    });
+    add_task(task);
+  }
+}
+
+add_task(async function test_full_rfp() {
+  const top = SCENARIOS[0];
+  // The exempted domains list predates fingerprinting protection and exempts
+  // from RFP, the ETP allow list only from fingerprinting protection.
+  for (const [kind, expect] of [
+    [PREF, "exact"],
+    [ETP, "placeholder"],
+  ]) {
+    await checkScenario({ ...top, globals: WINDOW_AND_WORKER }, kind, {
+      configs: ["rfp"],
+      pushConfig: pushFullRFP,
+      fields: { expect },
+    });
+  }
+});
+
+// A service worker decides whether it is exempt when its ServiceWorkerPrivate
+// is created, so each check registers a new one.
+add_task(async function test_toggle_with_reload() {
+  for (const kind of [PREF, ETP]) {
+    for (const config of EXEMPTION_CONFIGS) {
+      const { cases, originals } = await plainOriginals(
+        scenarioCases(
+          { ...SCENARIOS[0], exempt: {} },
+          kind,
+          { config, scenario: "exemption toggled" }
+        )
+      );
+      const exempted = cases.map(c => ({
+        ...c,
+        expect: "exact",
+        timing: "after-reload",
+        scenario: "exemption added, then reload",
+      }));
+      const removed = cases.map(c => ({
+        ...c,
+        timing: "after-reload",
+        scenario: "exemption removed, then reload",
+      }));
+      await pushCanvasConfig(config);
+      const host = await openTopLevel();
+      let undo;
+      try {
+        await checkInHost(host, cases, originals);
+        undo = await addExemption(kind);
+        await host.reload();
+        await checkInHost(host, exempted, originals);
+        await undo();
+        undo = null;
+        await host.reload();
+        await checkInHost(host, removed, originals);
+      } finally {
+        await host.close();
+        if (undo) {
+          await undo();
+        }
+        await SpecialPowers.popPrefEnv();
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>
