@@ -105,6 +105,10 @@ system_default:
   previous_browser:
     type: string
     description: >
+      Superseded by `system_default.previous_browser_v2`, which also reports
+      changes of default browser that this metric misses. Use that one to
+      count changes of default browser.
+
       Which browser was set as the system default before it was changed to the
       current setting. The possible values are the same as for
       `system_default.browser`.
@@ -124,6 +128,41 @@ system_default:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1838755
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1621293
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - install-update@mozilla.com
+    expires: never
+    send_in_pings:
+      - default-agent
+    no_lint:
+      - UNKNOWN_PING_REFERENCED  # Bug 2097441
+
+  previous_browser_v2:
+    type: string
+    description: >
+      Replaces `system_default.previous_browser`. The default browser reported
+      in the previous `default-agent` ping. The possible values are the same as
+      for `system_default.browser`.
+
+      This is only updated when a ping is sent, so a change of default browser
+      is reported in the next ping even if the Default Agent ran in between
+      without sending one. In the ping after that, it will be the same as
+      `browser`. On the first ping after this metric was added, there is no
+      stored value yet, so it has the same value as `previous_browser`. When
+      `browser` is `error`, this value is kept for the next ping, so a failure
+      to read the default browser doesn't look like a change.
+
+      It replaces `previous_browser` because that metric is updated on every
+      run of the Default Agent, but not every run sends a ping: only one ping a
+      day is sent across all installations, and a run can end before sending
+      its ping (for example while waiting on a notification). A change seen
+      only by such a run is never reported in `previous_browser`.
+    lifetime: application
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107736
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107736
     data_sensitivity:
       - technical
     notification_emails:
