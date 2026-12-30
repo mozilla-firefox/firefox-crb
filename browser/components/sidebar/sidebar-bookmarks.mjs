@@ -920,10 +920,25 @@ export class SidebarBookmarks extends SidebarPage {
     }).transact();
   }
 
-  async #openBookmarks(bookmarks) {
+  /**
+   * Open the given bookmarks, and the direct children of the given folders, in
+   * tabs.
+   *
+   * @param {object[]} bookmarks
+   * @param {Event} [middleClickEvent]
+   *   The event that triggered the open, if it was a middle-click. It decides
+   *   where the tabs open, along with browser.tabs.loadUILinkInBackground.
+   */
+  async #openBookmarks(bookmarks, middleClickEvent) {
     const urls = [];
     for (const item of bookmarks) {
-      if (item.isFolder) {
+      if (
+        (item.isPlaceContainer || item.isTagContainer) &&
+        !item.targetFolderGuid
+      ) {
+        // Query results aren't in the bookmarks tree.
+        urls.push(...this.#collectBookmarkUrls(item));
+      } else if (item.isFolder) {
         const tree = await lazy.PlacesUtils.promiseBookmarksTree(
           this.#concreteGuid(item)
         );
@@ -936,6 +951,15 @@ export class SidebarBookmarks extends SidebarPage {
       return;
     }
     Glean.browserUiInteraction.sidebarBookmarks.open_all_bookmarks.add(1);
+    if (middleClickEvent) {
+      lazy.PlacesUIUtils.openTabset(
+        urls.map(uri => ({ uri, isBookmark: true })),
+        middleClickEvent,
+        this.topWindow,
+        { inBackground: lazy.PlacesUIUtils.loadUILinkInBackground }
+      );
+      return;
+    }
     for (const url of urls) {
       this.topWindow.openTrustedLinkIn(url, "tab", { inBackground: true });
     }
@@ -1601,7 +1625,7 @@ export class SidebarBookmarks extends SidebarPage {
                 @fxview-tab-list-middleclick-action=${this.onPrimaryAction}
                 @folder-toggle=${this.#onFolderToggle}
                 @bookmark-folder-middleclick=${({ detail }) =>
-                  this.#openBookmarks([detail])}
+                  this.#openBookmarks([detail.item], detail.originalEvent)}
               ></sidebar-bookmark-list>`
           )}
         </div>

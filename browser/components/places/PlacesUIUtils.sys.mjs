@@ -783,8 +783,12 @@ export var PlacesUIUtils = {
    *   The associated event triggering the open.
    * @param {Window} aWindow
    *   The window associated with the event.
+   * @param {object} [options]
+   * @param {boolean} [options.inBackground=false]
+   *   Whether to load the tabs in the background. Reversed if the event has the
+   *   Shift modifier, see BrowserUtils.willLoadInBackground.
    */
-  openTabset(aItemsToOpen, aEvent, aWindow) {
+  openTabset(aItemsToOpen, aEvent, aWindow, { inBackground = false } = {}) {
     if (!aItemsToOpen.length) {
       return;
     }
@@ -837,7 +841,9 @@ export var PlacesUIUtils = {
       return;
     }
 
-    var loadInBackground = where == "tabshifted";
+    let loadInBackground = lazy.BrowserUtils.willLoadInBackground(where, {
+      inBackground,
+    });
     // For consistency, we want all the bookmarks to open in new tabs, instead
     // of having one of them replace the currently focused tab.  Hence we call
     // loadTabs with aReplace set to false.

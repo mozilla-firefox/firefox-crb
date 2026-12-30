@@ -104,3 +104,86 @@ add_task(async function test_auxclick_folder_opens_all_children_in_new_tabs() {
   SidebarTestUtils.closePanel(window);
   cleanUpExtraTabs();
 });
+
+add_task(async function test_auxclick_containers_respect_background_pref() {
+  const TAG = "auxclick-tag";
+  const folder = await PlacesUtils.bookmarks.insert({
+    type: PlacesUtils.bookmarks.TYPE_FOLDER,
+    parentGuid: PlacesUtils.bookmarks.toolbarGuid,
+    title: "Example Folder",
+  });
+  for (const url of [FIRST_URL, SECOND_URL]) {
+    await PlacesUtils.bookmarks.insert({ parentGuid: folder.guid, url });
+    PlacesUtils.tagging.tagURI(Services.io.newURI(url), [TAG]);
+  }
+  const shortcut = await PlacesUtils.bookmarks.insert({
+    parentGuid: PlacesUtils.bookmarks.toolbarGuid,
+    title: "Folder Shortcut",
+    url: `place:parent=${folder.guid}`,
+  });
+  const tagQuery = await PlacesUtils.bookmarks.insert({
+    parentGuid: PlacesUtils.bookmarks.toolbarGuid,
+    title: "Tag Query",
+    url: `place:tag=${TAG}`,
+  });
+
+  const { component, contentWindow } = await showBookmarksSidebar(window);
+  const innerList = await expandToolbarFolder(component.bookmarkList);
+  const initialTab = gBrowser.selectedTab;
+
+  for (const { guid, title } of [folder, shortcut, tagQuery]) {
+    const container = await SidebarTestUtils.bookmarks.findBookmarkItemByGuid(
+      innerList,
+      "folderEls",
+      guid
+    );
+    for (const inBackground of [false, true]) {
+      for (const shiftKey of [false, true]) {
+        info(
+          `Middle-click ${JSON.stringify({ title, inBackground, shiftKey })}`
+        );
+        await SpecialPowers.pushPrefEnv({
+          set: [["browser.tabs.loadUILinkInBackground", inBackground]],
+        });
+        const promiseTabs = Promise.all(
+          [FIRST_URL, SECOND_URL].map(url =>
+            BrowserTestUtils.waitForNewTab(gBrowser, url, false, true)
+          )
+        );
+        EventUtils.synthesizeMouseAtCenter(
+          container.querySelector("summary"),
+          { button: 1, shiftKey },
+          contentWindow
+        );
+        const newTabs = await promiseTabs;
+
+        Assert.equal(gBrowser.tabs.length, 3, "Two new tabs were opened.");
+        if (inBackground != shiftKey) {
+          Assert.equal(
+            gBrowser.selectedTab,
+            initialTab,
+            "The tabs opened in the background."
+          );
+        } else {
+          Assert.ok(
+            newTabs.includes(gBrowser.selectedTab),
+            "The tabs opened in the foreground."
+          );
+        }
+
+        for (const tab of newTabs) {
+          BrowserTestUtils.removeTab(tab);
+        }
+        await SpecialPowers.popPrefEnv();
+      }
+    }
+  }
+
+  for (const url of [FIRST_URL, SECOND_URL]) {
+    PlacesUtils.tagging.untagURI(Services.io.newURI(url), [TAG]);
+  }
+  await PlacesUtils.bookmarks.remove(tagQuery);
+  await PlacesUtils.bookmarks.remove(shortcut);
+  await PlacesUtils.bookmarks.remove(folder);
+  SidebarTestUtils.closePanel(window);
+});
