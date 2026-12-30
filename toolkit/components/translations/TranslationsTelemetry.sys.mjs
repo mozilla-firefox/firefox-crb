@@ -444,6 +444,41 @@ export class TranslationsTelemetry {
       TranslationsTelemetry.onFeatureReset
     );
   }
+
+  /**
+   * Records a telemetry event when outdated translation attachments are pruned.
+   *
+   * @param {object} data
+   * @param {string} data.identifier
+   * @param {number} data.durationMs
+   *   Elapsed cleanup time in milliseconds, including asynchronous waits.
+   * @param {number} [data.prunedCount]
+   *   The number of attachments deleted from an active collection.
+   * @param {number} [data.prunedBytes]
+   *   The combined size in bytes of deleted attachments with known sizes.
+   * @returns {void}
+   */
+  static onPruneOutdatedAttachments(data) {
+    const { identifier, durationMs, prunedCount, prunedBytes } = data;
+    const eventData = {
+      identifier,
+      duration_ms: durationMs,
+    };
+
+    if (typeof prunedCount === "number") {
+      eventData.pruned_count = prunedCount;
+    }
+
+    if (typeof prunedBytes === "number") {
+      eventData.pruned_bytes = 2 ** Math.floor(Math.log2(prunedBytes));
+    }
+
+    Glean.translations.pruneOutdatedAttachments.record(eventData);
+    TranslationsTelemetry.logEventToConsole(
+      TranslationsTelemetry.onPruneOutdatedAttachments,
+      eventData
+    );
+  }
 }
 
 /**
