@@ -1532,7 +1532,7 @@ function doTestAutoDirScroll2(aSettings, aAutoDirTrait,
                  gScrollableElement.style.top      = "10px";
                  gScrollableElement.style.left     = "10px";
                  SpecialPowers.pushPrefEnv({
-                   "set": [["mousewheel.autodir.enabled", true],
+                   "set": [["mousewheel.autodir.mode", 2],
                            ["mousewheel.autodir.honourroot", kHonoursRoot]]
                  }, cb);
                } },
@@ -2397,8 +2397,8 @@ function doTestAutoDirScroll2(aSettings, aAutoDirTrait,
       expected: kAdjustedForLeft.result,
       cleanup (cb) {
                  SpecialPowers.pushPrefEnv({"set":
-                                               [["mousewheel.autodir.enabled",
-                                                 false]]},
+                                               [["mousewheel.autodir.mode",
+                                                 1]]},
                                             cb);
                } },
     // Tests:   Test that autodir scrolling can be force-enabled using windowUtils.

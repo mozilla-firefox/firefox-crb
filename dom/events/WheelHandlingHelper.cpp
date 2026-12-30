@@ -34,6 +34,18 @@ static mozilla::LazyLogModule sWheelTransactionLog("dom.wheeltransaction");
 
 namespace mozilla {
 
+MousewheelAutodirMode GetMousewheelAutodirMode() {
+  switch (static_cast<MousewheelAutodirMode>(
+      StaticPrefs::mousewheel_autodir_mode())) {
+    case MousewheelAutodirMode::PerElementOptIn:
+      return MousewheelAutodirMode::PerElementOptIn;
+    case MousewheelAutodirMode::Always:
+      return MousewheelAutodirMode::Always;
+    default:
+      return MousewheelAutodirMode::Disabled;
+  }
+}
+
 /******************************************************************/
 /* mozilla::DeltaValues                                           */
 /******************************************************************/

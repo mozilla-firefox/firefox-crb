@@ -147,9 +147,9 @@ interface nsIDOMWindowUtils : nsISupports {
    * scroll behaviour and force autodir (which allows a mousewheel to
    * horizontally scroll regions that only scroll on that one axis).
    *
-   * See the documentation for mousewheel.autodir.enabled and
-   * mousewheel.autodir.honourroot for a more thorough explanation of
-   * what these behaviours do.
+   * See the documentation for mousewheel.autodir.mode and
+   * mousewheel.autodir.honourroot for a more thorough explanation of what
+   * these behaviours do. Has no effect if mousewheel.autodir.mode is 0.
    */
   void setMousewheelAutodir(in Element aElement, in boolean aEnabled, in boolean aHonourRoot);
 

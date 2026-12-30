@@ -661,6 +661,10 @@ class AsyncPanZoomController {
   // @see mozilla::WheelDeltaAdjustmentStrategy
   bool IsContentOfHonouredTargetRightToLeft(bool aHonoursRoot) const;
 
+  // Whether privileged code forced auto-dir for this APZC's wheel scrolls and
+  // |mousewheel.autodir.mode| allows that.
+  bool ForceMousewheelAutodir() const;
+
  protected:
   // Protected destructor, to discourage deletion outside of Release():
   virtual ~AsyncPanZoomController();

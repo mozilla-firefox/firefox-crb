@@ -282,8 +282,8 @@ async function prepareRunningTests()
   // test default actions for wheel events, so we simply disabled auto-dir
   // scrolling, which are well tested in
   // dom/events/test/window_wheel_default_action.html.
-  await SpecialPowers.pushPrefEnv({"set": [["mousewheel.autodir.enabled",
-                                            false]]});
+  await SpecialPowers.pushPrefEnv({"set": [["mousewheel.autodir.mode",
+                                            0]]});
 
   runTests();
 }

@@ -15100,9 +15100,15 @@
 # scroll is converted to a horizontal scroll for that target.
 # Note that auto-dir only takes effect for |mousewheel.*.action|s and
 # |mousewheel.*.action.override_x|s whose values are 1.
-- name: mousewheel.autodir.enabled
-  type: bool
-  value: false
+# This pref selects which targets auto-dir applies to for wheel scrolls:
+# 0 = Disabled
+# 1 = Only for targets that privileged code opted in with
+#     nsIDOMWindowUtils.setMousewheelAutodir
+# 2 = Enabled for all targets
+# APZ reads it off the main thread, hence the atomic type.
+- name: mousewheel.autodir.mode
+  type: RelaxedAtomicInt32
+  value: 1
   mirror: always
 
 # When a wheel scroll is converted due to auto-dir, which side the converted

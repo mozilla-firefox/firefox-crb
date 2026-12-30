@@ -1159,6 +1159,19 @@ export let ProfileDataUpgrader = {
       Services.prefs.clearUserPref("browser.ipProtection.l10nGateVersion");
     }
 
+    if (existingDataVersion < 187) {
+      // mousewheel.autodir.enabled was replaced by mousewheel.autodir.mode,
+      // where 1 means opt-in only and 2 means all targets.
+      const OLD_PREF = "mousewheel.autodir.enabled";
+      if (Services.prefs.prefHasUserValue(OLD_PREF)) {
+        Services.prefs.setIntPref(
+          "mousewheel.autodir.mode",
+          Services.prefs.getBoolPref(OLD_PREF) ? 2 : 1
+        );
+        Services.prefs.clearUserPref(OLD_PREF);
+      }
+    }
+
     // Update the migration version.
     Services.prefs.setIntPref("browser.migration.version", newVersion);
   },

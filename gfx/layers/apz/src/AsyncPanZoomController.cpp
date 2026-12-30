@@ -55,8 +55,9 @@
 #include "mozilla/StaticPrefs_slider.h"
 #include "mozilla/StaticPrefs_test.h"
 #include "mozilla/StaticPrefs_toolkit.h"
-#include "mozilla/Telemetry.h"  // for Telemetry
-#include "mozilla/TimeStamp.h"  // for TimeDuration, TimeStamp
+#include "mozilla/Telemetry.h"            // for Telemetry
+#include "mozilla/TimeStamp.h"            // for TimeDuration, TimeStamp
+#include "mozilla/WheelHandlingHelper.h"  // for GetMousewheelAutodirMode
 #include "mozilla/dom/CheckerboardReportService.h"  // for CheckerboardEventStorage
 #include "mozilla/glean/GfxMetrics.h"
 // note: CheckerboardReportService.h actually lives in gfx/layers/apz/util/
@@ -2408,8 +2409,12 @@ bool AsyncPanZoomController::CanScroll(const InputData& aEvent) const {
     //    to checking if it is scrollable without adjusting its delta.
     // 2. For a non-auto-dir scroll, simply check if it is scrollable without
     //    adjusting its delta.
+    // TODO: ForceMousewheelAutodir() applies |mousewheel.autodir.mode|, so it
+    // must only be used for wheel events. Once CanScroll() handles pan
+    // gestures too, those need to use mScrollMetadata.ForceMousewheelAutodir()
+    // directly, as pan gesture autodir has its own mode pref.
     RecursiveMutexAutoLock lock(mRecursiveMutex);
-    if (scrollWheelInput.IsAutoDir(mScrollMetadata.ForceMousewheelAutodir())) {
+    if (scrollWheelInput.IsAutoDir(ForceMousewheelAutodir())) {
       auto deltaX = scrollWheelInput.mDeltaX;
       auto deltaY = scrollWheelInput.mDeltaY;
       bool isRTL =
@@ -2543,6 +2548,12 @@ SideBits AsyncPanZoomController::ScrollableDirections() const {
   return result;
 }
 
+bool AsyncPanZoomController::ForceMousewheelAutodir() const {
+  RecursiveMutexAutoLock lock(mRecursiveMutex);
+  return mScrollMetadata.ForceMousewheelAutodir() &&
+         GetMousewheelAutodirMode() != MousewheelAutodirMode::Disabled;
+}
+
 bool AsyncPanZoomController::IsContentOfHonouredTargetRightToLeft(
     bool aHonoursRoot) const {
   if (aHonoursRoot) {
@@ -2629,7 +2640,7 @@ nsEventStatus AsyncPanZoomController::OnScrollWheel(
   ParentLayerPoint delta;
   {
     RecursiveMutexAutoLock lock(mRecursiveMutex);
-    if (aEvent.IsAutoDir(mScrollMetadata.ForceMousewheelAutodir())) {
+    if (aEvent.IsAutoDir(ForceMousewheelAutodir())) {
       // It's an auto-dir scroll, so check if its delta should be adjusted, if
       // so, adjust it.
       bool isRTL = IsContentOfHonouredTargetRightToLeft(aEvent.HonoursRoot(

@@ -269,6 +269,22 @@ enum class WheelDeltaAdjustmentStrategy : uint8_t {
   eSentinel,
 };
 
+// The values of |mousewheel.autodir.mode|.
+enum class MousewheelAutodirMode : int32_t {
+  Disabled = 0,
+  // Only for targets that privileged code opted in to auto-dir.
+  PerElementOptIn = 1,
+  // For all targets.
+  Always = 2,
+};
+
+/**
+ * Returns the effective mode of auto-dir for wheel scrolls: the value of
+ * |mousewheel.autodir.mode|, where unknown values mean Disabled. Can be called
+ * off the main thread.
+ */
+MousewheelAutodirMode GetMousewheelAutodirMode();
+
 /**
  * When a *pure* vertical wheel event should be treated as if it was a
  * horizontal scroll because the user wants to horizontalize the wheel scroll,

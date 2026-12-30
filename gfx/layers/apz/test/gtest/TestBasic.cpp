@@ -1203,3 +1203,53 @@ TEST_F(APZCFrameTimeTester, ImmediatelyInterruptedSmoothScroll_Bug1984589) {
     ASSERT_EQ(apzc->GetFrameMetrics().GetVisualScrollOffset().y, 900);
   } while (SampleAnimationOneFrame());
 }
+
+class APZCWheelAutoDirTester : public APZCBasicTester {
+ protected:
+  enum class ForceAutoDir : bool { No, Yes };
+
+  void SetUpHorizontalOnlyFrame(ForceAutoDir aForceAutoDir) {
+    FrameMetrics metrics = apzc->GetFrameMetrics();
+    metrics.SetCompositionBounds(ParentLayerRect(0, 0, 100, 100));
+    metrics.SetScrollableRect(CSSRect(0, 0, 1000, 100));
+    apzc->SetFrameMetrics(metrics);
+    apzc->GetScrollMetadata().SetForceMousewheelAutodir(aForceAutoDir ==
+                                                        ForceAutoDir::Yes);
+  }
+
+  CSSPoint VerticalWheelScrollOffset() {
+    Wheel(apzc, ScreenIntPoint(50, 50), ScreenPoint(0, 10), mcc->Time());
+    mcc->AdvanceByMillis(5);
+    return apzc->GetFrameMetrics().GetVisualScrollOffset();
+  }
+};
+
+TEST_F(APZCWheelAutoDirTester, ForcedByScrollMetadataByDefault) {
+  SetUpHorizontalOnlyFrame(ForceAutoDir::Yes);
+
+  CSSPoint offset = VerticalWheelScrollOffset();
+  EXPECT_NEAR(offset.x, 10, 0.01);
+  EXPECT_EQ(offset.y, 0);
+}
+
+TEST_F(APZCWheelAutoDirTester, NotForcedByScrollMetadata) {
+  SetUpHorizontalOnlyFrame(ForceAutoDir::No);
+
+  EXPECT_EQ(VerticalWheelScrollOffset(), CSSPoint());
+}
+
+TEST_F(APZCWheelAutoDirTester, ForcedByScrollMetadataButModeDisabled) {
+  SCOPED_GFX_PREF_INT("mousewheel.autodir.mode", 0);
+  SetUpHorizontalOnlyFrame(ForceAutoDir::Yes);
+
+  EXPECT_EQ(VerticalWheelScrollOffset(), CSSPoint());
+}
+
+TEST_F(APZCWheelAutoDirTester, ForcedByScrollMetadataInAlwaysMode) {
+  SCOPED_GFX_PREF_INT("mousewheel.autodir.mode", 2);
+  SetUpHorizontalOnlyFrame(ForceAutoDir::Yes);
+
+  CSSPoint offset = VerticalWheelScrollOffset();
+  EXPECT_NEAR(offset.x, 10, 0.01);
+  EXPECT_EQ(offset.y, 0);
+}
