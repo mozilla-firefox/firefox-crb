@@ -187,7 +187,7 @@ add_task(async function test_intro_sequence_is_ordered() {
 
     // Shadow DOM and page: nothing but this check keeps the two in step.
     const mask = timing(intro.shadowRoot.querySelector(".mask"));
-    const header = timing(content.document.querySelector(".nova-tagline"));
+    const header = timing(content.document.querySelector(".tagline"));
     is(
       mask.delay,
       header.delay,
@@ -200,8 +200,8 @@ add_task(async function test_intro_sequence_is_ordered() {
     );
 
     const steps = [
-      ["header", content.document.querySelector(".nova-tagline")],
-      ["sub-header", content.document.querySelector(".nova-subheader")],
+      ["header", content.document.querySelector(".tagline")],
+      ["sub-header", content.document.querySelector(".subheader")],
       ["search bar", content.document.querySelector(".search-inner-wrapper")],
     ];
 
@@ -243,7 +243,7 @@ add_task(async function test_intro_sequence_is_ordered() {
 
     // The wipe must finish exactly at the paragraph's bottom edge. Ending past
     // it reveals the text early and wastes the rest of the duration.
-    const subheader = content.document.querySelector(".nova-subheader");
+    const subheader = content.document.querySelector(".subheader");
     const [revealAnim] = subheader.getAnimations();
     const lastFrame = revealAnim.effect.getKeyframes().at(-1);
     ok(
@@ -268,7 +268,7 @@ add_task(async function test_intro_sequence_is_ordered() {
       "The basics link fades over the same duration as the search bar"
     );
 
-    const promo = content.document.querySelector(".nova-promo-wrapper");
+    const promo = content.document.querySelector(".promo-wrapper");
     ok(
       !promo ||
         !content.getComputedStyle(promo).animationName.startsWith("intro-"),
@@ -373,8 +373,8 @@ add_task(async function test_nothing_animates_after_the_first_run() {
     ok(!intro.wrappedJSObject.play, "The kit does not play");
 
     const targets = [
-      [".nova-tagline", content.document.querySelector(".nova-tagline")],
-      [".nova-subheader", content.document.querySelector(".nova-subheader")],
+      [".tagline", content.document.querySelector(".tagline")],
+      [".subheader", content.document.querySelector(".subheader")],
       [
         ".search-inner-wrapper",
         content.document.querySelector(".search-inner-wrapper"),

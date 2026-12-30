@@ -2,14 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const PROMO_HEADER = "Nova promo header";
-const PROMO_TITLE = "Nova promo body text";
-const PROMO_LINK_TEXT = "Nova learn more";
+const PROMO_HEADER = "Promo header";
+const PROMO_TITLE = "Promo body text";
+const PROMO_LINK_TEXT = "Promo learn more";
 const PROMO_IMAGE = "chrome://browser/content/assets/private-promo-asset.svg";
 
-function novaPromoMessage(contentOverrides = {}) {
+function promoMessage(contentOverrides = {}) {
   return {
-    id: `PB_NEWTAB_NOVA_PROMO_${Math.random()}`,
+    id: `PB_NEWTAB_PROMO_${Math.random()}`,
     template: "pb_newtab",
     content: {
       hideDefault: true,
@@ -40,9 +40,8 @@ add_setup(async function () {
   ASRouter.resetMessageState();
 });
 
-add_task(async function test_nova_promo_renders() {
-  let doExperimentCleanup =
-    await setupMSExperimentWithMessage(novaPromoMessage());
+add_task(async function test_promo_renders() {
+  let doExperimentCleanup = await setupMSExperimentWithMessage(promoMessage());
 
   let { win, tab } = await openTabAndWaitForRender();
 
@@ -50,8 +49,8 @@ add_task(async function test_nova_promo_renders() {
     tab,
     [{ PROMO_HEADER, PROMO_TITLE, PROMO_LINK_TEXT, PROMO_IMAGE }],
     async function (expected) {
-      const promoEl = content.document.getElementById("nova-promo");
-      ok(promoEl, "Nova moz-promo element is rendered");
+      const promoEl = content.document.getElementById("promo");
+      ok(promoEl, "moz-promo element is rendered");
 
       // The moz-promo properties are set on the underlying JS object, which is
       // not visible through the content task's Xray wrapper. Assert on the
@@ -78,12 +77,12 @@ add_task(async function test_nova_promo_renders() {
         "Promo image is rendered"
       );
       is(
-        content.document.getElementById("nova-promo-link").textContent,
+        content.document.getElementById("promo-link").textContent,
         expected.PROMO_LINK_TEXT,
         "Promo link text is set"
       );
       is(
-        content.document.getElementById("nova-promo-button"),
+        content.document.getElementById("promo-button"),
         null,
         "The button call to action is removed for a link promo"
       );
@@ -100,14 +99,14 @@ add_task(async function test_nova_promo_renders() {
         "Close button has an accessible name"
       );
 
-      // Regardless of the requested "bottom" section style, the Nova promo is
+      // Regardless of the requested "bottom" section style, the promo is
       // always shown below the search box.
-      const wrapper = content.document.querySelector(".nova-promo-wrapper");
-      ok(!wrapper.hidden, "Nova promo wrapper is visible");
+      const wrapper = content.document.querySelector(".promo-wrapper");
+      ok(!wrapper.hidden, "Promo wrapper is visible");
       is(
         wrapper.previousElementSibling,
         content.document.querySelector(".search-inner-wrapper"),
-        "Nova promo is inserted directly below the search box"
+        "Promo is inserted directly below the search box"
       );
     }
   );
@@ -116,9 +115,8 @@ add_task(async function test_nova_promo_renders() {
   await doExperimentCleanup();
 });
 
-add_task(async function test_nova_promo_link_dispatches_action() {
-  let doExperimentCleanup =
-    await setupMSExperimentWithMessage(novaPromoMessage());
+add_task(async function test_promo_link_dispatches_action() {
+  let doExperimentCleanup = await setupMSExperimentWithMessage(promoMessage());
 
   let { win, tab } = await openTabAndWaitForRender();
 
@@ -128,29 +126,29 @@ add_task(async function test_nova_promo_link_dispatches_action() {
   );
 
   await SpecialPowers.spawn(tab, [], async function () {
-    content.document.getElementById("nova-promo-link").click();
+    content.document.getElementById("promo-link").click();
   });
 
   let newTab = await newTabOpened;
-  ok(newTab, "Clicking the Nova promo link dispatched the OPEN_URL action");
+  ok(newTab, "Clicking the promo link dispatched the OPEN_URL action");
 
   BrowserTestUtils.removeTab(newTab);
   await BrowserTestUtils.closeWindow(win);
   await doExperimentCleanup();
 });
 
-add_task(async function test_nova_promo_button_renders_and_dispatches_action() {
+add_task(async function test_promo_button_renders_and_dispatches_action() {
   let doExperimentCleanup = await setupMSExperimentWithMessage(
-    novaPromoMessage({ promoLinkType: "button" })
+    promoMessage({ promoLinkType: "button" })
   );
 
   let { win, tab } = await openTabAndWaitForRender();
 
   await SpecialPowers.spawn(tab, [PROMO_LINK_TEXT], async function (linkText) {
-    const buttonEl = content.document.getElementById("nova-promo-button");
+    const buttonEl = content.document.getElementById("promo-button");
     ok(buttonEl, "Button call to action is rendered for a button promo");
     is(
-      content.document.getElementById("nova-promo-link"),
+      content.document.getElementById("promo-link"),
       null,
       "The link call to action is removed for a button promo"
     );
@@ -168,27 +166,26 @@ add_task(async function test_nova_promo_button_renders_and_dispatches_action() {
   );
 
   await SpecialPowers.spawn(tab, [], async function () {
-    content.document.getElementById("nova-promo-button").click();
+    content.document.getElementById("promo-button").click();
   });
 
   let newTab = await newTabOpened;
-  ok(newTab, "Clicking the Nova promo button dispatched the OPEN_URL action");
+  ok(newTab, "Clicking the promo button dispatched the OPEN_URL action");
 
   BrowserTestUtils.removeTab(newTab);
   await BrowserTestUtils.closeWindow(win);
   await doExperimentCleanup();
 });
 
-add_task(async function test_nova_promo_dismiss() {
-  let doExperimentCleanup =
-    await setupMSExperimentWithMessage(novaPromoMessage());
+add_task(async function test_promo_dismiss() {
+  let doExperimentCleanup = await setupMSExperimentWithMessage(promoMessage());
 
   let { win: win1, tab: tab1 } = await openTabAndWaitForRender();
 
   await SpecialPowers.spawn(tab1, [], async function () {
     ok(
-      content.document.getElementById("nova-promo"),
-      "Nova promo is shown before dismissing"
+      content.document.getElementById("promo"),
+      "Promo is shown before dismissing"
     );
   });
   await clickPromoDismissButton(tab1);
@@ -197,9 +194,9 @@ add_task(async function test_nova_promo_dismiss() {
 
   await SpecialPowers.spawn(tab2, [], async function () {
     is(
-      content.document.getElementById("nova-promo"),
+      content.document.getElementById("promo"),
       null,
-      "Nova promo is no longer shown after dismissing"
+      "Promo is no longer shown after dismissing"
     );
   });
 
@@ -208,8 +205,8 @@ add_task(async function test_nova_promo_dismiss() {
   await doExperimentCleanup();
 });
 
-add_task(async function test_nova_promo_respects_impression_cap() {
-  const message = novaPromoMessage();
+add_task(async function test_promo_respects_impression_cap() {
+  const message = promoMessage();
   message.frequency = { lifetime: 2 };
   let doExperimentCleanup = await setupMSExperimentWithMessage(message);
 
@@ -217,8 +214,8 @@ add_task(async function test_nova_promo_respects_impression_cap() {
     let { win, tab } = await openTabAndWaitForRender();
     await SpecialPowers.spawn(tab, [i], async function (impression) {
       ok(
-        content.document.getElementById("nova-promo"),
-        `Nova promo is shown on impression ${impression}`
+        content.document.getElementById("promo"),
+        `Promo is shown on impression ${impression}`
       );
     });
     await BrowserTestUtils.closeWindow(win);
@@ -227,9 +224,9 @@ add_task(async function test_nova_promo_respects_impression_cap() {
   let { win, tab } = await openTabAndWaitForRender();
   await SpecialPowers.spawn(tab, [], async function () {
     is(
-      content.document.getElementById("nova-promo"),
+      content.document.getElementById("promo"),
       null,
-      "Nova promo is no longer shown once the impression cap is reached"
+      "Promo is no longer shown once the impression cap is reached"
     );
   });
 
@@ -237,68 +234,61 @@ add_task(async function test_nova_promo_respects_impression_cap() {
   await doExperimentCleanup();
 });
 
-add_task(
-  async function test_nova_promo_removed_from_prerendered_tab_if_blocked() {
-    // The PB newtab is pre-rendered. If the promo is dismissed in one tab, the
-    // handlePromoOnPreload() visibilitychange handler removes it from the
-    // already-rendered tab when it becomes visible. See aboutPrivateBrowsing.js.
-    let doExperimentCleanup =
-      await setupMSExperimentWithMessage(novaPromoMessage());
+add_task(async function test_promo_removed_from_prerendered_tab_if_blocked() {
+  // The PB newtab is pre-rendered. If the promo is dismissed in one tab, the
+  // handlePromoOnPreload() visibilitychange handler removes it from the
+  // already-rendered tab when it becomes visible. See aboutPrivateBrowsing.js.
+  let doExperimentCleanup = await setupMSExperimentWithMessage(promoMessage());
 
-    const { win, tab: tab1 } = await openTabAndWaitForRender();
+  const { win, tab: tab1 } = await openTabAndWaitForRender();
 
-    await SpecialPowers.spawn(tab1, [], async function () {
-      ok(
-        content.document.getElementById("nova-promo"),
-        "Nova promo is shown in tab 1"
-      );
-    });
+  await SpecialPowers.spawn(tab1, [], async function () {
+    ok(content.document.getElementById("promo"), "Promo is shown in tab 1");
+  });
 
-    // Open a background tab while the promo is still unblocked, so it pre-renders
-    // with the promo present.
-    win.openTrustedLinkIn(win.BROWSER_NEW_TAB_URL, "tabshifted");
+  // Open a background tab while the promo is still unblocked, so it pre-renders
+  // with the promo present.
+  win.openTrustedLinkIn(win.BROWSER_NEW_TAB_URL, "tabshifted");
 
-    // Dismiss (block) the promo in tab 1.
-    await clickPromoDismissButton(tab1);
-    await SpecialPowers.spawn(tab1, [], async function () {
-      await ContentTaskUtils.waitForCondition(
-        () => !content.document.querySelector(".nova-promo-wrapper"),
-        "The promo is removed from tab 1 after dismissing"
-      );
-    });
-
-    // Switch to the background tab, triggering its visibilitychange handler.
-    await BrowserTestUtils.switchTab(win.gBrowser, win.gBrowser.tabs[1]);
-
-    await SpecialPowers.spawn(
-      win.gBrowser.tabs[1].linkedBrowser,
-      [],
-      async () => {
-        await ContentTaskUtils.waitForCondition(
-          () => !content.document.querySelector(".nova-promo-wrapper"),
-          "Nova promo is removed from a new tab after being dismissed in another tab"
-        );
-      }
+  // Dismiss (block) the promo in tab 1.
+  await clickPromoDismissButton(tab1);
+  await SpecialPowers.spawn(tab1, [], async function () {
+    await ContentTaskUtils.waitForCondition(
+      () => !content.document.querySelector(".promo-wrapper"),
+      "The promo is removed from tab 1 after dismissing"
     );
+  });
 
-    await BrowserTestUtils.closeWindow(win);
-    await doExperimentCleanup();
-  }
-);
+  // Switch to the background tab, triggering its visibilitychange handler.
+  await BrowserTestUtils.switchTab(win.gBrowser, win.gBrowser.tabs[1]);
 
-add_task(async function test_nova_promo_is_hidden_until_it_has_content() {
+  await SpecialPowers.spawn(
+    win.gBrowser.tabs[1].linkedBrowser,
+    [],
+    async () => {
+      await ContentTaskUtils.waitForCondition(
+        () => !content.document.querySelector(".promo-wrapper"),
+        "Promo is removed from a new tab after being dismissed in another tab"
+      );
+    }
+  );
+
+  await BrowserTestUtils.closeWindow(win);
+  await doExperimentCleanup();
+});
+
+add_task(async function test_promo_is_hidden_until_it_has_content() {
   // The user should never see an empty promo. The page builds the promo while
   // it is still marked `hidden`, then reveals it once it has content. This test
   // guards that the `hidden` promo really is invisible to the user: previously
   // the styling ignored the `hidden` attribute, so an empty promo was shown
   // before its heading, message and link were filled in.
-  let doExperimentCleanup =
-    await setupMSExperimentWithMessage(novaPromoMessage());
+  let doExperimentCleanup = await setupMSExperimentWithMessage(promoMessage());
 
   let { win, tab } = await openTabAndWaitForRender();
 
   await SpecialPowers.spawn(tab, [], async function () {
-    const promo = content.document.querySelector(".nova-promo-wrapper");
+    const promo = content.document.querySelector(".promo-wrapper");
 
     ok(
       ContentTaskUtils.isVisible(promo),

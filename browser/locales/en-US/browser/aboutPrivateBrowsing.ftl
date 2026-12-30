@@ -52,15 +52,15 @@ about-private-browsing-relay-promo-header = Help prevent inbox spam with email m
 about-private-browsing-relay-promo-title = Hide your real address with an email mask when you sign up, shop, or share it online.
 about-private-browsing-relay-promo-link-text = Try email masks
 
-## Strings for the Nova redesign of about:privatebrowsing
+## Strings for the main content of about:privatebrowsing
 
 # "You're off the record" is an English idiom meant to communicate that you
 # are not being recorded. If there is not a comparable phrase in the locale,
 # fall back to "Your browsing will be deleted"
-about-private-browsing-nova-info-header = You’re off the record
-about-private-browsing-nova-info-subheader2 = We’ll erase every search and sign-in when you close all your Private Windows. { -brand-short-name }’s built-in protections are on here too, like blocking trackers.
-about-private-browsing-nova-info-body = Closing all your Private Windows deletes your cookies, history, and site data.
-about-private-browsing-nova-info-link = Who might still be able to see my activity?
+about-private-browsing-info-header = You’re off the record
+about-private-browsing-info-subheader2 = We’ll erase every search and sign-in when you close all your Private Windows. { -brand-short-name }’s built-in protections are on here too, like blocking trackers.
+about-private-browsing-info-body = Closing all your Private Windows deletes your cookies, history, and site data.
+about-private-browsing-info-link = Who might still be able to see my activity?
 about-private-browsing-private-window-basics-link = Private Window basics
 about-private-browsing-private-window-redesign-subheader = { -brand-short-name } is designed to protect your privacy as you browse, with built-in tracking protections. Closing this window erases its history, cookies, and site data to keep your browsing private from others who use this device.
 

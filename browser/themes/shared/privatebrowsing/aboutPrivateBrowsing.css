@@ -101,12 +101,12 @@ p {
   width: var(--icon-size-xxlarge);
 }
 
-.nova-tagline {
+.tagline {
   text-align: center;
   margin-block: 0 var(--space-small);
 }
 
-.nova-subheader {
+.subheader {
   text-align: start;
   margin-block: 0 var(--space-xxlarge);
   max-width: 31em;
@@ -295,7 +295,7 @@ html.private .info {
 
 /* `:link` to outweigh the base `a:link { color: inherit }` rule. */
 #private-browsing-myths:link,
-#nova-promo-link:link {
+#promo-link:link {
   @media not (prefers-contrast) {
     color: var(--link-color);
 
@@ -309,13 +309,13 @@ html.private .info {
   }
 }
 
-.nova-promo-wrapper {
+.promo-wrapper {
   display: flex;
   width: 100%;
   margin-block-start: var(--space-xxlarge);
 }
 
-#nova-promo {
+#promo {
   flex: 1;
 }
 
@@ -339,7 +339,7 @@ html.private .info {
     margin-block-end: var(--space-xlarge);
   }
 
-  .nova-tagline {
+  .tagline {
     font-size: var(--font-size-xlarge);
     font-weight: var(--font-weight-semibold);
     line-height: 100%;
@@ -347,7 +347,7 @@ html.private .info {
     margin-block: 0 var(--space-medium);
   }
 
-  .nova-subheader {
+  .subheader {
     text-align: center;
     max-width: 42em;
     /* No matching space token. */
@@ -355,7 +355,7 @@ html.private .info {
     margin-block: 0 52px;
   }
 
-  .nova-promo-wrapper {
+  .promo-wrapper {
     margin-block-start: var(--space-xlarge);
   }
 
@@ -376,7 +376,7 @@ html.private .info {
   }
 
   #private-browsing-myths:link,
-  #nova-promo-link:link,
+  #promo-link:link,
   #private-window-basics:link {
     @media not (prefers-contrast) {
       color: var(--link-color);
@@ -405,11 +405,11 @@ html.private .info {
 
     /* backwards, not both: the hidden start state applies through the delay
      * and each element reverts to its normal style once it has run. */
-    .nova-tagline {
+    .tagline {
       animation: pbw-intro-fade-in var(--intro-fade-duration) ease var(--intro-kit-duration) backwards;
     }
 
-    .nova-subheader {
+    .subheader {
       animation: pbw-intro-reveal var(--intro-reveal-duration) ease-out var(--intro-subheader-start) backwards;
     }
 

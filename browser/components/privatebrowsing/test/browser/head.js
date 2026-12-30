@@ -67,15 +67,15 @@ async function openTabAndWaitForRender() {
  * content task via SpecialPowers.spawn. See aboutPrivateBrowsing.js/.html.
  */
 const PROMO_SELECTORS = {
-  container: ".nova-promo-wrapper",
+  container: ".promo-wrapper",
 };
 
 /**
  * Fluent ids of the about:privatebrowsing info section.
  */
 const INFO_L10N = {
-  body: "about-private-browsing-nova-info-body",
-  link: "about-private-browsing-nova-info-link",
+  body: "about-private-browsing-info-body",
+  link: "about-private-browsing-info-link",
 };
 
 /**
@@ -90,7 +90,7 @@ async function clickPromoDismissButton(browser) {
     await ContentTaskUtils.waitForCondition(
       () =>
         (button = content.document
-          .getElementById("nova-promo")
+          .getElementById("promo")
           ?.shadowRoot.querySelector("moz-button.close")),
       "Waiting for the promo close button"
     );
@@ -139,7 +139,7 @@ async function assertPromoHeader(tab, headerL10nId, message) {
     async function (args) {
       // The header string is set as the moz-promo heading, which Lit renders
       // into the shadow DOM as `.heading`.
-      const promoEl = content.document.getElementById("nova-promo");
+      const promoEl = content.document.getElementById("promo");
       await ContentTaskUtils.waitForMutationCondition(
         promoEl.shadowRoot,
         { childList: true, subtree: true, characterData: true },
@@ -170,7 +170,7 @@ async function assertPromoHeaderNot(tab, headerL10nId, message) {
     [{ notExpectedText, message }],
     async function (args) {
       const heading = content.document
-        .getElementById("nova-promo")
+        .getElementById("promo")
         ?.shadowRoot?.querySelector(".heading")?.textContent;
       isnot(heading, args.notExpectedText, args.message);
     }
@@ -179,8 +179,8 @@ async function assertPromoHeaderNot(tab, headerL10nId, message) {
 
 /**
  * Reads the promo call-to-action text, regardless of CTA type. The promo
- * renders either a link (#nova-promo-link, text as textContent) or a
- * moz-button (#nova-promo-button, text as the `label` attribute) depending on
+ * renders either a link (#promo-link, text as textContent) or a
+ * moz-button (#promo-button, text as the `label` attribute) depending on
  * the message's promoLinkType.
  *
  * @param {MozBrowser} tab The about:privatebrowsing browser.
@@ -188,14 +188,14 @@ async function assertPromoHeaderNot(tab, headerL10nId, message) {
  */
 function getPromoCtaText(tab) {
   return SpecialPowers.spawn(tab, [], async function () {
-    const linkEl = content.document.getElementById("nova-promo-link");
+    const linkEl = content.document.getElementById("promo-link");
     if (linkEl) {
       return linkEl.textContent;
     }
-    const buttonEl = content.document.getElementById("nova-promo-button");
+    const buttonEl = content.document.getElementById("promo-button");
     await ContentTaskUtils.waitForCondition(
       () => buttonEl.getAttribute("label"),
-      "Nova promo button label rendered"
+      "Promo button label rendered"
     );
     return buttonEl.getAttribute("label");
   });
@@ -211,14 +211,14 @@ function getPromoCtaText(tab) {
  */
 function getPromoImageSrc(tab) {
   return SpecialPowers.spawn(tab, [], async function () {
-    const promoEl = content.document.getElementById("nova-promo");
+    const promoEl = content.document.getElementById("promo");
     if (!promoEl) {
       return undefined;
     }
     let img;
     await ContentTaskUtils.waitForCondition(
       () => (img = promoEl.shadowRoot?.querySelector(".image-container img")),
-      "Nova promo image rendered"
+      "Promo image rendered"
     );
     return img.src;
   });

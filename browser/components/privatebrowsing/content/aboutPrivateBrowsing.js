@@ -17,7 +17,7 @@ async function renderPromo({
   const shouldShowPromo = await RPMSendQuery("ShouldShowPromo", {
     type: promoType,
   });
-  const container = document.querySelector(".nova-promo-wrapper");
+  const container = document.querySelector(".promo-wrapper");
 
   if (!promoEnabled || !shouldShowPromo) {
     container.remove();
@@ -55,7 +55,7 @@ async function renderPromo({
     return false;
   }
 
-  await renderNovaPromo({
+  await populatePromo({
     container,
     promoTitle,
     promoTitleEnabled,
@@ -101,15 +101,15 @@ async function resolvePromoText(value) {
 }
 
 /**
- * Populates and reveals the Nova <moz-promo> layout. Regardless of the
- * promoSectionStyle requested by the message, the Nova promo is always shown
- * below the search box so the Nova design is used consistently.
+ * Populates and reveals the <moz-promo> layout. Regardless of the
+ * promoSectionStyle requested by the message, the promo is always shown
+ * below the search box.
  *
  * The message's promoLinkType decides which call to action is shown: a link
  * for navigational actions and a button otherwise. The unused element is
  * removed so its slot stays empty.
  */
-async function renderNovaPromo({
+async function populatePromo({
   container,
   promoTitle,
   promoTitleEnabled,
@@ -121,9 +121,9 @@ async function renderNovaPromo({
   onDismiss,
   dismissable,
 }) {
-  const promoEl = container.querySelector("#nova-promo");
-  const linkEl = container.querySelector("#nova-promo-link");
-  const buttonEl = container.querySelector("#nova-promo-button");
+  const promoEl = container.querySelector("#promo");
+  const linkEl = container.querySelector("#promo-link");
+  const buttonEl = container.querySelector("#promo-button");
 
   // moz-promo (and the moz-button it slots) is loaded as a deferred module, so
   // it may not be upgraded yet. Wait for it before setting reactive properties.
@@ -206,7 +206,7 @@ function handlePromoOnPreload(message) {
     if (document.visibilityState === "visible") {
       let blocked = await RPMSendQuery("IsPromoBlocked", message);
       if (blocked) {
-        const container = document.querySelector(".nova-promo-wrapper");
+        const container = document.querySelector(".promo-wrapper");
         container?.remove();
       }
     }
@@ -285,7 +285,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   if (isPrivateWindowRedesignEnabled) {
     // For privateWindowRedesign: use custom subheader and hide info-body
-    const subheader = document.querySelector(".nova-subheader");
+    const subheader = document.querySelector(".subheader");
     if (subheader) {
       document.l10n.setAttributes(
         subheader,
