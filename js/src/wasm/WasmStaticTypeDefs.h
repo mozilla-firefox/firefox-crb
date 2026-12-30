@@ -34,6 +34,11 @@ struct StaticTypeDefs {
 #ifdef ENABLE_WASM_JSPI
   static const TypeDef* jsPromiseTag;
 #endif
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  static const TypeDef* arrayMutExtern;
+  static const TypeDef* arrayMutFunc;
+  static const TypeDef* arrayMutI8;
+#endif
 
   [[nodiscard]] static bool init();
   static void destroy();
