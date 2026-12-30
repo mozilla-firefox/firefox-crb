@@ -158,6 +158,38 @@ export class HistoryContainerBase {
 }
 
 /**
+ * @typedef {object} BatchedUpdateInfo
+ *   The batch of events that were received up until the scheduled update.
+ * @property {boolean} pageVisited
+ *   Whether a `page-visited` event was received.
+ * @property {boolean} pageRemoved
+ *   Whether a `page-removed` event was received.
+ * @property {boolean} historyCleared
+ *   Whether a `history-cleared` event was received.
+ * @property {Set<string>} pageGuids
+ *   The pages that were updated or added by an event.
+ */
+
+/**
+ * @template {HistoryContainerBase} T
+ * @typedef {object} BatchedUpdateStrategy
+ *   The strategy used to handle a batched update.
+ * @property {number} strategy
+ *   The scope of work needed. Values provided by the `UpdateStrategy` enum.
+ *   - `INVALIDATE_SPECIFIED` invalidates specified containers.
+ *   - `INVALIDATE_ALL` invalidates all containers.
+ *   - `REDISCOVER` performs a rediscovery.
+ * @property {T[]} [containers]
+ *   The containers to invalidate, if using `INVALIDATE_SPECIFIED`.
+ */
+
+export const UpdateStrategy = Object.freeze({
+  INVALIDATE_SPECIFIED: 1,
+  INVALIDATE_ALL: 2,
+  REDISCOVER: 3,
+});
+
+/**
  * A registry of history containers.
  *
  * @template {HistoryContainerBase} T
@@ -181,6 +213,9 @@ export class HistoryContainerRegistry {
 
   /** @type {DeferredTask?} */
   #updateScheduler = null;
+
+  /** @type {BatchedUpdateInfo?} */
+  #batchedUpdate = null;
 
   /**
    * Create and initialize a registry using the subclass's discovery method.
@@ -219,15 +254,7 @@ export class HistoryContainerRegistry {
   async #initialize({ updateCallback, updateDelayMs, updateIdleTimeoutMs }) {
     this.#updateCallback = updateCallback;
     this.#updateScheduler = new lazy.DeferredTask(
-      async () => {
-        if (this.#initDeferred) {
-          await this.#initDeferred.promise;
-        }
-        if (!this.#isDestroyed) {
-          await this.#rediscover();
-          await this.#updateCallback?.(this);
-        }
-      },
+      () => this.#update(),
       updateDelayMs,
       updateIdleTimeoutMs
     );
@@ -244,6 +271,70 @@ export class HistoryContainerRegistry {
       this.#initDeferred.resolve();
       this.#initDeferred = null;
     }
+  }
+
+  /**
+   * Run the scheduled update cycle.
+   */
+  async #update() {
+    if (this.#initDeferred) {
+      await this.#initDeferred.promise;
+    }
+    if (this.#isDestroyed || !this.#batchedUpdate) {
+      return;
+    }
+
+    // We are handling this update. Remove this info from the registry, so it
+    // doesn't carry over to future handlers while we wait.
+    const updateInfo = this.#batchedUpdate;
+    this.#batchedUpdate = null;
+
+    const updateStrategy =
+      updateInfo.pageRemoved || updateInfo.historyCleared
+        ? { strategy: UpdateStrategy.REDISCOVER }
+        : await this.getStrategyForUpdate(updateInfo);
+    if (this.#isDestroyed || !updateStrategy) {
+      return;
+    }
+    const { strategy, containers } = updateStrategy;
+    switch (strategy) {
+      case UpdateStrategy.INVALIDATE_SPECIFIED:
+        await this.#invalidateContainers(containers);
+        break;
+      case UpdateStrategy.INVALIDATE_ALL:
+        await this.#invalidateContainers();
+        break;
+      case UpdateStrategy.REDISCOVER:
+        await this.#rediscover();
+        break;
+      default:
+        console.error("Update scheduled with unexpected strategy:", strategy);
+        break;
+    }
+    await this.#updateCallback?.(this);
+  }
+
+  /**
+   * Determine the strategy needed to handle the batched update.
+   *
+   * A batch of updates that contains `page-removed` or `history-cleared` events
+   * will always trigger a rediscovery, regardless of sort type. Therefore, this
+   * function will *not* process batches containing `PlacesVisitRemoved` or
+   * `PlacesHistoryCleared` events; the registry will automatically schedule
+   * rediscovery instead.
+   *
+   * @param {BatchedUpdateInfo} info
+   * @returns {Promise<BatchedUpdateStrategy<T> | null>}
+   *   The strategy, or `null` if no update is necessary.
+   */
+  async getStrategyForUpdate(info) {
+    if (info.pageVisited) {
+      return { strategy: UpdateStrategy.REDISCOVER };
+    }
+    if (info.pageGuids.size > 0) {
+      return { strategy: UpdateStrategy.INVALIDATE_ALL };
+    }
+    return null;
   }
 
   /**
@@ -266,21 +357,45 @@ export class HistoryContainerRegistry {
     if (this.#isDestroyed) {
       return;
     }
-    const shouldUpdate = events.some(event => {
-      switch (event.type) {
-        case "page-visited": {
-          const visit = /** @type {PlacesVisit} */ (event);
-          return !visit.hidden;
+    /** @type {BatchedUpdateInfo} */ const info = this.#batchedUpdate ?? {
+      pageVisited: false,
+      pageRemoved: false,
+      historyCleared: false,
+      pageGuids: new Set(),
+    };
+    if (info.pageRemoved || info.historyCleared) {
+      // Rediscovery is scheduled, which supersedes container invalidations.
+      return;
+    }
+    const shouldUpdate = () => {
+      for (const event of events) {
+        switch (event.type) {
+          case "page-visited": {
+            if (!(/** @type {PlacesVisit} */ (event).hidden)) {
+              info.pageVisited = true;
+              info.pageGuids.add(/** @type {PlacesVisit} */ (event).pageGuid);
+            }
+            break;
+          }
+          case "page-title-changed":
+            info.pageGuids.add(
+              /** @type {PlacesVisitTitle} */ (event).pageGuid
+            );
+            break;
+          case "page-removed":
+            info.pageRemoved = true;
+            info.pageGuids.clear();
+            return true;
+          case "history-cleared":
+            info.historyCleared = true;
+            info.pageGuids.clear();
+            return true;
         }
-        case "page-removed":
-        case "history-cleared":
-        case "page-title-changed":
-          return true;
-        default:
-          return false;
       }
-    });
-    if (shouldUpdate) {
+      return info.pageGuids.size > 0;
+    };
+    if (shouldUpdate()) {
+      this.#batchedUpdate = info;
       this.#updateScheduler.arm();
     }
   };
@@ -350,6 +465,7 @@ export class HistoryContainerRegistry {
    */
   destroy() {
     this.#isDestroyed = true;
+    this.#batchedUpdate = null;
     if (this.#placesListener) {
       PlacesObservers.removeListener(
         OBSERVED_PLACES_EVENTS,
