@@ -22,11 +22,11 @@ async function waitAndAssertPreferencesShown(_spotlight) {
     "Should open about:preferences."
   );
 
-  const srdSubcategoryMap = new Map([["trackingprotection", "etpStatus"]]);
+  const subcategoryMap = new Map([["trackingprotection", "etpStatus"]]);
 
   await SpecialPowers.spawn(
     gBrowser.selectedBrowser,
-    [srdSubcategoryMap.get(_spotlight) ?? _spotlight],
+    [subcategoryMap.get(_spotlight) ?? _spotlight],
     async spotlight => {
       let doc = content.document;
       let section = await ContentTaskUtils.waitForCondition(

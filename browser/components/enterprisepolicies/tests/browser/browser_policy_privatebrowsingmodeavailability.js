@@ -39,7 +39,6 @@ add_task(async function test_privatebrowsing_disabled() {
   await BrowserTestUtils.closeWindow(newWin);
 
   await testPageBlockedByPolicy("about:privatebrowsing");
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_privatebrowsing_enabled() {
@@ -61,5 +60,4 @@ add_task(async function test_privatebrowsing_enabled() {
     }
   );
   await BrowserTestUtils.closeWindow(newWin);
-  await SpecialPowers.popPrefEnv();
 });

@@ -10,4 +10,4 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-run_test_subset([test_dependent_elements_redesigned]);
+run_test_subset([test_dependent_elements]);

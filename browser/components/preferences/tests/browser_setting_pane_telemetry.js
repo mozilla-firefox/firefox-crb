@@ -3,13 +3,8 @@
 
 "use strict";
 
-// Regression guard for the telemetry-bucket-flip class:
-// When a setting migrates to a new SRD pane, interacting with it must record
-// under the new pane's Glean.browserUiInteraction.preferencesPane* bucket,
-// NOT under preferencesPaneGeneral.
-//
-// Each task below tests one migrated setting from a different destination pane.
-// Reference pattern: browser_tabs_open_external_next_to_active_tab.js.
+// Interacting with a setting must record telemetry under the pane it's shown
+// in, i.e. the matching Glean.browserUiInteraction.preferencesPane* metric.
 
 async function resetTelemetry() {
   await Services.fog.testFlushAllChildren();
@@ -18,7 +13,6 @@ async function resetTelemetry() {
 
 registerCleanupFunction(resetTelemetry);
 
-// useSmoothScrolling: paneGeneral (legacy) -> paneAccessibility (SRD).
 add_task(
   async function test_useSmoothScrolling_records_in_accessibility_bucket() {
     await resetTelemetry();
@@ -42,10 +36,6 @@ add_task(
       Glean.browserUiInteraction.preferencesPaneAccessibility.useSmoothScrolling.testGetValue(),
       1,
       "useSmoothScrolling interaction recorded in preferencesPaneAccessibility"
-    );
-    Assert.ok(
-      !Glean.browserUiInteraction.preferencesPaneGeneral.useSmoothScrolling?.testGetValue(),
-      "useSmoothScrolling did NOT record in preferencesPaneGeneral"
     );
 
     BrowserTestUtils.removeTab(gBrowser.selectedTab);

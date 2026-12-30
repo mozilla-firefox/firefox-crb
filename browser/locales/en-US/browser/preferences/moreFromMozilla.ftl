@@ -14,7 +14,7 @@ more-from-moz-firefox-mobile =
 
 more-from-moz-learn-more-link = Learn more
 
-## These strings are for the config-based (SRD) moreFromMozilla page using
+## These strings are for the config-based moreFromMozilla page using
 ## moz-promo, moz-fieldset (.label/.description), and moz-box-link (.label).
 
 more-from-moz-firefox-mobile-qr-promo =
