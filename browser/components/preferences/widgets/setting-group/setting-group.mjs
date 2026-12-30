@@ -20,9 +20,6 @@ import { SettingGroupManager } from "chrome://browser/content/preferences/config
 /**
  * @typedef {object} SettingGroupConfigExtensions
  * @property {SettingControlConfig[]} items Array of SettingControlConfigs to render.
- * @property {boolean} [inProgress]
- * Hide this section unless the browser.settings-redesign.enabled or
- * browser.settings-redesign.<groupid>.enabled prefs are true.
  * @property {"default"|"never"} [card]
  * Whether to use a card. Default: use a card.
  * @property {boolean} [hiddenFromSearch]
