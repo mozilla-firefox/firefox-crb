@@ -105,47 +105,9 @@ add_task(async function testSettingActionsWhichAreNotDefaultKeys() {
   await tab.close();
 });
 
-add_task(async function testSettingActionWithoutMediaControlKey() {
-  info(`open media page`);
-  const tab = await createLoadedTabWrapper(PAGE_NON_AUTOPLAY);
-
-  info(`start media`);
-  await playMedia(tab, testVideoId);
-
-  info(`set an action that has no media control key`);
-  await setMediaSessionSupportedAction(tab, [
-    "enterpictureinpicture",
-    "nexttrack",
-  ]);
-
-  info(`supported keys should not include that action`);
-  await supportedKeysShouldEqualTo(
-    tab,
-    sDefaultSupportedKeys.concat(["nexttrack"])
-  );
-
-  info(`remove tab`);
-  await tab.close();
-});
-
 /**
  * The following are helper functions.
  */
-async function supportedKeysShouldEqualTo(tab, expectedKeys) {
-  const controller = tab.linkedBrowser.browsingContext.mediaController;
-  const supportedKeys = controller.supportedKeys;
-  while (JSON.stringify(expectedKeys) != JSON.stringify(supportedKeys)) {
-    await new Promise(r => (controller.onsupportedkeyschange = r));
-  }
-  for (let idx = 0; idx < expectedKeys.length; idx++) {
-    is(
-      supportedKeys[idx],
-      expectedKeys[idx],
-      `'${supportedKeys[idx]}' should equal to '${expectedKeys[idx]}'`
-    );
-  }
-}
-
 function setMediaSessionSupportedAction(tab, actions) {
   return SpecialPowers.spawn(tab.linkedBrowser, [actions], actionArr => {
     for (let action of actionArr) {

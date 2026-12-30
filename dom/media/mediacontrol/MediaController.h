@@ -42,6 +42,8 @@ class IMediaController {
   virtual void SeekForward(double aSeekOffset) = 0;
   virtual void SkipAd() = 0;
   virtual void SeekTo(double aSeekTime, bool aFastSeek) = 0;
+  virtual void EnterPictureInPicture(
+      MediaSessionEnterPictureInPictureReason aReason) = 0;
   virtual void SetVolume(double aVolume) = 0;
   virtual void Mute() = 0;
   virtual void Unmute() = 0;
@@ -115,6 +117,8 @@ class MediaController final : public DOMEventTargetHelper,
   void SeekForward(double aSeekOffset) override;
   void SkipAd() override;
   void SeekTo(double aSeekTime, bool aFastSeek) override;
+  void EnterPictureInPicture(
+      MediaSessionEnterPictureInPictureReason aReason) override;
   void SetVolume(double aVolume) override;
   void Mute() override;
   void Unmute() override;
