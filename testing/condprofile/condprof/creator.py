@@ -110,7 +110,14 @@ class ProfileCreator:
                 if not self.skip_logs:
                     self.env.dump_logs()
 
+        if not self.customization_data.get("keep_cache", False):
+            # The following removes files from the profile before archival. An
+            # alternative is to exclude the file in the _filter of create_archive.
+            shutil.rmtree(Path(self.env.profile, "cache"), ignore_errors=True)
+            shutil.rmtree(Path(self.env.profile, "cache2"), ignore_errors=True)
+
         if not self.archive:
+            self._check_result(metadata)
             return
 
         logger.info("Creating generic archive")
@@ -124,14 +131,7 @@ class ProfileCreator:
             for version in versions
         ]
 
-        keep_cache = self.customization_data.get("keep_cache", False)
         for name in names:
-            if not keep_cache:
-                # The following removes files from the profile before archival. An
-                # alternative is to exclude the file in the _filter of create_archive.
-                shutil.rmtree(Path(self.env.profile, "cache"), ignore_errors=True)
-                shutil.rmtree(Path(self.env.profile, "cache2"), ignore_errors=True)
-
             archiver = Archiver(self.scenario, self.env.profile, self.archive)
             archive_name = str(Path(self.archive, name))
             dir = str(Path(archive_name).parent)
@@ -150,10 +150,15 @@ class ProfileCreator:
                     with open(Path(dir, prefix + "-" + log["name"]), "wb") as f:
                         f.write(content.encode("utf-8"))
 
+        self._check_result(metadata)
+        if self.changelog is not None:
+            self.changelog.append("update", **metadata)
+
+    @staticmethod
+    def _check_result(metadata):
         if metadata.get("result", 0) != 0:
             logger.info("The scenario returned a bad exit code")
             raise Exception(metadata.get("result_message", "scenario error"))
-        self.changelog.append("update", **metadata)
 
     def _delete_after_build(self, profile, patterns):
         root = Path(profile).resolve()

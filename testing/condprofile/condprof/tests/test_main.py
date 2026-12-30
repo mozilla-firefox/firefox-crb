@@ -41,6 +41,7 @@ def test_main_passes_default_options_to_runner(calls, monkeypatch):
             False,
             "geckodriver",
             None,
+            False,
         )
     ]
 
@@ -65,9 +66,10 @@ def test_main_passes_cli_options_to_runner(calls):
         "gd",
         "--device-name",
         "p6",
+        "--skip-logs",
     ])
     assert calls == [
-        ("out", "ff", "settled", "p", "webext", True, "a", True, True, "gd", "p6")
+        ("out", "ff", "settled", "p", "webext", True, "a", True, True, "gd", "p6", True)
     ]
 
 
