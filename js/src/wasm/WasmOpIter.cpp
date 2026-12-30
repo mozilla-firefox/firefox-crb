@@ -359,6 +359,20 @@ OpKind wasm::Classify(OpBytes op) {
           return OpKind::RefConversion;
         case GcOp::ExternConvertAny:
           return OpKind::RefConversion;
+#  ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+        case GcOp::StructNewDesc:
+          return OpKind::StructNewDesc;
+        case GcOp::StructNewDefaultDesc:
+          return OpKind::StructNewDefaultDesc;
+        case GcOp::RefGetDesc:
+          return OpKind::RefGetDesc;
+        case GcOp::RefCastDescEq:
+        case GcOp::RefCastDescEqNull:
+          return OpKind::RefCastDescEq;
+        case GcOp::BrOnCastDescEq:
+        case GcOp::BrOnCastDescEqFail:
+          return OpKind::BrOnCastDescEq;
+#  endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
       }
       break;
     }
@@ -1274,6 +1288,22 @@ const char* OpBytes::toString() const {
           return "i31.get_s";
         case GcOp::I31GetU:
           return "i31.get_u";
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+        case GcOp::StructNewDesc:
+          return "struct.new_desc";
+        case GcOp::StructNewDefaultDesc:
+          return "struct.new_default_desc";
+        case GcOp::RefGetDesc:
+          return "ref.get_desc";
+        case GcOp::RefCastDescEq:
+          return "ref.cast_desc_eq";
+        case GcOp::RefCastDescEqNull:
+          return "ref.cast_desc_eq";
+        case GcOp::BrOnCastDescEq:
+          return "br_on_cast_desc_eq";
+        case GcOp::BrOnCastDescEqFail:
+          return "br_on_cast_desc_eq_fail";
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
         default:
           return "unknown";
       }
