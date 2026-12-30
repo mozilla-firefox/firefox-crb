@@ -42,21 +42,6 @@ Some search bars read a different preference, or ignore one:
 
 These preferences are exposed through the Firefox UI.
 
-browser.urlbar.shortcuts.bookmarks (boolean, default: true)
-
-: Whether to show the bookmark search shortcut button in the view.
-  Can be controlled from Search Preferences.
-
-browser.urlbar.shortcuts.tabs (boolean, default: true)
-
-: Whether to show the tabs search shortcut button in the view.
-  Can be controlled from Search Preferences.
-
-browser.urlbar.shortcuts.history (boolean, default: true)
-
-: Whether to show the history search shortcut button in the view.
-  Can be controlled from Search Preferences.
-
 browser.urlbar.showSearchSuggestionsFirst (boolean, default: true)
 
 : Whether to show search suggestions before general results.
@@ -278,6 +263,21 @@ browser.urlbar.searchTips.test.ignoreShowLimits (boolean, default: false)
 : Disables checks that prevent search tips being shown, thus showing them every
   time the newtab page or the default search engine homepage is opened.
   This is useful for testing purposes.
+
+browser.urlbar.shortcuts.bookmarks (boolean, default: true)
+
+: Whether to show the bookmark search shortcut button in the view. This only
+  affects the one-off buttons, not the search mode switcher.
+
+browser.urlbar.shortcuts.history (boolean, default: true)
+
+: Whether to show the history search shortcut button in the view. This only
+  affects the one-off buttons, not the search mode switcher.
+
+browser.urlbar.shortcuts.tabs (boolean, default: true)
+
+: Whether to show the tabs search shortcut button in the view. This only
+  affects the one-off buttons, not the search mode switcher.
 
 browser.urlbar.speculativeConnect.enabled (boolean, default: true)
 
