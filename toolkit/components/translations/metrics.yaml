@@ -199,6 +199,38 @@ translations:
       - translations-telemetry-alerts@mozilla.com
     expires: never
 
+  prune_outdated_attachments:
+    type: event
+    description: >
+      Records cleanup of outdated translation attachments. Bulk cleanup of
+      retired collections omits attachment counts and sizes.
+    extra_keys:
+      identifier:
+        type: string
+        description: The Remote Settings client identifier whose attachments were pruned.
+      duration_ms:
+        type: quantity
+        description: >
+          Elapsed cleanup time in milliseconds, including asynchronous waits.
+      pruned_count:
+        type: quantity
+        description: Number of attachments deleted from an active collection.
+      pruned_bytes:
+        type: quantity
+        description: >
+          Sum of known deleted attachment sizes in bytes, rounded down to a
+          power of two. Excludes orphaned attachments. Zero stays zero.
+          Omitted when no sizes are known.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1991133
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1991133
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - translations-telemetry-alerts@mozilla.com
+    expires: never
+
 # The following metrics pertain to the full-page translations panel, however the the name "panel"
 # is retained (instead of "fullPageTranslationsPanel") for legacy reasons dating back to when this
 # was first implemented and the full-page translations panel was the only translations panel.
