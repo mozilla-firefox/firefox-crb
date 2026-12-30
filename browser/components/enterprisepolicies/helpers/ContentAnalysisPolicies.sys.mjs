@@ -41,6 +41,10 @@ function caPrefName(suffix) {
   return `browser.contentanalysis.${suffix}`;
 }
 
+// The default of browser.contentanalysis.wasm_backend_max_content_bytes. Keep
+// in sync with StaticPrefList.yaml.
+const DLP_MAX_CONTENT_BYTES = 2080374784;
+
 // ContentAnalysis InterceptionPoints member name -> pref suffix.
 const CA_INTERCEPTION_POINTS = [
   ["Clipboard", "clipboard"],
@@ -109,10 +113,6 @@ export const ContentAnalysisPolicies = {
 function applyExternalContentAnalysis(caParam) {
   lazy.PoliciesUtils.setAndLockPref(caPrefName("enabled"), true);
   lazy.PoliciesUtils.setAndLockPref(caPrefName("use_wasm_backend"), false);
-  lazy.PoliciesUtils.setAndLockPref(
-    caPrefName("wasm_module_extension_require_signature"),
-    true
-  );
 
   applyContentAnalysisConfig(caParam);
   lazy.PoliciesUtils.unsetAndUnlockPref(caPrefName("dlp_rules"));
@@ -123,10 +123,6 @@ function applyExternalContentAnalysis(caParam) {
 function applyBuiltinDlp(dlpParam) {
   lazy.PoliciesUtils.setAndLockPref(caPrefName("enabled"), true);
   lazy.PoliciesUtils.setAndLockPref(caPrefName("use_wasm_backend"), true);
-  lazy.PoliciesUtils.setAndLockPref(
-    caPrefName("wasm_module_extension_require_signature"),
-    true
-  );
 
   // The external agent isn't running, so these prefs are released.
   for (let suffix of [
@@ -153,6 +149,11 @@ function applyBuiltinDlp(dlpParam) {
   lazy.PoliciesUtils.setAndLockPref(
     caPrefName("agent_name"),
     "Firefox Enterprise DLP Engine"
+  );
+  // Content over this size gets the fallback result
+  lazy.PoliciesUtils.setAndLockPref(
+    caPrefName("wasm_backend_max_content_bytes"),
+    DLP_MAX_CONTENT_BYTES
   );
 
   // Derive interception points from the union of enabled rules' Actions, using
@@ -225,7 +226,6 @@ function disableContentAnalysis(caParam) {
     for (let suffix of [
       "enabled",
       "use_wasm_backend",
-      "wasm_module_extension_require_signature",
       "default_result",
       "timeout_result",
       "dlp_rules",
@@ -239,6 +239,7 @@ function disableContentAnalysis(caParam) {
       "client_signature",
       "max_connections",
       "is_per_user",
+      "wasm_backend_max_content_bytes",
     ]) {
       lazy.PoliciesUtils.unsetAndUnlockPref(caPrefName(suffix));
     }
@@ -257,10 +258,6 @@ function disableContentAnalysis(caParam) {
 
   lazy.PoliciesUtils.setAndLockPref(caPrefName("enabled"), false);
   lazy.PoliciesUtils.setAndLockPref(caPrefName("use_wasm_backend"), false);
-  lazy.PoliciesUtils.setAndLockPref(
-    caPrefName("wasm_module_extension_require_signature"),
-    true
-  );
   applyContentAnalysisConfig(caParam);
   lazy.PoliciesUtils.unsetAndUnlockPref(caPrefName("dlp_rules"));
   if ("Enabled" in caParam) {

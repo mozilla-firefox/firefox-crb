@@ -4,7 +4,9 @@
 
 #include "ContentAnalysisBackend.h"
 #include "ExternalAgentBackend.h"
-#include "WasmModuleBackend.h"
+#ifdef MOZ_ENTERPRISE
+#  include "WasmModuleBackend.h"
+#endif
 
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_browser.h"
@@ -12,11 +14,12 @@
 namespace mozilla::contentanalysis {
 
 already_AddRefed<ContentAnalysisBackend> CreateBackend() {
+#ifdef MOZ_ENTERPRISE
   if (StaticPrefs::browser_contentanalysis_use_wasm_backend()) {
     return MakeAndAddRef<WasmModuleBackend>();
-  } else {
-    return MakeAndAddRef<ExternalAgentBackend>();
   }
+#endif
+  return MakeAndAddRef<ExternalAgentBackend>();
 }
 
 }  // namespace mozilla::contentanalysis
