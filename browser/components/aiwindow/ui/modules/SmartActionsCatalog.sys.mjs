@@ -24,17 +24,24 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   a journey headline.
  * @property {(event?: MouseEvent) => ?Promise<?object|void>} run - Runs the
  *   action and defers another activation until a returned promise settles. It
- *   can resolve to what the action did, like {chat_id} for the chat it started.
+ *   can resolve to what the action did, like {chat_id} for the chat it started,
+ *   with a promise for more of it in measured, or in created for the id of
+ *   what it makes, like {action_id} once a watch's form is submitted.
  * @property {"local" | "model"} [source] - Whether the browser found it on
  *   the device, from what it knows about the page, or the model suggested
  *   it. The button asking for suggestions has none.
  * @property {Suggestion} [suggestion] - What the model answered, for a model's
  *   action.
  * @property {boolean} [supportsMiddleClick] - Whether middle click runs it.
+ * @property {object} [telemetry] - Extra keys for the click's telemetry that
+ *   are known when it shows, like how many tabs it groups.
  * @property {string} [tooltipId] - Fluent id for a model's action, whose
  *   tooltip says what kind of action it is.
  * @property {string} [type] - The feature the action offers.
  */
+
+// How long a results page has to start loading for a click to have its id.
+const RESULTS_WAIT_MS = 5000;
 
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
@@ -42,12 +49,16 @@ const lazy = XPCOMUtils.declareLazy({
   AIWindowUI:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   MONITOR_WIDGET_ID:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowToolbarButtons.sys.mjs",
   MonitorPanel:
     "moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  SearchSERPTelemetry:
+    "moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
   aitabEnabled: { pref: "browser.smartwindow.aitab.enabled" },
   // Whether a chat continues the sidebar's chat, or starts a new one each
   // time.
@@ -150,17 +161,99 @@ export function jumpAction(win, label, text) {
   return {
     iconSrc: "chrome://global/skin/icons/arrow-down.svg",
     label,
-    run: () => {
+    run: async () => {
       const browser = win.gBrowser.selectedBrowser;
+      /** @type {?Promise<?{distance: number, percent: number}>} */
+      let scroll = null;
+      try {
+        // Sent before the jump, so the page is watching by then.
+        scroll = browser.browsingContext.currentWindowGlobal
+          .getActor("SmartActionsPage")
+          .scroll();
+      } catch {
+        // Not a web page it measures.
+      }
       browser.loadURI(
         Services.io.newURI(win.gBrowser.currentURI.specIgnoringRef + fragment),
         { triggeringPrincipal: browser.contentPrincipal }
       );
       // Like a skip link, so keyboard and screen reader users continue there.
       browser.focus();
+      // Apart from the jump, so clicking again meanwhile jumps again.
+      return {
+        measured: scroll?.then(
+          result =>
+            result && {
+              scroll_percent: result.percent,
+              scroll_px: result.distance,
+            },
+          () => null
+        ),
+      };
     },
     type: "jump",
   };
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @returns {string | undefined} The id search telemetry gave the results page
+ *   it shows, if it shows one.
+ */
+function impressionId(browser) {
+  return lazy.SearchSERPTelemetry.findItemForBrowser(
+    browser
+  )?.browserTelemetryStateMap.get(browser)?.impressionId;
+}
+
+/**
+ * Waits for a search's results page, which has its id once it starts loading.
+ *
+ * @param {MozBrowser} browser - The browser it loads in.
+ * @param {string} [lastId] - The id of the results page searched from, if any.
+ * @returns {Promise<?{impression_id: string}>} Null when it didn't load in time,
+ *   its tab closed or search telemetry doesn't know the search engine.
+ */
+async function resultsPage(browser, lastId) {
+  const { gBrowser } = browser.documentGlobal;
+  const tab = gBrowser.getTabForBrowser(browser);
+  if (!tab) {
+    return null;
+  }
+  return new Promise(resolve => {
+    const read = () => {
+      const id = impressionId(browser);
+      return id && id != lastId ? { impression_id: id } : null;
+    };
+    const listener = {
+      onLocationChange(target, webProgress, _request, uri, flags) {
+        if (
+          target == browser &&
+          webProgress.isTopLevel &&
+          !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) &&
+          /^https?$/.test(uri.scheme)
+        ) {
+          // Search telemetry has seen the page by now.
+          done(read());
+        }
+      },
+    };
+    const done = (/** @type {?{impression_id: string}} */ result) => {
+      lazy.clearTimeout(timer);
+      gBrowser.removeTabsProgressListener(listener);
+      tab.removeEventListener("TabClose", onClose);
+      resolve(result);
+    };
+    const onClose = () => done(null);
+    const timer = lazy.setTimeout(() => done(null), RESULTS_WAIT_MS);
+    gBrowser.addTabsProgressListener(listener);
+    tab.addEventListener("TabClose", onClose);
+    // It can have loaded already.
+    const loaded = read();
+    if (loaded) {
+      done(loaded);
+    }
+  });
 }
 
 /**
@@ -172,7 +265,7 @@ function searchAction(win, label) {
   return {
     iconSrc: "chrome://global/skin/icons/search-glass.svg",
     label,
-    run: event => {
+    run: async event => {
       let where = lazy.BrowserUtils.whereToOpenLink(event, false, true);
       let inBackground = null;
       // A middle click keeps the browser's middle-click destination.
@@ -180,11 +273,21 @@ function searchAction(win, label) {
         where = "tab";
         inBackground = false;
       }
-      return lazy.AIWindow.performSearch(label, win, null, {
+      const from = win.gBrowser.selectedBrowser;
+      const lastId = impressionId(from);
+      const browser = await lazy.AIWindow.performSearch(label, win, null, {
         inBackground,
         sapSource: "smartwindow_actions",
         where,
-      }).then(() => ({ where }));
+      });
+      return {
+        // Not known for a background tab or another window.
+        measured:
+          browser && (where == "current" || browser != from)
+            ? resultsPage(browser, lastId)
+            : null,
+        where,
+      };
     },
     supportsMiddleClick: true,
   };
@@ -240,14 +343,16 @@ export function watchSuggestion(
     l10nId,
     label,
     popup: "dialog",
-    run: async () =>
-      lazy.MonitorPanel.showCreateForm(win, {
+    run: async () => {
+      const created = lazy.MonitorPanel.showCreateForm(win, {
         condition:
           condition ??
           (await win.document.l10n.formatValue(conditionId, l10nArgs)),
         name: label ?? (await actionLabel(win.document, { l10nArgs, l10nId })),
         source: "suggestions_bar",
-      }),
+      });
+      return { created: created?.then(id => ({ action_id: id })) };
+    },
     type: "watch",
   };
 }
@@ -276,11 +381,19 @@ export function smartPageSuggestion(win, { focusId, l10nArgs, l10nId, label }) {
     // Keep the promise pending until creation finishes or stops so another
     // click can't start a second Smart Page. It reads the tab only at its exact
     // address, which a jump changes.
-    run: async () =>
-      lazy.AIWindow.createAITab(win, [browser.currentURI.spec], "toolbar", {
-        focus:
-          label ?? (await win.document.l10n.formatValue(focusId, l10nArgs)),
-        title: label ?? (await actionLabel(win.document, { l10nArgs, l10nId })),
-      }),
+    run: async () => {
+      const originId = await lazy.AIWindow.createAITab(
+        win,
+        [browser.currentURI.spec],
+        "toolbar",
+        {
+          focus:
+            label ?? (await win.document.l10n.formatValue(focusId, l10nArgs)),
+          title:
+            label ?? (await actionLabel(win.document, { l10nArgs, l10nId })),
+        }
+      );
+      return { created: originId && { origin_id: originId } };
+    },
   };
 }
