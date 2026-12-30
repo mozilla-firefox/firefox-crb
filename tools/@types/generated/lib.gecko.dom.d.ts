@@ -6772,6 +6772,22 @@ interface TextDecoderOptions {
     ignoreBOM?: boolean;
 }
 
+interface TextEmbedderOptions {
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedderOptions_numThreads) --> */
+    numThreads: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedderOptions_purpose) --> */
+    purpose?: string;
+}
+
+interface TextEmbeddingResult {
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbeddingResult_embeddings) --> */
+    embeddings: Float32Array[];
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbeddingResult_inputTokens) --> */
+    inputTokens: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbeddingResult_resources) --> */
+    resources: HWInferenceResources;
+}
+
 interface TextEncoderEncodeIntoResult {
     /** <!-- binding_to(idl, attribute, WEBIDL_TextEncoderEncodeIntoResult_read) --> */
     read?: number;
@@ -34894,6 +34910,25 @@ declare var TextDecoderStream: {
     isInstance: IsInstance<TextDecoderStream>;
 };
 
+/** <!-- binding_to(idl, class, WEBIDL_TextEmbedder) --> */
+interface TextEmbedder {
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedder_dimension) --> */
+    readonly dimension: number;
+    /** <!-- binding_to(idl, method, WEBIDL_TextEmbedder_embed) --> */
+    embed(texts: string[], maxTokens?: number): Promise<TextEmbeddingResult>;
+    /** <!-- binding_to(idl, method, WEBIDL_TextEmbedder_terminate) --> */
+    terminate(): void;
+}
+
+declare var TextEmbedder: {
+    prototype: TextEmbedder;
+    new(): TextEmbedder;
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedder_isInstance) --> */
+    isInstance: IsInstance<TextEmbedder>;
+    /** <!-- binding_to(idl, method, WEBIDL_TextEmbedder_create) --> */
+    create(model: HWInferenceModel, options: TextEmbedderOptions): Promise<TextEmbedder>;
+};
+
 /** <!-- binding_to(idl, class, WEBIDL_TextEncoder) --> */
 interface TextEncoder extends TextEncoderCommon {
     /** <!-- binding_to(idl, method, WEBIDL_TextEncoder_encode) --> */
@@ -45982,6 +46017,11 @@ interface TestInterfaceSetlikeNode extends Set<Node> {
 interface TestReflectedHTMLAttribute {
     /** <!-- binding_to(idl, method, WEBIDL_TestReflectedHTMLAttribute_setReflectedHTMLAttributeValue) --> */
     setReflectedHTMLAttributeValue(seq: Iterable<Element>): void;
+}
+
+interface TextEmbedder {
+    /** <!-- binding_to(idl, method, WEBIDL_TextEmbedder_embed) --> */
+    embed(texts: Iterable<string>, maxTokens?: number): Promise<TextEmbeddingResult>;
 }
 
 interface TextTrackCueList {
