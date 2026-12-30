@@ -4096,8 +4096,7 @@ pref("toolkit.rust-components.logging.internal-level", "Warn");
 pref("browser.settings-redesign.enabled", true, locked);
 
 // Gates the in-progress Notifications sub-page and its entry card in
-// Permissions and data. Not part of the settings-redesign section scheme, since
-// those are all enabled by browser.settings-redesign.enabled being true.
+// Permissions and data.
 pref("browser.preferences.notifications-section.enabled", false);
 // Offers "When Firefox is open" per site, once closed-browser delivery supports it.
 pref("browser.preferences.notifications-section.when-open.enabled", false);
