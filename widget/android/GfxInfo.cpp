@@ -29,17 +29,17 @@ class GfxInfo::GLStrings {
 
   // Pref names to use for caching. The OS build fingerprint is used to check
   // whether the cached values are still valid, and the others store the values
-  // themselves.
+  // themselves. The "2" discards caches which may hold bundled ANGLE's strings.
   constexpr static const char* kCachePrefNameFingerprint =
-      "gfxinfo.gl-strings.build-fingerprint";
+      "gfxinfo.gl-strings2.build-fingerprint";
   constexpr static const char* kCachePrefNameVendor =
-      "gfxinfo.gl-strings.vendor";
+      "gfxinfo.gl-strings2.vendor";
   constexpr static const char* kCachePrefNameRenderer =
-      "gfxinfo.gl-strings.renderer";
+      "gfxinfo.gl-strings2.renderer";
   constexpr static const char* kCachePrefNameVersion =
-      "gfxinfo.gl-strings.version";
+      "gfxinfo.gl-strings2.version";
   constexpr static const char* kCachePrefNameExtensions =
-      "gfxinfo.gl-strings.extensions";
+      "gfxinfo.gl-strings2.extensions";
 
  public:
   GLStrings() : mReady(false) {}
@@ -667,7 +667,9 @@ nsresult GfxInfo::GetFeatureStatusImpl(
   if (aFeature == FEATURE_WEBRENDER_ANGLE_VULKAN) {
     // Use ANGLE on Vulkan on devices where the system GL driver is already
     // ANGLE on Vulkan, avoiding "double ANGLE".
-    if (mGLStrings->Renderer().LowerCaseFindASCII("angle") >= 0) {
+    const nsCString& renderer = mGLStrings->Renderer();
+    if (StringBeginsWith(renderer, "ANGLE "_ns) &&
+        renderer.Find("Vulkan") != kNotFound) {
       *aStatus = nsIGfxInfo::FEATURE_STATUS_OK;
     } else {
       *aStatus = nsIGfxInfo::FEATURE_BLOCKED_DEVICE;
