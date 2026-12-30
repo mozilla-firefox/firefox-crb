@@ -27,12 +27,6 @@ def test_case():
 
 
 @pytest.fixture()
-def add_to_prefs_list():
-    """Add to list of prefs to set"""
-    return [("browser.settings-redesign.enabled", True)]
-
-
-@pytest.fixture()
 def local_doc_path(tmp_path: Path) -> str:
     source = DATA_PAGES / LOCAL_HTML
     destination = tmp_path / LOCAL_HTML

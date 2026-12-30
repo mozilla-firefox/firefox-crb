@@ -16,7 +16,6 @@ def test_case():
 def add_to_prefs_list():
     return [
         ("browser.search.widget.new", True),
-        ("browser.settings-redesign.enabled", True),
     ]
 
 

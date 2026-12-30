@@ -21,7 +21,7 @@ function controlChanged(element) {
   element.doCommand();
 }
 
-async function test_dependent_elements_redesigned(win) {
+async function test_dependent_elements(win) {
   let historymode = win.document.getElementById("historyMode");
   ok(historymode, "history mode options should exist");
 

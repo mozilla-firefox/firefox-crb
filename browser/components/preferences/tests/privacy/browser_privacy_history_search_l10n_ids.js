@@ -5,8 +5,8 @@
 
 add_task(
   /**
-   * Tests that the redesigned history setting-group's
-   * search-l10n-ids list covers every history mode's description string.
+   * Tests that the history setting-group's search-l10n-ids list covers every
+   * history mode's description string.
    */
   async function history_search_l10n_ids_description_strings() {
     await openPreferencesViaOpenPreferencesAPI("privacy", { leaveOpen: true });

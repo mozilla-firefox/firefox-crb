@@ -246,8 +246,8 @@ add_task(async function test_legacy_name_routing_and_subcategory_attr() {
     is(prefs.selectedPane, expectedPane, `${arg}: correct pane selected`);
 
     if (expectedSubcategory) {
-      // Find the first visible spotlight, could be leftovers from pre-SRD since
-      // the actual highlighting doesn't check [data-category].
+      // Find the first visible spotlight, since the highlighting doesn't check
+      // [data-category] and can also match elements in hidden panes.
       let spotlight = [...doc.querySelectorAll(".spotlight")].find(el =>
         el.checkVisibility()
       );
