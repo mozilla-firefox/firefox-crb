@@ -1757,7 +1757,7 @@ parent:
      */
     async NotifyPictureInPictureCapabilityChanged(
         MaybeDiscardedBrowsingContext aContext, uint64_t aInnerWindowId,
-        nsID aMediaId, bool aCanEnter);
+        nsID aMediaId, bool aCanEnter, TimeStamp aLastPlayTime);
 
    /**
     * This method is used to update media session's status when it's being

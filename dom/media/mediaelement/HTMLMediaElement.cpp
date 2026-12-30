@@ -424,17 +424,27 @@ class HTMLMediaElement::MediaControlKeyListener final
     return Owner() ? !Owner()->Paused() : false;
   }
 
+  bool CheckCanEnterPictureInPicture() override {
+    if (mCanEnterPictureInPicture && !ComputeCanEnterPictureInPicture()) {
+      UpdatePictureInPictureCapability();
+    }
+    return mCanEnterPictureInPicture;
+  }
+
   // This can be called at any time, but it only reports the state to the
   // controller after a controllable source has started playing, which is when
-  // the controller can be activated.
-  void UpdatePictureInPictureCapability() {
+  // the controller can be activated. When `aStartedPlaying` is true, media
+  // that can enter reports it again, so the controller knows the media that
+  // started playing last.
+  void UpdatePictureInPictureCapability(bool aStartedPlaying = false) {
     MOZ_ASSERT(NS_IsMainThread());
     if (!IsStarted() || mControlType != ControlType::eControllable ||
         mState == MediaPlaybackState::eStarted) {
       return;
     }
     const bool canEnter = ComputeCanEnterPictureInPicture();
-    if (canEnter != mCanEnterPictureInPicture) {
+    if (canEnter != mCanEnterPictureInPicture ||
+        (canEnter && aStartedPlaying)) {
       SetCanEnterPictureInPicture(canEnter);
     }
   }
@@ -444,7 +454,8 @@ class HTMLMediaElement::MediaControlKeyListener final
                      aCanEnter ? "can" : "cannot");
     mCanEnterPictureInPicture = aCanEnter;
     mControlAgent->NotifyPictureInPictureCapabilityChanged(
-        mOwnerBrowsingContextId, mOwnerInnerWindowId, mElementId, aCanEnter);
+        mOwnerBrowsingContextId, mOwnerInnerWindowId, mElementId, aCanEnter,
+        mLastPlayTime);
   }
 
   /**
@@ -456,13 +467,19 @@ class HTMLMediaElement::MediaControlKeyListener final
     if (mState == MediaPlaybackState::eStarted ||
         mState == MediaPlaybackState::ePaused) {
       NotifyPlaybackStateChanged(MediaPlaybackState::ePlayed);
+      mLastPlayTime = TimeStamp::Now();
+      // Keep the receivers in the order where media played last, so that the
+      // video that played last gets the enterpictureinpicture key. The key
+      // loops in ContentMediaController run backward, so this is safe in them.
+      mControlAgent->RemoveReceiver(this, mControlType);
+      mControlAgent->AddReceiver(this, mControlType);
       // If media is `inaudible` in the beginning, then we don't need to notify
       // the state, because notifying `inaudible` should always come after
       // notifying `audible`.
       if (mIsOwnerAudible) {
         NotifyAudibleStateChanged(MediaAudibleState::eAudible);
       }
-      UpdatePictureInPictureCapability();
+      UpdatePictureInPictureCapability(/* aStartedPlaying */ true);
     }
   }
 
@@ -601,6 +618,27 @@ class HTMLMediaElement::MediaControlKeyListener final
         break;
       case MediaControlKey::Unmute:
         Owner()->SetMuted(false, HTMLMediaElement::MUTED_BY_MEDIA_CONTROL);
+        break;
+      case MediaControlKey::Enterpictureinpicture:
+        // ContentMediaController sends this key only to a media that can
+        // enter Picture-in-Picture.
+        MOZ_ASSERT(mCanEnterPictureInPicture);
+        if (!Owner()->IsBeingUsedInPictureInPictureMode()) {
+          RefPtr<HTMLVideoElement> video =
+              static_cast<HTMLVideoElement*>(Owner());
+          if (RefPtr<Promise> promise =
+                  video->RequestPictureInPictureByUserAgent(IgnoreErrors())) {
+            // The page did not make this request, so a rejection must not
+            // fire unhandledrejection at the page.
+            (void)promise->SetAnyPromiseIsHandled();
+            if (StaticPrefs::media_mediacontrol_testingevents_enabled()) {
+              auto dispatcher = MakeRefPtr<AsyncEventDispatcher>(
+                  Owner(), u"MozMediaControlRequestPictureInPicture"_ns,
+                  CanBubble::eYes, ChromeOnlyDispatch::eYes);
+              dispatcher->PostDOMEvent();
+            }
+          }
+        }
         break;
       default:
         MOZ_ASSERT_UNREACHABLE(
@@ -771,6 +809,7 @@ class HTMLMediaElement::MediaControlKeyListener final
   MOZ_INIT_OUTSIDE_CTOR uint64_t mOwnerBrowsingContextId = 0;
   // Stored because the document has no inner window when it unloads.
   MOZ_INIT_OUTSIDE_CTOR uint64_t mOwnerInnerWindowId = 0;
+  TimeStamp mLastPlayTime;
   const nsID mElementId;
 };
 

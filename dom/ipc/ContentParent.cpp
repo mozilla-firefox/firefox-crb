@@ -6757,7 +6757,8 @@ mozilla::ipc::IPCResult ContentParent::RecvNotifyPictureInPictureModeChanged(
 mozilla::ipc::IPCResult
 ContentParent::RecvNotifyPictureInPictureCapabilityChanged(
     const MaybeDiscarded<BrowsingContext>& aContext,
-    const uint64_t& aInnerWindowId, const nsID& aMediaId, bool aCanEnter) {
+    const uint64_t& aInnerWindowId, const nsID& aMediaId, bool aCanEnter,
+    const TimeStamp& aLastPlayTime) {
   if (aContext.IsNullOrDiscarded()) {
     return IPC_OK();
   }
@@ -6775,8 +6776,13 @@ ContentParent::RecvNotifyPictureInPictureCapabilityChanged(
   }
   if (RefPtr<IMediaInfoUpdater> updater =
           aContext.get_canonical()->GetMediaController()) {
-    updater->NotifyPictureInPictureCapabilityChanged(
-        aContext.ContextId(), aInnerWindowId, aMediaId, aCanEnter);
+    // The play time cannot be in the future.
+    const TimeStamp lastPlayTime =
+        aLastPlayTime.IsNull() ? aLastPlayTime
+                               : std::min(aLastPlayTime, TimeStamp::Now());
+    updater->NotifyPictureInPictureCapabilityChanged(aContext.ContextId(),
+                                                     aInnerWindowId, aMediaId,
+                                                     aCanEnter, lastPlayTime);
   }
   return IPC_OK();
 }

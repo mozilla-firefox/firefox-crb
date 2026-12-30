@@ -58,7 +58,7 @@ add_task(async function testPageHandlerEntersPictureInPicture() {
     is(countPictureInPictureWindows(), 1, "one PiP window is open");
     Assert.deepEqual(
       await getPictureInPictureEventCounts(tab.linkedBrowser),
-      { enter: 1, leave: 0 },
+      { request: 0, enter: 1, leave: 0 },
       "enterpictureinpicture fires once"
     );
 

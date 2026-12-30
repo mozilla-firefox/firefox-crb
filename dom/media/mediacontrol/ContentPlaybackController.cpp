@@ -165,6 +165,10 @@ void ContentPlaybackController::EnterPictureInPicture(
   details.mEnterPictureInPictureReason.Construct(aReason);
   if (IsMediaSessionActionSupported(details.mAction)) {
     NotifyMediaSession(details);
+  } else {
+    NotifyContentMediaControlKeyReceiver(
+        MediaControlKey::Enterpictureinpicture,
+        MediaControlActionParams::FromEnterPictureInPictureReason(aReason));
   }
 }
 
