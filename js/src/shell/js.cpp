@@ -115,6 +115,7 @@
 #include "js/experimental/JSStencil.h"  // JS::Stencil, JS::DecodeStencil, JS::InstantiateModuleStencil
 #include "js/experimental/SourceHook.h"  // js::{Set,Forget,}SourceHook
 #include "js/experimental/TypedData.h"   // JS_NewUint8Array
+#include "js/friend/DOMProxy.h"          // JS::SetDOMProxyInformation
 #include "js/friend/DumpFunctions.h"     // JS::FormatStackDump
 #include "js/friend/ErrorMessages.h"     // js::GetErrorMessage, JSMSG_*
 #include "js/friend/StackLimits.h"       // js::AutoCheckRecursionLimit
@@ -153,6 +154,7 @@
 #  include "minidump/MinidumpHandler.h"
 #endif
 #include "proxy/DeadObjectProxy.h"  // js::IsDeadProxyObject
+#include "proxy/DOMProxy.h"         // js::IsDOMRemoteProxyObject
 #include "shell/DebugSession.h"
 #include "shell/jsoptparse.h"
 #include "shell/jsshell.h"
@@ -9338,6 +9340,186 @@ static bool TransplantableObject(JSContext* cx, unsigned argc, Value* vp) {
   return true;
 }
 
+static const JSClass RemoteObjectProxyObjectClass =
+    PROXY_CLASS_DEF("RemoteObjectProxyObject",
+                    JSCLASS_HAS_RESERVED_SLOTS(SwappableProxyReservedSlots));
+
+// A non-Wrapper proxy that mimics a DOM remote proxy, i.e. one recognized by
+// js::IsDOMRemoteProxyObject, for testing js::RemapRemoteWindowProxies in the
+// shell. This corresponds to a RemoteObjectProxy in the browser, which
+// represents the WindowProxy of an out-of-process frame.
+class RemoteObjectProxyHandler final : public ForwardingProxyHandler {
+ public:
+  static const RemoteObjectProxyHandler singleton;
+  static const char family;
+
+  constexpr RemoteObjectProxyHandler() : ForwardingProxyHandler(&family) {}
+
+  static bool is(JSObject* obj) {
+    return IsProxy(obj) && GetProxyHandler(obj) == &singleton;
+  }
+
+  bool mayBeSwapped() const override { return true; }
+};
+
+const RemoteObjectProxyHandler RemoteObjectProxyHandler::singleton;
+const char RemoteObjectProxyHandler::family = 0;
+
+static JSObject* NewRemoteObjectProxy(JSContext* cx) {
+  JSObject* expando = JS_NewPlainObject(cx);
+  if (!expando) {
+    return nullptr;
+  }
+  RootedValue expandoVal(cx, ObjectValue(*expando));
+
+  ProxyOptions options;
+  options.setClass(&RemoteObjectProxyObjectClass);
+
+  return NewProxyObject(cx, &RemoteObjectProxyHandler::singleton, expandoVal,
+                        nullptr, options);
+}
+
+static bool RemoteObjectProxy(JSContext* cx, unsigned argc, Value* vp) {
+  CallArgs args = CallArgsFromVp(argc, vp);
+  RootedObject callee(cx, &args.callee());
+
+  if (args.length() != 0) {
+    ReportUsageErrorASCII(cx, callee, "Wrong number of arguments");
+    return false;
+  }
+
+  JSObject* proxy = NewRemoteObjectProxy(cx);
+  if (!proxy) {
+    return false;
+  }
+
+  args.rval().setObject(*proxy);
+  return true;
+}
+
+// Returns true if |obj| is (without unwrapping) recognized as a DOM remote
+// proxy object by js::IsDOMRemoteProxyObject.
+static bool IsRemoteObjectProxy(JSContext* cx, unsigned argc, Value* vp) {
+  CallArgs args = CallArgsFromVp(argc, vp);
+  RootedObject callee(cx, &args.callee());
+
+  if (args.length() != 1) {
+    ReportUsageErrorASCII(cx, callee, "Wrong number of arguments");
+    return false;
+  }
+
+  bool result =
+      args[0].isObject() && IsDOMRemoteProxyObject(&args[0].toObject());
+  args.rval().setBoolean(result);
+  return true;
+}
+
+// A CompartmentTransplantCallback that returns the specified proxy when queried
+// with its compartment.
+class MOZ_STACK_CLASS ShellRemoteProxyTransplantCallback final
+    : public CompartmentTransplantCallback {
+ public:
+  explicit ShellRemoteProxyTransplantCallback(
+      const JS::RootedVector<JSObject*>& proxies)
+      : proxies_(proxies) {}
+
+  JSObject* getObjectToTransplant(JS::Compartment* compartment) override {
+    for (JSObject* proxy : proxies_) {
+      if (JS::GetCompartment(proxy) == compartment) {
+        return proxy;
+      }
+    }
+    return nullptr;
+  }
+
+ private:
+  const JS::RootedVector<JSObject*>& proxies_;
+};
+
+static bool RemapRemoteWindowProxies(JSContext* cx, unsigned argc, Value* vp) {
+  CallArgs args = CallArgsFromVp(argc, vp);
+  RootedObject callee(cx, &args.callee());
+
+  if (args.length() != 2 || !args[0].isObject() || !args[1].isObject()) {
+    ReportUsageErrorASCII(cx, callee,
+                          "Expects a target object and an array of holder "
+                          "objects");
+    return false;
+  }
+
+  RootedObject target(cx, CheckedUnwrapStatic(&args[0].toObject()));
+  if (!target) {
+    ReportAccessDenied(cx);
+    return false;
+  }
+  if (!TransplantableProxyHandler::is(target)) {
+    ReportUsageErrorASCII(cx, callee,
+                          "Target must be an object returned by "
+                          "transplantableObject()");
+    return false;
+  }
+
+  RootedObject holdersArg(cx, &args[1].toObject());
+  uint64_t length;
+  if (!GetLengthProperty(cx, holdersArg, &length)) {
+    return false;
+  }
+
+  // Each holder's "proxy" property is read from a holder object to avoid
+  // creating cross compartment wrappers to them.
+  JS::RootedVector<JSObject*> proxies(cx);
+  RootedValue element(cx);
+  for (uint64_t i = 0; i < length; i++) {
+    if (!JS_GetElement(cx, holdersArg, i, &element)) {
+      return false;
+    }
+
+    RootedObject holder(cx, element.isObject()
+                                ? CheckedUnwrapStatic(&element.toObject())
+                                : nullptr);
+    if (element.isObject() && !holder) {
+      ReportAccessDenied(cx);
+      return false;
+    }
+    if (!holder) {
+      ReportUsageErrorASCII(cx, callee, "Holders must be objects");
+      return false;
+    }
+
+    RootedObject proxy(cx);
+    {
+      JSAutoRealm ar(cx, holder);
+      RootedValue proxyVal(cx);
+      if (!JS_GetProperty(cx, holder, "proxy", &proxyVal)) {
+        return false;
+      }
+      if (proxyVal.isObject()) {
+        proxy = &proxyVal.toObject();
+      }
+    }
+    if (!proxy || !RemoteObjectProxyHandler::is(proxy)) {
+      ReportUsageErrorASCII(cx, callee,
+                            "Each holder's \"proxy\" property must be an "
+                            "object returned by remoteObjectProxy()");
+      return false;
+    }
+
+    if (!proxies.append(proxy)) {
+      return false;
+    }
+  }
+
+  ShellRemoteProxyTransplantCallback callback(proxies);
+  RemapRemoteWindowProxies(cx, &callback, &target);
+
+  if (!JS_WrapObject(cx, &target)) {
+    return false;
+  }
+
+  args.rval().setObject(*target);
+  return true;
+}
+
 #ifdef DEBUG
 static bool DebugGetQueuedJobs(JSContext* cx, unsigned argc, Value* vp) {
   CallArgs args = CallArgsFromVp(argc, vp);
@@ -10668,6 +10850,28 @@ JS_FN_HELP("createUserArrayBuffer", CreateUserArrayBuffer, 1, 0,
 "  that can be transplanted into a fresh proxy in another compartment by\n"
 "  calling |transplant| with a global object. |object| is swapped with a\n"
 "  cross-compartment wrapper if the global is in a different compartment."),
+
+    JS_FN_HELP("remoteObjectProxy", RemoteObjectProxy, 0, 0,
+"remoteObjectProxy()",
+"  Returns a non-wrapper proxy that is recognized as a DOM remote proxy, for\n"
+"  use with remapRemoteWindowProxies()."),
+
+    JS_FN_HELP("isRemoteObjectProxy", IsRemoteObjectProxy, 1, 0,
+"isRemoteObjectProxy(obj)",
+"  Returns true if |obj| is (without unwrapping) recognized as a DOM remote\n"
+"  proxy, i.e. an object returned by remoteObjectProxy() that hasn't yet\n"
+"  been consumed by remapRemoteWindowProxies()."),
+
+    JS_FN_HELP("remapRemoteWindowProxies", ::RemapRemoteWindowProxies, 2, 0,
+"remapRemoteWindowProxies(target, holders)",
+"  Exercises js::RemapRemoteWindowProxies. |target| must be the |object|\n"
+"  returned by transplantableObject(), representing the new WindowProxy's\n"
+"  identity. |holders| is an array of objects, at most one per compartment,\n"
+"  each of which must have a property named \"proxy\" holding a\n"
+"  remote object proxy object, standing in for the remote window proxies\n"
+"  that need to be remapped into cross-compartment wrappers to |target|.\n"
+"  Holders are used to avoid creating CCWs to the proxy. Returns the\n"
+"  (possibly swapped) target object."),
 
     JS_FN_HELP("cpuNow", CpuNow, /* nargs= */ 0, /* flags = */ 0,
 "cpuNow()",
@@ -12800,6 +13004,9 @@ int main(int argc, char** argv) {
   }
 
   JS::SetProcessBuildIdOp(ShellBuildId);
+
+  JS::SetDOMProxyInformation(nullptr, nullptr,
+                             &RemoteObjectProxyHandler::family);
 
   /* Use the same parameters as the browser in xpcjsruntime.cpp. */
   JSContext* const cx = JS_NewContext(JS::DefaultHeapMaxBytes);

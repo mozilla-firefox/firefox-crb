@@ -105,6 +105,7 @@
 #include "js/UniquePtr.h"
 #include "js/Vector.h"
 #include "js/Wrapper.h"
+#include "proxy/DeadObjectProxy.h"  // js::IsDeadProxyObject
 #include "threading/CpuCount.h"
 #include "util/Denormals.h"
 #include "util/DifferentialTesting.h"
@@ -10377,6 +10378,19 @@ static bool IsCCW(JSContext* cx, unsigned argc, Value* vp) {
   return true;
 }
 
+static bool IsDeadProxy(JSContext* cx, unsigned argc, Value* vp) {
+  CallArgs args = CallArgsFromVp(argc, vp);
+
+  if (args.length() != 1 || !args[0].isObject()) {
+    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr, JSMSG_INVALID_ARGS,
+                              "isDeadProxyObject");
+    return false;
+  }
+
+  args.rval().setBoolean(IsDeadProxyObject(&args[0].toObject()));
+  return true;
+}
+
 static bool FdLibM_Pow(JSContext* cx, unsigned argc, Value* vp) {
   CallArgs args = CallArgsFromVp(argc, vp);
 
@@ -11649,6 +11663,11 @@ JS_FN_HELP("isSmallFunction", IsSmallFunction, 1, 0,
     JS_FN_HELP("isCCW", IsCCW, 1, 0,
 "isCCW(object)",
 "  Return true if an object is a CCW."),
+
+    JS_FN_HELP("isDeadProxyObject", IsDeadProxy, 1, 0,
+"isDeadProxyObject(object)",
+"  Return true if an object is a dead proxy object, e.g. one produced by\n"
+"  nukeCCW() or by nuking a non-wrapper proxy."),
 
   JS_FN_HELP("popAllFusesInRealm", PopAllFusesInRealm, 0, 0,
   "popAllFusesInRealm()",
