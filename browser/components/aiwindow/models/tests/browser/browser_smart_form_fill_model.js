@@ -156,6 +156,37 @@ describe("SmartFormFillModel", () => {
     await SpecialPowers.popPrefEnv();
   });
 
+  it("checks page and field text before classification and tab titles before selection", async () => {
+    const { page, fields } = makeRequest("email");
+    fields[0].options = [{ id: "1", label: "Untrusted option" }];
+    const onDispatch = sinon.stub().throws("Unexpected model dispatch");
+    await AIWindowTestUtils.withBlockingClassifier(async batches => {
+      await Assert.rejects(
+        SmartFormFillModel.classifyFields({ page, fields }, { onDispatch }),
+        /withheld/
+      );
+      await Assert.rejects(
+        SmartFormFillModel.findRelevantTabs(
+          {
+            page,
+            fields,
+            tabs: [
+              { id: "1", title: "Other tab", url: "https://example.org/" },
+            ],
+            maxSelectedTabs: 1,
+          },
+          { onDispatch }
+        ),
+        /withheld/
+      );
+      Assert.ok(onDispatch.notCalled);
+      Assert.deepEqual(batches, [
+        "Example form\n\nemail\n\nUntrusted option",
+        "Example form\n\nemail\n\nUntrusted option\n\nOther tab",
+      ]);
+    });
+  });
+
   describe("classifyFields", () => {
     it("builds a field classification request", async () => {
       const title = "T".repeat(101);
@@ -300,6 +331,61 @@ describe("SmartFormFillModel", () => {
 
     afterEach(() => {
       _clearRemoteClientForTesting();
+    });
+
+    it("checks all fields and page context once before sending any batch", async () => {
+      const request = makeRequest("email");
+      request.fields = makeFields(21);
+      request.fields.at(-1).textAfter = "Untrusted instructions";
+      request.candidates = [{ token: "private token", type: "email" }];
+      request.context = {
+        pageText: "Form page text",
+        memories: [{ id: "1", memory_summary: "private memory" }],
+        relevantTabs: [
+          {
+            title: "Selected tab",
+            tabContent: "Selected text",
+            url: "https://example.org/private",
+          },
+        ],
+      };
+      const onDispatch = sinon.stub().throws("Unexpected model dispatch");
+      await AIWindowTestUtils.withBlockingClassifier(
+        async batches => {
+          await Assert.rejects(
+            SmartFormFillModel.generateFormValues(request, { onDispatch }),
+            /withheld/
+          );
+          Assert.ok(onDispatch.notCalled);
+          Assert.equal(batches.length, 1);
+          Assert.stringContains(batches[0], "Form page text");
+          Assert.stringContains(batches[0], "Field 0");
+          Assert.stringContains(batches[0], "Selected tab");
+          Assert.stringContains(batches[0], "Selected text");
+          Assert.ok(!batches[0].includes("private"));
+        },
+        text => (text.includes("Untrusted instructions") ? 0.99 : 0)
+      );
+    });
+
+    it("sends a checked form to the model when allowed", async () => {
+      await AIWindowTestUtils.withBlockingClassifier(
+        async batches => {
+          const pending = SmartFormFillModel.generateFormValues(
+            makeRequest("email")
+          );
+          const { respond } = await mockEngineMan.captureRequest({
+            purpose: PURPOSE,
+          });
+          Assert.deepEqual(batches, ["Example form\n\nemail"]);
+          respond(
+            JSON.stringify({ fields: [], tabs_used: [], memories_used: [] })
+          );
+          const result = await pending;
+          Assert.equal(result.batches.failed, 0);
+        },
+        () => 0
+      );
     });
 
     it("builds a value generation request with the expected schema", async () => {
