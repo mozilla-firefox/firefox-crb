@@ -2973,7 +2973,10 @@ nsresult nsHttpTransaction::HandleContent(char* buf, uint32_t count,
     // headers. So, unless the connection is persistent, we must make
     // allowances for a possibly invalid Content-Length header. Thus, if
     // NOT persistent, we simply accept everything in |buf|.
-    if (mConnection->IsPersistent() || mPreserveStream ||
+    // mNoContent is the exception: the response can't have a body (e.g. 204,
+    // 304 or a response to HEAD), so HandleContentStart ignored the header and
+    // set mContentLength to 0. That 0 is reliable, so drop whatever was sent.
+    if (mNoContent || mConnection->IsPersistent() || mPreserveStream ||
         mHttpVersion >= HttpVersion::v1_1) {
       int64_t remaining = mContentLength - mContentRead;
       *contentRead = uint32_t(std::min<int64_t>(count, remaining));
