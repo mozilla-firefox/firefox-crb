@@ -17,6 +17,8 @@ import {
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/widgets/moz-widget.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://browser/content/widgets/widget-error-message.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/widgets/widget-placeholder.mjs";
 
 const CUSTOM_WIDGETS_SUPPORT_PAGE = "firefox-custom-widgets";
@@ -78,6 +80,7 @@ export class SidebarWidgetStudio extends SidebarPage {
   };
 
   static queries = {
+    blockedSettingsButton: "#blocked-settings-button",
     composeButton: "#compose-button",
     composer: "widget-composer",
     homepageEmptyState: '.empty-state[data-group="homepage"]',
@@ -811,9 +814,10 @@ export class SidebarWidgetStudio extends SidebarPage {
     );
   }
 
-  #signInButtonTemplate() {
+  #signInButtonTemplate(className = "") {
     return html`<moz-button
       id="sign-in-button"
+      class=${className}
       type="primary"
       data-l10n-id="widget-studio-sign-in-button"
       ?disabled=${this.authentication.pending}
@@ -883,19 +887,18 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   signInMessageTemplate() {
-    if (!this.#signedOut || !this.widgets.all.length) {
-      return nothing;
-    }
     return html`<div
       id="sign-in-message"
+      class="footer-message"
       role="group"
       aria-labelledby="sign-in-message-text"
     >
       <p
         id="sign-in-message-text"
+        class="footer-message-text"
         data-l10n-id="widget-studio-signed-out-message"
       ></p>
-      ${this.#signInButtonTemplate()}
+      ${this.#signInButtonTemplate("footer-message-button")}
     </div>`;
   }
 
@@ -942,13 +945,36 @@ export class SidebarWidgetStudio extends SidebarPage {
     return this.#showsPlaceholder || !!this.editing;
   }
 
-  composerTemplate() {
+  /**
+   * @type {?string} What the footer shows: "composer", "compose-button",
+   *   "sign-in", "blocked", or null for nothing. Signed in, the composer or
+   *   compose button still renders, hidden, under a message.
+   */
+  get #footerState() {
+    let { authentication, widgets } = this;
+    if (authentication.isStatusPending) {
+      return null;
+    }
+    if (!authentication.authenticated) {
+      return widgets.all.length ? "sign-in" : null;
+    }
+    if (widgets.blocked) {
+      return "blocked";
+    }
+    if (this.composing) {
+      return "composer";
+    }
+    return this.#placeholderFailure ? null : "compose-button";
+  }
+
+  composerTemplate(state) {
     if (!this.authentication.authenticated) {
       return nothing;
     }
     if (this.composing) {
       return html`<widget-composer
         autofocus
+        ?hidden=${state != "composer"}
         .widget=${this.editing}
         .error=${this.#shownComposerFailure?.error ?? null}
         .submitDisabled=${this.#showsPlaceholder}
@@ -966,9 +992,32 @@ export class SidebarWidgetStudio extends SidebarPage {
       id="compose-button"
       iconsrc=${SUBMIT_ICON}
       data-l10n-id="widget-studio-compose-button"
+      ?hidden=${state != "compose-button"}
       ?disabled=${this.widgets.generating}
       @click=${this.#openComposer}
     ></moz-button>`;
+  }
+
+  blockedMessageTemplate() {
+    return html`<div
+      id="blocked-message"
+      class="footer-message"
+      role="group"
+      aria-labelledby="blocked-message-text"
+    >
+      <widget-error-message
+        id="blocked-message-text"
+        class="footer-message-text"
+        data-l10n-id="custom-widgets-blocked-message"
+      ></widget-error-message>
+      <moz-button
+        id="blocked-settings-button"
+        class="footer-message-button"
+        type="primary"
+        data-l10n-id="custom-widgets-blocked-settings-button"
+        @click=${() => this.topWindow.openPreferences("ai-custom-widgets")}
+      ></moz-button>
+    </div>`;
   }
 
   renderSlotted() {
@@ -976,6 +1025,16 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   render() {
+    let state = this.#footerState;
+    let message = nothing;
+    switch (state) {
+      case "sign-in":
+        message = this.signInMessageTemplate();
+        break;
+      case "blocked":
+        message = this.blockedMessageTemplate();
+        break;
+    }
     return html`<link
         rel="stylesheet"
         href="chrome://browser/content/widgets/sidebar-widget-studio.css"
@@ -987,9 +1046,7 @@ export class SidebarWidgetStudio extends SidebarPage {
             ${this.groupTemplate("homepage", "widget-studio-group-homepage")}`
           : nothing}
       </div>
-      <div class="footer">
-        ${this.composerTemplate()} ${this.signInMessageTemplate()}
-      </div>`;
+      <div class="footer">${this.composerTemplate(state)} ${message}</div>`;
   }
 }
 
