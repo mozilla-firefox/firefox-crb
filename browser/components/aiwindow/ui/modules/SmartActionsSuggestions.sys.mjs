@@ -30,17 +30,24 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @typedef {object} SuggestionRequest
  * @property {?string} [answer] - The model's answer as it came, with any
  *   suggestions that were dropped.
+ * @property {number} [answered] - How many suggestions that had, if it could
+ *   be read.
  * @property {number} [durationMs] - How long reading the page and asking
  *   took.
  * @property {string} [error] - Why the request failed.
+ * @property {string} [flowId] - Joins the request to its
+ *   firefox_ai_runtime engine_run telemetry.
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
  * @property {?string} [pageKind] - The page's kind when asked, if known.
+ * @property {string} [promptVersion] - The prompt's params version, if any.
  * @property {SentPrompt} [sent] - What the model was sent, page content
  *   included.
  * @property {?("error_page"|"rate_limited"|"sensitive")} [skipped] - Why the
  *   model wasn't asked.
+ * @property {"page_info"|"prompt"|"engine"|"token"|"model"} [step] - The last
+ *   step it got to.
  * @property {Suggestion[]} [suggestions] - The answer.
  * @property {string[]} [types] - The action types the model could suggest
  *   when asked.
@@ -51,6 +58,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @typedef {object} SentPrompt
  * @property {object} parameters - The inference parameters, with the
  *   answer's JSON schema.
+ * @property {string} systemTemplate - The instructions' template, empty for a
+ *   custom prompt.
  * @property {string} template - The prompt without its placeholders' limits,
  *   which renderPrompt fills in from values.
  * @property {Record<string, string | number | boolean>} values - What each
@@ -63,11 +72,15 @@ const lazy = XPCOMUtils.declareLazy({
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  getCustomPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   getLocalIsoTime:
     "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
   isGenerationRateLimited:
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
   JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  loadPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   makeJSONSchemaBlob:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
@@ -366,6 +379,27 @@ function isSensitive(...texts) {
 }
 
 /**
+ * @returns {Promise<{system: string, user: string, version: string}>} The
+ *   templates of the toolbar's instructions and of the page data they're
+ *   about, with placeholders PROMPT_VALUES reads, and the version of the Remote
+ *   Settings params naming both. A custom prompt is all in the user message, so
+ *   it has no instructions or version.
+ */
+export async function loadSuggestionsPrompt() {
+  const feature = lazy.MODEL_FEATURES.SMART_ACTIONS;
+  const customPrompt = lazy.getCustomPrompt(feature);
+  if (customPrompt) {
+    return { system: "", user: customPrompt, version: "" };
+  }
+  const [{ paramsVersion, prompt: system }, { prompt: user }] =
+    await Promise.all([
+      lazy.loadPrompt(feature, { module: "system-instructions" }),
+      lazy.loadPrompt(feature, { module: "user-data" }),
+    ]);
+  return { system, user, version: paramsVersion };
+}
+
+/**
  * Fills in the toolbar's prompt for the page shown in a tab and asks the
  * model for suggestions.
  *
@@ -377,10 +411,8 @@ function isSensitive(...texts) {
  * @param {?StructuredMetadata} [options.metadata] - The page's metadata if
  *   it was just read, so it isn't read again.
  * @param {?PageInfo} [options.pageInfo] - What the page declares it is.
- * @param {string} options.prompt - The template, with placeholders PROMPT_VALUES
- *   reads.
- * @param {SuggestionRequest} options.request - Gets the model asked and its whole
- *   answer.
+ * @param {SuggestionRequest} options.request - Gets the prompt's params version,
+ *   the model asked and its whole answer.
  * @param {AbortSignal} options.signal
  * @param {Set<string>} options.skipped - Placeholders to leave empty.
  * @param {string[]} options.types - Types the model can suggest.
@@ -388,26 +420,21 @@ function isSensitive(...texts) {
  */
 export async function generateFromPrompt(
   tab,
-  {
-    count,
-    getLocalLabels,
-    metadata,
-    pageInfo,
-    prompt,
-    request,
-    signal,
-    skipped,
-    types,
-  }
+  { count, getLocalLabels, metadata, pageInfo, request, signal, skipped, types }
 ) {
+  request.step = "prompt";
+  const { system, user, version } = await loadSuggestionsPrompt();
+  request.promptVersion = version;
   // Limit of each placeholder the prompt uses, if it has one.
   const used = new Map();
-  const template = prompt.replace(
-    /\{(#?)(\w+)(?:\|(\d+))?\}/g,
-    (_match, section, key, limit) => {
-      used.set(key, limit ? Number(limit) : used.get(key));
-      return `{${section}${key}}`;
-    }
+  const [systemTemplate, template] = [system, user].map(prompt =>
+    prompt.replace(
+      /\{(#?)(\w+)(?:\|(\d+))?\}/g,
+      (_match, section, key, limit) => {
+        used.set(key, limit ? Number(limit) : used.get(key));
+        return `{${section}${key}}`;
+      }
+    )
   );
   let extraction;
   const readPage = sufficientLength =>
@@ -444,14 +471,20 @@ export async function generateFromPrompt(
     values[`can_${type}`] = true;
   }
   signal.throwIfAborted();
+  const systemPrompt = lazy.renderPrompt(systemTemplate, values);
   const message = lazy.renderPrompt(template, values);
-  // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
-  const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT, {
-    maxRetries: 0,
-  });
+  request.step = "engine";
+  request.flowId = crypto.randomUUID();
+  const conversation = await lazy.buildConversation(
+    lazy.MODEL_FEATURES.SMART_ACTIONS,
+    { flowId: request.flowId, maxRetries: 0 }
+  );
   request.model = conversation.engine.model;
   conversation.securityProperties.setPrivateData();
   conversation.securityProperties.setUntrustedInput();
+  if (systemPrompt) {
+    conversation.setSystemMessage(systemPrompt);
+  }
   conversation.addUserMessage(message);
   const inferenceParams = {
     response_format: lazy.makeJSONSchemaBlob("SmartActions", {
@@ -473,10 +506,13 @@ export async function generateFromPrompt(
   };
   request.sent = {
     parameters: { ...conversation.parameters, ...inferenceParams },
+    systemTemplate,
     template,
     values,
   };
+  request.step = "token";
   const token = await lazy.AuthProvider.getToken();
+  request.step = "model";
   const result = await conversation
     .run({ inferenceParams, signal, token })
     .catch(error => {
@@ -488,6 +524,7 @@ export async function generateFromPrompt(
   if (!Array.isArray(actions)) {
     return [];
   }
+  request.answered = actions.length;
   return actions
     .filter(
       action =>
