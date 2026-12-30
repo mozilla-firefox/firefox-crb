@@ -90,9 +90,8 @@ class GleanDebugToolsFragment : Fragment(), SystemInsetsPaddedFragment {
                             )
                         },
                         navigationIcon = {
-                            val directions = GleanDebugToolsFragmentDirections.actionGlobalBrowser()
                             IconButton(
-                                onClick = { findNavController().navigate(directions) },
+                                onClick = { findNavController().popBackStack() },
                                 contentDescription =
                                     stringResource(R.string.bookmark_navigate_back_button_content_description),
                             ) {
