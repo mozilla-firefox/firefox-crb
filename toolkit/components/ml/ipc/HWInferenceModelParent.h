@@ -26,7 +26,8 @@ class HWInferenceModelParent final : public PHWInferenceModelParent {
 
   // Null when the inference process cannot be started.
   static already_AddRefed<HWInferenceModelParent> Create(
-      const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement);
+      const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement,
+      bool aUseExtraBufts = false);
 
   // The process never came up: the actor was not constructed.
   void LaunchFailed();

@@ -282,6 +282,28 @@ add_task(async function test_purposes_have_their_own_context() {
   await cleanup();
 });
 
+add_task(async function test_flash_attention_and_repack_are_kept_apart() {
+  const { cleanup } = await setup();
+
+  await embed(["a"]);
+  await embed(["a"], { flashAttn: true });
+  Assert.equal(contexts().length, 2, "Flash attention has its own context");
+  Assert.deepEqual(
+    contexts().map(({ flashAttn }) => flashAttn),
+    [false, true],
+    "Which the snapshot names"
+  );
+  Assert.equal(models().length, 1, "On one copy of the weights");
+
+  await embed(["a"], {
+    model: { ...TEST_EMBEDDER_MODEL, useExtraBufts: true },
+  });
+  Assert.equal(models().length, 2, "Repacked weights are another model");
+
+  await unload();
+  await cleanup();
+});
+
 add_task(async function test_threads_rest_between_embeds() {
   const { cleanup } = await setup();
   const cpuMs = async () =>

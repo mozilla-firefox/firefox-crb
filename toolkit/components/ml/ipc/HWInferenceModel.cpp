@@ -52,7 +52,7 @@ already_AddRefed<Promise> HWInferenceModel::Load(
     return promise.forget();
   }
   RefPtr<HWInferenceModelParent> actor = HWInferenceModelParent::Create(
-      file, ToDevicePlacement(aOptions.mPlacement));
+      file, ToDevicePlacement(aOptions.mPlacement), aOptions.mUseExtraBufts);
   if (!actor) {
     Failure{Failure::Cause::ProcessUnavailable,
             "HWInferenceModel.load: failed to start the inference process"_ns}

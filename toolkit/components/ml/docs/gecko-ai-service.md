@@ -190,7 +190,7 @@ Calls record the same `firefox.ai.runtime` events as engines created with `creat
 
 ## Debugging
 
-- `GeckoAIService.snapshot()` returns what is loaded now: `models`, each `{ id, revision, file, deviceKind }`, and `contexts`, each `{ purpose, model, numThreads }`.
+- `GeckoAIService.snapshot()` returns what is loaded now: `models`, each `{ id, revision, file, deviceKind }`, and `contexts`, each `{ purpose, model, numThreads, flashAttn }`. A model loaded with `useExtraBufts` has `+extra-bufts` after its file in `model`.
 - With `browser.ml.logLevel` set to `All`, the browser console shows the events of every call.
 - `MOZ_LOG=HWInference:4` logs what the HWInference process does.
 - Each task adds profiler markers to the HWInference process, described on its page.

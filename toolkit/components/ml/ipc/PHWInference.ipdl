@@ -93,7 +93,8 @@ protocol PHWInference
                             FileDescriptor model,
                             TextGenerationOptions options);
 
-    async PHWInferenceModel(FileDescriptor file, DevicePlacement placement);
+    async PHWInferenceModel(FileDescriptor file, DevicePlacement placement,
+                            bool useExtraBufts);
 
     // model must have sent Ready.
     async NewTextEmbedding(Endpoint<PTextEmbeddingChild> endpoint,

@@ -15,6 +15,8 @@ namespace mozilla::llama {
 
 struct LlamaEmbedderOptions {
   uint32_t mNumThreads = 1;
+  // llama.cpp's fused flash attention kernel, on the CPU too.
+  bool mFlashAttn = false;
 };
 
 class LlamaEmbedder final {
@@ -43,6 +45,7 @@ class LlamaEmbedder final {
   GgmlThreadpoolUPtr mThreadpool;
   LlamaContextUPtr mCtx;
   uint32_t mNumThreads = 1;
+  bool mFlashAttn = false;
   enum llama_pooling_type mPooling = LLAMA_POOLING_TYPE_UNSPECIFIED;
   uint32_t mDimension = 0;
   uint32_t mContextSize = 0;

@@ -23,7 +23,8 @@ HWInferenceModelParent::~HWInferenceModelParent() = default;
 
 /* static */
 already_AddRefed<HWInferenceModelParent> HWInferenceModelParent::Create(
-    const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement) {
+    const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement,
+    bool aUseExtraBufts) {
   AssertIsOnMainThread();
   RefPtr<ipc::UtilityProcessKeepAlive> keepAlive =
       HWInferenceProcess::AcquireBrowser();
@@ -34,7 +35,7 @@ already_AddRefed<HWInferenceModelParent> HWInferenceModelParent::Create(
 
   RefPtr<HWInferenceModelParent> model =
       new HWInferenceModelParent(std::move(keepAlive));
-  process->StartModel(model, aFile, aPlacement);
+  process->StartModel(model, aFile, aPlacement, aUseExtraBufts);
   return model.forget();
 }
 

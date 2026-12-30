@@ -2417,6 +2417,8 @@ interface HWInferenceDevice {
 interface HWInferenceModelOptions {
     /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceModelOptions_placement) --> */
     placement?: HWInferencePlacement;
+    /** <!-- binding_to(idl, attribute, WEBIDL_HWInferenceModelOptions_useExtraBufts) --> */
+    useExtraBufts?: boolean;
 }
 
 interface HWInferencePlacement {
@@ -6773,6 +6775,8 @@ interface TextDecoderOptions {
 }
 
 interface TextEmbedderOptions {
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedderOptions_flashAttn) --> */
+    flashAttn?: boolean;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedderOptions_numThreads) --> */
     numThreads: number;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextEmbedderOptions_purpose) --> */

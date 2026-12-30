@@ -9,6 +9,7 @@ namespace hwinference {
 struct TextEmbeddingOptions {
   uint32_t numThreads;
   nsCString purpose;
+  bool flashAttn;
 };
 
 }  // namespace hwinference

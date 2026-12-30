@@ -31,11 +31,12 @@ class HWInferenceChild final : public PHWInferenceChild {
       const ipc::FileDescriptor& aModel, const TextGenerationOptions& aOptions);
 
   already_AddRefed<PHWInferenceModelChild> AllocPHWInferenceModelChild(
-      const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement);
+      const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement,
+      const bool& aUseExtraBufts);
 
   mozilla::ipc::IPCResult RecvPHWInferenceModelConstructor(
       PHWInferenceModelChild* aActor, const ipc::FileDescriptor& aFile,
-      const DevicePlacement& aPlacement) override;
+      const DevicePlacement& aPlacement, const bool& aUseExtraBufts) override;
 
   mozilla::ipc::IPCResult RecvNewTextEmbedding(
       Endpoint<hwinference::PTextEmbeddingChild>&& aEndpoint,

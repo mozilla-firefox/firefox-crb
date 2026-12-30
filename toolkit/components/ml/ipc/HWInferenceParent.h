@@ -71,7 +71,7 @@ class HWInferenceParent final : public PHWInferenceParent {
   // Constructs aModel once bound, or tells it the launch failed.
   void StartModel(HWInferenceModelParent* aModel,
                   const ipc::FileDescriptor& aFile,
-                  const DevicePlacement& aPlacement);
+                  const DevicePlacement& aPlacement, bool aUseExtraBufts);
 
  private:
   friend PHWInferenceParent;
