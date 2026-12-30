@@ -438,6 +438,7 @@ export interface Modules {
   "moz-src:///browser/components/downloads/DownloadsTaskbar.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsTaskbar.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadsViewUI.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsViewUI.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadsViewableInternally.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsViewableInternally.sys.mjs"),
+  "moz-src:///browser/components/enterprisepolicies/helpers/ContentAnalysisPolicies.sys.mjs": typeof import("moz-src:///browser/components/enterprisepolicies/helpers/ContentAnalysisPolicies.sys.mjs"),
   "moz-src:///browser/components/genai/GenAI.sys.mjs": typeof import("moz-src:///browser/components/genai/GenAI.sys.mjs"),
   "moz-src:///browser/components/genai/LinkPreview.sys.mjs": typeof import("moz-src:///browser/components/genai/LinkPreview.sys.mjs"),
   "moz-src:///browser/components/genai/LinkPreviewChild.sys.mjs": typeof import("moz-src:///browser/components/genai/LinkPreviewChild.sys.mjs"),
