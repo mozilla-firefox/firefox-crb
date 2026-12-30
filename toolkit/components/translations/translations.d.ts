@@ -207,7 +207,29 @@ export interface RemoteSettingsClient {
   on: Function;
   get: Function;
   sync: Function;
+  identifier: string;
   attachments: Attachments;
+
+  /**
+   * Database wrapper for the Remote Settings client.
+   * Implemented in services/settings/Database.sys.mjs
+   */
+  db: RemoteSettingsDatabase;
+}
+
+/**
+ * Subset of the Remote Settings database API used by TranslationsParent.
+ */
+export interface RemoteSettingsDatabase {
+  hasAttachments(): Promise<boolean>;
+  saveAttachment(
+    id: string,
+    attachment: { record: TranslationsRecord; blob: Blob }
+  ): Promise<void>;
+  getAttachment(id: string): Promise<{
+    record: TranslationsRecord;
+    blob: Blob;
+  } | null>;
 }
 
 export interface AttachmentDownloadResult {
@@ -222,9 +244,13 @@ export interface AttachmentDownloadResult {
  * Implemented by services/settings/Attachments.sys.mjs
  */
 export interface Attachments {
-  download(record: TranslationsRecord): Promise<AttachmentDownloadResult>;
+  download(
+    record: TranslationsRecord,
+    options?: { cacheResult?: boolean }
+  ): Promise<AttachmentDownloadResult>;
   isDownloaded(record: TranslationsRecord): Promise<boolean>;
   deleteAll(): Promise<void>;
+  prune(excludeIds: string[]): Promise<number>;
   deleteDownloaded(record: TranslationsRecord): Promise<void>;
 }
 
