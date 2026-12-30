@@ -203,7 +203,7 @@ if __name__ == "__main__":
     # subject in the commit messages from third_party/libwebrtc as a
     # last ditch tactic since some branch-head cherry-picks
     # accidentally. leave out the commit sha they are cherry-picking.
-    missing = [
+    candidate_commits = [
         (sha, line)
         for sha, line, subject in zip(full_shas, oneline_commits, upstream_subjects)
         if sha not in vendored and not is_subject_in_firefox(subject, ff_text)
@@ -215,24 +215,24 @@ if __name__ == "__main__":
     ignored_commits = get_ignored_commits(exceptions_text, firefox_version)
     ignored = []
     remaining = []
-    for sha, line in missing:
+    for sha, line in candidate_commits:
         comment = get_ignore_comment(sha, ignored_commits)
         if comment is None:
             remaining.append(line)
         else:
             ignored.append((sha, comment))
-    missing = remaining
+    missing_commits = remaining
 
     if ignored:
         print(f"\n{len(ignored)} commit(s) ignored:")
         for sha, comment in ignored:
             print(f"{sha[:10]} {comment}")
 
-    if not missing and not ignored:
+    if not missing_commits and not ignored:
         print(f"\nall {len(oneline_commits)} commit(s) already vendored into Firefox")
-    elif not missing:
+    elif not missing_commits:
         print("\nno other commit(s) missing from Firefox")
     else:
-        print(f"\n{len(missing)} commit(s) missing from Firefox:")
-        for commit in missing:
+        print(f"\n{len(missing_commits)} commit(s) missing from Firefox:")
+        for commit in missing_commits:
             print(commit)
