@@ -458,10 +458,12 @@ nsresult ContentAnalysisRequest::GetFileDigest(const nsAString& aFilePath,
 
 ContentAnalysisResponse::ContentAnalysisResponse(
     Action aAction, const nsACString& aRequestToken,
-    const nsACString& aUserActionId, bool aIsSynthetic)
+    const nsACString& aUserActionId, bool aIsSynthetic,
+    const nsAString& aRuleName)
     : mAction(aAction),
       mRequestToken(aRequestToken),
       mUserActionId(aUserActionId),
+      mRuleName(aRuleName),
       mIsSyntheticResponse(aIsSynthetic) {
   MOZ_ASSERT(mAction != Action::eUnspecified);
 }
@@ -487,6 +489,18 @@ ContentAnalysisResponse::GetAction(Action* aAction) {
 NS_IMETHODIMP
 ContentAnalysisResponse::GetCancelError(CancelError* aCancelError) {
   *aCancelError = mCancelError;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+ContentAnalysisResponse::GetRuleName(nsAString& aRuleName) {
+  aRuleName = mRuleName;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+ContentAnalysisResponse::GetRuleMessage(nsAString& aRuleMessage) {
+  aRuleMessage = mRuleMessage;
   return NS_OK;
 }
 
@@ -3394,11 +3408,12 @@ ContentAnalysis::GetURIForDropEvent(dom::DragEvent* aEvent, nsIURI** aURI) {
 
 NS_IMETHODIMP ContentAnalysis::MakeResponseForTest(
     nsIContentAnalysisResponse::Action aAction, const nsACString& aToken,
-    const nsACString& aUserActionId,
+    const nsACString& aUserActionId, const nsAString& aRuleMessage,
     nsIContentAnalysisResponse** aNewResponse) {
   // Not synthetic so dialogs will show in tests.
   auto response =
       MakeRefPtr<ContentAnalysisResponse>(aAction, aToken, aUserActionId);
+  response->SetRuleMessage(aRuleMessage);
   response.forget(aNewResponse);
   return NS_OK;
 }
