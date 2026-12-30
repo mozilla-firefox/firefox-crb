@@ -3,6 +3,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import datetime
 import functools
+import hashlib
+import json
 import os
 import shutil
 import tarfile
@@ -50,6 +52,53 @@ class ProfileNotFoundError(Exception):
 
 class RetriesError(Exception):
     pass
+
+
+def compute_customization_key(customization):
+    """Compute a stable cache key from a customization identifier.
+
+    For plain names (e.g. "default") and file paths, returns the file's
+    basename without its extension. For JSON overrides (dict or JSON string),
+    returns a truncated SHA-256 hex digest of the minified JSON content,
+    suitable for use in filenames and cache paths.
+    """
+
+    def _try_json(value):
+        try:
+            s = json.dumps(value) if isinstance(value, dict) else value
+            if not isinstance(s, str):
+                return None
+            return json.loads(s)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return None
+
+    parsed = _try_json(customization)
+    if not isinstance(parsed, dict):
+        return Path(customization).stem
+
+    minified = json.dumps(
+        parsed,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+    )
+    return hashlib.sha256(minified.encode("utf-8")).hexdigest()[:16]
+
+
+def get_profile_archive_name(platform, scenario, customization, version=None):
+    """Archive file name for a conditioned profile.
+
+    Both the TaskCluster artifacts and the local cache in CONDPROF_CACHE use
+    this name, so anything that writes a profile archive for get_profile to
+    find must build the name here.
+    """
+    return ARTIFACT_NAME % {
+        "version": f"-v{version}" if version else "",
+        "platform": platform,
+        "scenario": scenario,
+        "customization": compute_customization_key(customization),
+    }
 
 
 def _check_service(url):
@@ -143,6 +192,7 @@ def get_profile(
     """
 
     # XXX assert values
+    filename = get_profile_archive_name(platform, scenario, customization, version)
     if version:
         version = f"-v{version}"
     else:
@@ -151,17 +201,19 @@ def get_profile(
     # when we bump the Firefox version on trunk, autoland still needs to catch up
     # in this case we want to download an older profile- 2 days to account for closures/etc.
     oldday = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)
+
+    customization_key = compute_customization_key(customization)
+
     params = {
         "platform": platform,
         "scenario": scenario,
-        "customization": customization,
+        "customization": customization_key,
         "task_id": task_id,
         "repo": repo,
         "version": version,
         "date": str(oldday.date()).replace("-", "."),
     }
     logger.info(f"Getting conditioned profile with arguments: {params}")
-    filename = ARTIFACT_NAME % params
     if task_id is None:
         url = TC_LINK % params + filename
         _check_service(TC_SERVICE)
