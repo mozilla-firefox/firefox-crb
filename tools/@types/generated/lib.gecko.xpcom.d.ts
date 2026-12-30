@@ -19050,6 +19050,8 @@ interface nsIContentAnalysisRequest extends nsISupports, Enums<typeof nsIContent
   readonly sourceWindowGlobal: WindowGlobalParent;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisRequest_timeoutMultiplier) --> */
   timeoutMultiplier: u32;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisRequest_clipboardCopyKeptLocally) --> */
+  readonly clipboardCopyKeptLocally: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisRequest_testOnlyIgnoreCanceledAndAlwaysSubmitToAgent) --> */
   testOnlyIgnoreCanceledAndAlwaysSubmitToAgent: boolean;
 }
@@ -19060,6 +19062,8 @@ interface nsIContentAnalysisCallback extends nsISupports {
   contentResult(aResult: nsIContentAnalysisResult): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysisCallback_error) --> */
   error(aResult: nsresult): void;
+  /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysisCallback_warnPending) --> */
+  warnPending(aResponse: nsIContentAnalysisResponse): void;
 }
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIContentAnalysisDiagnosticInfo) --> */
@@ -19074,6 +19078,29 @@ interface nsIContentAnalysisDiagnosticInfo extends nsISupports {
   readonly requestCount: i64;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisDiagnosticInfo_isBuiltInAgent) --> */
   readonly isBuiltInAgent: boolean;
+}
+
+/** <!-- binding_to(idl, interface_name, XPIDL_nsIContentAnalysisLocalCopyInfo) --> */
+interface nsIContentAnalysisLocalCopyInfo extends nsISupports {
+  /** <!-- binding_to(idl, const, XPIDL_nsIContentAnalysisLocalCopyInfo_PENDING) --> */
+  readonly PENDING?: 0;
+  /** <!-- binding_to(idl, const, XPIDL_nsIContentAnalysisLocalCopyInfo_WARN) --> */
+  readonly WARN?: 1;
+  /** <!-- binding_to(idl, const, XPIDL_nsIContentAnalysisLocalCopyInfo_BLOCKED) --> */
+  readonly BLOCKED?: 2;
+
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisLocalCopyInfo_state) --> */
+  readonly state: u32;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisLocalCopyInfo_sequenceNumber) --> */
+  readonly sequenceNumber: i32;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisLocalCopyInfo_preview) --> */
+  readonly preview: string;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisLocalCopyInfo_sourceHost) --> */
+  readonly sourceHost: string;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisLocalCopyInfo_warnRequestToken) --> */
+  readonly warnRequestToken: string;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIContentAnalysisLocalCopyInfo_ruleMessage) --> */
+  readonly ruleMessage: string;
 }
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIContentAnalysis) --> */
@@ -19098,6 +19125,8 @@ interface nsIContentAnalysis extends nsISupports {
   cancelAllRequestsAssociatedWithUserAction(aUserActionId: string): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_respondToWarnDialog) --> */
   respondToWarnDialog(aRequestToken: string, aAllowContent: boolean): void;
+  /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_getLocalClipboardCopyInfo) --> */
+  getLocalClipboardCopyInfo(): nsIContentAnalysisLocalCopyInfo;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_cancelAllRequests) --> */
   cancelAllRequests(aForbidFutureRequests?: boolean): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_testOnlySetCACmdLineArg) --> */
@@ -19116,6 +19145,8 @@ interface nsIContentAnalysis extends nsISupports {
   showBlockedRequestDialog(aRequest: nsIContentAnalysisRequest): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_makeResponseForTest) --> */
   makeResponseForTest(aAction: nsIContentAnalysisResponse.Action, aToken: string, aUserActionId: string, aRuleMessage?: string): nsIContentAnalysisResponse;
+  /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_testOnlyDeliverWarnVerdict) --> */
+  testOnlyDeliverWarnVerdict(aToken: string, aUserActionId: string, aRuleMessage?: string): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_sendCancelToAgent) --> */
   sendCancelToAgent(aUserActionId: string): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIContentAnalysis_forceRecreateClientForTest) --> */
@@ -27663,6 +27694,7 @@ interface nsIXPCComponents_Interfaces {
   nsIContentAnalysisRequest: nsJSIID<nsIContentAnalysisRequest, typeof nsIContentAnalysisRequest_AnalysisType & typeof nsIContentAnalysisRequest_Reason & typeof nsIContentAnalysisRequest_OperationType>;
   nsIContentAnalysisCallback: nsJSIID<nsIContentAnalysisCallback>;
   nsIContentAnalysisDiagnosticInfo: nsJSIID<nsIContentAnalysisDiagnosticInfo>;
+  nsIContentAnalysisLocalCopyInfo: nsJSIID<nsIContentAnalysisLocalCopyInfo>;
   nsIContentAnalysis: nsJSIID<nsIContentAnalysis>;
   nsIContentAnalysisRule: nsJSIID<nsIContentAnalysisRule>;
   nsIContentAnalysisWasmRunner: nsJSIID<nsIContentAnalysisWasmRunner>;

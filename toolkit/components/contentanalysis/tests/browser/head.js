@@ -67,15 +67,20 @@ async function mockContentAnalysisService(mockCAServiceTemplate) {
   // Some of the C++ code that tests if CA is active checks this
   // pref (even though it would perhaps be better to just ask
   // nsIContentAnalysis)
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.contentanalysis.enabled", true]],
-  });
-  registerCleanupFunction(async function () {
-    SpecialPowers.popPrefEnv();
+  // Avoid pushPrefEnv to work around Bug 2067888 with unbalanced
+  // popPrefEnvs in PrintHelper.withTestPage.
+  Services.prefs.setBoolPref("browser.contentanalysis.enabled", true);
+  registerCleanupFunction(function () {
+    Services.prefs.clearUserPref("browser.contentanalysis.enabled");
   });
   let realCAService = SpecialPowers.Cc[
     "@mozilla.org/contentanalysis;1"
   ].getService(SpecialPowers.Ci.nsIContentAnalysis);
+  // Set command line arg property so CA can be active without policy.
+  realCAService.testOnlySetCACmdLineArg(true);
+  registerCleanupFunction(function () {
+    realCAService.testOnlySetCACmdLineArg(false);
+  });
   let mockCAService = mockService(
     ["nsIContentAnalysis"],
     "@mozilla.org/contentanalysis;1",
@@ -138,7 +143,14 @@ function makeMockContentAnalysis() {
     /**
      * Sets up the mock CA service
      *
-     * @param {boolean} shouldAllowRequest Whether requests should be allowed.
+     * @param {boolean|string} shouldAllowRequest Whether requests should be
+     *                               allowed (true), blocked (false), or
+     *                               made to return a warn verdict
+     *                               (the string "warn"). For "warn",
+     *                               respondToWarnDialog() must be called
+     *                               (typically indirectly, by interacting
+     *                               with the warn dialog UI) before the
+     *                               request will resolve.
      * @param {boolean} waitForEvent If this is true, a response will not be
      *                               returned until an event is dispatched by the
      *                               test. Helpful for testing timing scenarios.
@@ -183,10 +195,10 @@ function makeMockContentAnalysis() {
     },
 
     getAction() {
-      if (this.shouldAllowRequest === undefined) {
-        this.shouldAllowRequest = true;
+      if (this.shouldAllowRequest === "warn") {
+        return Ci.nsIContentAnalysisResponse.eWarn;
       }
-      return this.shouldAllowRequest
+      return (this.shouldAllowRequest ?? true)
         ? Ci.nsIContentAnalysisResponse.eAllow
         : Ci.nsIContentAnalysisResponse.eBlock;
     },
@@ -301,8 +313,21 @@ function makeMockContentAnalysis() {
           await waitPromise;
         }
 
+        let action = this.getAction();
+        if (action === Ci.nsIContentAnalysisResponse.eWarn) {
+          // Deliver a warn verdict to the real service as the agent would, so
+          // that the service holds it until respondToWarnDialog() is called
+          // (from a dialog, the Data protection panel, a superseded copy or
+          // quit).
+          this.realCAService.testOnlyDeliverWarnVerdict(
+            request.requestToken,
+            request.userActionId,
+            this.ruleMessage
+          );
+          return;
+        }
         let response = this.realCAService.makeResponseForTest(
-          this.getAction(),
+          action,
           request.requestToken,
           request.userActionId,
           this.ruleMessage
@@ -312,6 +337,14 @@ function makeMockContentAnalysis() {
         }
         callback.contentResult(response);
       }, 0);
+    },
+
+    respondToWarnDialog(aRequestToken, aAllowContent) {
+      this.realCAService.respondToWarnDialog(aRequestToken, aAllowContent);
+    },
+
+    getLocalClipboardCopyInfo() {
+      return this.realCAService.getLocalClipboardCopyInfo();
     },
 
     cancelAllRequests() {
