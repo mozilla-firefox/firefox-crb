@@ -8,7 +8,7 @@ import {
   classMap,
   html,
   ifDefined,
-  keyed,
+  repeat,
   when,
   nothing,
 } from "chrome://global/content/vendor/lit.all.mjs";
@@ -542,32 +542,36 @@ export class SidebarHistory extends SidebarPage {
     } = this.controller;
     switch (sortOption) {
       case "date": {
-        return historyVisits.map((dateCardEntry, i) => {
-          const template = this.#dateCardTemplate(
-            dateCardEntry.l10nId,
-            i,
-            dateCardEntry.items,
-            {
-              setSize: historyVisits.length,
-              dateCardEntry,
-            }
-          );
-          return keyed(dateCardEntry.container, template);
-        });
+        return repeat(
+          historyVisits,
+          (dateCardEntry, i) => dateCardEntry.container ?? i,
+          (dateCardEntry, i) =>
+            this.#dateCardTemplate(
+              dateCardEntry.l10nId,
+              i,
+              dateCardEntry.items,
+              {
+                setSize: historyVisits.length,
+                dateCardEntry,
+              }
+            )
+        );
       }
       case "site":
-        return historyVisits.map((siteCardEntry, i) => {
-          const template = this.#siteCardTemplate(
-            siteCardEntry.domain,
-            i,
-            siteCardEntry.items,
-            {
-              setSize: historyVisits.length,
-              siteCardEntry,
-            }
-          );
-          return keyed(siteCardEntry.container, template);
-        });
+        return repeat(
+          historyVisits,
+          (siteCardEntry, i) => siteCardEntry.container ?? i,
+          (siteCardEntry, i) =>
+            this.#siteCardTemplate(
+              siteCardEntry.domain,
+              i,
+              siteCardEntry.items,
+              {
+                setSize: historyVisits.length,
+                siteCardEntry,
+              }
+            )
+        );
       case "datesite":
         return historyVisits.map(({ l10nId, items }, i) =>
           this.#dateCardTemplate(l10nId, i, items, {
@@ -602,6 +606,9 @@ export class SidebarHistory extends SidebarPage {
     } else {
       date = isDateSite ? items[0][1][0].time : items[0].time;
     }
+    const currentExpandedState = this.controller.isContainerExpanded(
+      dateCardEntry?.container
+    );
     return html` <moz-card
       type="accordion"
       class="date-card"
@@ -609,7 +616,7 @@ export class SidebarHistory extends SidebarPage {
       aria-level="1"
       aria-posinset=${index + 1}
       aria-setsize=${setSize}
-      ?expanded=${index < DAYS_EXPANDED_INITIALLY}
+      ?expanded=${currentExpandedState ?? index < DAYS_EXPANDED_INITIALLY}
       .historyItems=${items}
       data-l10n-id=${l10nId}
       data-l10n-args=${JSON.stringify({ date })}
@@ -636,6 +643,9 @@ export class SidebarHistory extends SidebarPage {
     items,
     { isDateSite = false, isLastCard = false, setSize, siteCardEntry }
   ) {
+    const currentExpandedState = this.controller.isContainerExpanded(
+      siteCardEntry?.container
+    );
     return html` <moz-card
       class=${classMap({
         "last-card": isLastCard,
@@ -647,7 +657,8 @@ export class SidebarHistory extends SidebarPage {
       aria-level=${isDateSite ? 2 : 1}
       aria-posinset=${index + 1}
       aria-setsize=${setSize}
-      ?expanded=${!isDateSite && !siteCardEntry?.container}
+      ?expanded=${currentExpandedState ??
+      (!isDateSite && !siteCardEntry?.container)}
       .historyItems=${items}
       heading=${domain}
       @keydown=${this.keydownHandler}
