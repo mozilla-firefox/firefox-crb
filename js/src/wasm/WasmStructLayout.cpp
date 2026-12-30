@@ -9,6 +9,8 @@
 
 #include "jstypes.h"  // RoundUp
 
+#include "gc/AllocKind.h"  // WasmGCShape
+
 // This is a simple implementation of a layouter.  It places the OOL pointer
 // at the start of the IL payload area, regardless of whether an OOL area is
 // actually necessary.
@@ -342,6 +344,18 @@ bool StructLayout::init(uint32_t firstUsableILOffset, uint32_t usableILSize) {
   if (res == BitVector::Result::OOM) {
     return false;
   }
+  return true;
+}
+
+bool StructLayout::addHeaderField(FieldAccessPath* path) {
+  // Allocating in IL area.
+  MOZ_ASSERT(oolBitVector_.unused());
+  const size_t HEADER_FIELD_SIZE = sizeof(WasmGCShape*);
+  if (!addField(HEADER_FIELD_SIZE, path)) {
+    return false;
+  }
+  // Expecting result to be in IL area.
+  MOZ_RELEASE_ASSERT(!path->hasOOL());
   return true;
 }
 
