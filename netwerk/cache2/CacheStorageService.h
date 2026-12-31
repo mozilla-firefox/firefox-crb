@@ -338,6 +338,13 @@ class CacheStorageService final : public nsICacheStorageService,
    */
   void PurgeExpiredOrOverMemoryLimit();
 
+  /**
+   * Called on the management thread, removes disk entries that aren't in use
+   * from the memory so that they release their file handles.  Returns the
+   * number of entries removed.
+   */
+  size_t PurgeIdleDiskEntries();
+
  private:
   nsresult DoomStorageEntries(const nsACString& aContextKey,
                               nsILoadContextInfo* aContext, bool aDiskStorage,

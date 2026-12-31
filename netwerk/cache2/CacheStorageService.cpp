@@ -1423,6 +1423,10 @@ void CacheStorageService::PurgeExpiredOrOverMemoryLimit() {
   Pool(MemoryPool::EType::DISK).PurgeExpiredOrOverMemoryLimit();
 }
 
+size_t CacheStorageService::PurgeIdleDiskEntries() {
+  return mDiskPool.PurgeAll(CacheEntry::PURGE_WHOLE, 1);
+}
+
 void CacheStorageService::MemoryPool::PurgeExpiredOrOverMemoryLimit() {
   if (StaticPrefs::network_cache_purge_disable()) {
     return;

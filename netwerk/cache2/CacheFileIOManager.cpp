@@ -3298,6 +3298,17 @@ nsresult CacheFileIOManager::OverLimitEvictionInternal() {
     uint32_t cnt = 0;
     static uint32_t consecutiveFailures = 0;
     rv = CacheIndex::GetEntryForEviction(frecencySnapshot, false, &hash, &cnt);
+    if (rv == NS_ERROR_NOT_AVAILABLE) {
+      // Idle entries in the memory pool keep their file handles open, which
+      // makes them look active.  Purge them and try again.
+      RefPtr<CacheStorageService> service = CacheStorageService::Self();
+      if (service && service->PurgeIdleDiskEntries()) {
+        LOG(
+            ("CacheFileIOManager::OverLimitEvictionInternal() - Purged idle "
+             "entries from memory."));
+        continue;
+      }
+    }
     NS_ENSURE_SUCCESS(rv, rv);
 
     rv = DoomFileByKeyInternal(&hash);
