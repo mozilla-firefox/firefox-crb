@@ -274,6 +274,7 @@
   MACRO_(join, "join")                                                         \
   MACRO2(js, "js")                                                             \
   MACRO_(jsTag, "JSTag")                                                       \
+  MACRO_(jsPrototypesModule, "js/prototypes")                                  \
   MACRO_(jsStringModule, "js-string")                                          \
   MACRO_(json, "json")                                                         \
   MACRO_(keys, "keys")                                                         \
@@ -295,6 +296,8 @@
   MACRO_(lower, "lower")                                                       \
   MACRO_(ltr, "ltr")                                                           \
   MACRO_(many, "many")                                                         \
+  MACRO_(MakeConfiguredConstructor, "MakeConfiguredConstructor")               \
+  MACRO_(MakeConfiguredMethod, "MakeConfiguredMethod")                         \
   MACRO_(MapConstructorInit, "MapConstructorInit")                             \
   MACRO_(MapIteratorNext, "MapIteratorNext")                                   \
   MACRO_(Map_Iterator_, "Map Iterator")                                        \

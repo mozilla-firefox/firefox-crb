@@ -80,6 +80,9 @@ using namespace wasm;
 // From JS these objects are non-extensible and have no own properties. Lookups
 // and gets go to the prototype chain. With custom descriptors available, sets
 // behave as on an ordinary object, and delete and preventExtensions succeed.
+//
+// The prototype objects are typically populated with methods by the
+// configureAll builtin of "wasm:js/prototypes" (see WasmJSPrototypes.cpp).
 
 //=========================================================================
 // WasmGcObject
@@ -450,6 +453,23 @@ void WasmArrayObject::fillVal(const Val& val, uint32_t itemIndex,
     WriteValTo(this, val, arrayType.elementType(), data);
     data += elementSize;
   }
+}
+
+bool WasmArrayObject::getItemAsRef(JSContext* cx, uint32_t itemIndex,
+                                   MutableHandleAnyRef ref) {
+  const ArrayType& arrayType = typeDef().arrayType();
+  size_t elementSize = arrayType.elementType().size();
+  if (itemIndex >= numElements_) {
+    JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
+                             JSMSG_WASM_OUT_OF_BOUNDS);
+    return false;
+  }
+
+  MOZ_ASSERT(arrayType.fieldType_.type.isRefType() &&
+             elementSize == sizeof(void*));
+  void* data = *reinterpret_cast<void**>(data_ + elementSize * itemIndex);
+  ref.set(wasm::AnyRef::fromCompiledCode(data));
+  return true;
 }
 
 static const JSClassOps WasmArrayObjectClassOps = {
