@@ -287,7 +287,9 @@ class Event : public nsISupports, public nsWrapperCache {
   // This method returns the document which is associated with the event target.
   already_AddRefed<Document> GetDocument() const;
 
-  void ComposedPath(nsTArray<RefPtr<EventTarget>>& aPath);
+  void ComposedPath(nsTArray<RefPtr<EventTarget>>& aPath) const;
+  void MozComposedPathIncludingClosedShadow(
+      nsTArray<RefPtr<EventTarget>>& aPath) const;
 
   uint16_t EventPhase() const;
 

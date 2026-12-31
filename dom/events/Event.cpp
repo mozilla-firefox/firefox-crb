@@ -314,8 +314,15 @@ EventTarget* Event::GetCurrentTarget() const {
   return mEvent->GetCurrentDOMEventTarget();
 }
 
-void Event::ComposedPath(nsTArray<RefPtr<EventTarget>>& aPath) {
-  EventDispatcher::GetComposedPathFor(mEvent, aPath);
+void Event::ComposedPath(nsTArray<RefPtr<EventTarget>>& aPath) const {
+  EventDispatcher::GetComposedPathFor(
+      mEvent, aPath, EventDispatcher::IncludingClosedShadow::No);
+}
+
+void Event::MozComposedPathIncludingClosedShadow(
+    nsTArray<RefPtr<EventTarget>>& aPath) const {
+  EventDispatcher::GetComposedPathFor(
+      mEvent, aPath, EventDispatcher::IncludingClosedShadow::Yes);
 }
 
 //

@@ -3946,7 +3946,8 @@ class Document : public nsINode,
 
   static bool DocumentSupportsL10n(JSContext* aCx, JSObject* aObject);
   // Checks that the caller is either chrome or some addon.
-  static bool IsCallerChromeOrAddon(JSContext* aCx, JSObject* aObject);
+  static bool IsCallerChromeOrAddon(JSContext*, JSObject*);
+  static bool IsCallerChromeOrAddonInMainThread(JSContext*, JSObject*);
 
   bool Hidden() const { return mVisibilityState != VisibilityState::Visible; }
   dom::VisibilityState VisibilityState() const { return mVisibilityState; }

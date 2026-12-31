@@ -100,6 +100,16 @@ partial interface Event {
   [ChromeOnly] readonly attribute boolean isReplyEventFromRemoteContent;
 };
 
+[Exposed=Window]
+partial interface Event {
+  /**
+   * Returns the composed path including event targets in closed shadow trees
+   * if the target is in a closed shadow.
+   */
+  [Func="Document::IsCallerChromeOrAddonInMainThread"]
+  sequence<EventTarget> mozComposedPathIncludingClosedShadow();
+};
+
 dictionary EventInit {
   boolean bubbles = false;
   boolean cancelable = false;
