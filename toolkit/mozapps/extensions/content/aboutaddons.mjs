@@ -82,7 +82,9 @@ gViewController.defineView("list", async type => {
   }
 
   if (type === GENERATED_WIDGET_TYPE) {
-    return isCustomWidgetsEnabled() ? document.createDocumentFragment() : null;
+    let list = document.createElement("custom-widgets-list");
+    await list.load();
+    return isCustomWidgetsEnabled() ? list : null;
   }
 
   let frag = document.createDocumentFragment();
