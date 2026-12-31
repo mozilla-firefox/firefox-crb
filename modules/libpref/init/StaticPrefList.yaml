@@ -18034,8 +18034,8 @@
   mirror: never
 
 
-# How long the large window of a brotli decoder is kept after a response for the
-# next one to reuse, in milliseconds.  0 disables reuse.
+# How long the large window of a brotli or zstd decoder is kept after a response
+# for the next one to reuse, in milliseconds.  0 disables reuse.
 - name: network.http.decoder_window_cache_idle_ms
   type: RelaxedAtomicUint32
   value: 5000

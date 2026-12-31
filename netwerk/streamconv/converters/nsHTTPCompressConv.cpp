@@ -60,11 +60,14 @@ extern LazyLogModule gDictionaryLog;
 #define DICTIONARY_LOG(args) \
   MOZ_LOG(mozilla::net::gDictionaryLog, mozilla::LogLevel::Debug, args)
 
-// Keeps the last large window of a brotli decoder for the next one.
+// Keeps the last large window of a brotli or zstd decoder for the next one.
 // mozjemalloc purges blocks this large when they are freed, so without this
-// every large response page-faults its whole window in again.  The block goes
-// away once unused for network.http.decoder_window_cache_idle_ms, or on memory
-// pressure.
+// every large response page-faults its whole window in again.  zstd also
+// allocates one for small responses that do not declare their size.  The block
+// goes away once unused for network.http.decoder_window_cache_idle_ms, or on
+// memory pressure.  Nothing of an earlier response is visible to a later one:
+// a block is cleared for the brotli decoder, and zstd rejects matches that
+// refer to anything but the output of the current frame.
 class DecoderWindowCache final : public nsIObserver, public nsIMemoryReporter {
  public:
   NS_DECL_ISUPPORTS
@@ -73,9 +76,10 @@ class DecoderWindowCache final : public nsIObserver, public nsIMemoryReporter {
   static constexpr size_t kSlack = 64 * 1024;
 
   // Smaller blocks are reused by mozjemalloc itself; larger ones only come
-  // from windows of 8 MiB or more, and are too much to hold on to.
+  // from windows of 8 MiB or more, and are too much to hold on to.  zstd adds
+  // three blocks of 128 KiB to its window.
   static constexpr size_t kMinSize = 1024 * 1024;
-  static constexpr size_t kMaxSize = 4 * 1024 * 1024 + kSlack;
+  static constexpr size_t kMaxSize = 4 * 1024 * 1024 + 512 * 1024;
 
   struct Block {
     void* mPtr = nullptr;
@@ -131,8 +135,8 @@ class DecoderWindowCache final : public nsIObserver, public nsIMemoryReporter {
     }
     MOZ_COLLECT_REPORT("explicit/network/decoder-window-cache", KIND_HEAP,
                        UNITS_BYTES, size,
-                       "Memory of the last large window of a brotli decoder, "
-                       "kept for the next response.");
+                       "Memory of the last large window of a brotli or zstd "
+                       "decoder, kept for the next response.");
     return NS_OK;
   }
 
@@ -219,6 +223,8 @@ bool DecoderWindowCache::sExpiryPending = false;
 // DecoderWindowCache.  Must outlive the decoder.
 class DecoderAllocator {
  public:
+  explicit DecoderAllocator(bool aClearReused) : mClearReused(aClearReused) {}
+
   static bool Enabled() {
     return StaticPrefs::network_http_decoder_window_cache_idle_ms();
   }
@@ -227,14 +233,14 @@ class DecoderAllocator {
     if (!DecoderWindowCache::Cacheable(aSize)) {
       return malloc(aSize);
     }
+    auto* self = static_cast<DecoderAllocator*>(aThis);
     DecoderWindowCache::Block block = DecoderWindowCache::Take(aSize);
-    if (block.mPtr) {
-      // Nothing of an earlier response may be visible to a later one.
-      memset(block.mPtr, 0, aSize);
-    } else {
+    if (!block.mPtr) {
       block = {malloc(aSize), aSize};
+    } else if (self->mClearReused) {
+      memset(block.mPtr, 0, aSize);
     }
-    for (auto& large : static_cast<DecoderAllocator*>(aThis)->mLarge) {
+    for (auto& large : self->mLarge) {
       if (!large.mPtr) {
         large = block;
         break;
@@ -257,9 +263,10 @@ class DecoderAllocator {
   }
 
  private:
-  // A decoder holds at most two at once, while it grows its window.  Any others
-  // are not cached.
+  // A decoder holds at most two at once: while it grows its window, or for its
+  // copy of a dictionary.  Any others are not cached.
   DecoderWindowCache::Block mLarge[2];
+  const bool mClearReused;
 };
 
 class BrotliWrapper {
@@ -327,7 +334,7 @@ class BrotliWrapper {
   uint8_t mHeader[36];  // \FF\44\43\42 + 32-byte SHA-256
 
  private:
-  DecoderAllocator mAllocator;
+  DecoderAllocator mAllocator{/* aClearReused */ true};
 };
 
 #ifdef ZSTD_INFALLIBLE
@@ -368,7 +375,11 @@ class ZstdWrapper {
 #ifdef ZSTD_INFALLIBLE
     mDStream = ZSTD_createDStream_advanced(zstd_allocators);  // infallible
 #else
-    mDStream = ZSTD_createDStream();  // fallible
+    mDStream =
+        DecoderAllocator::Enabled()
+            ? ZSTD_createDStream_advanced({DecoderAllocator::Alloc,
+                                           DecoderAllocator::Free, &mAllocator})
+            : ZSTD_createDStream();  // fallible
     if (!mDStream) {
       MOZ_RELEASE_ASSERT(ZSTD_defaultCMem.customAlloc == nullptr &&
                          ZSTD_defaultCMem.customFree == nullptr &&
@@ -401,6 +412,9 @@ class ZstdWrapper {
   ZSTD_DStream* mDStream{nullptr};
 
   RefPtr<DictionaryCacheEntry> mDictionary;
+
+ private:
+  DecoderAllocator mAllocator{/* aClearReused */ false};
 };
 
 // nsISupports implementation
