@@ -2,7 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AboutAddonsHTMLElement } from "../aboutaddons-utils.mjs";
+import {
+  AboutAddonsHTMLElement,
+  GENERATED_WIDGET_TYPE,
+  isGeneratedWidgetsProviderEnabled,
+} from "../aboutaddons-utils.mjs";
 
 const PAGE_HEADING_L10N_IDS = {
   extension: "extension-heading",
@@ -12,6 +16,7 @@ const PAGE_HEADING_L10N_IDS = {
   locale: "locale-heading",
   sitepermission: "sitepermission-heading",
   mlmodel: "mlmodel-heading",
+  generatedwidget: "generatedwidget-heading",
   updates: "updates-heading",
   discover: "discover-heading",
   shortcuts: "shortcuts-heading",
@@ -104,6 +109,14 @@ class AddonPageHeader extends AboutAddonsHTMLElement {
     this.backButton.hidden = viewType !== "detail" && viewType !== "shortcuts";
 
     this.backButton.disabled = !history.state?.previousView;
+
+    // The Custom widgets heading is unavailable until the provider pref is on.
+    if (
+      viewType === GENERATED_WIDGET_TYPE &&
+      !isGeneratedWidgetsProviderEnabled()
+    ) {
+      return;
+    }
 
     if (viewType !== "detail") {
       document.l10n.setAttributes(
