@@ -170,6 +170,12 @@ def _set_priority(command_context, priority, verbose):
     action="store_true",
     help="Suppress the build completion messages (useful for nested builds).",
 )
+@CommandArgument(
+    "--unordered",
+    default=False,
+    action="store_true",
+    help=argparse.SUPPRESS,
+)
 def build(  # noqa: PLR0913
     command_context,
     what=None,
@@ -183,6 +189,7 @@ def build(  # noqa: PLR0913
     show_all_warnings=None,
     allow_subdirectory_build=False,
     no_completion_messages=False,
+    unordered=False,
     append_env=None,
 ):
     """Build the source tree.
@@ -394,6 +401,7 @@ def build(  # noqa: PLR0913
             append_env=append_env,
             allow_subdirectory_build=allow_subdirectory_build,
             no_completion_messages=no_completion_messages,
+            unordered=unordered,
         )
     finally:
         command_context.log_manager.terminal_handler.setLevel(original_log_level)
