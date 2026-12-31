@@ -113,7 +113,7 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
     internal var getUriForFile: (Context, String, File) -> Uri = { ctx, authority, file ->
         FileProvider.getUriForFile(ctx, authority, file)
     }
-    private var isCapturing = false
+    @VisibleForTesting internal var isCapturing = false
     private val cameraOpenCloseLock = Semaphore(1)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -627,25 +627,29 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
 
     @VisibleForTesting
     internal val qrImageAvailableListener = ImageReader.OnImageAvailableListener { reader ->
-        if (cameraMode.value != CameraMode.QR) {
-            // Drain to keep the YUV buffer queue from filling up and stalling the camera pipeline.
-            reader.acquireLatestImage()?.close()
-            return@OnImageAvailableListener
-        }
-        if (!qrInFlight.compareAndSet(false, true)) return@OnImageAvailableListener
-        val image = reader.acquireLatestImage()
-        if (image == null) {
-            qrInFlight.set(false)
-            return@OnImageAvailableListener
-        }
-        try {
-            val result = qrAnalyzer.analyze(image)
-            if (!result.isNullOrEmpty()) {
-                mainHandler.post { handleQrResult(result) }
+        handleCaptureException("Failed to process QR image") {
+            if (cameraMode.value != CameraMode.QR) {
+                // Drain to keep the YUV buffer queue from filling up and stalling the camera pipeline.
+                reader.acquireLatestImage()?.close()
+                return@handleCaptureException
             }
-        } finally {
-            image.close()
-            qrInFlight.set(false)
+            if (!qrInFlight.compareAndSet(false, true)) return@handleCaptureException
+            try {
+                reader.acquireLatestImage()?.use { image ->
+                    val result =
+                        try {
+                            qrAnalyzer.analyze(image)
+                        } catch (e: IllegalStateException) {
+                            qrAnalyzer.reset()
+                            throw e
+                        }
+                    if (!result.isNullOrEmpty()) {
+                        mainHandler.post { handleQrResult(result) }
+                    }
+                }
+            } finally {
+                qrInFlight.set(false)
+            }
         }
     }
 
@@ -678,12 +682,22 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
 
     @VisibleForTesting
     internal fun processImage(reader: ImageReader) {
-        val image = reader.acquireLatestImage() ?: return
-        try {
-            val buffer = image.planes[0].buffer
-            val bytes = ByteArray(buffer.remaining())
-            buffer.get(bytes)
+        val bytes =
+            try {
+                reader.acquireLatestImage()?.use { image ->
+                    val buffer = image.planes[0].buffer
+                    ByteArray(buffer.remaining()).also { buffer.get(it) }
+                } ?: return
+            } catch (e: IllegalStateException) {
+                logger.error("Failed to process Lens capture image", e)
+                mainHandler.post {
+                    isCapturing = false
+                    handleResult(null)
+                }
+                return
+            }
 
+        try {
             val ctx = context?.applicationContext ?: return
             val imageDir = File(ctx.cacheDir, LENS_IMAGES_DIR)
             imageDir.mkdirs()
@@ -713,8 +727,6 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
                 isCapturing = false
                 handleResult(null)
             }
-        } finally {
-            image.close()
         }
     }
 
