@@ -37,7 +37,7 @@ def digest_file(filename, digest, chunk_size=131072):
     return hash
 
 
-def process_files(dirs, output_filename, digests):
+def process_files(dirs, output_filename, digests, known=None):
     """This function takes a list of directory names, 'drs'. It will then
     compute the checksum for each of the files in these by by opening the files.
     Once each file is read and its checksum is computed, this function
@@ -45,7 +45,8 @@ def process_files(dirs, output_filename, digests):
     The path written in the output file will have anything specified by 'strip'
     removed from the path.  The output file is closed before returning nothing
     The algorithm to compute checksums with can be specified by 'digests'
-    and needs to be a list of valid OpenSSL algorithms.
+    and needs to be a list of valid OpenSSL algorithms. 'known' maps a
+    (filepath, algorithm) pair to a checksum that does not need to be computed.
 
     The output file is written in the format:
         <hash> <algorithm> <filesize> <filepath>
@@ -65,21 +66,25 @@ def process_files(dirs, output_filename, digests):
                 files.append((full, os.path.relpath(full, d), os.path.getsize(full)))
 
     # hashlib releases the GIL while hashing, so each thread hashes on its own core.
+    known = known or {}
     with ThreadPoolExecutor() as executor:
         hashes = {
             (full, digest): executor.submit(digest_file, full, digest)
             # Start with the largest files, which take the longest.
-            for full, _, _ in sorted(files, key=lambda f: f[2], reverse=True)
+            for full, rel, _ in sorted(files, key=lambda f: f[2], reverse=True)
             for digest in digests
+            if (rel, digest) not in known
         }
         try:
             with open(output_filename, "w+") as output:
                 for full, rel, size in files:
                     for digest in digests:
-                        output.write(
-                            "%s %s %s %s\n"
-                            % (hashes[full, digest].result(), digest, size, rel)
+                        checksum = (
+                            known[rel, digest]
+                            if (rel, digest) in known
+                            else hashes[full, digest].result()
                         )
+                        output.write(f"{checksum} {digest} {size} {rel}\n")
         except BaseException:
             # Fail without waiting for the remaining files to be hashed.
             executor.shutdown(wait=False, cancel_futures=True)
