@@ -409,7 +409,9 @@ async function generateFormValuesBatch(
 ) {
   signal?.throwIfAborted();
 
-  const conversation = await buildConversation(MODEL_FEATURES.SMART_FORM_FILL);
+  const conversation = await buildConversation(MODEL_FEATURES.SMART_FORM_FILL, {
+    signal,
+  });
   signal?.throwIfAborted();
 
   const model = conversation.engine.model;
@@ -455,6 +457,7 @@ async function generateFormValuesBatch(
   onDispatch?.({ model, promptVersion: version });
 
   const response = await conversation.run({
+    signal,
     token: await AuthProvider.getToken(),
     tools: [],
     inferenceParams: {
@@ -502,7 +505,8 @@ export const SmartFormFillModel = {
     signal?.throwIfAborted();
 
     const conversation = await buildConversation(
-      MODEL_FEATURES.SMART_FORM_FILL
+      MODEL_FEATURES.SMART_FORM_FILL,
+      { signal }
     );
     signal?.throwIfAborted();
 
@@ -537,6 +541,7 @@ export const SmartFormFillModel = {
     onDispatch?.({ model, promptVersion: version });
 
     const response = await conversation.run({
+      signal,
       token: await AuthProvider.getToken(),
       tools: [],
       inferenceParams: {
@@ -565,7 +570,8 @@ export const SmartFormFillModel = {
     signal?.throwIfAborted();
 
     const conversation = await buildConversation(
-      MODEL_FEATURES.SMART_FORM_FILL
+      MODEL_FEATURES.SMART_FORM_FILL,
+      { signal }
     );
     signal?.throwIfAborted();
 
@@ -611,6 +617,7 @@ export const SmartFormFillModel = {
     onDispatch?.({ model, promptVersion: version });
 
     const response = await conversation.run({
+      signal,
       token: await AuthProvider.getToken(),
       tools: [],
       inferenceParams: {

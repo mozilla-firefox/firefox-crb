@@ -108,7 +108,7 @@ describe("Smart Form Fill mutations", () => {
       const form = document.querySelector("#profile-form");
       await new Promise(resolve => {
         let changes = 0;
-        content.changingFields = content.setInterval(() => {
+        content.setInterval(() => {
           form.querySelector("#changing")?.remove();
           const input = document.createElement("input");
           input.id = "changing";
@@ -119,11 +119,6 @@ describe("Smart Form Fill mutations", () => {
         }, 100);
       });
     });
-    onTestFinished(() =>
-      SpecialPowers.spawn(browser, [], () => {
-        content.clearInterval(content.changingFields);
-      })
-    );
 
     const formData = await getSmartFormFillActor(browser).sendQuery(
       "SmartFormFill:GetFocusedForm"

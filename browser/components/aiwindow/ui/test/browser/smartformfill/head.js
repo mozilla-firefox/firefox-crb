@@ -23,8 +23,11 @@ const CREDIT_CARD_FORM_URL =
   "https://example.com/browser/browser/components/aiwindow/ui/test/browser/smartformfill/test_smartformfill_credit_card.html";
 const FIELD_HEURISTICS_FORM_URL =
   "https://example.com/browser/browser/components/aiwindow/ui/test/browser/smartformfill/test_smartformfill_field_heuristics.html";
+const ENABLE_IN_CLASSIC_PREF =
+  "browser.smartwindow.smartformfill.enableInClassic";
 const SMART_FORM_FILL_PREF = "browser.smartwindow.smartformfill.enabled";
 const MIN_FORM_FIELDS_PREF = "browser.smartwindow.smartformfill.minFormFields";
+const TOU_CONSENT_PREF = "browser.smartwindow.tos.consentTime";
 
 const SMART_FORM_FILL_MODEL_PURPOSE = "smart-form-fill";
 const FIELD_CLASSIFICATION_SCHEMA = "SmartFormFillFieldClassification";
@@ -103,7 +106,72 @@ function useSmartFormFillAutocompleteTest() {
     ["signon.rememberSignons", false],
   ]);
 
-  return useSharedAIWindow({ engine: true, blankTab: true });
+  return useSharedFormWindow();
+}
+
+/**
+ * Shares one Smart Window among the tests of the enclosing `describe`, as
+ * `useSharedAIWindow()` does. After each test, closes the forms it left open
+ * and switches the window back to Smart Window.
+ *
+ * @returns {AIWindowTestPage} The running test's page, whose `engine` is its
+ *   mock engine.
+ */
+function useSharedFormWindow() {
+  const page = useSharedAIWindow({ engine: true, blankTab: true });
+
+  afterEach(async () => {
+    await closeForms(page.win);
+    AIWindow.toggleAIWindow(page.win, true);
+  });
+
+  return page;
+}
+
+/**
+ * Gives each test in the enclosing `describe` the test form in a shared window
+ * switched to Classic Window, for a signed-in user who accepted the Terms of
+ * Use, with Smart Form Fill turned on there.
+ *
+ * @returns {AIWindowTestPage & {isSignedIn: ?object}} The running test's page,
+ *   with the stub of `AuthProvider.isSignedIn`.
+ */
+function useClassicWindowForm() {
+  const page = useSmartFormFillAutocompleteTest();
+  page.isSignedIn = null;
+  const sandbox = useSandbox();
+  usePrefs([
+    [ENABLE_IN_CLASSIC_PREF, true],
+    [TOU_CONSENT_PREF, 1],
+  ]);
+
+  beforeEach(async () => {
+    page.isSignedIn = sandbox.stub(AuthProvider, "isSignedIn").resolves(true);
+    AIWindow.toggleAIWindow(page.win, false);
+    await promiseNavigateAndLoad(page.win.gBrowser.selectedBrowser, FORM_URL);
+  });
+
+  return page;
+}
+
+/**
+ * Closes every tab and waits for the forms they show to be destroyed, since one
+ * that outlives its test can send a request to the next test's mock engine.
+ *
+ * @param {ChromeWindow} win Shared window, left with a blank tab.
+ */
+async function closeForms(win) {
+  const formGlobals = win.gBrowser.tabs
+    .map(tab => tab.linkedBrowser.browsingContext?.currentWindowGlobal)
+    .filter(windowGlobal => windowGlobal?.getExistingActor("SmartFormFill"));
+  const destroyed = formGlobals.map(windowGlobal =>
+    TestUtils.topicObserved(
+      "window-global-destroyed",
+      subject => subject === windowGlobal
+    )
+  );
+  await openOnlyTab(win, "about:blank");
+  await Promise.all(destroyed);
 }
 
 /**
@@ -280,8 +348,10 @@ async function captureMetadataRequests(
     Assert.ok(expected, `The ${schemaName} request should be expected`);
     Assert.ok(unique, `The ${schemaName} request should only run once`);
     if (!expected || !unique) {
+      const captured = [...requestDataBySchema.keys()].join(", ") || "none";
       const error = new Error(
-        `Unexpected Smart Form Fill metadata request: ${schemaName}`
+        `Unexpected Smart Form Fill metadata request: ${schemaName}, ` +
+          `after: ${captured}, with: ${request.args.at(-1).content}`
       );
       reject(error);
       throw error;
