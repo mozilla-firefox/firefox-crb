@@ -34,7 +34,7 @@ void IntToEnumCastChecker::check(const MatchFinder::MatchResult &Result) {
 
   // Skip casts in gtest code, which exercises IPC actors with synthetic values
   // and would otherwise be flagged by this checker.
-  StringRef FileName =
+  SmallString<1024> FileName =
       getFilename(Result.Context->getSourceManager(), Cast->getBeginLoc());
   for (auto Begin = llvm::sys::path::rbegin(FileName),
             End = llvm::sys::path::rend(FileName);
