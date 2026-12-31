@@ -3,8 +3,9 @@
 
 "use strict";
 
-// Checks that the converter keeps a large window for the next response, and when
-// it lets go of it, by its memory report.  The streams decode to 4 MiB.
+// Checks that the brotli and zstd converters keep a large window for the next
+// response, and when they let go of it, by its memory report.  The streams
+// decode to 4 MiB.
 
 const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
@@ -14,6 +15,18 @@ const IDLE_PREF = "network.http.decoder_window_cache_idle_ms";
 const DECODED_LENGTH = 4 * 1024 * 1024;
 
 const streams = {};
+
+// A zstd frame of 128 KiB run-length blocks, with a 2 MiB window and no content
+// size.
+function zstdFrame() {
+  const BLOCK = 128 * 1024;
+  let bytes = [0x28, 0xb5, 0x2f, 0xfd, 0, (21 - 10) << 3];
+  for (let left = DECODED_LENGTH; left > 0; left -= BLOCK) {
+    let header = (BLOCK << 3) | (1 << 1) | (left == BLOCK ? 1 : 0);
+    bytes.push(header & 0xff, (header >> 8) & 0xff, header >> 16, 0x61);
+  }
+  return new Uint8Array(bytes);
+}
 
 function cachedBytes() {
   return new Promise(resolve => {
@@ -79,6 +92,7 @@ function decode(encoding) {
 add_setup(async function () {
   let file = do_get_file("data/brotli-perf-q5.br");
   streams.br = await IOUtils.read(file.path);
+  streams.zstd = zstdFrame();
   registerCleanupFunction(() => Services.prefs.clearUserPref(IDLE_PREF));
 });
 
@@ -98,7 +112,7 @@ add_task(async function test_reuse_and_memory_pressure() {
     decode(encoding);
     await waitForCached(true);
     let cached = await cachedBytes();
-    Assert.greaterOrEqual(cached, DECODED_LENGTH);
+    Assert.greaterOrEqual(cached, encoding == "br" ? DECODED_LENGTH : 2 << 20);
     // Reused, not added to.
     decode(encoding);
     equal(await cachedBytes(), cached);
@@ -106,6 +120,14 @@ add_task(async function test_reuse_and_memory_pressure() {
     Services.obs.notifyObservers(null, "memory-pressure", "heap-minimize");
     equal(await cachedBytes(), 0, "memory pressure should free it");
   }
+});
+
+add_task(async function test_shared() {
+  decode("br");
+  let cached = await cachedBytes();
+  decode("zstd");
+  equal(await cachedBytes(), cached, "zstd should use the block brotli left");
+  Services.obs.notifyObservers(null, "memory-pressure", "heap-minimize");
 });
 
 add_task(async function test_disabled() {
