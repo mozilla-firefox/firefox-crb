@@ -1822,7 +1822,7 @@ class RecursiveMakeBackend(MakeBackend):
 
     def _add_pdb_install(self, name, binary, dest, backend_file):
         backend_file.write(f"{name}_FILES += {mozpath.splitext(binary)[0]}.pdb\n")
-        backend_file.write_once(f"{name}_DEST {dest}\n")
+        backend_file.write_once(f"{name}_DEST = {dest}\n")
         backend_file.write_once(f"{name}_TARGET = syms\n")
         backend_file.write_once(f"INSTALL_TARGETS += {name}\n")
 
@@ -1834,7 +1834,7 @@ class RecursiveMakeBackend(MakeBackend):
         self._symbols_directories.add(symbols_directory(obj))
         if substs.get("MOZ_COPY_PDBS"):
             self._add_pdb_install(
-                "MAIN_PDB", target, "?= $(FINAL_TARGET)", backend_file
+                "MAIN_PDB", target, f"$(DEPTH)/{obj.install_target}", backend_file
             )
         elif substs.get("MOZ_CRASHREPORTER") or (
             substs.get("JS_STANDALONE") and substs.get("DUMP_SYMS")
@@ -1971,7 +1971,7 @@ class RecursiveMakeBackend(MakeBackend):
                 self._add_pdb_install(
                     "CPP_UNIT_TESTS_PDB",
                     obj.program,
-                    f"= {unit_tests_dest}",
+                    unit_tests_dest,
                     backend_file,
                 )
             assert obj.cxx_link
