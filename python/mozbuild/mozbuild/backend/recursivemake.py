@@ -28,9 +28,11 @@ from mozbuild.backend.common import (
     chrome_manifest_contents,
     configured_defines,
     objdir_preprocess_entries,
+    paths_overlap,
     pattern_link_dest,
     pattern_link_parts,
     record_chrome_manifest_entry,
+    symbols_directory,
     target_names,
 )
 from mozbuild.frontend.context import (
@@ -1251,11 +1253,36 @@ class RecursiveMakeBackend(MakeBackend):
             "default",
             "$(AUTOMATION_STEPS)",
         ])
+        writers = {
+            output.path.path: name
+            for name, target in targets.items()
+            if target.spec
+            for output in target.spec.outputs
+        }
         for name, target in targets.items():
             rule = root_deps_mk.create_rule([name])
             rule.add_dependencies(target.after)
             step = step_of.get(name)
-            if step and (target.reads or name == step):
+            reads = target.reads
+            if target.spec:
+                self._write_action_spec(target.spec)
+                inputs = [path.path for path in target.spec.inputs]
+                rule.add_dependencies(
+                    dict.fromkeys(
+                        writer
+                        for p in inputs
+                        for output, writer in writers.items()
+                        if writer != name and paths_overlap(p, output)
+                    )
+                )
+                if any(mozpath.basedir(p, ["_tests"]) for p in inputs):
+                    rule.add_dependencies(["install-test-files"])
+                # Make only knows that the build writes the other inputs.
+                if not all(mozpath.basedir(p, writers) for p in inputs):
+                    reads = "build"
+                    if not step:
+                        rule.add_dependencies(["default"])
+            if step and (reads or name == step):
                 rule.add_dependencies([f"tier-start-{step}"])
             if target.follows and name not in steps:
                 rule.add_dependencies([selected(target.follows, goals)])
@@ -1288,6 +1315,23 @@ class RecursiveMakeBackend(MakeBackend):
                 f"$(if {selected([step])},$(call BUILDSTATUS,TIERS {step})"
                 f"$(call BUILDSTATUS,TIER_START {step}))"
             ])
+        if not substs.get("MOZ_AUTOMATION") and (
+            symbols := " ".join(
+                name
+                for name, target in targets.items()
+                if target.spec
+                and any(
+                    mozpath.basedir(path.path, self._symbols_directories)
+                    for path in target.spec.inputs
+                )
+            )
+        ):
+            root_deps_mk.add_statement(
+                ".PHONY: dump-symbols\n"
+                f"{symbols}: dump-symbols\n"
+                "dump-symbols: default\n"
+                "\t$(call SUBMAKE,recurse_syms)"
+            )
 
         root_mk.add_statement("include root-deps.mk")
 
@@ -1752,6 +1796,8 @@ class RecursiveMakeBackend(MakeBackend):
         if not obj.dump_syms:
             return
         substs = self.environment.substs
+        # The syms tier dumps the symbols or, with MOZ_COPY_PDBS, installs the PDB.
+        self._symbols_directories.add(symbols_directory(obj))
         if substs.get("MOZ_COPY_PDBS"):
             self._add_pdb_install(
                 "MAIN_PDB", target, "?= $(FINAL_TARGET)", backend_file
