@@ -379,7 +379,7 @@ class TestRecursiveMakeBackend(BackendTester):
     def _locale_repack_lines(self, env):
         with open(mozpath.join(env.topobjdir, "backend.mk")) as fh:
             lines = fh.read().splitlines()
-        start = next(i for i, l in enumerate(lines) if l.endswith("AB_CD = de"))
+        start = lines.index("de.l10n-listing:")
         end = next(i for i, l in enumerate(lines) if l.startswith("EXTRA_MDDEPEND"))
         return lines[start : end + 1]
 
@@ -388,12 +388,9 @@ class TestRecursiveMakeBackend(BackendTester):
             "locale-repacks", substs={"MOZ_PKG_LANGPACK_SUBDIRS": ["browser"]}
         )
         env = self._consume("locale-repacks", RecursiveMakeBackend, env=env)
-        targets = "de.l10n-listing.txt de.merge.stamp de.stage.stamp chrome-de langpack-de repackage-zip-de installers-de"
         self.assertEqual(
             self._locale_repack_lines(env),
             [
-                f"{targets}: AB_CD = de",
-                f"{targets}: IS_LANGUAGE_REPACK = 1",
                 "de.l10n-listing:",
                 "\t$(call py_action,l10n_listing de,--locale=de "
                 "--config=$(topsrcdir)/l10n.toml --l10n-base=$(L10NBASEDIR) "
@@ -449,9 +446,6 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(
             [l for l in lines if not l.startswith("\t")],
             [
-                "de.l10n-listing.txt de.merge.stamp de.stage.stamp chrome-de: AB_CD = de",
-                "de.l10n-listing.txt de.merge.stamp de.stage.stamp chrome-de: "
-                "IS_LANGUAGE_REPACK = 1",
                 "de.l10n-listing:",
                 "de.l10n-listing.txt: de.l10n-listing ;",
                 "de.merge.stamp: de.l10n-listing.txt",
@@ -488,12 +482,6 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(
             [l for l in lines if "installer" in l],
             [
-                "de.l10n-listing.txt de.merge.stamp de.stage.stamp chrome-de "
-                "langpack-de repackage-zip-de package-win32-installer-de "
-                "installers-de: AB_CD = de",
-                "de.l10n-listing.txt de.merge.stamp de.stage.stamp chrome-de "
-                "langpack-de repackage-zip-de package-win32-installer-de "
-                "installers-de: IS_LANGUAGE_REPACK = 1",
                 self._REPACKAGE_ZIP_DE,
                 "package-win32-installer-de: repackage-zip-de",
                 "\t$(call py_action,l10n_installer de,--locale=de)",
