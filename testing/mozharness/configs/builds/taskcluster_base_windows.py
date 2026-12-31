@@ -28,9 +28,6 @@ config = {
         "MSYSTEM": "MINGW32",
         "WORKSPACE": "%(base_work_dir)s",
     },
-    "upload_env": {
-        "UPLOAD_PATH": os.path.join(os.getcwd(), "public", "build"),
-    },
     "secret_files": [
         {
             "filename": "sb-gapi.data",

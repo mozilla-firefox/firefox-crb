@@ -150,6 +150,7 @@ class TestBuildStepCommand(unittest.TestCase):
                 "-m",
                 "mozbuild.action.package_upload",
                 "--ab-cd=de",
+                "--upload-path=dist/upload",
             ],
         )
 
