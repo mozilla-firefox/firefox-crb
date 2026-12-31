@@ -8,24 +8,29 @@
 #include "js/CharacterEncoding.h"
 #include "js/friend/ErrorMessages.h"  // js::GetErrorMessage, JSMSG_*
 #include "js/PropertySpec.h"
+#include "js/Proxy.h"
 #include "js/ScalarType.h"  // js::Scalar::Type
 #include "js/Vector.h"
 #include "util/StringBuilder.h"
 #include "vm/GlobalObject.h"
 #include "vm/JSFunction.h"
 #include "vm/JSObject.h"
-#include "vm/PlainObject.h"  // js::PlainObject
+#include "vm/ObjectOperations.h"  // js::LookupProperty, js::GetProperty
+#include "vm/PlainObject.h"       // js::PlainObject
 #include "vm/PropertyResult.h"
 #include "vm/Realm.h"
 #include "vm/SelfHosting.h"
 #include "vm/StringType.h"
 #include "vm/TypedArrayObject.h"
 #include "vm/Uint8Clamped.h"
+#include "wasm/WasmFeatures.h"
 
 #include "gc/BufferAllocator-inl.h"
 #include "gc/GCContext-inl.h"  // GCContext::removeCellMemory
 #include "gc/ObjectKind-inl.h"
+#include "gc/StoreBuffer-inl.h"
 #include "vm/JSContext-inl.h"
+#include "vm/JSObject-inl.h"
 #include "wasm/WasmGcObject-inl.h"
 
 using namespace js;
@@ -49,6 +54,33 @@ using namespace wasm;
 //
 // The blocks are freed by the GC when no longer referenced.
 
+// [SMDOC] Wasm custom descriptors.
+//
+// A struct type may declare a descriptor struct type, which `describes` it. A
+// descriptor object supplies the shape, and therefore the JS prototype, of the
+// objects allocated with it (struct.new_desc and struct.new_default_desc).
+//
+// Storage:
+// - A descriptor object has a hidden pointer-sized field in its inline data
+//   (StructType::describingShapeField_) that holds the WasmGCShape of the
+//   objects it describes.
+// - That shape points back to the descriptor object through its cache_ field
+//   (ref.get_desc and the *_desc_eq casts load it). Such a shape is unique to
+//   its descriptor, so it is not in the per-zone wasmGCShapes table.
+//
+// The shape is created by initDescriptorShape once the descriptor object has
+// been allocated. The prototype is the value of the first field of the
+// descriptor, if that field is an immutable externref holding an object, and
+// null otherwise.
+//
+// Allocation of a described type has no shape in TypeDefInstanceData. Baseline
+// code loads it from the descriptor and passes it to the struct.new instance
+// call in the scratch words, and init expressions pass it directly.
+//
+// From JS these objects are non-extensible and have no own properties. Lookups
+// and gets go to the prototype chain. With custom descriptors available, sets
+// behave as on an ordinary object, and delete and preventExtensions succeed.
+
 //=========================================================================
 // WasmGcObject
 
@@ -68,6 +100,12 @@ const ObjectOps WasmGcObject::objectOps_ = {
 bool WasmGcObject::obj_lookupProperty(JSContext* cx, HandleObject obj,
                                       HandleId id, MutableHandleObject objp,
                                       PropertyResult* propp) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (JSObject* p = obj->staticPrototype()) {
+    RootedObject proto(cx, p);
+    return js::LookupProperty(cx, proto, id, objp, propp);
+  }
+#endif
   objp.set(nullptr);
   propp->setNotFound();
   return true;
@@ -83,6 +121,12 @@ bool WasmGcObject::obj_defineProperty(JSContext* cx, HandleObject obj,
 
 bool WasmGcObject::obj_hasProperty(JSContext* cx, HandleObject obj, HandleId id,
                                    bool* foundp) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (JSObject* p = obj->staticPrototype()) {
+    RootedObject proto(cx, p);
+    return js::HasProperty(cx, proto, id, foundp);
+  }
+#endif
   *foundp = false;
   return true;
 }
@@ -90,6 +134,12 @@ bool WasmGcObject::obj_hasProperty(JSContext* cx, HandleObject obj, HandleId id,
 bool WasmGcObject::obj_getProperty(JSContext* cx, HandleObject obj,
                                    HandleValue receiver, HandleId id,
                                    MutableHandleValue vp) {
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (JSObject* p = obj->staticPrototype()) {
+    RootedObject proto(cx, p);
+    return js::GetProperty(cx, proto, receiver, id, vp);
+  }
+#endif
   vp.setUndefined();
   return true;
 }
@@ -97,6 +147,13 @@ bool WasmGcObject::obj_getProperty(JSContext* cx, HandleObject obj,
 bool WasmGcObject::obj_setProperty(JSContext* cx, HandleObject obj, HandleId id,
                                    HandleValue v, HandleValue receiver,
                                    ObjectOpResult& result) {
+  // With custom descriptors, this behaves as the [[Set]] of an ordinary object
+  // that has no own properties.
+  if (CustomDescriptorsAvailable(cx)) {
+    Rooted<mozilla::Maybe<PropertyDescriptor>> ownDesc(cx);
+    return SetPropertyIgnoringNamedGetter(cx, obj, id, v, receiver, ownDesc,
+                                          result);
+  }
   JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
                             JSMSG_WASM_MODIFIED_GC_OBJECT);
   return false;
@@ -111,6 +168,9 @@ bool WasmGcObject::obj_getOwnPropertyDescriptor(
 
 bool WasmGcObject::obj_deleteProperty(JSContext* cx, HandleObject obj,
                                       HandleId id, ObjectOpResult& result) {
+  if (CustomDescriptorsAvailable(cx)) {
+    return result.succeed();
+  }
   JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
                             JSMSG_WASM_MODIFIED_GC_OBJECT);
   return false;
@@ -460,6 +520,14 @@ void WasmStructObject::obj_trace(JSTracer* trc, JSObject* object) {
   WasmStructObject& structObj = object->as<WasmStructObject>();
 
   const auto& structType = structObj.typeDef().structType();
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (structObj.typeDef().describes()) {
+    Cell** obj = reinterpret_cast<Cell**>(
+        (uint8_t*)&structObj + structType.describingShapeField_->ilOffset());
+    TraceManuallyBarrieredGenericPointerEdge(trc, obj,
+                                             "wasm-struct-descriptor");
+  }
+#endif
   for (uint32_t offset : structType.inlineTraceOffsets_) {
     AnyRef* fieldPtr = reinterpret_cast<AnyRef*>((uint8_t*)&structObj + offset);
     if (!fieldPtr->isNull()) {
@@ -564,6 +632,60 @@ void WasmStructObject::storeVal(const Val& val, uint32_t fieldIndex) {
 
   WriteValTo(this, val, fieldType, data);
 }
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+/* static */
+bool WasmStructObject::initDescriptorShape(Handle<WasmStructObject*> obj,
+                                           JSContext* cx) {
+  // An immutable externref first field supplies the prototype.
+  RootedObject proto(cx);
+  const StructType& structType = obj->typeDef().structType();
+  bool hasExternFieldForDescriptor = structType.fields_.length() >= 1 &&
+                                     !structType.fields_[0].isMutable &&
+                                     structType.fields_[0].type.isExternRef();
+  if (hasExternFieldForDescriptor) {
+    AnyRef prototypeRef = AnyRef::fromCompiledCode(
+        *reinterpret_cast<void**>(obj->fieldIndexToAddress(0)));
+    RootedValue val(cx, prototypeRef.toJSValue());
+    if (val.isObject()) {
+      proto.set(&val.toObject());
+    }
+  }
+
+  // Creation of the shape requires rooting `this`.
+  MOZ_ASSERT(!structType.describingShapeField_->hasOOL());
+  uint32_t shapeFieldOffset = structType.describingShapeField_->ilOffset();
+
+  {
+    // Null shape field to avoid its being traced before shape is initialized.
+    uint8_t* data = reinterpret_cast<uint8_t*>(obj.get()) + shapeFieldOffset;
+    *reinterpret_cast<WasmGCShape**>(data) = nullptr;
+  }
+
+  const TypeDef* typeDef = obj->typeDef().describes();
+  const JSClass* clasp =
+      WasmStructObject::classFromOOLness(typeDef->structType().hasOOL());
+
+  const ObjectFlags objectFlags = {ObjectFlag::NotExtensible};
+  WasmGCShape* shape =
+      WasmGCShape::getShape(cx, clasp, cx->realm(), TaggedProto(proto.get()),
+                            &typeDef->recGroup(), obj, objectFlags);
+  if (!shape) {
+    return false;
+  }
+
+  uint8_t* data = reinterpret_cast<uint8_t*>(obj.get()) + shapeFieldOffset;
+  *reinterpret_cast<WasmGCShape**>(data) = shape;
+  return true;
+}
+
+WasmGCShape* WasmStructObject::getDescriptorShape() {
+  const auto& structType = typeDef().structType();
+  MOZ_ASSERT(!structType.describingShapeField_->hasOOL());
+  uint8_t* data = (uint8_t*)this + structType.describingShapeField_->ilOffset();
+  return *reinterpret_cast<WasmGCShape**>(data);
+}
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
 
 static const JSClassOps WasmStructObjectOutlineClassOps = {
     .newEnumerate = WasmGcObject::obj_newEnumerate,
