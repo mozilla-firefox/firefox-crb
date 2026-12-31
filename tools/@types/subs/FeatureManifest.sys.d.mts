@@ -7040,6 +7040,14 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
+            aiTabExpress: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
             authImpl: {
                 type: string;
                 enum: string[];
