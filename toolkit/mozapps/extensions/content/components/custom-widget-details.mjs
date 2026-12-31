@@ -14,7 +14,10 @@ import {
   isTallerThanCollapsedDescription,
 } from "../aboutaddons-utils.mjs";
 import { gViewController } from "../view-controller.mjs";
-import { getWidgetLocation } from "./custom-widgets-list.mjs";
+import {
+  deleteCustomWidget,
+  getWidgetLocation,
+} from "./custom-widgets-list.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -111,6 +114,19 @@ class CustomWidgetDetails extends MozLitElement {
     this.promptCollapsed = !this.promptCollapsed;
   }
 
+  async #delete() {
+    const { addon } = this;
+    if (!(await deleteCustomWidget(addon)) && this.isConnected) {
+      // The window-modal dialog doesn't return focus to its opener.
+      this.querySelector(".custom-widget-delete").focus();
+    } else {
+      await this.listLoaded;
+      await document
+        .querySelector("custom-widgets-list")
+        ?.focusAfterRemoval(addon);
+    }
+  }
+
   render() {
     const { addon } = this;
     const location = getWidgetLocation(addon.id);
@@ -171,6 +187,13 @@ class CustomWidgetDetails extends MozLitElement {
             </moz-box-item>`
           : nothing}
       </moz-box-group>
+      <moz-button
+        class="custom-widget-delete"
+        type="destructive"
+        iconsrc="chrome://global/skin/icons/delete.svg"
+        data-l10n-id="custom-widgets-details-delete"
+        @click=${this.#delete}
+      ></moz-button>
     </moz-card>`;
   }
 }

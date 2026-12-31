@@ -16,4 +16,8 @@ custom-widget-details {
   .addon-detail-description-wrapper {
     margin-block: 0 var(--space-large);
   }
+
+  .custom-widget-delete {
+    margin-block-start: var(--space-large);
+  }
 }
