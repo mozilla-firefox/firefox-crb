@@ -3,14 +3,17 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import contextlib
+import hashlib
 import os
 import tempfile
 import unittest
 from unittest import mock
 
+import mozpack.path as mozpath
 import mozunit
+from mozfile import json
 
-from mozbuild.action import package_upload
+from mozbuild.action import package_upload, package_upload_file
 from mozbuild.packaging import PackagePaths, files_to_upload
 
 _SUBSTS = {
@@ -28,7 +31,7 @@ _SUBSTS = {
 
 
 @contextlib.contextmanager
-def _patched(substs, topobjdir, environ=None):
+def _configured(substs, topobjdir):
     with contextlib.ExitStack() as es:
         es.enter_context(
             mock.patch.object(package_upload.buildconfig, "substs", substs)
@@ -39,6 +42,13 @@ def _patched(substs, topobjdir, environ=None):
         es.enter_context(
             mock.patch.object(package_upload.buildconfig, "topobjdir", topobjdir)
         )
+        yield
+
+
+@contextlib.contextmanager
+def _patched(substs, topobjdir, environ=None):
+    with contextlib.ExitStack() as es:
+        es.enter_context(_configured(substs, topobjdir))
         es.enter_context(mock.patch.dict(os.environ, environ or {}, clear=False))
         yield {
             "copy": es.enter_context(
@@ -50,10 +60,10 @@ def _patched(substs, topobjdir, environ=None):
         }
 
 
-def _touch(path):
+def _touch(path, content=""):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write("")
+        f.write(content)
 
 
 def _package(topobjdir, name="firefox-156.0a1.en-US.win64.zip"):
@@ -189,6 +199,17 @@ class TestPackageUpload(unittest.TestCase):
                 calls["checksums"].call_args.args[1].endswith("dist/target.checksums")
             )
 
+    def test_simple_package_name_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _package(tmp, "target.zip")
+            environ = {"MOZ_SIMPLE_PACKAGE_NAME": "target"}
+            with _patched(_SUBSTS, tmp, environ) as calls:
+                package_upload.package_upload(upload_path="/upload")
+
+        self.assertTrue(
+            calls["checksums"].call_args.args[1].endswith("dist/target.checksums")
+        )
+
     def test_digests(self):
         with tempfile.TemporaryDirectory() as tmp:
             _package(tmp)
@@ -206,6 +227,148 @@ class TestPackageUpload(unittest.TestCase):
         self.assertTrue(
             calls["copy"].call_args_list[0].kwargs["base_path"].endswith("dist")
         )
+
+
+_BASENAME = "firefox-156.0a1.en-US.win64"
+_PACKAGE = f"{_BASENAME}.zip"
+
+
+def _read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def _digests(content):
+    return {
+        digest: hashlib.new(digest, content.encode()).hexdigest()
+        for digest in ("sha512", "md5", "sha1")
+    }
+
+
+class TestUploadFile(unittest.TestCase):
+    def _upload(self, tmp, **kwargs):
+        with _configured(_SUBSTS, os.path.join(tmp, "obj")):
+            return package_upload.package_upload(
+                upload_path=os.path.join(tmp, "upload"), **kwargs
+            )
+
+    def _upload_file(self, tmp, target, *files):
+        cwd = os.getcwd()
+        os.makedirs(os.path.join(tmp, "obj"), exist_ok=True)
+        os.chdir(os.path.join(tmp, "obj"))
+        try:
+            return package_upload_file.main([
+                "--upload-path",
+                os.path.join(tmp, "upload"),
+                "--record",
+                f"upload-records/{target}.json",
+                *files,
+            ])
+        finally:
+            os.chdir(cwd)
+
+    def _record(self, tmp, target):
+        return os.path.join(tmp, "obj", "upload-records", f"{target}.json")
+
+    def _checksums(self, tmp):
+        checksums = os.path.join(tmp, "obj", "dist", f"{_BASENAME}.checksums")
+        return {
+            (mozpath.normsep(file), digest): checksum
+            for checksum, digest, size, file in (
+                line.split() for line in _read(checksums).splitlines()
+            )
+        }
+
+    def test_upload_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = os.path.join(tmp, "obj", "dist", _PACKAGE)
+            setup = os.path.join(tmp, "obj", "installer", "setup.exe")
+            _touch(package, "package")
+            _touch(setup, "setup")
+
+            # The second upload replaces the link the first one made.
+            for _ in range(2):
+                rc = self._upload_file(
+                    tmp,
+                    "package-archive",
+                    f"dist/{_PACKAGE}",
+                    "installer/setup.exe",
+                    "dist/missing.zip",
+                )
+
+            uploaded = os.path.join(tmp, "upload", _PACKAGE)
+            linked = os.path.samefile(package, uploaded)
+            content = _read(uploaded)
+            setup_content = _read(os.path.join(tmp, "upload", "setup.exe"))
+            records = json.loads(_read(self._record(tmp, "package-archive")))
+
+        self.assertEqual(rc, 0)
+        self.assertTrue(linked)
+        self.assertEqual((content, setup_content), ("package", "setup"))
+        self.assertEqual([r["file"] for r in records], [_PACKAGE, "setup.exe"])
+        self.assertEqual(records[0]["digests"], _digests("package"))
+
+    def test_upload_file_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = self._upload_file(tmp, "package-archive", f"dist/{_PACKAGE}")
+
+            records = json.loads(_read(self._record(tmp, "package-archive")))
+            uploaded = os.path.exists(os.path.join(tmp, "upload"))
+
+        self.assertEqual((rc, records, uploaded), (0, [], False))
+
+    def test_recorded_upload(self):
+        # The langpack is uploaded into a directory, here on another file system.
+        langpack = "win64/xpi/firefox-156.0a1.en-US.langpack.xpi"
+        for file, link in (
+            (_PACKAGE, os.link),
+            (langpack, mock.Mock(side_effect=OSError)),
+        ):
+            with self.subTest(file=file), tempfile.TemporaryDirectory() as tmp:
+                _touch(os.path.join(tmp, "obj", "dist", file), "package")
+                _touch(os.path.join(tmp, "obj", "config.status"), "config")
+                with mock.patch.object(package_upload_file.os, "link", link):
+                    self._upload_file(tmp, "package-archive", f"dist/{file}")
+                path = self._record(tmp, "package-archive")
+                records = json.loads(_read(path))
+                records[0]["digests"]["sha1"] = "recorded"
+                _touch(path, json.dumps(records))
+
+                with mock.patch.object(
+                    package_upload.upload,
+                    "CopyFilesLocally",
+                    wraps=package_upload.upload.CopyFilesLocally,
+                ) as copy:
+                    rc = self._upload(tmp)
+
+                checksums = self._checksums(tmp)
+
+                self.assertEqual(rc, 0)
+                self.assertEqual(
+                    [os.path.basename(f) for f in copy.call_args_list[0].args[1]],
+                    ["config.status"],
+                )
+                self.assertEqual(checksums[file, "sha1"], "recorded")
+                self.assertEqual(checksums[file, "md5"], _digests("package")["md5"])
+                self.assertEqual(
+                    checksums["config.status", "sha1"], _digests("config")["sha1"]
+                )
+
+    def test_recorded_upload_rewritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = os.path.join(tmp, "obj", "dist", _PACKAGE)
+            _touch(package, "package")
+            self._upload_file(tmp, "package-archive", f"dist/{_PACKAGE}")
+            _touch(package, "repackaged")
+
+            rc = self._upload(tmp)
+
+            uploaded = _read(os.path.join(tmp, "upload", _PACKAGE))
+            checksums = self._checksums(tmp)
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(uploaded, "repackaged")
+        self.assertEqual(checksums[_PACKAGE, "sha1"], _digests("repackaged")["sha1"])
 
 
 class TestFilesToUpload(unittest.TestCase):
