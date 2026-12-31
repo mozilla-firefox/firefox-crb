@@ -248,18 +248,6 @@ static Result<RefPtr<gfx::DataSourceSurface>, MediaResult> AllocateBGRASurface(
   return bgraSurface;
 }
 
-static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromDataSurface(
-    gfx::DataSourceSurface* aSurface) {
-  MOZ_ASSERT(aSurface);
-
-  // Gecko favors BGRA so we convert surface into BGRA format first.
-  RefPtr<gfx::DataSourceSurface> bgraSurface =
-      MOZ_TRY(AllocateBGRASurface(aSurface));
-
-  return RefPtr<layers::Image>(
-      new layers::SourceSurfaceImage(bgraSurface.get()));
-}
-
 static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromRawData(
     const gfx::IntSize& aSize, int32_t aStride, gfx::SurfaceFormat aFormat,
     const Span<uint8_t>& aBuffer) {
@@ -1433,15 +1421,23 @@ static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromCanvasSurface(
   }
 
   RefPtr<gfx::DataSourceSurface> surface = aSource->GetDataSurface();
-  if (surface) {
-    surface = ApplyCanvasExtraction(aExtraction, aGlobal, surface);
-  }
   if (!surface) {
     return Err(MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR,
                            "Failed to get the data surface"_ns));
   }
 
-  return CreateImageFromDataSurface(surface);
+  surface = ApplyCanvasExtraction(aExtraction, aGlobal, surface);
+  if (!surface) {
+    return Err(MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR,
+                           "Failed to apply the canvas extraction checks"_ns));
+  }
+
+  // Gecko favors BGRA so we convert surface into BGRA format first.
+  RefPtr<gfx::DataSourceSurface> bgraSurface =
+      MOZ_TRY(AllocateBGRASurface(surface));
+
+  return RefPtr<layers::Image>(
+      new layers::SourceSurfaceImage(bgraSurface.get()));
 }
 
 static nsIPrincipal* ExtractionCaller(nsIGlobalObject* aGlobal) {
@@ -1770,9 +1766,6 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
 
   SurfaceFromElementResult res = nsLayoutUtils::SurfaceFromImageBitmap(
       &aImageBitmap, nsLayoutUtils::SFE_ALLOW_NON_PREMULT);
-  RefPtr<gfx::SourceSurface> surface = res.GetSourceSurface();
-  RefPtr<gfx::DataSourceSurface> dataSurface =
-      surface ? surface->GetOwnedDataSurface() : nullptr;
 
   // If the origin of the ImageBitmap's image data is not same origin with the
   // entry settings object's origin, then throw a SecurityError DOMException.
@@ -1782,6 +1775,9 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
     return nullptr;
   }
 
+  RefPtr<gfx::SourceSurface> surface = res.GetSourceSurface();
+  RefPtr<gfx::DataSourceSurface> dataSurface =
+      surface ? surface->GetOwnedDataSurface() : nullptr;
   if (dataSurface && aImageBitmap.IsFromCanvas()) {
     dataSurface = ApplyCanvasExtraction(
         CanvasUtils::ImageExtractionResult(global, aGlobal.Context(),
