@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@import url("chrome://global/content/elements/moz-box.tokens.css");
 @import url("chrome://global/content/elements/moz-promo.tokens.css");
 
 custom-widgets-list {
@@ -20,7 +21,21 @@ custom-widgets-list {
     padding: 0;
   }
 
+  .custom-widget-row {
+    display: flex;
+    flex-direction: column;
+    padding: var(--box-padding);
+    background-color: var(--background-color-box);
+    border: var(--box-border);
+    border-radius: var(--box-border-radius);
+  }
+
   .custom-widget-name {
     overflow-wrap: anywhere;
+    text-align: match-parent;
+  }
+
+  .custom-widget-status {
+    color: var(--text-color-deemphasized);
   }
 }
