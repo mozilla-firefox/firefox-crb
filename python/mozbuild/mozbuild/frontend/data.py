@@ -1377,7 +1377,6 @@ class FinalTargetPreprocessedFiles(ContextDerived):
 
     @staticmethod
     def get_obj_basename(f):
-        # This matches what PP_TARGETS do in config/rules.
         basename = f.target_basename
         if basename.endswith(".in"):
             basename = basename[:-3]
