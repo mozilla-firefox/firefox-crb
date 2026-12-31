@@ -4,7 +4,7 @@
 "use strict";
 
 /* exported LIST_VIEW_ID, pushCustomWidgetsPrefs, createWidgets, removeWidgets,
-            getCustomWidgetsCategory */
+            getCustomWidgetsCategory, getList, getRow */
 /* global AboutAddonsTestUtils */
 
 const LIST_VIEW_ID = "addons://list/generatedwidget";
@@ -119,4 +119,21 @@ function removeWidgets(provider, addons) {
  */
 function getCustomWidgetsCategory(win) {
   return AboutAddonsTestUtils.getCategoryButton(win, "generatedwidget");
+}
+
+/**
+ * @param {Window} win The about:addons window.
+ * @returns {Element|null} The Custom widgets list view.
+ */
+function getList(win) {
+  return win.document.querySelector("custom-widgets-list");
+}
+
+/**
+ * @param {Element} list The Custom widgets list view.
+ * @param {MockAddon} addon
+ * @returns {Element|null} The row of the widget.
+ */
+function getRow(list, addon) {
+  return list.querySelector(`[data-addon-id="${addon.id}"]`);
 }
