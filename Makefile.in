@@ -56,10 +56,6 @@ binaries::
 include $(topsrcdir)/config/rules.mk
 
 ifdef JS_STANDALONE
-# Delegate js-specific rules to js
-install:
-	$(MAKE) -C js/src $@
-
 # Every export rule depends on config/export, but the rule for config/export
 # doesn't exist when building js non-standalone.
 .PHONY: config/export

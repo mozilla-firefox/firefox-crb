@@ -225,6 +225,7 @@ TARGET_ENABLED = {
     "package-tests": lambda substs: bool(
         substs.get("ENABLE_TESTS") and substs.get("MOZ_WIDGET_TOOLKIT")
     ),
+    "mozjs-install": lambda substs: bool(substs.get("JS_STANDALONE")),
 }
 
 
@@ -456,9 +457,10 @@ def build_targets(substs, check_tests=None):
         ),
         "package-compare": BuildTarget(("mozbuild.action.package_compare",)),
         "automation": BuildTarget(),
+        "mozjs-install": BuildTarget(("mozbuild.action.mozjs_install",)),
     }
     # Only a configuration that stages an application can install it.
-    if substs.get("JS_STANDALONE") or "stage-package" not in targets:
+    if "stage-package" not in targets:
         del targets["install"]
     if android:
         for name in ("package-analysis-archives", "upload", "check"):
