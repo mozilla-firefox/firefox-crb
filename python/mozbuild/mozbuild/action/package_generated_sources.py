@@ -11,14 +11,10 @@ from mozpack.archive import create_tar_gz_from_files
 from mozpack.files import BaseFile
 
 from mozbuild.generated_sources import get_generated_sources
-from mozbuild.packaging import configured_package_paths
 
 
 def main(argv):
-    paths = configured_package_paths(
-        substs=buildconfig.substs, topobjdir=buildconfig.topobjdir, environ=os.environ
-    )
-    outputfile = mozpath.join(paths.pkg_output_dir, paths.generated_source_file_package)
+    (outputfile,) = argv
 
     objdir_abspath = mozpath.abspath(buildconfig.topobjdir)
 

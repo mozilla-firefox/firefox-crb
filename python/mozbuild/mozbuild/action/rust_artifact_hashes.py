@@ -18,8 +18,6 @@ import sys
 import buildconfig
 import mozpack.path as mozpath
 
-from mozbuild.packaging import configured_package_paths
-
 EXTENSIONS = (".rlib", ".rmeta", ".so", ".dylib", ".dll")
 
 
@@ -35,11 +33,8 @@ def deps_dirs(topobjdir):
 
 
 def main(argv):
+    (output,) = argv
     topobjdir = buildconfig.topobjdir
-    paths = configured_package_paths(
-        substs=buildconfig.substs, topobjdir=topobjdir, environ=os.environ
-    )
-    output = mozpath.join(paths.pkg_output_dir, paths.rust_artifact_hashes_file)
 
     entries = []
     for deps in deps_dirs(topobjdir):
