@@ -1,0 +1,27 @@
+[DEFAULT]
+head = "head.js"
+prefs = [
+  "browser.search.region=US",
+  "extensions.formautofill.addresses.capture.enabled=true",
+  "extensions.formautofill.addresses.capture.requiredFields=",
+  "extensions.formautofill.addresses.supported=on",
+  "extensions.formautofill.creditCards.supported=on",
+  "extensions.formautofill.reauth.enabled=false",
+  "extensions.formautofill.skipProgrammaticCheckForTests=true",
+]
+support-files = [
+  "address_form.html",
+  "credit_card_form.html",
+]
+
+["browser_address_autofill_disabled.js"]
+
+["browser_address_autofill_name.js"]
+
+["browser_address_autofill_tel.js"]
+
+["browser_create_address_profile.js"]
+
+["browser_credit_card_autofill_disabled.js"]
+
+["browser_private_mode_address_not_saved.js"]
