@@ -11,8 +11,11 @@ from io import StringIO
 from multiprocessing import Manager
 
 import ipdl
+import ply
 from ipdl.ast import SYNC
 from ipdl.exporter import JSONExporter
+from mozbuild.makeutil import Makefile
+from mozbuild.pythonutil import iter_modules_in_path
 
 
 class WorkerPool:
@@ -179,8 +182,23 @@ def main():  # noqa: PLR0915
         help="""A file containing IPDL files to parse. This will be
     merged with files provided on the commandline.""",
     )
+    op.add_option(
+        "--depfile",
+        dest="depfile",
+        default=None,
+        help="File into which a Makefile rule listing the Python modules"
+        " the IPDL compiler imported will be written",
+    )
+    op.add_option(
+        "--depfile-target",
+        dest="depfile_target",
+        default=None,
+        help="Target of the rule written to the file given by --depfile",
+    )
 
     options, cmdline_files = op.parse_args()
+    if bool(options.depfile) != bool(options.depfile_target):
+        op.error("--depfile and --depfile-target must be given together")
     _verbosity = options.verbosity
     syncMsgList = options.syncMsgList
     headersdir = options.headersdir
@@ -480,6 +498,20 @@ const char* ProtocolIdToName(IPCMessageStart aId) {
 
     ipdl.writeifmodified(ipcmsgstart.getvalue(), ipcmessagestartpath)
     ipdl.writeifmodified(ipc_msgtype_name.getvalue(), ipc_msgtype_name_path)
+
+    if options.depfile:
+        mk = Makefile()
+        mk.create_rule([options.depfile_target]).add_dependencies(
+            sorted(
+                iter_modules_in_path(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    os.path.dirname(ply.__file__),
+                )
+            )
+        )
+        depfile = StringIO()
+        mk.dump(depfile)
+        ipdl.writeifmodified(depfile.getvalue(), options.depfile)
 
 
 if __name__ == "__main__":

@@ -1338,7 +1338,7 @@ class CommonBackend(BuildBackend):
         ipdl_srcs_path = mozpath.join(ipdl_dir, "ipdlsrcs.txt")
         with self._write_file(ipdl_srcs_path) as srcs:
             for source in sorted_nonstatic_ipdl_sources:
-                srcs.write(f"{mozpath.basename(source)}\n")
+                srcs.write(f"{mozpath.join(ipdl_dir, mozpath.basename(source))}\n")
 
             for filename in sorted_static_ipdl_sources:
                 srcs.write(f"{filename}\n")
