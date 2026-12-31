@@ -14,6 +14,7 @@ import io.mockk.spyk
 import io.mockk.verify
 import io.mockk.verifyAll
 import java.util.Locale
+import kotlin.test.assertEquals
 import mozilla.components.browser.state.action.BrowserAction
 import mozilla.components.browser.state.action.SearchAction
 import mozilla.components.browser.state.state.BrowserState
@@ -39,16 +40,18 @@ class LocaleSettingsControllerTest {
     private val mockState = LocaleSettingsState(emptyList(), emptyList(), mockk())
 
     private lateinit var controller: DefaultLocaleSettingsController
+    private var updateWidgetsCount = 0
 
     @Before
     fun setup() {
         controller =
             spyk(
                 DefaultLocaleSettingsController(
-                    activity,
-                    localeSettingsStore,
-                    browserStore,
-                    localeUseCases,
+                    activity = activity,
+                    localeSettingsStore = localeSettingsStore,
+                    browserStore = browserStore,
+                    localeUseCase = localeUseCases,
+                    updateWidgets = { updateWidgetsCount++ },
                 )
             )
 
@@ -71,6 +74,7 @@ class LocaleSettingsControllerTest {
             controller.recreateActivity()
             controller.updateBaseConfiguration(activity, selectedLocale)
         }
+        assertEquals(0, updateWidgetsCount)
     }
 
     @Test
@@ -86,6 +90,7 @@ class LocaleSettingsControllerTest {
         controller.updateLocale(selectedLocale)
         controller.recreateActivity()
         verify { controller.updateBaseConfiguration(activity, selectedLocale) }
+        assertEquals(1, updateWidgetsCount)
     }
 
     @Test
@@ -102,6 +107,7 @@ class LocaleSettingsControllerTest {
         verify { controller.updateLocale(selectedLocale) }
         verify { controller.recreateActivity() }
         verify { controller.updateBaseConfiguration(activity, selectedLocale) }
+        assertEquals(1, updateWidgetsCount)
     }
 
     @Test
@@ -119,6 +125,7 @@ class LocaleSettingsControllerTest {
             controller.updateBaseConfiguration(activity, selectedLocale)
         }
         captureActionsMiddleware.assertNotDispatched(SearchAction.RefreshSearchEnginesAction::class)
+        assertEquals(0, updateWidgetsCount)
     }
 
     @Test
@@ -133,6 +140,7 @@ class LocaleSettingsControllerTest {
         verify { controller.resetToSystemDefault() }
         verify { controller.recreateActivity() }
         verify { controller.updateBaseConfiguration(activity, selectedLocale) }
+        assertEquals(1, updateWidgetsCount)
     }
 
     @Test
