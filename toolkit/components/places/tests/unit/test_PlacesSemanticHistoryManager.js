@@ -13,6 +13,11 @@ ChromeUtils.defineESModuleGetters(this, {
   Region: "resource://gre/modules/Region.sys.mjs",
 });
 
+// Limits of the frecency range used by reranking. Keep in sync with
+// PlacesSemanticHistoryManager.sys.mjs.
+const MIN_FRECENCY_RANGE_DAYS = 169;
+const MAX_FRECENCY_RANGE_DAYS = 730;
+
 ChromeUtils.defineLazyGetter(this, "QuickSuggestTestUtils", () => {
   const { QuickSuggestTestUtils: module } = ChromeUtils.importESModule(
     "resource://testing-common/QuickSuggestTestUtils.sys.mjs"
@@ -886,6 +891,261 @@ add_task(async function test_infer_domain_scoped_search() {
     "Scoped search should return null for a domain without indexed pages"
   );
 
+  await manager.shutdown();
+});
+
+/**
+ * Adds visits for the given entries, indexes them into a fresh semantic
+ * database and returns a manager whose engine embeds the entries' titles and
+ * the given extra entries.
+ *
+ * @param {object[]} entries
+ * @param {object[]} queries
+ *   Extra `{ title, vector }` entries used to embed search strings.
+ */
+async function setupIndexedManager(entries, queries) {
+  await PlacesUtils.history.clear();
+  Services.prefs.setBoolPref("places.semanticHistory.featureGate", true);
+  await PlacesTestUtils.addVisits(entries);
+  let manager = createPlacesSemanticHistoryManager({
+    changeThresholdCount: 1,
+    deferredTaskInterval: 100,
+  });
+  await manager.semanticDB.removeDatabaseFiles();
+  await manager.getConnection();
+  manager.embedder.setEngine(
+    new MockMLEngine(manager.embedder, [...entries, ...queries])
+  );
+  await TestUtils.topicObserved(
+    "places-semantichistorymanager-update-complete"
+  );
+  return manager;
+}
+
+add_task(async function test_infer_similarity_frecency_reranking() {
+  const embeddingSize =
+    createPlacesSemanticHistoryManager().embedder.embeddingSize;
+  const searchString = "rerank query string";
+  const queryVector = makeVector(embeddingSize, { 0: 1 });
+  // Sorted by ascending distance from the query, with the nearest pages having
+  // the lowest frecency. Frecency is the day, since the epoch, on which the
+  // page's decaying score would drop to 1.
+  const today = Math.round(Date.now() / 86400000);
+  const entries = [
+    {
+      url: "https://a.moz.com/",
+      title: "page a nearest",
+      t: 0,
+      frecency: today - 30,
+    },
+    {
+      url: "https://b.moz.com/",
+      title: "page b near",
+      t: 0.1,
+      frecency: today - 30,
+    },
+    {
+      url: "https://c.moz.com/",
+      title: "page c far",
+      t: 0.3,
+      frecency: today + 400,
+    },
+    {
+      url: "https://d.moz.com/",
+      title: "page d farthest",
+      t: 0.5,
+      frecency: today + 300,
+    },
+  ].map(e => ({ ...e, vector: makeVector(embeddingSize, { 0: 1, 1: e.t }) }));
+
+  let manager = await setupIndexedManager(entries, [
+    { title: searchString, vector: queryVector },
+  ]);
+  let setFrecency = (url, frecency) =>
+    PlacesUtils.withConnectionWrapper("setFrecency", db =>
+      db.execute(
+        `UPDATE moz_places
+         SET frecency = :frecency, alt_frecency = :frecency
+         WHERE url = :url`,
+        { url, frecency }
+      )
+    );
+  for (let { url, frecency } of entries) {
+    await setFrecency(url, frecency);
+  }
+
+  let inferUrls = async () =>
+    (await manager.infer({ searchString }, 0.5)).results.map(r => r.url);
+  let inferDomainUrls = async () =>
+    (await manager.inferWithDomain(searchString, "moz.com", 0.5)).results.map(
+      r => r.url
+    );
+  const NEAREST = ["https://a.moz.com/", "https://b.moz.com/"];
+  const MOST_FRECENT = ["https://c.moz.com/", "https://d.moz.com/"];
+
+  Assert.deepEqual(
+    await inferUrls(),
+    NEAREST,
+    "Reranking disabled: the 2 nearest pages are returned"
+  );
+  Assert.deepEqual(
+    await inferDomainUrls(),
+    NEAREST,
+    "Reranking disabled: domain search returns the 2 nearest pages"
+  );
+
+  Services.prefs.setBoolPref(
+    "places.semanticHistory.similarityFrecencyReranking.enabled",
+    true
+  );
+  let { results } = await manager.infer({ searchString }, 0.5);
+  Assert.deepEqual(
+    results.map(r => r.url),
+    MOST_FRECENT,
+    "Reranking with a 50/50 split favors frecent pages among close candidates"
+  );
+  Assert.equal(results.length, 2, "Only the top 2 are returned");
+  for (let r of results) {
+    Assert.ok(r.score > 0 && r.score <= 1, "Results have a 0-1 score");
+  }
+  Assert.greater(results[0].score, results[1].score, "Sorted by score");
+  Assert.deepEqual(
+    await inferDomainUrls(),
+    MOST_FRECENT,
+    "Domain search is reranked too"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.similarityFrecencyReranking.similarityWeight",
+    "1"
+  );
+  Assert.deepEqual(
+    await inferUrls(),
+    NEAREST,
+    "With only similarity weighted the nearest pages win"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.similarityFrecencyReranking.similarityWeight",
+    "0"
+  );
+  Assert.deepEqual(
+    await inferUrls(),
+    MOST_FRECENT,
+    "With only frecency weighted the most frecent pages win"
+  );
+
+  for (let [weight, expected, message] of [
+    ["5", NEAREST, "A weight above 1 is clamped to 1"],
+    ["-5", MOST_FRECENT, "A weight below 0 is clamped to 0"],
+    ["invalid", MOST_FRECENT, "An invalid weight falls back to the default"],
+  ]) {
+    Services.prefs.setCharPref(
+      "places.semanticHistory.similarityFrecencyReranking.similarityWeight",
+      weight
+    );
+    Assert.deepEqual(await inferUrls(), expected, message);
+  }
+  Services.prefs.setCharPref(
+    "places.semanticHistory.similarityFrecencyReranking.similarityWeight",
+    "0"
+  );
+
+  Services.prefs.setIntPref(
+    "places.semanticHistory.similarityFrecencyReranking.candidates",
+    3
+  );
+  Assert.deepEqual(
+    await inferUrls(),
+    ["https://c.moz.com/", "https://a.moz.com/"],
+    "Only the configured number of nearest candidates is considered"
+  );
+
+  Services.prefs.setIntPref(
+    "places.semanticHistory.similarityFrecencyReranking.candidates",
+    1
+  );
+  ({ results } = await manager.infer({ searchString }, 0.5));
+  Assert.deepEqual(
+    results.map(r => r.url),
+    NEAREST,
+    "Candidates are never fewer than the number of returned results"
+  );
+  Assert.ok(
+    results.every(r => Number.isFinite(r.score)),
+    "Results are scored even when there are no extra candidates"
+  );
+
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.similarityFrecencyReranking.candidates"
+  );
+  let scoreOf = async url =>
+    (await manager.infer({ searchString }, 0.5)).results.find(r => r.url == url)
+      ?.score;
+  // Today is rounded in the test, so allow for up to half a day of drift.
+  let assertScore = async (url, expected, message) =>
+    Assert.ok(
+      approxEqual(await scoreOf(url), expected, 0.005),
+      `${message}: ${await scoreOf(url)} ~= ${expected}`
+    );
+  await assertScore(
+    "https://c.moz.com/",
+    1,
+    "The most frecent page in the profile scores 1"
+  );
+  await assertScore(
+    "https://d.moz.com/",
+    300 / 400,
+    "Frecency above today is normalized against the most frecent page"
+  );
+  // A page without a title is not indexed, so it can't be a candidate.
+  await PlacesTestUtils.addVisits("https://e.moz.com/");
+  await setFrecency("https://e.moz.com/", today + 600);
+  await assertScore(
+    "https://d.moz.com/",
+    300 / 600,
+    "Normalization follows the current most frecent page"
+  );
+  await setFrecency("https://e.moz.com/", today + 1000000);
+  await assertScore(
+    "https://c.moz.com/",
+    400 / MAX_FRECENCY_RANGE_DAYS,
+    "A page dated far in the future doesn't flatten the other pages"
+  );
+  await assertScore(
+    "https://d.moz.com/",
+    300 / MAX_FRECENCY_RANGE_DAYS,
+    "The maximum range also applies to the other candidates"
+  );
+
+  await setFrecency("https://e.moz.com/", today - 30);
+  await setFrecency("https://c.moz.com/", today + 100);
+  await setFrecency("https://d.moz.com/", today + 50);
+  await assertScore(
+    "https://c.moz.com/",
+    100 / MIN_FRECENCY_RANGE_DAYS,
+    "When every page has low frecency, the minimum range is used"
+  );
+  await assertScore(
+    "https://d.moz.com/",
+    50 / MIN_FRECENCY_RANGE_DAYS,
+    "The minimum range also applies to the other candidates"
+  );
+  await setFrecency("https://c.moz.com/", today + 400);
+  await setFrecency("https://d.moz.com/", today + 300);
+
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.similarityFrecencyReranking.similarityWeight"
+  );
+  Assert.deepEqual(
+    (await manager.infer({ searchString }, 0.02)).results.map(r => r.url),
+    NEAREST,
+    "Candidates beyond the distance threshold are not reranked"
+  );
+
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.similarityFrecencyReranking.enabled"
+  );
   await manager.shutdown();
 });
 
