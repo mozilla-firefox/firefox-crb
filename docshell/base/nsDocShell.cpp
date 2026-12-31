@@ -3724,6 +3724,7 @@ nsDocShell::DisplayLoadError(nsresult aError, nsIURI* aURI,
         error = "clientSocketMisconfiguration";
         break;
       case NS_ERROR_NET_RESET:
+      case NS_ERROR_NET_UNCLEAN_SHUTDOWN:
       case NS_ERROR_OS_LOCAL_NETWORK_ACCESS_DENIED:
         // Doc failed to load because the server kept reseting the connection
         // before we could read any data from it
