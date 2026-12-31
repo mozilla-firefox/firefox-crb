@@ -104,12 +104,11 @@ AST_MATCHER(DeclaratorDecl, isNotSpiderMonkey) {
 /// This matcher will match if the file is located in a given path
 AST_MATCHER_P(Decl, isInPath, std::string, Substring) {
   SourceManager &SM = Finder->getASTContext().getSourceManager();
-  std::string PresumedName =
-      SM.getPresumedLoc(Node.getBeginLoc()).getFilename();
+  SmallString<1024> FileName = getFilename(SM, Node.getBeginLoc());
   llvm::SmallString<256> RealPath;
-  llvm::sys::fs::real_path(PresumedName, RealPath, /*expand_tilde=*/false);
-  llvm::StringRef Path = RealPath.empty() ? llvm::StringRef(PresumedName)
-                                          : llvm::StringRef(RealPath);
+  llvm::sys::fs::real_path(FileName, RealPath, /*expand_tilde=*/false);
+  llvm::StringRef Path =
+      RealPath.empty() ? llvm::StringRef(FileName) : llvm::StringRef(RealPath);
   return Path.find(Substring) != llvm::StringRef::npos;
 }
 
@@ -252,7 +251,7 @@ AST_POLYMORPHIC_MATCHER(isInSystemHeader,
 AST_MATCHER(CallExpr, isInWhitelistForFopenUsage) {
   static const char Whitelist[] = "gtest-port.h";
   SourceLocation Loc = Node.getBeginLoc();
-  StringRef FileName =
+  SmallString<1024> FileName =
       getFilename(Finder->getASTContext().getSourceManager(), Loc);
 
   return *llvm::sys::path::rbegin(FileName) == Whitelist;
@@ -264,7 +263,7 @@ AST_MATCHER(BinaryOperator, isInWhitelistForNaNExpr) {
   const char *whitelist[] = {"SkScalar.h", "json_writer.cpp", "State.cpp"};
 
   SourceLocation Loc = Node.getOperatorLoc();
-  StringRef FileName =
+  SmallString<1024> FileName =
       getFilename(Finder->getASTContext().getSourceManager(), Loc);
   for (auto itr = std::begin(whitelist); itr != std::end(whitelist); itr++) {
     if (*llvm::sys::path::rbegin(FileName) == *itr) {
@@ -279,7 +278,7 @@ AST_MATCHER(CallExpr, isInWhiteListForPrincipalGetUri) {
   const auto Whitelist = {"nsIPrincipal.h", "BasePrincipal.cpp",
                           "ContentPrincipal.cpp"};
   SourceLocation Loc = Node.getBeginLoc();
-  StringRef Filename =
+  SmallString<1024> Filename =
       getFilename(Finder->getASTContext().getSourceManager(), Loc);
 
   for (auto Exclusion : Whitelist) {
@@ -296,7 +295,7 @@ AST_MATCHER(CallExpr, isInAllowlistForThreads) {
 
   // Get the source location of the call.
   SourceLocation Loc = Node.getRParenLoc();
-  StringRef FileName =
+  SmallString<1024> FileName =
       getFilename(Finder->getASTContext().getSourceManager(), Loc);
 
   const auto rbegin = [](StringRef s) { return llvm::sys::path::rbegin(s); };
