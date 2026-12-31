@@ -1576,7 +1576,10 @@ class TestRecursiveMakeBackend(BackendTester):
             bindings_dir,
             unified_source_mapping,
             FakeWebIDLCollection(),
-            expected_build_output_files=[],
+            expected_build_output_files=[
+                mozpath.join(env.topobjdir, "dist/include/mozilla/dom/FooBinding.h"),
+                mozpath.join(bindings_dir, "FooBinding.cpp"),
+            ],
             global_define_files=global_define_files,
             test_sources=["TestBarBinding.cpp", "TestFooBinding.cpp"],
         )
@@ -1624,6 +1627,9 @@ class TestRecursiveMakeBackend(BackendTester):
         )
         for source in ("TestBarBinding.cpp", "TestFooBinding.cpp"):
             self.assertIn(f"CPPSRCS += ../{source}", test_contents)
+        expected = InstallManifest()
+        expected.add_optional_exists("mozilla/dom/FooBinding.h")
+        self.assertEqual(backend._install_manifests["dist_include"], expected)
 
     def test_webidl_build_buildcache(self):
         _, _, contents, _ = self._handle_webidl_build(MOZ_USING_BUILDCACHE="1")
