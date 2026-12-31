@@ -12,6 +12,7 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import "chrome://global/content/elements/moz-page-nav.mjs";
 import {
   AddonManagerListenerHandler,
+  CUSTOM_WIDGETS_PREFS,
   GENERATED_WIDGET_TYPE,
   getUpdateInstall,
   isCustomWidgetsEnabled,
@@ -174,12 +175,18 @@ class CategoriesBox extends MozLitElement {
     // Listens to gViewController view-selected custom events.
     document.addEventListener("view-selected", this);
     AddonManagerListenerHandler.addListener(this);
+    for (const pref of CUSTOM_WIDGETS_PREFS) {
+      Services.prefs.addObserver(pref, this.#onCustomWidgetsPrefChanged);
+    }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("view-selected", this);
     AddonManagerListenerHandler.removeListener(this);
+    for (const pref of CUSTOM_WIDGETS_PREFS) {
+      Services.prefs.removeObserver(pref, this.#onCustomWidgetsPrefChanged);
+    }
   }
 
   /**
@@ -368,6 +375,51 @@ class CategoriesBox extends MozLitElement {
       Services.prefs.setStringPref(PREF_UI_LASTCATEGORY, viewId);
     }
   }
+
+  /**
+   * Shows or hides the Custom widgets category when a pref that controls it
+   * changes. When the category turns off, leaves its view for the default view
+   * and moves focus to the selected category if focus would otherwise be lost.
+   *
+   * @returns {Promise<void>}
+   */
+  #onCustomWidgetsPrefChanged = async () => {
+    if (isGeneratedWidgetsProviderEnabled()) {
+      window.MozXULElement.insertFTLIfNeeded("preview/widgets.ftl");
+    }
+    const wasVisible = !this._hiddenCategories.has(GENERATED_WIDGET_TYPE);
+    const visible = isCustomWidgetsEnabled();
+    // Copy the set to trigger a Lit update without resetting other categories.
+    const hidden = new Set(this._hiddenCategories);
+    if (visible) {
+      hidden.delete(GENERATED_WIDGET_TYPE);
+    } else {
+      hidden.add(GENERATED_WIDGET_TYPE);
+    }
+    if (visible || !wasVisible) {
+      this._hiddenCategories = hidden;
+      return;
+    }
+
+    const isCurrentView = this._currentView === GENERATED_WIDGET_TYPE;
+    const focused = document.activeElement;
+    const losesFocus =
+      (isCurrentView &&
+        (focused === document.body ||
+          document.getElementById("main").contains(focused))) ||
+      focused === this.querySelector(`#category-${GENERATED_WIDGET_TYPE}`);
+    this._hiddenCategories = hidden;
+    if (isCurrentView) {
+      await gViewController.resetState();
+    }
+    // The user may have moved focus while the default view loaded.
+    if (![focused, document.body].includes(document.activeElement)) {
+      return;
+    }
+    if (losesFocus || (focused && !focused.checkVisibility())) {
+      this.querySelector(`#category-${this._currentView}`)?.buttonEl?.focus();
+    }
+  };
 
   #handleButtonKeyDown(e) {
     // NOTE: On Linux browser_history_navigation.js seems to be hitting a failure
