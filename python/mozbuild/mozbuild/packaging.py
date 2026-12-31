@@ -645,6 +645,11 @@ def installer_config_dir(substs: Mapping[str, str], name: str = "instgen") -> st
     return f"{substs['MOZ_BUILD_APP']}/installer/windows/{name}"
 
 
+def nsis_stage_stamp(substs: Mapping[str, str]) -> str:
+    """The stamp of the staged NSIS files, relative to the object directory."""
+    return f"{substs['MOZ_BUILD_APP']}/installer/windows/nsis-stage.stamp"
+
+
 class Installer(NamedTuple):
     nsi: str
     setupexe: str
@@ -766,10 +771,7 @@ def package_actions(
     if substs.get("OS_ARCH") == "WINNT" and substs.get("MOZ_PKG_FORMAT") == "ZIP":
         config_dir = installer_config_dir(substs)
         installers = windows_installers(substs, paths)
-        installer_inputs = [
-            f"{mozpath.dirname(config_dir)}/nsis-stage.stamp",
-            "buildid.h",
-        ]
+        installer_inputs = [nsis_stage_stamp(substs), "buildid.h"]
         installer_outputs = [f"{config_dir}/{i.setupexe}" for i in installers]
         # In automation, a later task makes the installers from the package.
         if not automation:
