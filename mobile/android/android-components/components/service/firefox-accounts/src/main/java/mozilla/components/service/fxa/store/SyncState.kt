@@ -19,6 +19,7 @@ import mozilla.components.service.fxa.sync.WorkManagerSyncManager
  * @property account The current Sync [Account], if any.
  * @property accountState The current [AccountState] of Sync.
  * @property constellationState The current constellation state, if any.
+ * @property recognizedIdentity The recognized account identity recovered from a restore credential, if any.
  */
 data class SyncState(
     val status: SyncStatus = SyncStatus.NotInitialized,
@@ -26,6 +27,7 @@ data class SyncState(
     val accountState: AccountState = AccountState.Unknown,
     val constellationState: ConstellationState? = null,
     val syncConnectionState: SyncConnectionState = SyncConnectionState.Uninitialized,
+    val recognizedIdentity: RecognizedAccountIdentity? = null,
 ) : State
 
 /**
@@ -58,3 +60,15 @@ data class Account(
     val avatar: Avatar?,
     val displayName: String?,
 )
+
+/**
+ * Identity information associated with a previously known account.
+ *
+ * Unlike [Account], this object does not represent an authenticated or active account and must not be used to determine
+ * sign-in status, Sync eligibility, or feature authorization.
+ *
+ * A recognized identity is independent of [SyncState.accountState] and may coexist with any account state.
+ *
+ * @property uid The unique identifier associated with the account identity.
+ */
+data class RecognizedAccountIdentity(val uid: String)
