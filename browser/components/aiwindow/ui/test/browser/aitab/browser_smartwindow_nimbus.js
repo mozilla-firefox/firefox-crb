@@ -13,6 +13,7 @@ const PREF_SMARTWINDOW_ENABLED = "browser.smartwindow.enabled";
 const PREF_AUTH_IMPL = "browser.smartwindow.auth.impl";
 const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
 const PREF_AITAB_MENUS = "browser.smartwindow.aitab.menus";
+const PREF_AITAB_EXPRESS = "browser.smartwindow.aitab.express.enabled";
 
 add_setup(function () {
   Services.fog.testResetFOG();
@@ -70,6 +71,56 @@ describe("Smart Window Nimbus features", () => {
         Assert.ok(
           Services.prefs.getBoolPref(PREF_AITAB_MENUS),
           "Unenrollment restores enabled menus"
+        );
+      });
+    });
+  });
+
+  describe("smartWindow aiTabExpress", () => {
+    describe("when A2UI Express is off", () => {
+      usePrefs([[PREF_AITAB_EXPRESS, false]]);
+
+      afterEach(async () => {
+        await unenroll?.();
+      });
+
+      it("turns it on while enrolled", async () => {
+        unenroll = await enroll("smartWindow", { aiTabExpress: true });
+
+        Assert.ok(
+          Services.prefs.getBoolPref(PREF_AITAB_EXPRESS),
+          "Enrollment turns A2UI Express on"
+        );
+
+        await unenroll();
+
+        Assert.ok(
+          !Services.prefs.getBoolPref(PREF_AITAB_EXPRESS),
+          "Unenrollment turns A2UI Express off again"
+        );
+      });
+    });
+
+    describe("when A2UI Express is on", () => {
+      usePrefs([[PREF_AITAB_EXPRESS, true]]);
+
+      afterEach(async () => {
+        await unenroll?.();
+      });
+
+      it("turns it off while enrolled", async () => {
+        unenroll = await enroll("smartWindow", { aiTabExpress: false });
+
+        Assert.ok(
+          !Services.prefs.getBoolPref(PREF_AITAB_EXPRESS),
+          "Enrollment turns A2UI Express off"
+        );
+
+        await unenroll();
+
+        Assert.ok(
+          Services.prefs.getBoolPref(PREF_AITAB_EXPRESS),
+          "Unenrollment turns A2UI Express on again"
         );
       });
     });

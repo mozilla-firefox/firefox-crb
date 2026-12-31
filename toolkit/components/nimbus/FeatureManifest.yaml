@@ -6600,6 +6600,17 @@ smartWindow:
       description: >-
         Offers Smart Form Fill in Classic Windows when true. Existing Smart
         Form Fill eligibility checks still apply.
+    aiTabExpress:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.smartwindow.aitab.express.enabled
+      description: >-
+        Lets the Smart Page model write the page as A2UI Express, a compact
+        text format, and not as JSON, when true. Applies to the next page
+        generation; stored pages and conversations do not change. Needs the
+        system-instructions-express prompt record in Remote Settings; without
+        it, generation uses the JSON prompt.
     authImpl:
       type: string
       enum:
