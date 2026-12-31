@@ -5,6 +5,7 @@
 #include "TLSServer.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include <fstream>
 #include <string>
@@ -19,6 +20,7 @@
 #include <utility>
 
 #include "base64.h"
+#include "brotli/encode.h"
 #include "certdb.h"
 #include "mozilla/Sprintf.h"
 #include "nspr.h"
@@ -28,6 +30,7 @@
 #include "prerror.h"
 #include "prnetdb.h"
 #include "prtime.h"
+#include "secitem.h"
 #include "ssl.h"
 #include "sslexp.h"
 #include "sslproto.h"
@@ -303,6 +306,46 @@ nsresult ReplyToRequest(Connection* aConn) {
   return SendAll(aConn->mSocket, buf, 1);
 }
 
+// MOZ_TLS_SERVER_CERT_COMPRESSION=brotli sends the certificate compressed with
+// brotli (RFC 8879).  =brotli-truncated cuts the compressed stream short, so
+// that the client's decoder must fail.
+static bool gTruncateCompressedCertificate = false;
+
+static SECStatus BrotliCertificateEncode(const SECItem* aInput,
+                                         SECItem* aOutput) {
+  size_t encodedSize = BrotliEncoderMaxCompressedSize(aInput->len);
+  if (!SECITEM_AllocItem(nullptr, aOutput, encodedSize)) {
+    return SECFailure;
+  }
+  if (!BrotliEncoderCompress(BROTLI_DEFAULT_QUALITY, BROTLI_DEFAULT_WINDOW,
+                             BROTLI_MODE_GENERIC, aInput->len, aInput->data,
+                             &encodedSize, aOutput->data)) {
+    SECITEM_FreeItem(aOutput, PR_FALSE);
+    return SECFailure;
+  }
+  aOutput->len = gTruncateCompressedCertificate ? encodedSize / 2 : encodedSize;
+  return SECSuccess;
+}
+
+static nsresult SetupCertificateCompression(PRFileDesc* aSocket) {
+  const char* mode = PR_GetEnv("MOZ_TLS_SERVER_CERT_COMPRESSION");
+  if (!mode) {
+    return NS_OK;
+  }
+  if (strcmp(mode, "brotli") != 0 && strcmp(mode, "brotli-truncated") != 0) {
+    fprintf(stderr, "Unknown MOZ_TLS_SERVER_CERT_COMPRESSION '%s'\n", mode);
+    return NS_ERROR_INVALID_ARG;
+  }
+  gTruncateCompressedCertificate = strcmp(mode, "brotli-truncated") == 0;
+  SSLCertificateCompressionAlgorithm brotli = {
+      0x02, "brotli", BrotliCertificateEncode, nullptr};
+  if (SSL_SetCertificateCompressionAlgorithm(aSocket, brotli) != SECSuccess) {
+    PrintPRError("SSL_SetCertificateCompressionAlgorithm failed");
+    return NS_ERROR_FAILURE;
+  }
+  return NS_OK;
+}
+
 nsresult SetupTLS(Connection* aConn, PRFileDesc* aModelSocket) {
   PRFileDesc* sslSocket = SSL_ImportFD(aModelSocket, aConn->mSocket);
   if (!sslSocket) {
@@ -329,7 +372,7 @@ nsresult SetupTLS(Connection* aConn, PRFileDesc* aModelSocket) {
 
   SSL_ResetHandshake(sslSocket, /* asServer */ 1);
 
-  return NS_OK;
+  return SetupCertificateCompression(sslSocket);
 }
 
 nsresult ReadRequest(Connection* aConn) {

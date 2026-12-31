@@ -8,6 +8,7 @@ UNIFIED_SOURCES += [
 ]
 
 USE_LIBS += [
+    "brotli",
     "mozpkix-testlib",
 ]
 

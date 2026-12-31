@@ -95,6 +95,10 @@ run-if = [
 
 ["test_cert_chains.js"]
 
+["test_cert_compression_brotli.js"]
+
+["test_cert_compression_brotli_truncated.js"]
+
 ["test_cert_dbKey.js"]
 
 ["test_cert_eku.js"]
