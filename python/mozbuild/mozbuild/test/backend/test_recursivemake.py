@@ -1331,8 +1331,9 @@ class TestRecursiveMakeBackend(BackendTester):
             "MOZ_ANDROID_FAT_AAR_ARCHITECTURES": ["x86_64"],
             "SCCACHE_VERBOSE_STATS": "1",
         }
+        unpackaged = {"MOZ_BUILD_APP": "memory"}
         seen = set()
-        for substs in (windows, macos, android):
+        for substs in (windows, macos, android, unpackaged):
             targets = build_targets(substs)
             for name, target in targets.items():
                 for after in target.after:
@@ -1350,6 +1351,8 @@ class TestRecursiveMakeBackend(BackendTester):
             "uploadsymbols-full",
             "package-tests-archive-common",
             "generated-sources-archive",
+            "upload-package-archive",
+            "package-analysis-archives",
             "artifact",
             "android-fat-aar-artifact",
             "android-archive-geckoview",
@@ -1510,8 +1513,8 @@ class TestRecursiveMakeBackend(BackendTester):
                 "buildsymbols upload-buildsymbols "
                 "uploadsymbols package-generated-sources "
                 "upload-package-generated-sources "
-                "stage-package package upload-package "
-                "upload install "
+                "package upload-package "
+                "upload "
                 "automation tier-start-package-tests tier-start-buildsymbols "
                 "tier-start-uploadsymbols tier-start-package "
                 "tier-start-package-generated-sources tier-start-upload",
@@ -1533,17 +1536,12 @@ class TestRecursiveMakeBackend(BackendTester):
                 "package-generated-sources: tier-start-package-generated-sources",
                 tier("FINISH", "package-generated-sources"),
                 "upload-package-generated-sources:",
-                "stage-package:",
-                action("package_configured", "--mode=stage --ab-cd=en-US"),
                 "package: tier-start-package",
-                action("package_configured", "--mode=package --ab-cd=en-US"),
                 tier("FINISH", "package"),
                 "upload-package:",
                 "upload: tier-start-upload",
                 action("package_upload", "--ab-cd=en-US --upload-path=dist/upload"),
                 tier("FINISH", "upload"),
-                "install: stage-package",
-                action("package_install"),
                 "automation:",
                 *tier_start("package-tests"),
                 *tier_start("buildsymbols"),
@@ -1672,7 +1670,9 @@ class TestRecursiveMakeBackend(BackendTester):
                 "tier-start-buildsymbols: default",
             ],
         )
-        self.assertIn(f"tier-start-package: default $(filter {gradle}", rules)
+        self.assertIn(
+            f"package-analysis-archives: stage-package $(filter {gradle}", rules
+        )
         self.assertIn(
             "tier-start-upload: default $(filter package package-tests buildsymbols "
             "package-generated-sources sccache-stats upload-package "
@@ -1682,11 +1682,17 @@ class TestRecursiveMakeBackend(BackendTester):
         )
 
     def test_target_actions_js_standalone(self):
-        env = self._get_environment("stub0", substs={"JS_STANDALONE": "1"})
+        env = self._get_environment(
+            "stub0", substs={**self._PACKAGED, "JS_STANDALONE": "1"}
+        )
         env = self._consume("stub0", RecursiveMakeBackend, env=env)
 
         phony = self._target_action_rules(env)[0].split()
-        default = self._consume("stub0", RecursiveMakeBackend)
+        default = self._get_environment("stub0", substs=self._PACKAGED)
+        default = self._consume("stub0", RecursiveMakeBackend, env=default)
+        rules = self._target_action_rules(default)
+        self.assertIn("install: stage-package", rules)
+        self.assertIn(self._action("package_install"), rules)
         self.assertEqual(
             [
                 t
