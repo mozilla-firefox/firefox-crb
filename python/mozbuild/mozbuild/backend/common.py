@@ -11,6 +11,7 @@ from typing import NamedTuple, Optional
 
 import mozpack.path as mozpath
 
+from mozbuild.action_model import Action, dumps
 from mozbuild.backend.base import BuildBackend
 from mozbuild.dirutils import mkdir
 from mozbuild.frontend.context import ObjDirPath, Path
@@ -49,7 +50,11 @@ from mozbuild.frontend.l10n_manifest import (
 )
 from mozbuild.frontend.reader import SandboxValidationError
 from mozbuild.licenses import LicenseCollection, LicenseError
-from mozbuild.packaging import UPLOAD_DIR
+from mozbuild.packaging import (
+    UPLOAD_DIR,
+    symbols_archive_actions,
+    upload_symbols_actions,
+)
 from mozbuild.rust_commands import (
     CARGO_CONFIG,
     CARGO_SPEC_FILES,
@@ -182,6 +187,8 @@ class BuildTarget(NamedTuple):
     follows: tuple = ()
     # The build and every other target come after the target.
     first: bool = False
+    # What the target reads and writes. It comes after whatever writes its inputs.
+    spec: Optional[Action] = None
 
 
 BUILD_STEP_TARGETS = (
@@ -242,13 +249,47 @@ def automation_steps(substs):
     ]
 
 
+def step_actions(substs):
+    """The actions of each automation step that is made of actions, by step.
+    Only a configuration that packages an application has them."""
+    if not substs.get("MOZ_PKG_APPNAME"):
+        return {}
+    return {
+        "buildsymbols": symbols_archive_actions(substs),
+        "uploadsymbols": upload_symbols_actions(substs),
+    }
+
+
+def paths_overlap(a, b):
+    """Whether one of two paths is the other or is inside it."""
+    return bool(mozpath.basedir(a, [b]) or mozpath.basedir(b, [a]))
+
+
+def run_action_command(action):
+    """The module and the arguments that run ``action`` from its spec file in
+    the top object directory."""
+    return ("mozbuild.action.run_action", action.spec_path(), "--root", "topobjdir=.")
+
+
+def upload_goals(steps, targets):
+    """The upload target of each of ``steps``, for a build that also runs the
+    ``upload`` step."""
+    if "upload" not in steps:
+        return []
+    return [f"upload-{step}" for step in steps if f"upload-{step}" in targets]
+
+
 def automation_goals(substs, targets):
     """The targets of ``targets`` that a build of ``automation`` asks for in
     this configuration."""
-    return [
+    steps = [
         *(step for step in BUILD_STEP_TARGETS if step in targets),
         # `check` is a tier of its own, which runs after the other steps.
         *(step for step in automation_steps(substs) if step != "check"),
+    ]
+    return [
+        *steps,
+        *upload_goals(steps, targets),
         *(("sccache-stats",) if "sccache-stats" in targets else ()),
     ]
 
@@ -258,6 +299,23 @@ def build_targets(substs):
 
     A target comes after the targets its ``after`` names."""
     ab_cd = f"--ab-cd={substs.get('MOZ_UI_LOCALE', 'en-US')}"
+
+    actions = step_actions(substs)
+    action_targets = {
+        spec.id: BuildTarget(run_action_command(spec), label=spec.id, spec=spec)
+        for specs in actions.values()
+        for spec in specs
+    }
+
+    def step_targets(step, upload=False):
+        return tuple(
+            spec.id
+            for spec in actions.get(step, ())
+            if (spec.category == "upload") == upload
+        )
+
+    def uploads(step):
+        return {f"upload-{step}": BuildTarget(after=step_targets(step, upload=True))}
 
     stats = {}
     if substs.get("SCCACHE_VERBOSE_STATS"):
@@ -320,14 +378,18 @@ def build_targets(substs):
         "package-tests": BuildTarget(
             ("mozbuild.action.package_tests", ab_cd), after=("install-test-files",)
         ),
-        "buildsymbols": BuildTarget(("mozbuild.action.package_symbols",)),
+        **uploads("package-tests"),
+        **action_targets,
+        "buildsymbols": BuildTarget(after=step_targets("buildsymbols")),
+        **uploads("buildsymbols"),
         "uploadsymbols": BuildTarget(
-            ("mozbuild.action.package_symbols", "--upload"), follows=("buildsymbols",)
+            after=step_targets("uploadsymbols"), follows=("buildsymbols",)
         ),
         **hashes,
         "package-generated-sources": BuildTarget(
             ("mozbuild.action.package_generated_sources",), after=tuple(hashes)
         ),
+        **uploads("package-generated-sources"),
         "stage-package": BuildTarget(
             ("mozbuild.action.package_configured", "--mode=stage", ab_cd),
             reads="build",
@@ -337,6 +399,7 @@ def build_targets(substs):
             "--mode=package",
             ab_cd,
         )),
+        **uploads("package"),
         "upload": BuildTarget(
             (
                 "mozbuild.action.package_upload",
@@ -349,6 +412,10 @@ def build_targets(substs):
                 "buildsymbols",
                 "package-generated-sources",
                 "sccache-stats",
+                "upload-package",
+                "upload-package-tests",
+                "upload-buildsymbols",
+                "upload-package-generated-sources",
             ),
         ),
         "install": BuildTarget(
@@ -385,6 +452,14 @@ def target_actions(targets, name):
     """The actions the target ``name`` of ``targets`` runs, each after the
     actions of the targets it comes after."""
     return [targets[n].action for n in target_names(targets, name) if targets[n].action]
+
+
+def symbols_directory(obj):
+    """The directory the crash reporter symbols of a binary are dumped into,
+    relative to the object directory."""
+    if obj.install_target.startswith("dist/bin/gtest"):
+        return "dist/crashreporter-symbols-gtest"
+    return "dist/crashreporter-symbols"
 
 
 def pattern_link_parts(source):
@@ -552,7 +627,13 @@ class CommonBackend(BuildBackend):
         self._rust_programs_for_spec = defaultdict(list)
         self._rust_tests_for_spec = []
         self._macos_bundles = []
+        self._symbols_directories = set()
         self._macos_bundle_specs = {}
+
+    def _write_action_spec(self, action):
+        spec = mozpath.join(self.environment.topobjdir, action.spec_path())
+        with self._write_file(spec) as fh:
+            fh.write(dumps(action))
 
     def _computed_flag_list(self, relobjdir, var, exclude=()):
         """Return all values for a computed flag in one directory, without the
