@@ -759,6 +759,15 @@ class CommonBackend(BuildBackend):
             "link_flags": flags("LDFLAGS"),
         }
 
+    def _rust_linked_inputs(self, obj):
+        """The libraries that the Cargo edge of `obj` links, relative to the
+        object directory."""
+        _, shared_libs, _, static_libs = self._expand_libs(obj)
+        return tuple(
+            mozpath.relpath(lib.import_path.full_path, self.environment.topobjdir)
+            for lib in static_libs + shared_libs
+        )
+
     def _rust_library_command(self, lib, profile_suffix):
         is_host = isinstance(lib, HostRustLibrary)
         return CargoCommand(
@@ -793,7 +802,14 @@ class CommonBackend(BuildBackend):
             manifest_path=mozpath.normsep(first.cargo_file),
             names=tuple(program.name for program in programs),
             outputs=tuple(mozpath.normsep(program.location) for program in programs),
-            inputs=inputs,
+            inputs=tuple(
+                dict.fromkeys(
+                    itertools.chain(
+                        inputs,
+                        *(self._rust_linked_inputs(program) for program in programs),
+                    )
+                )
+            ),
             features=first.features or (),
             cargo_profile_suffix=profile_suffix,
             working_directory=objdir,
