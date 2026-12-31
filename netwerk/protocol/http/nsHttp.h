@@ -196,6 +196,11 @@ inline bool IsHttp3(SupportedAlpnRank aRank) {
 
 #define NS_HTTP_HEADER_SEP ','
 
+// Boolean channel property, set in the parent process: whether a navigation's
+// cross-origin redirects are exposed to its destination document.
+inline constexpr nsLiteralString kCrossOriginRedirectsExposedProperty =
+    u"necko.crossOriginRedirectsExposed"_ns;
+
 //-----------------------------------------------------------------------------
 // http atoms...
 //-----------------------------------------------------------------------------

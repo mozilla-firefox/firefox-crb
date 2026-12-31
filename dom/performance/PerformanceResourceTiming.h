@@ -17,20 +17,20 @@ enum class RenderBlockingStatusType : uint8_t;
 
 inline constexpr nsLiteralString kResourceTimingName = u"resource"_ns;
 
-#define IMPL_RESOURCE_TIMING_TAO_PROTECTED_TIMING_PROP(name)                \
-  DOMHighResTimeStamp name(nsIPrincipal& aSubjectPrincipal) const {         \
-    bool allowed = !mTimingData->RedirectCountReal()                        \
-                       ? TimingAllowedForCaller(aSubjectPrincipal)          \
-                       : ReportRedirectForCaller(aSubjectPrincipal, false); \
-    return allowed ? mTimingData->name##HighRes(mPerformance) : 0;          \
+#define IMPL_RESOURCE_TIMING_TAO_PROTECTED_TIMING_PROP(name)         \
+  DOMHighResTimeStamp name(nsIPrincipal& aSubjectPrincipal) const {  \
+    bool allowed = !mTimingData->RedirectCountReal()                 \
+                       ? TimingAllowedForCaller(aSubjectPrincipal)   \
+                       : ReportRedirectForCaller(aSubjectPrincipal); \
+    return allowed ? mTimingData->name##HighRes(mPerformance) : 0;   \
   }
 
-#define IMPL_RESOURCE_TIMING_TAO_PROTECTED_SIZE_PROP(name)                  \
-  uint64_t name(nsIPrincipal& aSubjectPrincipal) const {                    \
-    bool allowed = !mTimingData->RedirectCountReal()                        \
-                       ? TimingAllowedForCaller(aSubjectPrincipal)          \
-                       : ReportRedirectForCaller(aSubjectPrincipal, false); \
-    return allowed ? mTimingData->name() : 0;                               \
+#define IMPL_RESOURCE_TIMING_TAO_PROTECTED_SIZE_PROP(name)           \
+  uint64_t name(nsIPrincipal& aSubjectPrincipal) const {             \
+    bool allowed = !mTimingData->RedirectCountReal()                 \
+                       ? TimingAllowedForCaller(aSubjectPrincipal)   \
+                       : ReportRedirectForCaller(aSubjectPrincipal); \
+    return allowed ? mTimingData->name() : 0;                        \
   }
 
 #define IMPL_RESOURCE_TIMING_CORS_PROTECTED_SIZE_PROP(name)  \
@@ -86,38 +86,18 @@ class PerformanceResourceTiming : public PerformanceEntry {
 
   DOMHighResTimeStamp FetchStart() const;
 
-  DOMHighResTimeStamp RedirectStart(nsIPrincipal& aSubjectPrincipal,
-                                    bool aEnsureSameOriginAndIgnoreTAO) const {
-    // We have to check if all the redirect URIs whether had the same origin or
-    // different origins with TAO headers set (since there is no check in
-    // RedirectStartHighRes())
-    return ReportRedirectForCaller(aSubjectPrincipal,
-                                   aEnsureSameOriginAndIgnoreTAO)
-               ? mTimingData->RedirectStartHighRes(mPerformance)
-               : 0;
-  }
-
   virtual DOMHighResTimeStamp RedirectStart(
       nsIPrincipal& aSubjectPrincipal) const {
-    return RedirectStart(aSubjectPrincipal,
-                         false /* aEnsureSameOriginAndIgnoreTAO */);
-  }
-
-  DOMHighResTimeStamp RedirectEnd(nsIPrincipal& aSubjectPrincipal,
-                                  bool aEnsureSameOriginAndIgnoreTAO) const {
-    // We have to check if all the redirect URIs whether had the same origin or
-    // different origins with TAO headers set (since there is no check in
-    // RedirectEndHighRes())
-    return ReportRedirectForCaller(aSubjectPrincipal,
-                                   aEnsureSameOriginAndIgnoreTAO)
-               ? mTimingData->RedirectEndHighRes(mPerformance)
+    return ReportRedirectForCaller(aSubjectPrincipal)
+               ? mTimingData->RedirectStartHighRes(mPerformance)
                : 0;
   }
 
   virtual DOMHighResTimeStamp RedirectEnd(
       nsIPrincipal& aSubjectPrincipal) const {
-    return RedirectEnd(aSubjectPrincipal,
-                       false /* aEnsureSameOriginAndIgnoreTAO */);
+    return ReportRedirectForCaller(aSubjectPrincipal)
+               ? mTimingData->RedirectEndHighRes(mPerformance)
+               : 0;
   }
 
   IMPL_RESOURCE_TIMING_TAO_PROTECTED_TIMING_PROP(DomainLookupStart)
@@ -150,10 +130,9 @@ class PerformanceResourceTiming : public PerformanceEntry {
   IMPL_RESOURCE_TIMING_CORS_PROTECTED_SIZE_PROP(DecodedBodySize);
 
   uint64_t TransferSize(nsIPrincipal& aSubjectPrincipal) const {
-    const bool allowed =
-        !mTimingData->RedirectCountReal()
-            ? TimingAllowedForCaller(aSubjectPrincipal)
-            : ReportRedirectForCaller(aSubjectPrincipal, false);
+    const bool allowed = !mTimingData->RedirectCountReal()
+                             ? TimingAllowedForCaller(aSubjectPrincipal)
+                             : ReportRedirectForCaller(aSubjectPrincipal);
     if (!allowed) {
       return 0;
     }
@@ -218,9 +197,10 @@ class PerformanceResourceTiming : public PerformanceEntry {
   // from the spec, or based on addon permissions.
   bool TimingAllowedForCaller(nsIPrincipal& aCaller) const;
 
-  // Check if cross-origin redirects should be reported to the caller.
-  bool ReportRedirectForCaller(nsIPrincipal& aCaller,
-                               bool aEnsureSameOriginAndIgnoreTAO) const;
+  // Check if timings of a redirected load should be reported to the caller,
+  // either by the resource TAO check, or based on addon permissions.
+  bool ReportRedirectForCaller(nsIPrincipal& aCaller) const;
+  static bool CallerHasAllUrlsPermission(nsIPrincipal& aCaller);
 
   nsString mInitiatorType;
   nsString mDeliveryType;

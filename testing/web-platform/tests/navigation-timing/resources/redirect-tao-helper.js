@@ -35,12 +35,11 @@ function redirect_chain_url(hops) {
   return url;
 }
 
-// Navigates an iframe through the redirect chain described by `hops` and resolves
-// with the iframe's PerformanceNavigationTiming entry. `referrerPolicy` is an
-// optional referrer policy to apply to the iframe (e.g. "no-referrer").
-function navigation_entry_after_redirects(hops, {referrerPolicy} = {}) {
+// Navigate an iframe or object through the chain and return its navigation entry.
+function navigation_entry_after_redirects(
+    hops, {referrerPolicy, element = "iframe"} = {}) {
   return new Promise(resolve => {
-    const frame = document.createElement("iframe");
+    const frame = document.createElement(element);
     frame.style.cssText = "width: 250px; height: 250px;";
     if (referrerPolicy) {
       frame.referrerPolicy = referrerPolicy;
@@ -48,7 +47,8 @@ function navigation_entry_after_redirects(hops, {referrerPolicy} = {}) {
     frame.onload = () => {
       resolve(frame.contentWindow.performance.getEntriesByType("navigation")[0]);
     };
-    frame.src = redirect_chain_url(hops);
+    frame.setAttribute(element === "object" ? "data" : "src",
+                       redirect_chain_url(hops));
     document.body.appendChild(frame);
   });
 }
@@ -66,11 +66,12 @@ const CROSS_ORIGIN_FINAL_URL = make_absolute_url({
   path: "/navigation-timing/resources/report-navigation-redirect-timing.html",
 });
 
-// Navigates an iframe through a single cross-origin redirect that lands on the
+// Navigates an iframe through a single redirect that lands on the
 // cross-origin destination, and resolves with the destination document's
 // reported navigation timing. `tao` is the Timing-Allow-Origin value the redirect
 // sends (or null for none).
-function cross_origin_destination_navigation_entry(tao) {
+function cross_origin_destination_navigation_entry(
+    tao, {redirectSubdomain} = {}) {
   return new Promise(resolve => {
     const frame = document.createElement("iframe");
     frame.style.cssText = "width: 250px; height: 250px;";
@@ -83,6 +84,7 @@ function cross_origin_destination_navigation_entry(tao) {
     window.addEventListener("message", onMessage);
     const tao_query = tao === null ? "" : "tao=" + encodeURIComponent(tao) + "&";
     frame.src = make_absolute_url({
+      subdomain: redirectSubdomain,
       path: "/navigation-timing/resources/redirect-tao.py",
       query: tao_query + "location=" + encodeURIComponent(CROSS_ORIGIN_FINAL_URL),
     });

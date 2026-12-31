@@ -69,7 +69,7 @@ class CacheablePerformanceTimingData {
   const nsString& ContentType() const { return mContentType; }
 
   uint8_t RedirectCountReal() const { return mRedirectCount; }
-  uint8_t GetRedirectCount() const;
+  uint8_t GetRedirectCount(bool aExposeCrossOrigin = false) const;
 
   bool AllRedirectsSameOrigin() const { return mAllRedirectsSameOrigin; }
 

@@ -617,6 +617,16 @@ class HttpBaseChannel : public nsHashPropertyBag,
     StoreTaintedOriginFlag(aTainted);
   }
 
+  // Whether a navigation's cross-origin redirects are exposed to the
+  // destination origin: the referrer requirement in
+  // https://html.spec.whatwg.org/#initialise-the-document-object
+  // plus https://fetch.spec.whatwg.org/#navigation-tao-check.
+  // aTimingAllowValues has one raw Timing-Allow-Origin value per redirect
+  // response, excluding HTTPS upgrades. Returns false if there were no
+  // cross-origin redirects.
+  bool ShouldExposeCrossOriginRedirects(
+      const nsTArray<nsCString>& aTimingAllowValues);
+
   bool ChannelBlockedByOpaqueResponse() const {
     return mChannelBlockedByOpaqueResponse;
   }

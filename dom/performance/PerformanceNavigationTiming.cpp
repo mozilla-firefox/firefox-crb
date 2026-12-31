@@ -130,19 +130,21 @@ NavigationTimingType PerformanceNavigationTiming::Type() const {
 }
 
 uint16_t PerformanceNavigationTiming::RedirectCount() const {
-  return mTimingData->GetRedirectCount();
+  return mTimingData->GetRedirectCount(mCrossOriginRedirectsExposed);
 }
 
 DOMHighResTimeStamp PerformanceNavigationTiming::RedirectStart(
     nsIPrincipal& aSubjectPrincipal) const {
-  return PerformanceResourceTiming::RedirectStart(
-      aSubjectPrincipal, true /* aEnsureSameOriginAndIgnoreTAO */);
+  return RedirectCount() || CallerHasAllUrlsPermission(aSubjectPrincipal)
+             ? mTimingData->RedirectStartHighRes(mPerformance)
+             : 0;
 }
 
 DOMHighResTimeStamp PerformanceNavigationTiming::RedirectEnd(
     nsIPrincipal& aSubjectPrincipal) const {
-  return PerformanceResourceTiming::RedirectEnd(
-      aSubjectPrincipal, true /* aEnsureSameOriginAndIgnoreTAO */);
+  return RedirectCount() || CallerHasAllUrlsPermission(aSubjectPrincipal)
+             ? mTimingData->RedirectEndHighRes(mPerformance)
+             : 0;
 }
 
 void PerformanceNavigationTiming::UpdatePropertiesFromHttpChannel(

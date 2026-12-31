@@ -33,9 +33,11 @@
 #include "nsContainerFrame.h"
 #include "nsGkAtoms.h"
 #include "nsGlobalWindowInner.h"
+#include "nsHttp.h"
 #include "nsIChannel.h"
 #include "nsIDocShell.h"
 #include "nsIHttpChannel.h"
+#include "nsIPropertyBag2.h"
 #include "nsRefreshDriver.h"
 
 namespace mozilla::dom {
@@ -930,7 +932,15 @@ void PerformanceMainThread::CreateNavigationTimingEntry() {
     timing->SetPropertiesFromHttpChannel(httpChannel, mChannel);
   }
 
-  mDocEntry = new PerformanceNavigationTiming(std::move(timing), this, name);
+  nsCOMPtr<nsIPropertyBag2> props = do_QueryInterface(httpChannel);
+  bool exposed = false;
+  const bool crossOriginRedirectsExposed =
+      props &&
+      NS_SUCCEEDED(props->GetPropertyAsBool(
+          net::kCrossOriginRedirectsExposedProperty, &exposed)) &&
+      exposed;
+  mDocEntry = new PerformanceNavigationTiming(std::move(timing), this, name,
+                                              crossOriginRedirectsExposed);
 }
 
 void PerformanceMainThread::UpdateNavigationTimingEntry() {
