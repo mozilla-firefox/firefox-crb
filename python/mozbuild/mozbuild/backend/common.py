@@ -52,6 +52,7 @@ from mozbuild.frontend.reader import SandboxValidationError
 from mozbuild.licenses import LicenseCollection, LicenseError
 from mozbuild.packaging import (
     UPLOAD_DIR,
+    generated_sources_actions,
     symbols_archive_actions,
     upload_symbols_actions,
 )
@@ -257,6 +258,7 @@ def step_actions(substs):
     return {
         "buildsymbols": symbols_archive_actions(substs),
         "uploadsymbols": upload_symbols_actions(substs),
+        "package-generated-sources": generated_sources_actions(substs),
     }
 
 
@@ -358,13 +360,6 @@ def build_targets(substs):
             ),
             after=("android-stage-package",),
         )
-    hashes = {}
-    # Only builds with the `reproducible` taskgraph attribute, and their
-    # reproduced copies, set MOZ_RUST_ARTIFACT_HASHES.
-    if substs.get("MOZ_RUST_ARTIFACT_HASHES"):
-        hashes["rust-artifact-hashes"] = BuildTarget(
-            ("mozbuild.action.rust_artifact_hashes",), reads="build"
-        )
     targets = {
         **stats,
         **steps,
@@ -385,9 +380,8 @@ def build_targets(substs):
         "uploadsymbols": BuildTarget(
             after=step_targets("uploadsymbols"), follows=("buildsymbols",)
         ),
-        **hashes,
         "package-generated-sources": BuildTarget(
-            ("mozbuild.action.package_generated_sources",), after=tuple(hashes)
+            after=step_targets("package-generated-sources")
         ),
         **uploads("package-generated-sources"),
         "stage-package": BuildTarget(
