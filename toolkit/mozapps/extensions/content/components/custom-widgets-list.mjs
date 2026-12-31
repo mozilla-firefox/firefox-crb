@@ -2,11 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import {
-  html,
-  nothing,
-  repeat,
-} from "chrome://global/content/vendor/lit.all.mjs";
+import { html, repeat } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { GENERATED_WIDGET_TYPE } from "../aboutaddons-utils.mjs";
 
@@ -52,7 +48,28 @@ class CustomWidgetsList extends MozLitElement {
 
   render() {
     if (!this.addons.length) {
-      return nothing;
+      return html`<addons-promo
+        id="custom-widgets-promo"
+        data-l10n-id="custom-widgets-empty-promo"
+        imageAlignment="end"
+        .imageSrc=${
+          // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+          "chrome://browser/content/widgets/kit-sparkle-ai.svg"
+        }
+      >
+        <moz-button
+          id="custom-widgets-create"
+          slot="actions"
+          type="primary"
+          size="large"
+          data-l10n-id="custom-widgets-create-button"
+          iconsrc="chrome://mozapps/skin/extensions/sparkles-16.svg"
+          @click=${() =>
+            window.windowRoot.window.SidebarController.show(
+              "viewWidgetsSidebar"
+            )}
+        ></moz-button>
+      </addons-promo>`;
     }
     return html`<ul class="custom-widgets-list">
       ${repeat(
