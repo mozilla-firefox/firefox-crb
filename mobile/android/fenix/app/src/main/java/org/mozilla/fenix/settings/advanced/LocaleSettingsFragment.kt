@@ -28,6 +28,7 @@ import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.showToolbar
 import org.mozilla.fenix.theme.FirefoxTheme
+import org.mozilla.gecko.search.SearchWidgetProvider
 
 /** Settings screen allowing users to change the locale used inside the application. */
 class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragment {
@@ -57,6 +58,7 @@ class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragm
                         localeSettingsStore = localeSettingsStore,
                         browserStore = browserStore,
                         localeUseCase = localeUseCase,
+                        updateWidgets = ::updateWidgets,
                     )
             )
 
@@ -110,5 +112,9 @@ class LocaleSettingsFragment : Fragment(), MenuProvider, SystemInsetsPaddedFragm
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         requireActivity().addMenuProvider(this, viewLifecycleOwner, Lifecycle.State.RESUMED)
+    }
+
+    private fun updateWidgets() {
+        SearchWidgetProvider.updateAllWidgets(requireContext().applicationContext)
     }
 }
