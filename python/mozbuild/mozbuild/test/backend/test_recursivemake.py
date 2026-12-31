@@ -23,8 +23,11 @@ from mozunit import main
 from mozbuild.action_model import Output, RootedPath, loads
 from mozbuild.backend import get_backend_class
 from mozbuild.backend.common import (
+    add_file_installs,
+    add_preprocessed_file_installs,
     build_targets,
     file_installs,
+    install_manifest_base,
     locale_repack_description,
     symbols_directory,
 )
@@ -34,7 +37,7 @@ from mozbuild.backend.recursivemake import (
     _start_worker,
 )
 from mozbuild.backend.test_manifest import TestManifestBackend
-from mozbuild.frontend.data import FinalTargetFiles
+from mozbuild.frontend.data import FinalTargetFiles, LocalizedPreprocessedFiles
 from mozbuild.frontend.emitter import TreeMetadataEmitter
 from mozbuild.frontend.reader import BuildReader
 from mozbuild.test.backend.common import BackendTester
@@ -1231,6 +1234,65 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(
             installs, [("pattern", (env.topsrcdir, "*.xyz"), "dist/bin/foo")]
         )
+
+    def test_add_file_installs(self):
+        env, objs = self._emit("exports-generated")
+        manifests = {"dist_include": InstallManifest()}
+        entries = sorted(
+            (kind, source.full_path, dest)
+            for obj in objs
+            if isinstance(obj, FinalTargetFiles)
+            for kind, source, dest in add_file_installs(manifests, obj, obj.files)
+        )
+        src, obj = env.topsrcdir, env.topobjdir
+        built = {
+            "bar.h": "bar.h",
+            "dom2.h": "mozilla/dom/dom2.h",
+            "dom3.h": "mozilla/dom/dom3.h",
+            "mozilla2.h": "mozilla/mozilla2.h",
+        }
+        self.assertEqual(
+            entries,
+            [
+                ("built", f"{obj}/{name}", f"dist/include/{dest}")
+                for name, dest in built.items()
+            ],
+        )
+        expected = InstallManifest()
+        for dest in built.values():
+            expected.add_optional_exists(dest)
+        for name, dest in (
+            ("dom1.h", "mozilla/dom/dom1.h"),
+            ("foo.h", "foo.h"),
+            ("gfx.h", "gfx/gfx.h"),
+            ("mozilla1.h", "mozilla/mozilla1.h"),
+        ):
+            expected.add_link(f"{src}/{name}", dest)
+        self.assertEqual(manifests, {"dist_include": expected})
+
+    def test_add_preprocessed_file_installs(self):
+        _, objs = self._emit("localized-pp-files")
+        manifests = {"dist_bin": InstallManifest()}
+        for obj in objs:
+            if isinstance(obj, LocalizedPreprocessedFiles):
+                add_preprocessed_file_installs(
+                    manifests, obj, obj.files, ".deps", {"AB_CD": "en-US"}
+                )
+        reg = FileRegistry()
+        manifests["dist_bin"].populate_registry(reg)
+        self.assertEqual(
+            {path: reg[path].defines["AB_CD"] for path in reg.paths()},
+            {"bar.ini": "en-US", "foo.js": "en-US"},
+        )
+
+    def test_install_manifest_base(self):
+        self.assertEqual(install_manifest_base("_tests/x"), "_tests")
+        with self.assertRaisesRegex(Exception, "^Cannot install to foo$"):
+            install_manifest_base("foo")
+        with self.assertRaisesRegex(
+            Exception, "^Cannot install localized files to _tests/x$"
+        ):
+            install_manifest_base("_tests/x", localized=True)
 
     def test_objdir_pp_files(self):
         env = self._consume("objdir-pp-files", RecursiveMakeBackend)
