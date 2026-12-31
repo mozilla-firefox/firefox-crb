@@ -8,6 +8,7 @@ import {
   AddonManagerListenerHandler,
   GENERATED_WIDGET_TYPE,
 } from "../aboutaddons-utils.mjs";
+import { gViewController } from "../view-controller.mjs";
 
 const { AddonManager } = ChromeUtils.importESModule(
   "resource://gre/modules/AddonManager.sys.mjs"
@@ -15,6 +16,7 @@ const { AddonManager } = ChromeUtils.importESModule(
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
   WidgetManager: "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs",
 });
 
@@ -108,6 +110,11 @@ class CustomWidgetsList extends MozLitElement {
     this.addons = this.addons.filter(a => a.id != addon.id);
   }
 
+  #onRowClick(e) {
+    e.preventDefault();
+    gViewController.loadView(`detail/${e.currentTarget.dataset.addonId}`);
+  }
+
   /**
    * Fetches the custom widgets and sorts them for rendering.
    *
@@ -155,10 +162,23 @@ class CustomWidgetsList extends MozLitElement {
       ${repeat(
         this.addons,
         addon => addon.id,
-        addon =>
-          html`<li class="custom-widget-row" data-addon-id=${addon.id}>
-            <span class="custom-widget-name" dir="auto">${addon.name}</span>
+        addon => {
+          const domId = lazy.ExtensionCommon.makeWidgetId(addon.id);
+          const statusId = `custom-widget-status-${domId}`;
+          return html`<li
+            class="custom-widget-row"
+            data-addon-id=${addon.id}
+            @click=${this.#onRowClick}
+          >
+            <a
+              class="custom-widget-name addon-name-link"
+              dir="auto"
+              href=${`addons://detail/${addon.id}`}
+              aria-describedby=${statusId}
+              >${addon.name}</a
+            >
             <span
+              id=${statusId}
               class="custom-widget-status"
               data-l10n-id=${STATUS_L10N_IDS[
                 getWidgetLocation(addon.id) ?? "none"
@@ -167,7 +187,8 @@ class CustomWidgetsList extends MozLitElement {
                 date: addon.updateDate.getTime(),
               })}
             ></span>
-          </li>`
+          </li>`;
+        }
       )}
     </ul>`;
   }
