@@ -208,6 +208,25 @@ void TrimHTTPWhitespace(const nsACString& aSource, nsACString& aDest) {
   aDest.Assign(str);
 }
 
+nsTArray<nsCString> GetDecodeAndSplit(const nsACString& aValue) {
+  nsTArray<nsCString> values;
+  const uint32_t length = aValue.Length();
+  uint32_t start = 0;
+  bool inQuotes = false;
+  for (uint32_t i = 0; i <= length; ++i) {
+    if (i == length || (aValue[i] == ',' && !inQuotes)) {
+      TrimHTTPWhitespace(Substring(aValue, start, i - start),
+                         *values.AppendElement());
+      start = i + 1;
+    } else if (aValue[i] == '"') {
+      inQuotes = !inQuotes;
+    } else if (aValue[i] == '\\' && inQuotes && i + 1 < length) {
+      ++i;
+    }
+  }
+  return values;
+}
+
 // static
 bool IsReasonableHeaderValue(const nsACString& s) {
   // Header values MUST NOT contain line-breaks.  RFC 2616 technically
