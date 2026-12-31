@@ -1387,6 +1387,10 @@ def select_build_steps(what, substs, directory=None):
     enabled_steps = [step for step in BUILD_STEP_TARGETS if step in known]
     if not what:
         return enabled_steps, None
+    if substs.get("JS_STANDALONE") and "install" in what:
+        raise ValueError(
+            "Use `./mach build mozjs-install` to install a standalone SpiderMonkey build"
+        )
     steps = [
         t for t in what if t in BUILD_STEP_TARGETS or (t in DRIVER_STEPS and t in known)
     ]
@@ -1401,6 +1405,8 @@ def select_build_steps(what, substs, directory=None):
         target for step in steps if step in DRIVER_STEPS for target in known[step].after
     ]
     targets = [*after, *(t for t in what if t not in steps and t not in after)]
+    if "mozjs-install" in steps and not targets:
+        targets = ["default"]
     if {"all", "default"} & set(targets):
         steps = [*enabled_steps, *(s for s in steps if s not in BUILD_STEP_TARGETS)]
     return steps, targets
@@ -1419,6 +1425,7 @@ def group_make_targets(target_pairs, unordered):
 
 DRIVER_STEPS = (
     "install",
+    "mozjs-install",
     "package-compare",
     "upload",
 )
