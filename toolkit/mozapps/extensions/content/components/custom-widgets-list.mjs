@@ -53,6 +53,24 @@ function compareWidgets(a, b) {
   return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 }
 
+/**
+ * Asks to delete a custom widget and uninstalls it when confirmed. Generated
+ * widgets ignore uninstall()'s allowUndo, so the widget is removed at once
+ * rather than left pending.
+ *
+ * @param {AddonWrapper} addon
+ * @returns {Promise<boolean>} Whether the user confirmed.
+ * @throws {Error} When the widget can't be uninstalled.
+ */
+export async function deleteCustomWidget(addon) {
+  let { BrowserAddonUI } = window.windowRoot.window;
+  const { remove } = await BrowserAddonUI.promptRemoveExtension(addon);
+  if (remove) {
+    await addon.uninstall();
+  }
+  return remove;
+}
+
 class CustomWidgetsList extends MozLitElement {
   static properties = {
     addons: { state: true },
@@ -108,6 +126,24 @@ class CustomWidgetsList extends MozLitElement {
       this.#changed = true;
     }
     this.addons = this.addons.filter(a => a.id != addon.id);
+  }
+
+  /**
+   * Moves focus after a widget is removed: to the name of the widget that
+   * followed it, else to the name of the last widget, else to "Create a
+   * widget" when the list is empty.
+   *
+   * @param {{id: string, name: string}} removed
+   * @returns {void}
+   */
+  focusAfterRemoval(removed) {
+    const names = this.querySelectorAll(".custom-widget-name");
+    const next = this.addons.findIndex(w => compareWidgets(removed, w) < 0);
+    (
+      names[next] ??
+      names[names.length - 1] ??
+      this.querySelector("#custom-widgets-create")
+    ).focus();
   }
 
   #onRowClick(e) {

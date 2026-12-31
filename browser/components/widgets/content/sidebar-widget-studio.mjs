@@ -23,9 +23,6 @@ const CUSTOM_WIDGETS_SUPPORT_PAGE = "firefox-custom-widgets";
 const CUSTOM_WIDGETS_FEEDBACK_URL =
   "https://connect.mozilla.org/t5/discussions/build-your-own-widgets-in-firefox-labs/td-p/151178";
 
-const DELETE_DIALOG_URL =
-  "chrome://browser/content/widgets/delete-widget-dialog.xhtml";
-
 const SIZE_L10N_IDS = {
   medium: "widget-studio-card-menu-size-medium",
   large: "widget-studio-card-menu-size-large",
@@ -217,13 +214,8 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   async #deleteWidget(widget) {
-    let params = { name: widget.name, accepted: false };
-    await this.topWindow.gDialogBox.open(DELETE_DIALOG_URL, params);
-    if (!params.accepted) {
+    if (!(await lazy.WidgetsController.confirmDelete(this.topWindow, widget))) {
       return;
-    }
-    if (this.widgets.widgetId == widget.id) {
-      this.widgets.cancel();
     }
     await this.widgets.delete(widget.id);
     await this.updateComplete;
