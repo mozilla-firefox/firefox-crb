@@ -4131,6 +4131,16 @@ def repackage_desktop_file(
     help="Package the multi-locale test archives after packaging.",
 )
 def package_l10n(command_context, locales, verbose=False, package_tests=False):
+    if "MOZ_PGO=1" in (command_context.mozconfig["configure_args"] or []):
+        command_context.log(
+            logging.ERROR,
+            "package-multi-locale",
+            {},
+            "`./mach package-multi-locale` builds the `chrome-<locale>` targets, and "
+            "`./mach build` rejects targets in a `MOZ_PGO=1` build. Use a mozconfig "
+            "without `MOZ_PGO=1`.",
+        )
+        return 1
     locales = sorted(locale for locale in locales if locale != "en-US")
 
     append_env = {
@@ -4148,12 +4158,20 @@ def package_l10n(command_context, locales, verbose=False, package_tests=False):
         {"locales": locales},
         "Processing chrome Gecko resources for locales {locales}",
     )
-    command_context._run_make(
-        directory=command_context.topobjdir,
-        target=[f"chrome-{locale}" for locale in locales],
+    command_context.run_process(
+        [
+            sys.executable,
+            mozpath.join(command_context.topsrcdir, "mach"),
+            "--log-no-times",
+            "build",
+            "--unordered",
+            "--no-completion-messages",
+            *(f"chrome-{locale}" for locale in locales),
+            *(["-v"] if verbose else []),
+        ],
+        cwd=command_context.topobjdir,
         append_env=append_env,
-        pass_thru=False,
-        print_directory=False,
+        pass_thru=True,
         ensure_exit_code=True,
     )
 
