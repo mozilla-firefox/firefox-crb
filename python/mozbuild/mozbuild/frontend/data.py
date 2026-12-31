@@ -347,9 +347,6 @@ class IPDLCollection(ContextDerived):
         self.sources = set()
         self.preprocessed_sources = set()
 
-    def all_sources(self):
-        return self.sources | self.preprocessed_sources
-
     def all_regular_sources(self):
         return self.sources
 
