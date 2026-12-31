@@ -190,6 +190,9 @@ def configured_package_paths(
     )
 
 
+UPLOAD_DIR = "dist/upload"
+
+
 def files_to_upload(
     *,
     substs: Mapping[str, str],

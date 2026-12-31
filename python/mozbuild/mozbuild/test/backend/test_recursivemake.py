@@ -1445,7 +1445,7 @@ class TestRecursiveMakeBackend(BackendTester):
                 action("package_configured", "--mode=package --ab-cd=en-US"),
                 tier("FINISH", "package"),
                 "upload: tier-start-upload",
-                action("package_upload", "--ab-cd=en-US"),
+                action("package_upload", "--ab-cd=en-US --upload-path=dist/upload"),
                 tier("FINISH", "upload"),
                 "install: stage-package",
                 action("package_install"),

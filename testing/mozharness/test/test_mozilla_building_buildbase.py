@@ -190,5 +190,43 @@ class TestLoadBuildResources(unittest.TestCase):
         self.assertIsNone(self._load())
 
 
+class TestUploadPath(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.upload_path = os.path.join(tmp.name, "upload")
+        os.makedirs(self.upload_path)
+        self.script = mock.Mock(config={"taskcluster_nightly": True}, branch="try")
+        self.script.query_upload_path.return_value = self.upload_path
+        self.script.query_abs_dirs.return_value = dict.fromkeys(
+            ("base_work_dir", "abs_work_dir", "abs_src_dir"), tmp.name
+        )
+
+    def test_sccache_stats(self):
+        with mock.patch.dict(os.environ, {"USE_SCCACHE": "0"}):
+            stats = list(BuildScript._load_sccache_stats(self.script))
+        self.assertEqual(stats, [])
+        stats_file = os.path.join(self.upload_path, "sccache-stats.json")
+        self.script.info.assert_called_once_with(
+            f"{stats_file} does not exist; not loading sccache stats"
+        )
+
+    def test_multi_l10n_en_us(self):
+        for name in ("target.apk", "perfherder-data-building.json"):
+            with open(os.path.join(self.upload_path, name), "w") as fh:
+                fh.write(name)
+        self.script.mkdir_p.side_effect = os.makedirs
+        self.script._query_mach.return_value = ["mach"]
+        BuildScript.multi_l10n(self.script)
+        self.assertEqual(
+            sorted(
+                os.path.relpath(os.path.join(root, name), self.upload_path)
+                for root, _, files in os.walk(self.upload_path)
+                for name in files
+            ),
+            [os.path.join("en-US", "target.apk"), "perfherder-data-building.json"],
+        )
+
+
 if __name__ == "__main__":
     mozunit.main()
