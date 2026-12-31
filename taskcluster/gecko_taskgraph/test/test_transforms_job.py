@@ -19,7 +19,11 @@ from taskgraph.transforms.base import TransformConfig
 from gecko_taskgraph import GECKO
 from gecko_taskgraph.test.conftest import FakeParameters, FakeTransformConfig
 from gecko_taskgraph.transforms import job
-from gecko_taskgraph.transforms.job import get_platform, run_task  # noqa: F401
+from gecko_taskgraph.transforms.job import (  # noqa: F401
+    get_platform,
+    mozharness,
+    run_task,
+)
 from gecko_taskgraph.transforms.task import group_name_variant
 from gecko_taskgraph.util.sparse_profiles import (
     list_directory_files,
@@ -310,6 +314,85 @@ def test_docker_worker_run_task_resource_monitor(monkeypatch, config, repository
         "path": path,
         "type": "file",
     } in worker["artifacts"]
+
+
+@pytest.mark.parametrize(
+    "implementation,worker_os,run,expected",
+    [
+        pytest.param(
+            "docker-worker",
+            "linux",
+            {},
+            "/builds/worker/workspace/obj-build/dist/upload",
+            id="docker",
+        ),
+        pytest.param(
+            "generic-worker",
+            "windows",
+            {},
+            "workspace/obj-build/dist/upload",
+            id="windows",
+        ),
+        pytest.param(
+            "generic-worker", "macosx", {}, "build/obj-build/dist/upload", id="macosx"
+        ),
+        pytest.param(
+            "docker-worker",
+            "linux",
+            {"job-script": "taskcluster/scripts/builder/build-linux-gcc-snapshot.sh"},
+            "/builds/worker/workspace/obj-build/dist/upload",
+            id="job-script",
+        ),
+        pytest.param(
+            "docker-worker",
+            "linux",
+            {"job-script": "taskcluster/scripts/misc/unify.sh"},
+            "/builds/worker/artifacts/",
+            id="unify",
+        ),
+        pytest.param(
+            "docker-worker",
+            "linux",
+            {"script": "mozharness/scripts/repackage.py"},
+            "/builds/worker/artifacts/",
+            id="other-script",
+        ),
+    ],
+)
+def test_mozharness_upload_directory(
+    monkeypatch, config, implementation, worker_os, run, expected
+):
+    monkeypatch.setattr(
+        mozharness,
+        "configure_taskdesc_for_run",
+        lambda config, job, taskdesc, implementation: None,
+    )
+    monkeypatch.setitem(config.params, "level", "1")
+    job_ = {
+        "label": "fake-task-label",
+        "attributes": {"build_platform": "win64"},
+        "worker": {"implementation": implementation, "os": worker_os},
+        "run": {
+            **mozharness.mozharness_defaults,
+            "workdir": "/builds/worker",
+            "script": "mozharness/scripts/fx_desktop_build.py",
+            "config": ["builds/releng_base_firefox.py"],
+            "secrets": False,
+            **run,
+        },
+    }
+    taskdesc = {"label": job_["label"], "worker": job_["worker"]}
+    setup = {
+        "docker-worker": mozharness.mozharness_on_docker_worker_setup,
+        "generic-worker": mozharness.mozharness_on_generic_worker,
+    }[implementation]
+    setup(config, job_, taskdesc)
+
+    worker = taskdesc["worker"]
+    assert worker["env"]["UPLOAD_DIR"] == expected
+    assert [a["path"] for a in worker["artifacts"] if a["name"] == "public/build"] == [
+        expected
+    ]
 
 
 HG_HEAD_BUNDLE = {"artifact-reference": "<decision/public/checkout.bundle>"}
