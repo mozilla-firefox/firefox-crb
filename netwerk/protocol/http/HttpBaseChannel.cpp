@@ -6024,6 +6024,42 @@ HttpBaseChannel::TimingAllowCheck(nsIPrincipal* aOrigin, bool* _retval) {
   return NS_OK;
 }
 
+// https://html.spec.whatwg.org/#initialise-the-document-object
+bool HttpBaseChannel::ShouldExposeCrossOriginRedirects(
+    const nsTArray<nsCString>& aTimingAllowValues) {
+  if (aTimingAllowValues.IsEmpty() || LoadAllRedirectsSameOrigin()) {
+    return false;
+  }
+
+  if (!mLoadInfo->TriggeringPrincipal()->IsSystemPrincipal()) {
+    nsCOMPtr<nsIURI> referrer =
+        mReferrerInfo ? mReferrerInfo->GetComputedReferrer() : nullptr;
+    if (!referrer) {
+      return false;
+    }
+  }
+
+  nsCOMPtr<nsIPrincipal> principal;
+  nsContentUtils::GetSecurityManager()->GetChannelResultPrincipal(
+      this, getter_AddRefs(principal));
+  if (!principal) {
+    return false;
+  }
+
+  // https://fetch.spec.whatwg.org/#navigation-tao-check
+  nsAutoCString destinationOrigin;
+  if (NS_FAILED(
+          principal->GetWebExposedOriginSerialization(destinationOrigin))) {
+    destinationOrigin.AssignLiteral("null");
+  }
+  for (const nsCString& values : aTimingAllowValues) {
+    if (!TimingAllowOriginMatches(values, destinationOrigin)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 NS_IMETHODIMP
 HttpBaseChannel::GetLaunchServiceWorkerStart(TimeStamp* _retval) {
   MOZ_ASSERT(_retval);

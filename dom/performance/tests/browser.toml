@@ -1,3 +1,6 @@
 [DEFAULT]
 
+["browser_navigation_redirect_tao_https_upgrade.js"]
+support-files = ["redirect_tao.sjs"]
+
 ["browser_navigation_timing_error_page_reload.js"]

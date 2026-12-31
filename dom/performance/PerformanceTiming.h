@@ -162,15 +162,7 @@ class PerformanceTimingData final : public CacheablePerformanceTimingData {
 
   DOMHighResTimeStamp ZeroTime() const { return mZeroTime; }
 
-  // If this is false the values of redirectStart/End will be 0 This is false if
-  // no redirects occured, or if any of the responses failed the
-  // timing-allow-origin check in HttpBaseChannel::TimingAllowCheck
-  //
-  // If aEnsureSameOriginAndIgnoreTAO is false, it checks if all redirects pass
-  // TAO. When it is true, it checks if all redirects are same-origin and
-  // ignores the result of TAO.
-  bool ShouldReportCrossOriginRedirect(
-      bool aEnsureSameOriginAndIgnoreTAO) const;
+  bool ShouldReportResourceRedirect() const;
 
   RenderBlockingStatusType RenderBlockingStatus() const {
     return mRenderBlockingStatus;

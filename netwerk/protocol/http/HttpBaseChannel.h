@@ -114,6 +114,9 @@ class HttpBaseChannel : public nsHashPropertyBag,
 
   HttpBaseChannel();
 
+  bool ShouldExposeCrossOriginRedirects(
+      const nsTArray<nsCString>& aTimingAllowValues);
+
   [[nodiscard]] virtual nsresult Init(nsIURI* aURI, uint32_t aCaps,
                                       nsProxyInfo* aProxyInfo,
                                       uint32_t aProxyResolveFlags,
