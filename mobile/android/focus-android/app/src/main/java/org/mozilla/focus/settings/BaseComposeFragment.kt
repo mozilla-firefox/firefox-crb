@@ -62,9 +62,6 @@ abstract class BaseComposeFragment : Fragment() {
     /** content of the screen in compose. That will be shown below Toolbar */
     @Composable abstract fun Content()
 
-    /** Actions shown at the end of the top app bar. None by default. */
-    @Composable open fun RowScope.TopBarActions() = Unit
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -81,10 +78,7 @@ abstract class BaseComposeFragment : Fragment() {
                             title = title,
                             modifier = Modifier,
                             onNavigateUpClick = onNavigateUp(),
-                            actions = {
-                                TopBarActions()
-                                pageActions.value?.invoke(this)
-                            },
+                            actions = { pageActions.value?.invoke(this) },
                         )
                     },
                 ) { paddingValues ->
