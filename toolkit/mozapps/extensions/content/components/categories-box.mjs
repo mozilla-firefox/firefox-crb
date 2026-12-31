@@ -12,8 +12,11 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import "chrome://global/content/elements/moz-page-nav.mjs";
 import {
   AddonManagerListenerHandler,
+  GENERATED_WIDGET_TYPE,
   getUpdateInstall,
+  isCustomWidgetsEnabled,
   isDiscoverEnabled,
+  isGeneratedWidgetsProviderEnabled,
   isManualUpdate,
   openAboutSettingsInTab,
   PREF_UI_LASTCATEGORY,
@@ -33,6 +36,11 @@ const { AppConstants } = ChromeUtils.importESModule(
 //
 // Each of the titleL10nId points to a fluent string that reference the
 // l10nId, and so they points to the same localized strings.
+//
+// Optional properties:
+// - isRendered: return true to include the category button in the DOM.
+// - isVisible: return true to show the button. Installs, selection and
+//   startup checks cannot override this setting.
 const CATEGORIES = [
   {
     name: "discover",
@@ -118,6 +126,17 @@ const CATEGORIES = [
     // "View Recent Updates" action or pref-restored last view).
     defaultHidden: true,
   },
+  {
+    name: GENERATED_WIDGET_TYPE,
+    viewId: "addons://list/generatedwidget",
+    // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+    iconSrc: "chrome://browser/skin/topsites.svg",
+    l10nId: "addon-category-generatedwidget",
+    titleL10nId: "addon-category-generatedwidget-title",
+    defaultHidden: true,
+    isRendered: isGeneratedWidgetsProviderEnabled,
+    isVisible: isCustomWidgetsEnabled,
+  },
 ];
 
 const VIEW_ID_TO_NAME = new Map(CATEGORIES.map(c => [c.viewId, c.name]));
@@ -148,6 +167,9 @@ class CategoriesBox extends MozLitElement {
   }
 
   connectedCallback() {
+    if (isGeneratedWidgetsProviderEnabled()) {
+      window.MozXULElement.insertFTLIfNeeded("preview/widgets.ftl");
+    }
     super.connectedCallback();
     // Listens to gViewController view-selected custom events.
     document.addEventListener("view-selected", this);
@@ -218,7 +240,7 @@ class CategoriesBox extends MozLitElement {
 
   onInstalled(addon) {
     const name = addon.type;
-    if (CATEGORIES.some(c => c.name === name)) {
+    if (CATEGORIES.some(c => c.name === name && !c.isVisible)) {
       const hidden = new Set(this._hiddenCategories);
       hidden.delete(name);
       this._hiddenCategories = hidden;
@@ -248,7 +270,7 @@ class CategoriesBox extends MozLitElement {
         @change-view=${this.#handleChangeView}
       >
         ${repeat(
-          CATEGORIES,
+          CATEGORIES.filter(c => !c.isRendered || c.isRendered()),
           category => category.name,
           category => this.#categoryButtonTemplate(category)
         )}
@@ -336,9 +358,11 @@ class CategoriesBox extends MozLitElement {
   #selectByViewId(viewId) {
     const name = VIEW_ID_TO_NAME.get(viewId);
     if (name) {
-      const hidden = new Set(this._hiddenCategories);
-      hidden.delete(name);
-      this._hiddenCategories = hidden;
+      if (!CATEGORIES.some(c => c.name === name && c.isVisible)) {
+        const hidden = new Set(this._hiddenCategories);
+        hidden.delete(name);
+        this._hiddenCategories = hidden;
+      }
       this._currentView = name;
       // TODO: should this be actually a gViewController responsability?
       Services.prefs.setStringPref(PREF_UI_LASTCATEGORY, viewId);
@@ -400,7 +424,10 @@ class CategoriesBox extends MozLitElement {
   }
 
   #isCategoryVisible(category) {
-    const { defaultHidden, name } = category;
+    const { defaultHidden, isVisible, name } = category;
+    if (isVisible) {
+      return isVisible();
+    }
     if (name === "discover") {
       return isDiscoverEnabled();
     }
@@ -421,7 +448,9 @@ class CategoriesBox extends MozLitElement {
   async #asyncHiddenCategoriesUpdate() {
     const defaultHiddenAddonTypes = CATEGORIES.filter(
       category =>
-        category.defaultHidden && AddonManager.hasAddonType(category.name)
+        category.defaultHidden &&
+        !category.isVisible &&
+        AddonManager.hasAddonType(category.name)
     ).map(category => category.name);
 
     if (!defaultHiddenAddonTypes.length) {

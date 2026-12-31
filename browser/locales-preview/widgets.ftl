@@ -67,3 +67,11 @@ widget-generation-error-unsupported =
 widget-generation-error-policy =
     .heading = We can’t help with this request
     .message = Try asking something else.
+
+## Custom widgets in the Add-ons Manager (about:addons): the sidebar category,
+## the list of widgets and the page for each widget.
+
+addon-category-generatedwidget = Custom widgets
+addon-category-generatedwidget-title =
+    .title = Custom widgets
+generatedwidget-heading = Manage your custom widgets
