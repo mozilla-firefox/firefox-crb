@@ -6,6 +6,8 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { html } from "chrome://global/content/vendor/lit.all.mjs";
 import { LINKS } from "chrome://browser/content/ipprotection/ipprotection-constants.mjs";
 
+const PROMO_DATA_END_DATE = new Date(2027, 11, 31);
+
 /**
  * A custom element that handles the signed out status of IP Protection.
  */
@@ -28,6 +30,29 @@ export default class IPProtectionUnauthenticatedContentElement extends MozLitEle
       "browser.ipProtection.features.siteInclusions",
       false
     );
+  }
+
+  /**
+   * Gets the value of the pref
+   * browser.ipProtection.features.promo.
+   */
+  get isEligibleForPromo() {
+    return Services.prefs.getBoolPref(
+      "browser.ipProtection.features.promo",
+      false
+    );
+  }
+
+  /**
+   * Gets whether the value of the pref
+   * browser.ipProtection.userEnableCount
+   * is great than 0.
+   */
+  get hasEnabledVPN() {
+    return Services.prefs.getIntPref(
+      "browser.ipProtection.userEnableCount",
+      0
+    ) > 0;
   }
 
   handleOptIn() {
@@ -59,6 +84,48 @@ export default class IPProtectionUnauthenticatedContentElement extends MozLitEle
         new CustomEvent("IPProtection:Close", { bubbles: true, composed: true })
       );
     }
+  }
+
+  handleUnlimitedDataClick(event) {
+    event.preventDefault();
+    if (event.target.classList.contains("unlimited-data")) {
+      const win = event.target.documentGlobal;
+      win.openWebLinkIn(event.target.href, "tab");
+      this.dispatchEvent(
+        new CustomEvent("IPProtection:Close", { bubbles: true, composed: true })
+      );
+    }
+  }
+
+  bulletTwo() {
+    const showPromo = this.isEligibleForPromo && !this.hasEnabledVPN;
+    if (showPromo) {
+      // Link in this snippet will be updated once finalized (bug 2112314)
+      return html`<li id="unauthenticated-unlimited-promo"
+                    @click=${this.handleUnlimitedDataClick}
+                    class="with-icon"
+                  >
+                    <span data-l10n-id="unauthenticated-unlimited-promo"
+                    data-l10n-args=${JSON.stringify({
+                      endDate: PROMO_DATA_END_DATE.getTime(),
+                    })}
+                    >
+                      <a
+                        class="unlimited-data"
+                        data-l10n-name="unlimited-data"
+                        href="about:blank"
+                      ></a>
+                    </span>
+                  </li>`;
+    }
+
+    if (this.isSiteInclusionsFeatureEnabled) {
+      return html`<li id="unauthenticated-site-rules" class="with-icon">
+                <span data-l10n-id="unauthenticated-site-rules-message"></span>
+              </li>`;
+    }
+
+    return null;
   }
 
   render() {
@@ -94,11 +161,7 @@ export default class IPProtectionUnauthenticatedContentElement extends MozLitEle
               ></a>
             </span>
           </li>
-          ${this.isSiteInclusionsFeatureEnabled
-            ? html`<li id="unauthenticated-site-rules" class="with-icon">
-                <span data-l10n-id="unauthenticated-site-rules-message"></span>
-              </li>`
-            : null}
+          ${this.bulletTwo()}
           <li id="unauthenticated-choose-location" class="with-icon">
             <span
               data-l10n-id="unauthenticated-choose-location-message-1"

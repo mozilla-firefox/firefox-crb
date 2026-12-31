@@ -15,6 +15,9 @@ const { BANDWIDTH, LINKS } = ChromeUtils.importESModule(
 );
 
 const MAX_IN_GB_PREF = "browser.ipProtection.bandwidth.maxInGb";
+const PROMO_PREF = "browser.ipProtection.features.promo";
+const USER_ENABLE_COUNT_PREF = "browser.ipProtection.userEnableCount";
+const PROMO_ITEM = "#unauthenticated-unlimited-promo";
 
 ChromeUtils.defineESModuleGetters(lazy, {
   IPProtectionWidget:
@@ -97,7 +100,10 @@ add_task(async function test_unauthenticated_site_rules_item() {
   });
 
   await SpecialPowers.pushPrefEnv({
-    set: [["browser.ipProtection.features.siteInclusions", true]],
+    set: [
+      ["browser.ipProtection.features.siteInclusions", true],
+      [PROMO_PREF, false],
+    ],
   });
 
   let content = await openPanel({ unauthenticated: true });
@@ -115,7 +121,10 @@ add_task(async function test_unauthenticated_site_rules_item() {
   await SpecialPowers.popPrefEnv();
 
   await SpecialPowers.pushPrefEnv({
-    set: [["browser.ipProtection.features.siteInclusions", false]],
+    set: [
+      ["browser.ipProtection.features.siteInclusions", false],
+      [PROMO_PREF, false],
+    ],
   });
 
   content = await openPanel({ unauthenticated: true });
@@ -423,5 +432,162 @@ add_task(async function test_getPanel_creates_panel_when_widget_not_visible() {
     lazy.IPProtectionWidget.WIDGET_ID,
     CustomizableUI.AREA_NAVBAR
   );
+  cleanupService();
+});
+
+async function openUnauthenticatedPanel() {
+  let content = await openPanel({ unauthenticated: true });
+  let unauthenticatedContent = content.unauthenticatedEl;
+  await unauthenticatedContent.updateComplete;
+  return unauthenticatedContent.shadowRoot;
+}
+
+/**
+ * Tests that the unlimited data promo item is shown to users who are eligible
+ * for the promo and have never enabled the VPN.
+ */
+add_task(async function test_unauthenticated_promo_item_shown() {
+  setupService({
+    isReady: false,
+  });
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [PROMO_PREF, true],
+      [USER_ENABLE_COUNT_PREF, 0],
+    ],
+  });
+
+  let shadowRoot = await openUnauthenticatedPanel();
+  let promoItem = shadowRoot.querySelector(PROMO_ITEM);
+
+  Assert.ok(promoItem, "Promo item should be present");
+
+  let message = promoItem.querySelector(
+    "[data-l10n-id='unauthenticated-unlimited-promo']"
+  );
+  Assert.deepEqual(
+    document.l10n.getAttributes(message).args,
+    { endDate: new Date(2027, 11, 31).getTime() },
+    "Promo message should be passed the promo end date"
+  );
+  Assert.ok(
+    message.querySelector(".unlimited-data"),
+    "Promo link should be present"
+  );
+
+  await closePanel();
+  await SpecialPowers.popPrefEnv();
+  cleanupService();
+});
+
+/**
+ * Tests that the unlimited data promo item is hidden when the user is not
+ * eligible for the promo or has already enabled the VPN.
+ */
+add_task(async function test_unauthenticated_promo_item_hidden() {
+  setupService({
+    isReady: false,
+  });
+
+  for (let [promo, userEnableCount] of [
+    [false, 0],
+    [true, 1],
+    [false, 1],
+  ]) {
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        [PROMO_PREF, promo],
+        [USER_ENABLE_COUNT_PREF, userEnableCount],
+      ],
+    });
+
+    let shadowRoot = await openUnauthenticatedPanel();
+
+    Assert.ok(
+      !shadowRoot.querySelector(PROMO_ITEM),
+      `Promo item should be hidden with promo=${promo}, userEnableCount=${userEnableCount}`
+    );
+
+    await closePanel();
+    await SpecialPowers.popPrefEnv();
+  }
+
+  cleanupService();
+});
+
+/**
+ * Tests that the unlimited data promo item replaces the site rules item.
+ */
+add_task(async function test_unauthenticated_promo_replaces_site_rules() {
+  setupService({
+    isReady: false,
+  });
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [PROMO_PREF, true],
+      [USER_ENABLE_COUNT_PREF, 0],
+      ["browser.ipProtection.features.siteInclusions", true],
+    ],
+  });
+
+  let shadowRoot = await openUnauthenticatedPanel();
+
+  Assert.ok(
+    shadowRoot.querySelector(PROMO_ITEM),
+    "Promo item should be present"
+  );
+  Assert.ok(
+    !shadowRoot.querySelector("#unauthenticated-site-rules"),
+    "Site rules item should not be present"
+  );
+
+  await closePanel();
+  await SpecialPowers.popPrefEnv();
+  cleanupService();
+});
+
+/**
+ * Tests that clicking the unlimited data promo link opens it in a new tab and
+ * closes the panel.
+ */
+add_task(async function test_unauthenticated_promo_link() {
+  setupService({
+    isReady: false,
+  });
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [PROMO_PREF, true],
+      [USER_ENABLE_COUNT_PREF, 0],
+    ],
+  });
+
+  let shadowRoot = await openUnauthenticatedPanel();
+  let link = await TestUtils.waitForCondition(() => {
+    let el = shadowRoot.querySelector(".unlimited-data");
+    return el?.textContent && el;
+  }, "Waiting for the promo link to be localized");
+
+  let openWebLinkInStub = sinon.stub(window, "openWebLinkIn");
+  let panelHiddenPromise = waitForPanelEvent(document, "popuphidden");
+  link.click();
+  await panelHiddenPromise;
+
+  Assert.ok(
+    openWebLinkInStub.calledOnce,
+    "openWebLinkIn should be called once"
+  );
+  Assert.equal(
+    openWebLinkInStub.firstCall.args[0],
+    link.href,
+    "openWebLinkIn should be called with the link URL"
+  );
+  Assert.equal(
+    openWebLinkInStub.firstCall.args[1],
+    "tab",
+    "openWebLinkIn should open in a tab"
+  );
+
+  openWebLinkInStub.restore();
+  await SpecialPowers.popPrefEnv();
   cleanupService();
 });
