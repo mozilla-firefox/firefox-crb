@@ -11,7 +11,7 @@ import mozilla.components.concept.engine.content.blocking.TrackingProtectionExce
 import org.mozilla.focus.GleanMetrics.TrackingProtectionExceptions
 
 /**
- * Holds the tracking protection exceptions shown by [ExceptionsListFragment], and removes them.
+ * Holds the tracking protection exceptions shown by [ExceptionsListPage], and removes them.
  *
  * Once loaded, the exceptions shown are not reloaded after a removal, and lists fetched before a removal are ignored:
  * removals are applied asynchronously, so such a list could still contain the removed exception.
