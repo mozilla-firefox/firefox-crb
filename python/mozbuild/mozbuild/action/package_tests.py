@@ -13,8 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 import buildconfig
 import mozpack.path as mozpath
 
-from mozbuild.action import download_wpt_manifest
+from mozbuild.action import download_wpt_manifest, process_install_manifest
 from mozbuild.packaging import PackagePaths
+from mozbuild.testing import install_all_test_files_args
 
 TEST_EXTENSIONS = ("specialpowers@mozilla.org.xpi",)
 
@@ -219,6 +220,10 @@ def write_test_archives(archives, topobjdir, archive_dir, basename):
     return next((status for status in statuses if status), 0)
 
 
+def install_all_test_files(topobjdir):
+    process_install_manifest.main(install_all_test_files_args(topobjdir))
+
+
 def _parser():
     parser = argparse.ArgumentParser(description="Stage and archive the test packages.")
     parser.add_argument("--ab-cd", default="en-US", help="The locale being packaged")
@@ -238,6 +243,8 @@ def main(argv):
     )
     archive_dir = os.environ.get("UPLOAD_PATH") or paths.pkg_output_dir
     archives = substs.get("TEST_PKGS_TARZST", [])
+    # Prepare _tests before any of the other staging/packaging steps.
+    install_all_test_files(topobjdir)
     manifests = (
         make_jsreftest_manifests(topsrcdir, topobjdir)
         if "jsreftest" in archives
@@ -252,12 +259,7 @@ def main(argv):
         manifests_status = manifests.wait() if manifests else 0
     if manifests_status:
         return manifests_status
-    # In automation, the automation-parallel target already updated the manifest.
-    if (
-        "web-platform" in archives
-        and not os.environ.get("WPT_MANIFEST_UPDATED")
-        and download_wpt_manifest.main()
-    ):
+    if "web-platform" in archives and download_wpt_manifest.main():
         return 1
     return write_test_archives(
         archives,
