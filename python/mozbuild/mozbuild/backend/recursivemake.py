@@ -41,6 +41,7 @@ from mozbuild.backend.common import (
     paths_overlap,
     record_chrome_manifest_entry,
     symbols_directory,
+    symbols_handling,
     target_names,
 )
 from mozbuild.frontend.context import (
@@ -1827,18 +1828,15 @@ class RecursiveMakeBackend(MakeBackend):
         backend_file.write_once(f"INSTALL_TARGETS += {name}\n")
 
     def _add_dump_syms_target(self, obj, target, backend_file):
-        if not obj.dump_syms:
-            return
-        substs = self.environment.substs
-        # The syms tier dumps the symbols or, with MOZ_COPY_PDBS, installs the PDB.
-        self._symbols_directories.add(symbols_directory(obj))
-        if substs.get("MOZ_COPY_PDBS"):
+        handling = symbols_handling(obj)
+        if handling:
+            # The syms tier dumps the symbols or, with MOZ_COPY_PDBS, installs the PDB.
+            self._symbols_directories.add(symbols_directory(obj))
+        if handling == "copy":
             self._add_pdb_install(
                 "MAIN_PDB", target, f"$(DEPTH)/{obj.install_target}", backend_file
             )
-        elif substs.get("MOZ_CRASHREPORTER") or (
-            substs.get("JS_STANDALONE") and substs.get("DUMP_SYMS")
-        ):
+        elif handling == "dump":
             track = f"{mozpath.basename(target)}_syms.track"
             backend_file.write(
                 f"syms:: {track}\n"
