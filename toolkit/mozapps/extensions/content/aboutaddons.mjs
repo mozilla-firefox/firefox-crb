@@ -84,7 +84,12 @@ gViewController.defineView("list", async type => {
   if (type === GENERATED_WIDGET_TYPE) {
     let list = document.createElement("custom-widgets-list");
     await list.load();
-    return isCustomWidgetsEnabled() ? list : null;
+    if (!isCustomWidgetsEnabled()) {
+      // load() listens for add-on changes, and the list won't be connected.
+      AddonManagerListenerHandler.removeListener(list);
+      return null;
+    }
+    return list;
   }
 
   let frag = document.createDocumentFragment();
