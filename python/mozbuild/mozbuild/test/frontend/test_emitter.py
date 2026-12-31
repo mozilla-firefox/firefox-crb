@@ -205,6 +205,7 @@ class TestEmitterBasic(unittest.TestCase):
         self.assertIsInstance(objs[0], VariablePassthru)
 
         wanted = {
+            "COMPILE_SYNTAX_ONLY": True,
             "WIN32_EXE_LDFLAGS": ["-subsystem:console"],
         }
 
@@ -634,6 +635,25 @@ class TestEmitterBasic(unittest.TestCase):
         sources, ldflags, lib, flags = self.read_topsrcdir(reader)
         self.assertIsInstance(flags, ComputedFlags)
         self.assertEqual(flags.flags["STL"], [])
+
+    def test_compile_syntax_only(self):
+        for fixture, syntax_only in (
+            ("compile-syntax-only", True),
+            ("disable-stl-wrapping", False),
+        ):
+            with self.subTest(fixture=fixture):
+                *_, flags = self.read_topsrcdir(self.reader(fixture))
+                self.assertIsInstance(flags, ComputedFlags)
+                computed = dict(flags.get_flags())
+                self.assertEqual(
+                    {
+                        var: "-fsyntax-only" in computed.get(var, [])
+                        for var in ("CFLAGS", "CXXFLAGS", "CMFLAGS", "CMMFLAGS")
+                    },
+                    dict.fromkeys(
+                        ("CFLAGS", "CXXFLAGS", "CMFLAGS", "CMMFLAGS"), syntax_only
+                    ),
+                )
 
     def test_visibility_flags(self):
         reader = self.reader("visibility-flags")
