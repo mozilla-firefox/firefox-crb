@@ -43,6 +43,7 @@ from mozbuild.backend.common import (
     symbols_directory,
     symbols_handling,
     target_names,
+    unit_test_pdb_install_target,
 )
 from mozbuild.frontend.context import (
     CompileFlags,
@@ -1821,8 +1822,10 @@ class RecursiveMakeBackend(MakeBackend):
         if flags:
             backend_file.write(f"{target}: {var} += {' '.join(flags)}\n")
 
-    def _add_pdb_install(self, name, binary, dest, backend_file):
-        backend_file.write(f"{name}_FILES += {mozpath.splitext(binary)[0]}.pdb\n")
+    def _add_pdb_install(self, name, obj, dest, backend_file):
+        if not (pdb := obj.pdb_path):
+            return
+        backend_file.write(f"{name}_FILES += {self._pretty_path(pdb, backend_file)}\n")
         backend_file.write_once(f"{name}_DEST = {dest}\n")
         backend_file.write_once(f"{name}_TARGET = syms\n")
         backend_file.write_once(f"INSTALL_TARGETS += {name}\n")
@@ -1834,7 +1837,7 @@ class RecursiveMakeBackend(MakeBackend):
             self._symbols_directories.add(symbols_directory(obj))
         if handling == "copy":
             self._add_pdb_install(
-                "MAIN_PDB", target, f"$(DEPTH)/{obj.install_target}", backend_file
+                "MAIN_PDB", obj, f"$(DEPTH)/{obj.install_target}", backend_file
             )
         elif handling == "dump":
             track = f"{mozpath.basename(target)}_syms.track"
@@ -1965,11 +1968,11 @@ class RecursiveMakeBackend(MakeBackend):
             backend_file.write_once(f"CPP_UNIT_TESTS_DEST := {unit_tests_dest}\n")
             backend_file.write_once("CPP_UNIT_TESTS_TARGET := target\n")
             backend_file.write_once("INSTALL_TARGETS += CPP_UNIT_TESTS\n")
-            if self.environment.substs.get("MOZ_COPY_PDBS"):
+            if dest := unit_test_pdb_install_target(obj):
                 self._add_pdb_install(
                     "CPP_UNIT_TESTS_PDB",
-                    obj.program,
-                    unit_tests_dest,
+                    obj,
+                    f"$(DEPTH)/{dest}",
                     backend_file,
                 )
             assert obj.cxx_link

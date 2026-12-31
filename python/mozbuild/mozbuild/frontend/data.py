@@ -99,10 +99,15 @@ class HostMixin:
         defines = self._context["HOST_DEFINES"]
         return HostDefines(self._context, defines) if defines else None
 
-    def _host_pdb_link_flags(self, debug):
+    def _host_pdb_path(self):
         if self.config.substs.get("HOST_OS_ARCH") != "WINNT":
+            return None
+        return ObjDirPath(self._context, f"!{mozpath.splitext(self.name)[0]}.pdb")
+
+    def _host_pdb_link_flags(self, debug):
+        if not (path := self.pdb_path):
             return []
-        pdb = f"-PDB:{mozpath.splitext(self.name)[0]}.pdb"
+        pdb = f"-PDB:{mozpath.relpath(path.full_path, self.objdir)}"
         return ["-DEBUG", pdb] if debug else [pdb]
 
 
@@ -412,6 +417,27 @@ class Linkable(ContextDerived):
     def resource(self):
         return None
 
+    @property
+    def pdb_path(self):
+        """The `.pdb` file that linking this binary writes, or None."""
+        return None
+
+    def _target_pdb_path(self, name, copy_dir, mingw_dir):
+        """The `.pdb` of the target binary `name`. clang-cl writes it to the build
+        directory, or to `copy_dir` under MOZ_COPY_PDBS. MinGW writes it to
+        `mingw_dir`."""
+        substs = self.config.substs
+        if substs.get("OS_ARCH") != "WINNT":
+            return None
+        if substs.get("CC_TYPE") != "clang-cl":
+            directory = mingw_dir
+        elif substs.get("MOZ_COPY_PDBS"):
+            directory = copy_dir
+        else:
+            directory = self.objdir
+        pdb = mozpath.join(directory, f"{mozpath.splitext(name)[0]}.pdb")
+        return ObjDirPath(self._context, f"!/{mozpath.relpath(pdb, self.topobjdir)}")
+
     def _resource(self, binary, name=None):
         if self.config.substs.get("MOZ_WIDGET_TOOLKIT") != "windows":
             return None
@@ -532,18 +558,14 @@ class BaseProgram(Linkable):
     def name(self):
         return self.program
 
-    def _pdb_link_flags(self, linked_dir):
-        substs = self.config.substs
-        if substs.get("OS_ARCH") != "WINNT":
+    @property
+    def pdb_link_flags(self):
+        if not (path := self.pdb_path):
             return []
-        # clang-cl writes the pdb to the build directory, or next to the
-        # executable under MOZ_COPY_PDBS. MinGW always writes it next to the
-        # executable.
-        pdb = f"{mozpath.splitext(self.program)[0]}.pdb"
-        beside = mozpath.relpath(mozpath.join(linked_dir, pdb), self.objdir)
-        if substs.get("CC_TYPE") == "clang-cl":
-            return [f"-PDB:{beside if substs.get('MOZ_COPY_PDBS') else pdb}"]
-        return [f"-Wl,-pdb,{beside}"]
+        pdb = mozpath.relpath(path.full_path, self.objdir)
+        if self.config.substs.get("CC_TYPE") == "clang-cl":
+            return [f"-PDB:{pdb}"]
+        return [f"-Wl,-pdb,{pdb}"]
 
 
 class Program(BaseProgram):
@@ -559,8 +581,9 @@ class Program(BaseProgram):
         return not self.cxx_link and not self.config.substs.get("BIN_SUFFIX")
 
     @property
-    def pdb_link_flags(self):
-        return self._pdb_link_flags(mozpath.dirname(self.output_path.full_path))
+    def pdb_path(self):
+        beside = mozpath.dirname(self.output_path.full_path)
+        return self._target_pdb_path(self.program, beside, beside)
 
     @property
     def resource(self):
@@ -577,6 +600,10 @@ class HostProgram(HostMixin, BaseProgram):
     @property
     def install_target(self):
         return "dist/host/bin"
+
+    @property
+    def pdb_path(self):
+        return self._host_pdb_path()
 
     @property
     def pdb_link_flags(self):
@@ -602,8 +629,8 @@ class SimpleProgram(BaseProgram):
             self.context_all_paths.add(manifest)
 
     @property
-    def pdb_link_flags(self):
-        return self._pdb_link_flags(self.objdir)
+    def pdb_path(self):
+        return self._target_pdb_path(self.program, self.objdir, self.objdir)
 
     @property
     def resource(self):
@@ -632,6 +659,7 @@ class HostSimpleProgram(HostMixin, BaseProgram):
     KIND = "host"
 
     install_target = HostProgram.install_target
+    pdb_path = HostProgram.pdb_path
     pdb_link_flags = HostProgram.pdb_link_flags
 
     def source_files(self):
@@ -686,6 +714,18 @@ class BaseRustProgram(Linkable):
         exe_file = f"{name}{suffix}"
         self.location = mozpath.join(cargo_dir, exe_file)
         self.features = features
+
+    @property
+    def pdb_path(self):
+        os_arch = "HOST_OS_ARCH" if self.KIND == "host" else "OS_ARCH"
+        if self.config.substs.get(os_arch) != "WINNT":
+            return None
+        # Cargo names the `.pdb` after the crate, so with `_` for each `-`.
+        stem = mozpath.splitext(mozpath.basename(self.location))[0]
+        pdb = mozpath.join(
+            mozpath.dirname(self.location), f"{stem.replace('-', '_')}.pdb"
+        )
+        return ObjDirPath(self._context, f"!/{pdb}")
 
 
 class RustProgram(BaseRustProgram):
@@ -1035,6 +1075,12 @@ class SharedLibrary(Library):
         return self._resource(self.lib_name)
 
     @property
+    def pdb_path(self):
+        return self._target_pdb_path(
+            self.lib_name, mozpath.dirname(self.output_path.full_path), self.objdir
+        )
+
+    @property
     def dso_link_flags(self):
         substs = self.config.substs
         if substs.get("OS_ARCH") == "Darwin":
@@ -1048,13 +1094,8 @@ class SharedLibrary(Library):
                 "1",
             ]
         if substs.get("OS_ARCH") == "WINNT":
-            pdb = f"{mozpath.splitext(self.lib_name)[0]}.pdb"
+            pdb = mozpath.relpath(self.pdb_path.full_path, self.objdir)
             if substs.get("CC_TYPE") == "clang-cl":
-                if substs.get("MOZ_COPY_PDBS"):
-                    pdb = mozpath.relpath(
-                        mozpath.join(mozpath.dirname(self.output_path.full_path), pdb),
-                        self.objdir,
-                    )
                 return [f"-PDB:{pdb}", f"-IMPLIB:{self.import_name}"]
             return [f"-Wl,-pdb,{pdb}", "-Wl,--out-implib", f"-Wl,{self.import_name}"]
         if substs.get("OS_TARGET") == "NetBSD":
@@ -1078,6 +1119,10 @@ class HostSharedLibrary(HostMixin, Library):
             f"{context.config.host_dll_suffix}"
         )
         self.compiler_plugin = bool(context.get("IS_COMPILER_PLUGIN"))
+
+    @property
+    def pdb_path(self):
+        return self._host_pdb_path()
 
     @property
     def pdb_link_flags(self):

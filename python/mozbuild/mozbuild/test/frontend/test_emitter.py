@@ -1110,6 +1110,37 @@ class TestEmitterBasic(unittest.TestCase):
             ],
         )
 
+    def test_program_pdb_paths(self):
+        def pdb_paths(**substs):
+            reader = self.reader("program-paths", extra_substs=substs)
+            return [
+                o.pdb_path
+                for o in self.read_topsrcdir(reader)
+                if isinstance(o, Program)
+            ]
+
+        self.assertEqual(pdb_paths(), [None, None, None, None])
+        beside_program = [
+            "!/dist/bin/dist-bin.pdb",
+            "!/dist/bin/foo/dist-subdir.pdb",
+            "!/final/target/final-target.pdb",
+            "!/not-installed/not-installed.pdb",
+        ]
+        self.assertEqual(
+            pdb_paths(OS_ARCH="WINNT", CC_TYPE="clang-cl"),
+            [
+                "!/dist-bin/dist-bin.pdb",
+                "!/dist-subdir/dist-subdir.pdb",
+                "!/final-target/final-target.pdb",
+                "!/not-installed/not-installed.pdb",
+            ],
+        )
+        self.assertEqual(
+            pdb_paths(OS_ARCH="WINNT", CC_TYPE="clang-cl", MOZ_COPY_PDBS="1"),
+            beside_program,
+        )
+        self.assertEqual(pdb_paths(OS_ARCH="WINNT", CC_TYPE="clang"), beside_program)
+
     def test_shared_lib_paths(self):
         """Various moz.build settings that change the destination of SHARED_LIBRARY
         should be accurately reflected in Program.output_path."""
@@ -2377,6 +2408,28 @@ class TestEmitterBasic(unittest.TestCase):
         self.assertIsInstance(host_ldflags, ComputedFlags)
         self.assertIsInstance(prog, RustProgram)
         self.assertEqual(prog.name, "some")
+
+    def test_rust_program_pdb_path(self):
+        def pdb_path(**substs):
+            reader = self.reader(
+                "rust-program-pdb",
+                extra_substs={
+                    "RUST_TARGET": "i686-pc-windows-msvc",
+                    "BIN_SUFFIX": ".exe",
+                    **substs,
+                },
+            )
+            [prog] = [
+                o for o in self.read_topsrcdir(reader) if isinstance(o, RustProgram)
+            ]
+            self.assertEqual(mozpath.basename(prog.location), "some-program.exe")
+            return prog.pdb_path
+
+        self.assertIsNone(pdb_path())
+        self.assertEqual(
+            pdb_path(OS_ARCH="WINNT"),
+            "!/i686-pc-windows-msvc/release/some_program.pdb",
+        )
 
     def _resources(self, name, **substs):
         objs = self.read_topsrcdir(self.reader(name, extra_substs=substs))
