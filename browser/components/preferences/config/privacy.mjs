@@ -1397,6 +1397,32 @@ SettingGroupManager.registerGroups({
         loadPane: "vpnSiteRules",
       },
       {
+        id: "ipProtectionPromoDetails",
+        l10nId: "ipprotection-promo-details-heading",
+        control: "moz-box-item",
+        items: [
+          {
+            id: "ipProtectionPromoDetailsDescription",
+            l10nId: "ipprotection-promo-details-description",
+            l10nArgs: {
+              endDate: IPPROTECTION_PROMO_END_DATE.getTime(),
+            },
+            control: "span",
+            slot: "description",
+            options: [
+              {
+                control: "a",
+                controlAttrs: {
+                  "data-l10n-name": "promo-learn-more",
+                  href: IPPROTECTION_PROMO_LEARN_MORE_URL,
+                  target: "_blank",
+                },
+              },
+            ],
+          },
+        ],
+      },
+      {
         id: "ipProtectionBandwidthSection",
         control: "moz-box-item",
         items: [{ id: "ipProtectionBandwidth", control: "bandwidth-usage" }],
@@ -1993,6 +2019,41 @@ function ipProtectionNotOptedInPromoVisible(deps) {
     deps.ipProtectionUserEnableCount.value == 0
   );
 }
+Preferences.addSetting({
+  id: "ipProtectionUnlimitedBandwidth",
+  pref: "browser.ipProtection.entitlementCache",
+  get: cacheObj => {
+    try {
+      return JSON.parse(cacheObj)?.limited_bandwidth === false;
+    } catch {
+      return false;
+    }
+  },
+});
+const IPPROTECTION_PROMO_DETAILS_DEPS = [
+  "ipProtectionVisible",
+  "ipProtectionNotOptedIn",
+  "ipProtectionSubscribedToVpn",
+  "ipProtectionUnlimitedBandwidth",
+];
+function ipProtectionPromoDetailsVisible(deps) {
+  return (
+    deps.ipProtectionVisible.value &&
+    !deps.ipProtectionNotOptedIn.value &&
+    !deps.ipProtectionSubscribedToVpn.value &&
+    deps.ipProtectionUnlimitedBandwidth.value
+  );
+}
+Preferences.addSetting({
+  id: "ipProtectionPromoDetails",
+  deps: IPPROTECTION_PROMO_DETAILS_DEPS,
+  visible: ipProtectionPromoDetailsVisible,
+});
+Preferences.addSetting({
+  id: "ipProtectionPromoDetailsDescription",
+  deps: IPPROTECTION_PROMO_DETAILS_DEPS,
+  visible: ipProtectionPromoDetailsVisible,
+});
 function ipProtectionNotOptedInVisible(inclusionsEnabled) {
   return deps =>
     deps.ipProtectionVisible.value &&

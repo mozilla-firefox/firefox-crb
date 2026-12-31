@@ -32,3 +32,12 @@ ipprotection-not-opted-in-new-users-promo =
   .heading = VPN data limits? Not this year.
   .message = Start by { DATETIME($startByDate, month: "long", day: "numeric") } and get unlimited VPN data through { DATETIME($endDate, month: "long", day: "numeric", year: "numeric") }.
 ipprotection-not-opted-in-new-users-promo-learn-more = Learn more
+
+## Promo details shown to users enrolled in the promo in the signed in view in about:settings
+
+ipprotection-promo-details-heading =
+  .label = Unlimited VPN data
+# "Turn it on" means "turn on the built-in VPN"
+# Variables
+#   $endDate (Date) - The last day of unlimited VPN data for promo participants
+ipprotection-promo-details-description = Turn it on for public Wi-Fi or any site you’d rather not show your location to. Unlimited through { DATETIME($endDate, month: "short", day: "numeric", year: "numeric") }. <a data-l10n-name="promo-learn-more">Learn more</a>

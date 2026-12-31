@@ -1220,6 +1220,117 @@ add_task(async function test_site_rules_hidden_without_inclusions_feature() {
   await SpecialPowers.popPrefEnv();
 });
 
+// Test that the promo details box shows for opted in users with unlimited
+// bandwidth who don't have a Mozilla VPN subscription.
+add_task(async function test_promo_details_visible() {
+  await setupVpnPrefs({
+    feature: true,
+    entitlementCache: JSON.stringify({
+      subscribed: false,
+      limited_bandwidth: false,
+    }),
+  });
+
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:preferences#privacy" },
+    async function (browser) {
+      let settingGroup = testSettingsGroupVisible(browser);
+      let promoDetails = settingGroup.querySelector(
+        "moz-box-item#ipProtectionPromoDetails"
+      );
+      is_element_visible(promoDetails, "Promo details box is shown");
+      Assert.equal(
+        promoDetails.dataset.l10nId,
+        "ipprotection-promo-details-heading",
+        "Promo details box uses the heading string"
+      );
+
+      let description = promoDetails.querySelector(
+        "#ipProtectionPromoDetailsDescription"
+      );
+      is_element_visible(description, "Promo details description is shown");
+      Assert.equal(
+        description.closest("[slot]").getAttribute("slot"),
+        "description",
+        "Description is in the box item's description slot"
+      );
+      Assert.deepEqual(
+        browser.contentDocument.l10n.getAttributes(description).args,
+        { endDate: new Date(2027, 11, 31).getTime() },
+        "Description is passed the promo end date"
+      );
+
+      let learnMoreLink = description.querySelector(
+        "a[data-l10n-name='promo-learn-more']"
+      );
+      is_element_visible(learnMoreLink, "Learn more link is shown inline");
+      Assert.ok(learnMoreLink.href, "Learn more link has an href");
+
+      let siteRules = settingGroup.querySelector("#ipProtectionSiteRules");
+      let mozVPNPromo = settingGroup.querySelector("#ipProtectionMozVPNPromo");
+      Assert.ok(
+        siteRules.compareDocumentPosition(promoDetails) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        "Promo details box comes after the site rules button"
+      );
+      Assert.ok(
+        promoDetails.compareDocumentPosition(mozVPNPromo) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        "Promo details box comes before the Mozilla VPN promo"
+      );
+    }
+  );
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// Test that the promo details box is hidden unless the user is opted in, has
+// unlimited bandwidth and isn't subscribed to Mozilla VPN.
+add_task(async function test_promo_details_hidden() {
+  for (let { entitlementCache, reason } of [
+    { entitlementCache: "", reason: "not opted in" },
+    {
+      entitlementCache: JSON.stringify({
+        subscribed: false,
+        limited_bandwidth: true,
+      }),
+      reason: "bandwidth is limited",
+    },
+    {
+      entitlementCache: JSON.stringify({ subscribed: false }),
+      reason: "the entitlement has no limited_bandwidth field",
+    },
+    {
+      entitlementCache: JSON.stringify({
+        subscribed: true,
+        limited_bandwidth: false,
+      }),
+      reason: "subscribed to Mozilla VPN",
+    },
+  ]) {
+    // Site exceptions keep the group visible when no promo applies, e.g. for
+    // Mozilla VPN subscribers.
+    await setupVpnPrefs({
+      feature: true,
+      siteExceptions: true,
+      entitlementCache,
+    });
+
+    await BrowserTestUtils.withNewTab(
+      { gBrowser, url: "about:preferences#privacy" },
+      async function (browser) {
+        let settingGroup = testSettingsGroupVisible(browser);
+        is_element_hidden(
+          settingGroup.querySelector("#ipProtectionPromoDetails"),
+          `Promo details box is hidden when ${reason}`
+        );
+      }
+    );
+
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 // Test the site rules section stays hidden for users who have not opted in,
 // even with the site inclusions feature on.
 add_task(async function test_site_rules_hidden_when_not_opted_in() {
