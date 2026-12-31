@@ -28,18 +28,16 @@ from mozbuild.backend.common import (
     build_targets,
     chrome_manifest_contents,
     configured_defines,
+    file_installs,
     linkable_install_target,
     locale_repack_description,
     objdir_preprocess_entries,
     paths_overlap,
-    pattern_link_dest,
-    pattern_link_parts,
     record_chrome_manifest_entry,
     symbols_directory,
     target_names,
 )
 from mozbuild.frontend.context import (
-    AbsolutePath,
     CompileFlags,
     ObjDirPath,
     Path,
@@ -2445,69 +2443,39 @@ class RecursiveMakeBackend(MakeBackend):
         if not path:
             raise Exception("Cannot install to " + target)
 
-        # Exports are not interesting to artifact builds.
-        if path == "dist/include" and self.environment.is_artifact_build:
-            return
-
         manifest = path.replace("/", "_")
-        install_manifest = self._install_manifests[manifest]
-        reltarget = mozpath.relpath(target, path)
 
-        for subpath, subfiles in files.walk():
-            target_var = (mozpath.join(target, subpath) if subpath else target).replace(
-                "/", "_"
-            )
-            # We don't necessarily want to combine these, because non-wildcard
-            # absolute files tend to be libraries, and we don't want to mix
-            # those in with objdir headers that will be installed during export.
-            # (See bug 1642882 for details.)
-            objdir_files = []
-            renamed_objdir_files = []
-            absolute_files = []
-
-            for f in subfiles:
-                dest_dir = mozpath.join(reltarget, subpath)
-                dest_file = mozpath.join(dest_dir, f.target_basename)
-                if not isinstance(f, ObjDirPath):
-                    if "*" in f:
-                        if f.startswith("/") or isinstance(f, AbsolutePath):
-                            # A rooted pattern names the directory to search, so
-                            # what it matches is the path below the destination.
-                            prefix, pattern = pattern_link_parts(f.full_path)
-                            install_manifest.add_pattern_link(
-                                prefix, pattern, pattern_link_dest(f, dest_dir)
-                            )
-                        else:
-                            # A srcdir-relative pattern keeps the directories it
-                            # matched, so `foo/**` installs under `<dest>/foo`.
-                            install_manifest.add_pattern_link(f.srcdir, f, dest_dir)
-                    elif isinstance(f, AbsolutePath):
-                        if not f.full_path.lower().endswith((
-                            ".dll",
-                            ".pdb",
-                            ".so",
-                            ".dylib",
-                        )):
-                            raise Exception(
-                                "Absolute paths installed to FINAL_TARGET_FILES must"
-                                " only be shared libraries or associated debug"
-                                " information."
-                            )
-                        if " " in f.target_basename:
-                            raise Exception(
-                                "Absolute paths installed to FINAL_TARGET_FILES must"
-                                f" not have a space in their file name: {f.full_path}"
-                            )
-                        install_manifest.add_optional_exists(dest_file)
-                        absolute_files.append(f.full_path)
-                    else:
-                        install_manifest.add_link(f.full_path, dest_file)
+        # We don't necessarily want to combine these, because non-wildcard
+        # absolute files tend to be libraries, and we don't want to mix
+        # those in with objdir headers that will be installed during export.
+        # (See bug 1642882 for details.)
+        groups = {}
+        for kind, source, dest in file_installs(obj, files):
+            install_manifest = self._install_manifests[manifest]
+            manifest_dest = mozpath.relpath(dest, path)
+            if kind == "pattern":
+                install_manifest.add_pattern_link(*source, manifest_dest)
+            elif kind == "link":
+                install_manifest.add_link(source.full_path, manifest_dest)
+            else:
+                install_manifest.add_optional_exists(manifest_dest)
+                objdir_files, renamed_objdir_files, absolute_files = groups.setdefault(
+                    mozpath.dirname(dest), ([], [], [])
+                )
+                if kind == "prebuilt":
+                    absolute_files.append(source.full_path)
+                elif source.target_basename != mozpath.basename(source.full_path):
+                    renamed_objdir_files.append(source)
                 else:
-                    install_manifest.add_optional_exists(dest_file)
-                    if f.target_basename != mozpath.basename(f.full_path):
-                        renamed_objdir_files.append(f)
-                    else:
-                        objdir_files.append(f)
+                    objdir_files.append(source)
+
+        for dest_dir, (
+            objdir_files,
+            renamed_objdir_files,
+            absolute_files,
+        ) in groups.items():
+            subpath = mozpath.relpath(dest_dir, target)
+            target_var = dest_dir.replace("/", "_")
             install_location = "$(DEPTH)/%s" % mozpath.join(target, subpath)
             if objdir_files:
                 if obj.install_target == "dist/include":
@@ -2698,29 +2666,18 @@ class RecursiveMakeBackend(MakeBackend):
         )
 
     def _process_localized_files(self, obj, files):
-        install_manifest, base, reltarget = self._localized_install_manifest(obj)
+        install_manifest, base, _ = self._localized_install_manifest(obj)
 
-        for walk_path, walk_files in files.walk():
-            dest_dir = mozpath.join(reltarget, walk_path)
-            for f in walk_files:
-                if isinstance(f, ObjDirPath):
-                    # An output of LOCALIZED_GENERATED_FILES, generated where it
-                    # was declared and installed from the top level Makefile.
-                    self._add_install_manifest_dep(base, f)
-                    install_manifest.add_link(
-                        f.full_path,
-                        mozpath.normpath(mozpath.join(dest_dir, f.target_basename)),
-                    )
-                elif "*" in f:
-                    prefix, pattern = pattern_link_parts(f.full_path)
-                    install_manifest.add_pattern_link(
-                        prefix, pattern, pattern_link_dest(f, dest_dir)
-                    )
-                else:
-                    install_manifest.add_link(
-                        f.full_path,
-                        mozpath.normpath(mozpath.join(dest_dir, f.target_basename)),
-                    )
+        for kind, source, dest in file_installs(obj, files):
+            manifest_dest = mozpath.relpath(dest, base)
+            if kind == "pattern":
+                install_manifest.add_pattern_link(*source, manifest_dest)
+                continue
+            if kind == "built":
+                # An output of LOCALIZED_GENERATED_FILES, generated where it
+                # was declared and installed from the top level Makefile.
+                self._add_install_manifest_dep(base, source)
+            install_manifest.add_link(source.full_path, mozpath.normpath(manifest_dest))
 
     def _process_localized_pp_files(self, obj, files):
         install_manifest, base, reltarget = self._localized_install_manifest(obj)
