@@ -9,7 +9,7 @@ import sys
 import buildconfig
 
 
-def main():
+def main(argv=None):
     print("Downloading wpt manifest")
     sys.path.insert(0, buildconfig.topsrcdir)
     import manifestupdate
