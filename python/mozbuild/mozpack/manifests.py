@@ -18,6 +18,8 @@ from .files import (
     PreprocessedFile,
 )
 
+PATTERN_IGNORE = ("**/*.pyc",)
+
 
 # This probably belongs in a more generic module. Where?
 @contextmanager
@@ -252,7 +254,7 @@ class InstallManifest:
                 ):
                     type, base, pattern, dest = entry
                     type = self.LINK if type == self.PATTERN_LINK else self.COPY
-                    finder = FileFinder(base)
+                    finder = FileFinder(base, ignore=PATTERN_IGNORE)
                     paths = sorted(f[0] for f in finder.find(pattern))
                     for file_path in paths:
                         source = mozpath.join(base, file_path)
@@ -428,7 +430,7 @@ class InstallManifest:
 
             if install_type in (self.PATTERN_LINK, self.PATTERN_COPY):
                 _, base, pattern, dest = entry
-                finder = FileFinder(base)
+                finder = FileFinder(base, ignore=PATTERN_IGNORE)
                 paths = [f[0] for f in finder.find(pattern)]
 
                 if install_type == self.PATTERN_LINK:
