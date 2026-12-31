@@ -11,6 +11,7 @@ import mozilla.appservices.adsclient.MozAdsCacheConfig
 import mozilla.appservices.adsclient.MozAdsClient
 import mozilla.appservices.adsclient.MozAdsClientBuilder
 import mozilla.appservices.adsclient.MozAdsEnvironment
+import mozilla.appservices.adsclient.MozAdsNimbusConfig
 
 /** Provides access to the Mozilla Ads Client. */
 object MozAdsClientProvider {
@@ -27,8 +28,13 @@ object MozAdsClientProvider {
                     "MozAdsClientProvider.client is not set. " + "Need to call MozAdsClientProvider.initialize()."
                 )
 
-    /** Initializes the [MozAdsClient] instance. */
-    fun initialize(context: Context) {
+    /**
+     * Initializes the [MozAdsClient] instance.
+     *
+     * @param context [Context] used to locate the cache database.
+     * @param nimbusConfig Settings driven by Nimbus. They override the other settings of the client.
+     */
+    fun initialize(context: Context, nimbusConfig: MozAdsNimbusConfig = MozAdsNimbusConfig()) {
         this.client =
             MozAdsClientBuilder()
                 .environment(MozAdsEnvironment.Prod)
@@ -39,6 +45,7 @@ object MozAdsClientProvider {
                         maxSizeMib = null,
                     )
                 )
+                .nimbusConfig(nimbusConfig)
                 .telemetry(AdsClientTelemetry())
                 .build()
     }
