@@ -395,7 +395,7 @@ add_task(async function test_composer_shows_disclaimer() {
   await composer.updateComplete;
   let disclaimer = composer.shadowRoot.querySelector(".disclaimer");
   ok(disclaimer, "Disclaimer shown under the prompt");
-  await panel.ownerDocument.l10n.translateFragment(disclaimer);
+  await TestUtils.waitForCondition(() => disclaimer.textContent);
   is(
     disclaimer.textContent,
     "Widgets are built with AI. Check that yours works as expected.",
