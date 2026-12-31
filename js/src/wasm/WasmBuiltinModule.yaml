@@ -273,6 +273,7 @@
   params:
     - type: "StaticTypeDefs::arrayMutI16"
       nullable: true
+      exact: false
     - 'i32'
     - 'i32'
   result:
@@ -292,6 +293,7 @@
     - 'externref'
     - type: "StaticTypeDefs::arrayMutI16"
       nullable: true
+      exact: false
     - 'i32'
   result: 'i32'
   fail_mode: FailOnNegI32
