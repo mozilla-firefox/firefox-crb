@@ -4,9 +4,9 @@
 "use strict";
 
 /* exported LIST_VIEW_ID, pushCustomWidgetsPrefs, createWidgets, removeWidgets,
-            getCustomWidgetsCategory, getList, getRow, registerWidget,
-            unregisterWidget */
-/* global AboutAddonsTestUtils */
+            getCustomWidgetsCategory, getList, getRow, detailViewId,
+            openDetails, registerWidget, unregisterWidget */
+/* global AboutAddonsTestUtils, loadInitialView */
 
 ChromeUtils.defineESModuleGetters(this, {
   WidgetManager: "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs",
@@ -141,6 +141,29 @@ function getList(win) {
  */
 function getRow(list, addon) {
   return list.querySelector(`[data-addon-id="${addon.id}"]`);
+}
+
+/**
+ * @param {MockAddon} addon
+ * @returns {string} The view ID of the detail page of the widget.
+ */
+function detailViewId(addon) {
+  return `addons://detail/${addon.id}`;
+}
+
+/**
+ * Opens about:addons on the detail page of a widget.
+ *
+ * @param {MockAddon} addon
+ * @returns {Promise<{win: Window, details: Element}>} The about:addons window
+ *   and the detail page, once it has rendered.
+ */
+async function openDetails(addon) {
+  const win = await loadInitialView(detailViewId(addon));
+  const details = win.document.querySelector("custom-widget-details");
+  ok(details, `The detail page of ${addon.name} is shown`);
+  await details.updateComplete;
+  return { win, details };
 }
 
 /**
