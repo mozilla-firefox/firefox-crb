@@ -510,6 +510,9 @@ class RecursiveMakeBackend(MakeBackend):
         # the latter.
         self._install_manifest_objdir_deps = defaultdict(set)
         self._root_generated_outputs = set()
+        # Generated files that are available without the compile tier. The misc
+        # tier runs in parallel to it, so it can only read these.
+        self._non_compile_outputs = set()
         self._configured_defines = configured_defines(self.environment)
         # The build system relies on some install manifests always existing
         # even if they are empty, because the directories are still filled
@@ -554,7 +557,7 @@ class RecursiveMakeBackend(MakeBackend):
         return summary
 
     def _get_backend_file_for(self, obj):
-        # For generated files that we put in the export or misc tiers, we use
+        # For generated files that we put in the export, misc or libs tiers, we use
         # the top-level backend file, so that what reads one can depend on it
         # from the top level Makefile.
         if isinstance(obj, GeneratedFile) and not obj.required_during_compile:
@@ -724,7 +727,11 @@ class RecursiveMakeBackend(MakeBackend):
             elif obj.required_during_compile:
                 tier = "pre-compile"
             else:
-                tier = "misc"
+                tier = self._tier_for_inputs(*obj.inputs, *obj.extra_deps)
+            if tier not in ("pre-compile", "libs"):
+                self._non_compile_outputs.update(
+                    mozpath.join(obj.objdir, out) for out in obj.outputs
+                )
             if tier == "pre-compile":
                 self._pre_compile.add(obj.relobjdir)
             else:
@@ -2126,6 +2133,17 @@ class RecursiveMakeBackend(MakeBackend):
             f"{self._built_install_manifest_path(name)})"
         )
 
+    def _tier_for_inputs(self, *paths):
+        """The tier for a rule reading the given files: libs, which runs after
+        the compile tier, unless they are all known not to need it."""
+        if all(
+            path.full_path in self._non_compile_outputs
+            for path in paths
+            if isinstance(path, ObjDirPath)
+        ):
+            return "misc"
+        return "libs"
+
     def _add_objdir_install_target(self, backend_file, tier, f, dest):
         """Install a built file through the manifest for its directory and tier.
 
@@ -2233,14 +2251,20 @@ class RecursiveMakeBackend(MakeBackend):
                     for f in objdir_files:
                         # We cannot generate multilocale.txt during misc at the moment.
                         tier = (
-                            "libs" if f.target_basename == "multilocale.txt" else "misc"
+                            "libs"
+                            if f.target_basename == "multilocale.txt"
+                            else self._tier_for_inputs(f)
                         )
                         self._add_built_file_install(
                             obj, backend_file, tier, f, target, subpath
                         )
             if renamed_objdir_files:
-                tier = "export" if obj.install_target == "dist/include" else "misc"
                 for f in renamed_objdir_files:
+                    tier = (
+                        "export"
+                        if obj.install_target == "dist/include"
+                        else self._tier_for_inputs(f)
+                    )
                     self._add_built_file_install(
                         obj, backend_file, tier, f, target, subpath
                     )
@@ -2362,15 +2386,16 @@ class RecursiveMakeBackend(MakeBackend):
     def _process_objdir_pp_files(self, obj, files, backend_file):
         # OBJDIR_PP_FILES cannot become an install manifest, because there is no
         # install manifest for the root of the object directory.
+        tier = self._tier_for_inputs(*obj.extra_deps)
         for dep in obj.extra_deps:
             if isinstance(dep, ObjDirPath):
                 self._post_process_dependencies.append((
                     backend_file.relobjdir,
-                    "misc",
+                    tier,
                     dep,
                 ))
         for i, (walk_path, walk_files) in enumerate(files.walk()):
-            self._no_skip["misc"].add(backend_file.relobjdir)
+            self._no_skip[tier].add(backend_file.relobjdir)
             var = f"OBJDIR_PP_FILES_{i}"
             for f in walk_files:
                 backend_file.write(
@@ -2380,7 +2405,7 @@ class RecursiveMakeBackend(MakeBackend):
                 "%s_PATH := $(DEPTH)/%s\n"
                 % (var, mozpath.join(obj.install_target, walk_path))
             )
-            backend_file.write("%s_TARGET := misc\n" % var)
+            backend_file.write(f"{var}_TARGET := {tier}\n")
             if obj.extra_deps:
                 deps = " ".join(
                     self._pretty_path(d, backend_file) for d in obj.extra_deps
@@ -2454,7 +2479,9 @@ class RecursiveMakeBackend(MakeBackend):
         for path, file_list in files.walk():
             for f in file_list:
                 dest = mozpath.join(path, f.target_basename)
-                self._add_objdir_install_target(backend_file, "misc", f, dest)
+                self._add_objdir_install_target(
+                    backend_file, self._tier_for_inputs(f), f, dest
+                )
 
     def _add_chrome_manifest_content(self):
         """Install every chrome manifest from the registrations it holds."""

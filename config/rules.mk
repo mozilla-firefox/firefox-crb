@@ -166,8 +166,9 @@ endif
 # of the tiers and because of libxul. Suppress the default rules in favor
 # of something else. Makefiles which use this var *must* provide a sensible
 # default rule before including rules.mk
+# The misc tier doesn't depend on the compile tier, so they run in parallel.
 default all::
-	$(foreach tier,$(TIERS),$(call SUBMAKE,$(tier)))
+	$(foreach tier,$(if $(filter compile,$(TIERS)),$(filter-out misc,$(TIERS)),$(TIERS)),$(call SUBMAKE,$(if $(filter compile,$(tier)),compile misc,$(tier))))
 
 ifdef BUILD_VERBOSE_LOG
 ECHO := echo

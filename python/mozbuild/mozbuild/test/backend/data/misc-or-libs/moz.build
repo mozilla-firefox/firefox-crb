@@ -1,0 +1,11 @@
+# Any copyright is dedicated to the Public Domain.
+# http://creativecommons.org/publicdomain/zero/1.0/
+
+GENERATED_FILES += ["from-binary.txt", "standalone.txt"]
+GENERATED_FILES["standalone.txt"].script = "generate.py"
+GENERATED_FILES["from-binary.txt"].script = "generate.py"
+GENERATED_FILES["from-binary.txt"].inputs = ["!/dist/bin/some-program"]
+
+OBJDIR_FILES._tests.foo += ["!from-binary.txt", "!standalone.txt"]
+OBJDIR_PP_FILES._tests.foo += ["preprocessed.txt.in"]
+PP_FILES_EXTRA_DEPS += ["!from-binary.txt"]

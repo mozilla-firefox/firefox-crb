@@ -887,6 +887,26 @@ class TestRecursiveMakeBackend(BackendTester):
         self.maxDiff = None
         self.assertEqual(lines, expected)
 
+    def test_misc_tier_only_reads_non_compile_outputs(self):
+        """What needs the compile tier goes in the libs tier, because the misc
+        tier runs in parallel to the compile tier."""
+        env = self._consume("misc-or-libs", RecursiveMakeBackend)
+
+        with open(mozpath.join(env.topobjdir, "backend.mk")) as fh:
+            lines = fh.read().splitlines()
+        self.assertIn("MISC_TARGETS += $(MDDEPDIR)/standalone.txt.stub", lines)
+        self.assertIn("LIBS_TARGETS += $(MDDEPDIR)/from-binary.txt.stub", lines)
+        self.assertIn("OBJDIR_PP_FILES_0_TARGET := libs", lines)
+
+        built = "$(topobjdir)/_build_manifests/built"
+        self.assertEqual(
+            sorted(l for l in lines if l.startswith(built) and l.endswith(".txt")),
+            [
+                f"{built}/libs.track: from-binary.txt",
+                f"{built}/misc.track: standalone.txt",
+            ],
+        )
+
     def test_objdir_files_rename(self):
         """OBJDIR_FILES entries install through one manifest for the directory
         and tier, renaming when a (source, target_basename) tuple is given."""
@@ -2257,13 +2277,13 @@ class TestRecursiveMakeBackend(BackendTester):
             backend_mk = self._simple_programs_backend_mk(**substs)
             return [l for l in backend_mk.splitlines() if ".track" in l]
 
-        manifest = "$(topobjdir)/_build_manifests/built/dist-bin-simple/misc"
+        manifest = "$(topobjdir)/_build_manifests/built/dist-bin-simple/libs"
         self.assertEqual(
             track_lines(),
             [
-                f"misc:: {manifest}.track",
+                f"libs:: {manifest}.track",
                 f"{manifest}.track: {manifest}",
-                f"\t$(call py_action,process_install_manifest dist-bin-simple/misc,"
+                f"\t$(call py_action,process_install_manifest dist-bin-simple/libs,"
                 f"--track {manifest}.track $(topobjdir) {manifest})",
                 f"{manifest}.track: simple.prog",
             ],
