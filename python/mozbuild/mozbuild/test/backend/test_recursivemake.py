@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import functools
+import importlib.util
 import multiprocessing
 import os
 import pickle
@@ -19,6 +20,7 @@ from mozpack.manifests import InstallManifest
 from mozunit import main
 
 from mozbuild.backend import get_backend_class
+from mozbuild.backend.common import build_targets
 from mozbuild.backend.recursivemake import (
     RecursiveMakeBackend,
     RecursiveMakeTraversal,
@@ -1278,6 +1280,323 @@ class TestRecursiveMakeBackend(BackendTester):
 
             m2 = InstallManifest(path=full)
             self.assertEqual(m, m2)
+
+    # A configuration that packages an application.
+    _PACKAGED = {
+        "COMPILE_ENVIRONMENT": "1",
+        "MOZ_BUILD_APP": "browser",
+        "MOZ_PKG_BASENAME": "target",
+        "MOZ_SIMPLE_PACKAGE_NAME": "target",
+        "MOZ_PKG_APPNAME": "firefox",
+        "MOZ_PKG_VERSION": "156.0a1",
+        "MOZ_PKG_PLATFORM": "linux-x86_64",
+        "PKG_SUFFIX": ".tar.xz",
+        "MOZ_PKG_DIR_DEFAULT": "firefox",
+        "JSSHELL_NAME": "target.jsshell.zip",
+    }
+    _TESTS = {
+        "ENABLE_TESTS": "1",
+        "MOZ_WIDGET_TOOLKIT": "gtk",
+        "BIN_SUFFIX": "",
+        "DLL_PREFIX": "lib",
+        "DLL_SUFFIX": ".so",
+    }
+
+    def test_build_targets_action_modules(self):
+        packaging = {
+            **self._PACKAGED,
+            **self._TESTS,
+            "MOZ_CRASHREPORTER": "1",
+            "MOZ_ENABLE_FULL_SYMBOLS": "1",
+            "MOZ_AUTOMATION": "1",
+            "COMPILE_ENVIRONMENT": "1",
+            "MOZ_PACKAGE_JSSHELL": "1",
+            "MOZ_CODE_COVERAGE": "1",
+            "MOZ_APPSERVICES_IN_TREE": "1",
+            "MOZ_LIBMEGAZORD_ARTIFACTS": "1",
+            "MOZ_PKG_LANGPACK_LOCALES_DIR": "browser/locales",
+            "TEST_PKGS_TARZST": ["common", "cppunittest", "gtest", "jsreftest"],
+        }
+        windows = {**packaging, "OS_ARCH": "WINNT", "MOZ_PKG_FORMAT": "ZIP"}
+        macos = {
+            **packaging,
+            "OS_ARCH": "Darwin",
+            "MOZ_WIDGET_TOOLKIT": "cocoa",
+            "MOZ_ASAN": "1",
+        }
+        android = {
+            **packaging,
+            "MOZ_BUILD_APP": "mobile/android",
+            "MOZ_ARTIFACT_BUILDS": "1",
+            "MOZ_ANDROID_FAT_AAR_ARCHITECTURES": ["x86_64"],
+            "SCCACHE_VERBOSE_STATS": "1",
+        }
+        seen = set()
+        for substs in (windows, macos, android):
+            targets = build_targets(substs)
+            for name, target in targets.items():
+                for after in target.after:
+                    self.assertIn(after, targets, name)
+                if target.action:
+                    seen.add(name)
+                    self.assertIsNotNone(
+                        importlib.util.find_spec(target.action[0]), name
+                    )
+        for name in (
+            "stage-package",
+            "artifact",
+            "android-fat-aar-artifact",
+            "android-archive-geckoview",
+            "sccache-stats",
+        ):
+            self.assertIn(name, seen)
+
+    def _action(self, name, args=""):
+        return f"\t$(call py_action,{name},{args})"
+
+    def _target_action_rules(self, env):
+        with open(mozpath.join(env.topobjdir, "root-deps.mk")) as fh:
+            lines = fh.read().splitlines()
+        start = next(
+            i
+            for i, l in enumerate(lines)
+            if l.startswith(".PHONY:") and "uploadsymbols" in l
+        )
+        return lines[start:]
+
+    def test_automation_default_steps(self):
+        env = self._get_environment(
+            "build-targets",
+            substs={
+                **self._PACKAGED,
+                "MOZ_CRASHREPORTER": "1",
+                "MOZ_ARTIFACT_BUILDS": "1",
+                "SCCACHE_VERBOSE_STATS": "1",
+                "MOZ_AUTOMATION_BUILD_SYMBOLS": "1",
+                "MOZ_AUTOMATION_UPLOAD": "1",
+                "MOZ_AUTOMATION_CHECK": "1",
+            },
+        )
+        self._consume("build-targets", RecursiveMakeBackend, env=env)
+        with open(mozpath.join(env.topobjdir, "backend.mk")) as fh:
+            lines = fh.read().splitlines()
+        block = [
+            "ifneq (,$(filter automation,$(MAKECMDGOALS)))",
+            "AUTOMATION_STEPS ?= artifact buildsymbols upload sccache-stats",
+            "sccache-stats: default",
+            "endif",
+        ]
+        start = lines.index(block[0])
+        self.assertEqual(lines[start : start + len(block)], block)
+
+    def test_target_actions(self):
+        env = self._consume("stub0", RecursiveMakeBackend)
+
+        action = self._action
+
+        def selected(steps):
+            return f"$(filter {steps},$(AUTOMATION_STEPS))"
+
+        def tier(event, step):
+            names = f"$(call BUILDSTATUS,TIERS {step})" if event == "START" else ""
+            return (
+                f"\t$(if {selected(step)},{names}"
+                f"$(call BUILDSTATUS,TIER_{event} {step}))"
+            )
+
+        def tier_start(step, follows=None):
+            deps = "default"
+            if follows:
+                deps = f"{deps} $(filter {follows},$(AUTOMATION_STEPS) $(MAKECMDGOALS))"
+            return [f"tier-start-{step}: {deps}", tier("START", step)]
+
+        self.assertEqual(
+            self._target_action_rules(env),
+            [
+                ".PHONY: install-test-files package-tests buildsymbols "
+                "uploadsymbols package-generated-sources "
+                "stage-package package "
+                "upload install "
+                "automation tier-start-package-tests tier-start-buildsymbols "
+                "tier-start-uploadsymbols tier-start-package "
+                "tier-start-package-generated-sources tier-start-upload",
+                "automation: default $(AUTOMATION_STEPS)",
+                "install-test-files: tier-start-package-tests",
+                action(
+                    "process_install_manifest",
+                    "--track install__test_files.track _tests "
+                    "_build_manifests/install/_test_files",
+                ),
+                "package-tests: install-test-files tier-start-package-tests",
+                action("package_tests", "--ab-cd=en-US"),
+                tier("FINISH", "package-tests"),
+                "buildsymbols: tier-start-buildsymbols",
+                action("package_symbols"),
+                tier("FINISH", "buildsymbols"),
+                "uploadsymbols: tier-start-uploadsymbols",
+                action("package_symbols", "--upload"),
+                tier("FINISH", "uploadsymbols"),
+                "package-generated-sources: tier-start-package-generated-sources",
+                action("package_generated_sources"),
+                tier("FINISH", "package-generated-sources"),
+                "stage-package:",
+                action("package_configured", "--mode=stage --ab-cd=en-US"),
+                "package: tier-start-package",
+                action("package_configured", "--mode=package --ab-cd=en-US"),
+                tier("FINISH", "package"),
+                "upload: tier-start-upload",
+                action("package_upload", "--ab-cd=en-US"),
+                tier("FINISH", "upload"),
+                "install: stage-package",
+                action("package_install"),
+                "automation:",
+                *tier_start("package-tests"),
+                *tier_start("buildsymbols"),
+                *tier_start("uploadsymbols", "buildsymbols"),
+                *tier_start("package"),
+                *tier_start("package-generated-sources"),
+                *tier_start(
+                    "upload",
+                    "package package-tests buildsymbols package-generated-sources "
+                    "sccache-stats",
+                ),
+            ],
+        )
+
+    def test_target_actions_sccache_stats(self):
+        env = self._get_environment("stub0", substs={"SCCACHE_VERBOSE_STATS": "1"})
+        env = self._consume("stub0", RecursiveMakeBackend, env=env)
+
+        rules = self._target_action_rules(env)
+        self.assertEqual(
+            rules[2:4],
+            [
+                "sccache-stats: $(filter default,$(AUTOMATION_STEPS) $(MAKECMDGOALS))",
+                self._action("sccache_stats"),
+            ],
+        )
+
+    def test_target_actions_artifact(self):
+        env = self._get_environment(
+            "stub0",
+            substs={
+                "MOZ_ARTIFACT_BUILDS": "1",
+                "ENABLE_TESTS": "1",
+                "MOZ_ANDROID_FAT_AAR_ARCHITECTURES": ["arm64-v8a", "x86_64"],
+            },
+        )
+        env = self._consume("stub0", RecursiveMakeBackend, env=env)
+
+        first = (
+            "$(filter artifact android-fat-aar-artifact,"
+            "$(AUTOMATION_STEPS) $(MAKECMDGOALS))"
+        )
+        with open(mozpath.join(env.topobjdir, "backend.mk")) as fh:
+            self.assertIn(f"default all:: {first}", fh.read().splitlines())
+
+        def tier(event, step):
+            names = f"$(call BUILDSTATUS,TIERS {step})" if event == "START" else ""
+            return (
+                f"\t$(if $(filter {step},$(AUTOMATION_STEPS)),{names}"
+                f"$(call BUILDSTATUS,TIER_{event} {step}))"
+            )
+
+        rules = self._target_action_rules(env)
+        self.assertEqual(
+            rules[2:11],
+            [
+                "artifact: tier-start-artifact",
+                self._action("artifact_install"),
+                tier("FINISH", "artifact"),
+                "android-fat-aar-artifact: tier-start-android-fat-aar-artifact",
+                self._action("fat_aar", "--android-architectures arm64-v8a x86_64"),
+                tier("FINISH", "android-fat-aar-artifact"),
+                f"install-test-files: tier-start-package-tests {first}",
+                self._action(
+                    "process_install_manifest",
+                    "--track install__test_files.track _tests "
+                    "_build_manifests/install/_test_files",
+                ),
+                f"package-tests: install-test-files tier-start-package-tests {first}",
+            ],
+        )
+        start = rules.index("tier-start-artifact:")
+        self.assertEqual(
+            rules[start : start + 6],
+            [
+                "tier-start-artifact:",
+                tier("START", "artifact"),
+                "tier-start-android-fat-aar-artifact: "
+                "$(filter artifact,$(AUTOMATION_STEPS) $(MAKECMDGOALS))",
+                tier("START", "android-fat-aar-artifact"),
+                "tier-start-package-tests: default",
+                tier("START", "package-tests"),
+            ],
+        )
+
+    def test_target_actions_android(self):
+        env = self._get_environment(
+            "stub0",
+            substs={
+                **self._PACKAGED,
+                "MOZ_BUILD_APP": "mobile/android",
+                "MOZ_AUTOMATION": "1",
+                "ENABLE_MOZSEARCH_PLUGIN": "1",
+            },
+        )
+        env = self._consume("stub0", RecursiveMakeBackend, env=env)
+
+        def tier(event, step):
+            names = f"$(call BUILDSTATUS,TIERS {step})" if event == "START" else ""
+            return (
+                f"\t$(if $(filter {step},$(AUTOMATION_STEPS)),{names}"
+                f"$(call BUILDSTATUS,TIER_{event} {step}))"
+            )
+
+        rules = self._target_action_rules(env)
+        self.assertEqual(
+            rules[2:7],
+            [
+                "android-stage-package: stage-package tier-start-android-stage-package",
+                tier("FINISH", "android-stage-package"),
+                "android-archive-geckoview: android-stage-package "
+                "tier-start-android-archive-geckoview",
+                self._action("android_archive_geckoview", "--no-configuration-cache"),
+                tier("FINISH", "android-archive-geckoview"),
+            ],
+        )
+        gradle = "android-archive-geckoview,$(AUTOMATION_STEPS) $(MAKECMDGOALS))"
+        start = rules.index("tier-start-android-stage-package: default")
+        self.assertEqual(
+            rules[start : start + 8 : 2],
+            [
+                "tier-start-android-stage-package: default",
+                "tier-start-android-archive-geckoview: default android-stage-package",
+                "tier-start-package-tests: default",
+                "tier-start-buildsymbols: default",
+            ],
+        )
+        self.assertIn(f"tier-start-package: default $(filter {gradle}", rules)
+        self.assertIn(
+            "tier-start-upload: default $(filter package package-tests buildsymbols "
+            f"package-generated-sources sccache-stats {gradle}",
+            rules,
+        )
+
+    def test_target_actions_js_standalone(self):
+        env = self._get_environment("stub0", substs={"JS_STANDALONE": "1"})
+        env = self._consume("stub0", RecursiveMakeBackend, env=env)
+
+        phony = self._target_action_rules(env)[0].split()
+        default = self._consume("stub0", RecursiveMakeBackend)
+        self.assertEqual(
+            [
+                t
+                for t in self._target_action_rules(default)[0].split()
+                if t != "install"
+            ],
+            phony,
+        )
 
     def test_ipdl_sources(self):
         """Test that PREPROCESSED_IPDL_SOURCES and IPDL_SOURCES are written to

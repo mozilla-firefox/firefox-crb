@@ -166,7 +166,12 @@ endif
 # of the tiers and because of libxul. Suppress the default rules in favor
 # of something else. Makefiles which use this var *must* provide a sensible
 # default rule before including rules.mk
+#
+# The top-level status line is part of this rule. As a `::` rule of its own it
+# finishes before this one starts, and make then takes `default` for done and
+# starts the targets that come after it.
 default all::
+	$(if $(filter .,$(DEPTH)),$(call BUILDSTATUS,TIERS $(TIERS)))
 	$(foreach tier,$(TIERS),$(call SUBMAKE,$(tier)))
 
 ifdef BUILD_VERBOSE_LOG

@@ -108,12 +108,14 @@ def mozconfig_exports(make_extra):
     return exports
 
 
-def build_environment(make_extra, substs, append_env):
+def build_environment(make_extra, substs, append_env, verbose=False):
     env = {
         **(append_env or {}),
         **{name: substs[name] for name in BUILD_ENVIRONMENT_SUBSTS if substs.get(name)},
         **mozconfig_exports(make_extra),
     }
+    if verbose:
+        env["BUILD_VERBOSE_LOG"] = "1"
     return {**env, **crash_diagnostics_environment({**os.environ, **env})}
 
 

@@ -2,19 +2,22 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import os
+import functools
 import unittest
 from unittest import mock
 
 import mozunit
 
+from mozbuild.controller import building
 from mozbuild.controller.building import (
     BuildDriver,
     build_step_command,
     select_build_steps,
 )
 
+ANDROID = {"MOZ_BUILD_APP": "mobile/android"}
 ARTIFACT = {"MOZ_ARTIFACT_BUILDS": True}
+TESTS = {"ENABLE_TESTS": True, "MOZ_WIDGET_TOOLKIT": "gtk"}
 
 
 class TestSelectBuildSteps(unittest.TestCase):
@@ -38,6 +41,55 @@ class TestSelectBuildSteps(unittest.TestCase):
 
     def test_select_build_steps_not_requested(self):
         self.assertEqual(select_build_steps(["faster"], ARTIFACT), ([], ["faster"]))
+
+    def test_select_build_steps_automation_step(self):
+        self.assertEqual(
+            select_build_steps(["upload", "faster"], {"MOZ_UI_LOCALE": "en-US"}),
+            (["upload"], ["faster"]),
+        )
+
+    def test_select_build_steps_all_automation_step(self):
+        self.assertEqual(
+            select_build_steps(
+                ["upload", "default"], {**ARTIFACT, "MOZ_UI_LOCALE": "en-US"}
+            ),
+            (["artifact", "upload"], ["default"]),
+        )
+
+    def test_select_build_steps_package_tests_disabled(self):
+        with self.assertRaisesRegex(
+            ValueError, "Not enabled in this build: package-tests"
+        ):
+            select_build_steps(
+                ["package-tests"], {"ENABLE_TESTS": True, "MOZ_UI_LOCALE": "en-US"}
+            )
+
+    def test_select_build_steps_packaging_target(self):
+        self.assertEqual(
+            select_build_steps(["install"], {"MOZ_UI_LOCALE": "en-US"}),
+            (["install"], ["stage-package"]),
+        )
+        self.assertEqual(
+            select_build_steps(
+                ["install", "package-dupes", "upload"], {"MOZ_UI_LOCALE": "en-US"}
+            ),
+            (["install", "upload"], ["stage-package", "package-dupes"]),
+        )
+
+    def test_select_build_steps_backend_target(self):
+        for target in ("package", "package-tests", "stage-package"):
+            self.assertEqual(
+                select_build_steps([target], {**TESTS, "MOZ_UI_LOCALE": "en-US"}),
+                ([], [target]),
+            )
+
+    def test_select_build_steps_packaging_target_js_standalone(self):
+        self.assertEqual(
+            select_build_steps(
+                ["install"], {"JS_STANDALONE": True, "MOZ_UI_LOCALE": "en-US"}
+            ),
+            ([], ["install"]),
+        )
 
     def test_select_build_steps_requested_disabled(self):
         with self.assertRaisesRegex(ValueError, "Not enabled in this build: artifact"):
@@ -73,7 +125,7 @@ class TestSelectBuildSteps(unittest.TestCase):
 
     def test_select_build_steps_android(self):
         self.assertEqual(
-            select_build_steps(None, {"MOZ_BUILD_APP": "mobile/android"}),
+            select_build_steps(None, ANDROID),
             (["android-stage-package", "android-archive-geckoview"], None),
         )
 
@@ -87,14 +139,24 @@ class TestSelectBuildSteps(unittest.TestCase):
 
 
 class TestBuildStepCommand(unittest.TestCase):
-    def _command(self, substs, verbose=False, step="artifact", environ=None):
-        return build_step_command(
-            step,
-            {"PYTHON3": "python3", **substs},
-            environ or {},
-            "/src",
-            "/obj",
-            verbose,
+    def _command(self, substs, step="artifact"):
+        return build_step_command(step, {"PYTHON3": "python3", **substs})
+
+    def test_build_step_command_upload(self):
+        self.assertEqual(
+            self._command({"MOZ_UI_LOCALE": "de"}, step="upload"),
+            [
+                "python3",
+                "-m",
+                "mozbuild.action.package_upload",
+                "--ab-cd=de",
+            ],
+        )
+
+    def test_build_step_command_install(self):
+        self.assertEqual(
+            self._command({"MOZ_UI_LOCALE": "de"}, step="install"),
+            ["python3", "-m", "mozbuild.action.package_install"],
         )
 
     def test_build_step_command_fat_aar(self):
@@ -102,11 +164,6 @@ class TestBuildStepCommand(unittest.TestCase):
             self._command(
                 {"MOZ_ANDROID_FAT_AAR_ARCHITECTURES": ["armeabi-v7a", "x86_64"]},
                 step="android-fat-aar-artifact",
-                environ={
-                    "MOZ_ANDROID_FAT_AAR_ARMEABI_V7A": "/fetches/arm.zip",
-                    "MOZ_ANDROID_FAT_AAR_ARM64_V8A": "/fetches/arm64.zip",
-                    "MOZ_ANDROID_FAT_AAR_X86_64": "/fetches/x86_64.zip",
-                },
             ),
             [
                 "python3",
@@ -115,12 +172,6 @@ class TestBuildStepCommand(unittest.TestCase):
                 "--android-architectures",
                 "armeabi-v7a",
                 "x86_64",
-                "--armeabi-v7a",
-                "/fetches/arm.zip",
-                "--x86-64",
-                "/fetches/x86_64.zip",
-                "--distdir",
-                "/obj/dist/fat-aar",
             ],
         )
 
@@ -131,12 +182,7 @@ class TestBuildStepCommand(unittest.TestCase):
                     "MOZ_ANDROID_FAT_AAR_ARCHITECTURES": ["arm64-v8a"],
                     "MOZ_ANDROID_FAT_AAR_DESKTOP_ARCHITECTURES": ["linux-x86-64"],
                 },
-                verbose=True,
                 step="android-fat-aar-artifact",
-                environ={
-                    "MOZ_ANDROID_FAT_AAR_ARM64_V8A": "/fetches/arm64.zip",
-                    "MOZ_ANDROID_FAT_AAR_DESKTOP_LINUX_X86_64": "/fetches/linux.zip",
-                },
             ),
             [
                 "python3",
@@ -146,98 +192,66 @@ class TestBuildStepCommand(unittest.TestCase):
                 "arm64-v8a",
                 "--desktop-architectures",
                 "linux-x86-64",
-                "--arm64-v8a",
-                "/fetches/arm64.zip",
-                "--linux-x86-64",
-                "/fetches/linux.zip",
-                "--distdir",
-                "/obj/dist/fat-aar",
-                "-v",
             ],
         )
 
     def test_build_step_command_android_stage_package(self):
         self.assertEqual(
             self._command(
-                {"MOZ_UI_LOCALE": "en-US"}, verbose=True, step="android-stage-package"
+                {**ANDROID, "top_srcdir": "/src"}, step="android-stage-package"
             ),
-            [
-                "python3",
-                "-m",
-                "mozbuild.action.package_configured",
-                "--mode=stage",
-                "--ab-cd=en-US",
-            ],
+            ["python3", "/src/mach", "build", "stage-package"],
         )
 
     def test_build_step_command_android_archive_geckoview(self):
         self.assertEqual(
-            self._command({}, verbose=True, step="android-archive-geckoview"),
-            ["python3", "/src/mach", "--log-no-times", "android", "archive-geckoview"],
+            self._command(ANDROID, step="android-archive-geckoview"),
+            ["python3", "-m", "mozbuild.action.android_archive_geckoview"],
         )
 
     def test_build_step_command_android_archive_geckoview_automation(self):
         self.assertEqual(
             self._command(
-                {}, step="android-archive-geckoview", environ={"MOZ_AUTOMATION": "1"}
+                {**ANDROID, "MOZ_AUTOMATION": "1"}, step="android-archive-geckoview"
             ),
             [
                 "python3",
-                "/src/mach",
-                "--log-no-times",
-                "android",
-                "archive-geckoview",
+                "-m",
+                "mozbuild.action.android_archive_geckoview",
                 "--no-configuration-cache",
             ],
         )
 
     def test_build_step_command_artifact(self):
         self.assertEqual(
-            self._command({"ENABLE_TESTS": True}),
-            ["python3", "/src/mach", "--log-no-times", "artifact", "install"],
+            self._command({**ARTIFACT, "ENABLE_TESTS": True}),
+            ["python3", "-m", "mozbuild.action.artifact_install"],
         )
 
     def test_build_step_command_artifact_no_tests(self):
         self.assertEqual(
-            self._command({}),
-            [
-                "python3",
-                "/src/mach",
-                "--log-no-times",
-                "artifact",
-                "install",
-                "--no-tests",
-            ],
+            self._command(ARTIFACT),
+            ["python3", "-m", "mozbuild.action.artifact_install", "--no-tests"],
         )
 
     def test_build_step_command_artifact_symbols(self):
         self.assertEqual(
-            self._command({"ENABLE_TESTS": True, "MOZ_ARTIFACT_BUILD_SYMBOLS": True}),
-            [
-                "python3",
-                "/src/mach",
-                "--log-no-times",
-                "artifact",
-                "install",
-                "--symbols",
-            ],
+            self._command({
+                **ARTIFACT,
+                "ENABLE_TESTS": True,
+                "MOZ_ARTIFACT_BUILD_SYMBOLS": True,
+            }),
+            ["python3", "-m", "mozbuild.action.artifact_install", "--symbols"],
         )
 
     def test_build_step_command_artifact_symbols_full(self):
         self.assertEqual(
-            self._command(
-                {"ENABLE_TESTS": True, "MOZ_ARTIFACT_BUILD_SYMBOLS": "full"},
-                verbose=True,
-            ),
-            [
-                "python3",
-                "/src/mach",
-                "--log-no-times",
-                "artifact",
-                "install",
-                "--symbols=full",
-                "-v",
-            ],
+            self._command({
+                **ARTIFACT,
+                "ENABLE_TESTS": True,
+                "MOZ_ARTIFACT_BUILD_SYMBOLS": "full",
+            }),
+            ["python3", "-m", "mozbuild.action.artifact_install", "--symbols=full"],
         )
 
     def test_build_step_command_unknown(self):
@@ -251,29 +265,21 @@ class TestRunBuildSteps(unittest.TestCase):
         driver.run_process.return_value = 0
         output = mock.Mock()
 
-        with mock.patch.dict("os.environ", {}, clear=True):
-            status = BuildDriver._run_build_steps(
-                driver,
-                ["android-archive-geckoview"],
-                {"PYTHON3": "python3"},
-                output,
-                False,
-                {"FOO": "1"},
-            )
+        status = BuildDriver._run_build_steps(
+            driver,
+            ["android-archive-geckoview"],
+            {**ANDROID, "PYTHON3": "python3"},
+            output,
+            {"FOO": "1"},
+        )
 
         self.assertEqual(status, 0)
         self.assertEqual(
             driver.run_process.call_args,
             mock.call(
-                [
-                    "python3",
-                    "/src/mach",
-                    "--log-no-times",
-                    "android",
-                    "archive-geckoview",
-                ],
+                ["python3", "-m", "mozbuild.action.android_archive_geckoview"],
                 cwd="/obj",
-                append_env={"FOO": "1", "GRADLE_INVOKED_WITHIN_MACH_BUILD": "1"},
+                append_env={"FOO": "1"},
                 line_handler=output.on_stdout_line,
                 stderr_line_handler=output.on_stderr_line,
                 ensure_exit_code=False,
@@ -281,50 +287,12 @@ class TestRunBuildSteps(unittest.TestCase):
             ),
         )
 
-    def test_run_build_steps_append_env(self):
-        driver = mock.Mock(topsrcdir="/src", topobjdir="/obj")
-        driver.run_process.return_value = 0
-        with mock.patch.dict(
-            os.environ,
-            {"MOZ_ANDROID_FAT_AAR_ARM64_V8A": "/fetches/arm64.zip"},
-            clear=True,
-        ):
-            BuildDriver._run_build_steps(
-                driver,
-                ["android-fat-aar-artifact"],
-                {
-                    "PYTHON3": "python3",
-                    "MOZ_ANDROID_FAT_AAR_ARCHITECTURES": ["arm64-v8a", "x86_64"],
-                },
-                mock.Mock(),
-                False,
-                {"MOZ_ANDROID_FAT_AAR_X86_64": "/fetches/x86_64.zip"},
-            )
-
-        self.assertEqual(
-            driver.run_process.call_args.args[0],
-            [
-                "python3",
-                "-m",
-                "mozbuild.action.fat_aar",
-                "--android-architectures",
-                "arm64-v8a",
-                "x86_64",
-                "--arm64-v8a",
-                "/fetches/arm64.zip",
-                "--x86-64",
-                "/fetches/x86_64.zip",
-                "--distdir",
-                "/obj/dist/fat-aar",
-            ],
-        )
-
     def _run(self, status):
         driver = mock.Mock(topsrcdir="/src", topobjdir="/obj")
         driver.run_process.return_value = status
         output = mock.Mock()
         result = BuildDriver._run_build_steps(
-            driver, ["artifact"], {"PYTHON3": "python3"}, output, False, {}
+            driver, ["artifact"], {**ARTIFACT, "PYTHON3": "python3"}, output, {}
         )
         return result, [c.args[0] for c in output.on_stdout_line.call_args_list]
 
@@ -345,6 +313,88 @@ class TestRunBuildSteps(unittest.TestCase):
         self.assertEqual(
             self._run(2),
             (2, ["BUILDSTATUS TIERS artifact", "BUILDSTATUS TIER_START artifact"]),
+        )
+
+
+class TestBuild(unittest.TestCase):
+    def _build(self, what, substs, **kwargs):
+        """Run `_build` and return what it ran, in order. A step is named by its
+        action module, since `build_step_command` owns the arguments."""
+        calls = []
+        self.driver = driver = mock.MagicMock(topsrcdir="/src", topobjdir="/obj")
+        driver._check_clobber.return_value = False
+        driver.build_out_of_date.return_value = False
+        driver.config_environment.substs = {
+            "PYTHON3": "python3",
+            "BUILD_BACKENDS": ["RecursiveMake"],
+            **substs,
+        }
+        driver._run_build_steps = functools.partial(
+            BuildDriver._run_build_steps, driver
+        )
+        driver.run_process.side_effect = lambda args, **kwargs: (
+            calls.append(("process", args[2])) or 0
+        )
+        driver._run_make.side_effect = lambda **kwargs: (
+            calls.append(("make", kwargs["directory"], kwargs["target"])) or 0
+        )
+        driver._run_make_build.side_effect = lambda **kwargs: (
+            calls.append(("make build", kwargs["build_steps"])) or 0
+        )
+        monitor = mock.MagicMock(instance_warnings=[], elapsed=0)
+        monitor.have_high_finder_usage.return_value = (False, 0)
+        backend = mock.MagicMock()
+        backend.resolve_targets.side_effect = list
+        backend.return_value.post_build.side_effect = lambda *args: args[-1]
+
+        def build_environment(make_extra, substs, env, verbose):
+            self.verbose = verbose
+            return env or {}
+
+        with mock.patch.multiple(
+            building,
+            BuildProgressFooter=mock.DEFAULT,
+            BuildOutputManager=mock.DEFAULT,
+            mkdir=mock.DEFAULT,
+            write_buildid=mock.DEFAULT,
+            write_source_repo=mock.DEFAULT,
+            build_environment=build_environment,
+            get_backend_class=lambda name: backend,
+        ):
+            status = BuildDriver._build(
+                driver,
+                monitor,
+                mock.MagicMock(),
+                what=what,
+                mach_context=mock.MagicMock(),
+                no_completion_messages=True,
+                **kwargs,
+            )
+        self.assertEqual(status, 0)
+        return calls
+
+    def test_build_verbose(self):
+        for verbose in (False, True):
+            self._build(["upload"], {}, verbose=verbose)
+            self.assertEqual(self.verbose, verbose)
+
+    def test_build_steps_in_make(self):
+        self.assertEqual(self._build(None, ARTIFACT), [("make build", ["artifact"])])
+
+    def test_build_driver_step(self):
+        self.assertEqual(
+            self._build(["upload"], {}),
+            [("process", "mozbuild.action.package_upload")],
+        )
+
+    def test_build_step_and_target(self):
+        self.assertEqual(
+            self._build(["artifact", "package", "upload"], ARTIFACT),
+            [
+                ("process", "mozbuild.action.artifact_install"),
+                ("make", None, "package"),
+                ("process", "mozbuild.action.package_upload"),
+            ],
         )
 
 

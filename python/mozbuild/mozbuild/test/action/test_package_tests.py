@@ -12,6 +12,7 @@ from unittest import mock
 
 import mozpack.path as mozpath
 import mozunit
+from mozpack.manifests import InstallManifest
 
 from mozbuild.action import package_tests
 
@@ -95,6 +96,24 @@ class TestPackageTests(unittest.TestCase):
             for root, dirs, files in os.walk(self.stage)
             for name in files
             + [d for d in dirs if not os.listdir(mozpath.join(root, d))]
+        )
+
+    def test_package_tests_install_test_files(self):
+        source = mozpath.join(self.topsrcdir, "testing", "xpcshell", "head.js")
+        self._write(source)
+        manifest = InstallManifest()
+        manifest.add_copy(source, "xpcshell/head.js")
+        manifest.write(
+            path=mozpath.join(
+                self.topobjdir, "_build_manifests", "install", "_test_files"
+            )
+        )
+        package_tests.install_all_test_files(self.topobjdir)
+        self.assertTrue(
+            os.path.exists(mozpath.join(self.topobjdir, "_tests/xpcshell/head.js"))
+        )
+        self.assertTrue(
+            os.path.exists(mozpath.join(self.topobjdir, "install__test_files.track"))
         )
 
     def test_package_tests_stage(self):
@@ -357,6 +376,9 @@ class TestPackageTestsMain(unittest.TestCase):
             es.enter_context(
                 mock.patch.object(package_tests.buildconfig, "topobjdir", "/obj")
             )
+            self.install = es.enter_context(
+                mock.patch.object(package_tests, "install_all_test_files")
+            )
             es.enter_context(
                 mock.patch.object(package_tests, "stage", side_effect=stage_error)
             )
@@ -379,6 +401,11 @@ class TestPackageTestsMain(unittest.TestCase):
             )
             es.enter_context(mock.patch.dict(os.environ, environ, clear=True))
             return package_tests.main(list(argv)), archives
+
+    def test_package_tests_main(self):
+        status, _ = self._main({})
+        self.assertEqual(status, 0)
+        self.install.assert_called_once_with("/obj")
 
     def test_package_tests_main_upload_path(self):
         status, archives = self._main({"UPLOAD_PATH": "/upload"})
@@ -413,15 +440,6 @@ class TestPackageTestsMain(unittest.TestCase):
         )
         self.assertEqual(status, 1)
         self.assertEqual(archives.call_count, 0)
-
-    def test_package_tests_main_wpt_manifest_updated(self):
-        status, _ = self._main(
-            {"WPT_MANIFEST_UPDATED": "1"},
-            download_status=1,
-            packages=["common", "web-platform"],
-        )
-        self.assertEqual(status, 0)
-        self.download.assert_not_called()
 
     def test_package_tests_main_wpt_manifest_not_packaged(self):
         status, _ = self._main({}, download_status=1)
