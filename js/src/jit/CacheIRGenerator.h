@@ -206,6 +206,8 @@ class MOZ_RAII GetPropIRGenerator : public IRGenerator {
                                        HandleId id);
   AttachDecision tryAttachModuleNamespace(HandleObject obj, ObjOperandId objId,
                                           HandleId id);
+  AttachDecision tryAttachWasmGcObject(HandleObject obj, ObjOperandId objId,
+                                       HandleId id, ValOperandId receiverId);
   AttachDecision tryAttachWindowProxy(HandleObject obj, ObjOperandId objId,
                                       HandleId id);
   AttachDecision tryAttachCrossCompartmentWrapper(HandleObject obj,
@@ -395,6 +397,9 @@ class MOZ_RAII SetPropIRGenerator : public IRGenerator {
                                              ValOperandId rhsId);
   AttachDecision tryAttachSetter(HandleObject obj, ObjOperandId objId,
                                  HandleId id, ValOperandId rhsId);
+  AttachDecision tryAttachWasmGcObjectSetter(HandleObject obj,
+                                             ObjOperandId objId, HandleId id,
+                                             ValOperandId rhsId);
   AttachDecision tryAttachSetArrayLength(HandleObject obj, ObjOperandId objId,
                                          HandleId id, ValOperandId rhsId);
   AttachDecision tryAttachWindowProxy(HandleObject obj, ObjOperandId objId,
