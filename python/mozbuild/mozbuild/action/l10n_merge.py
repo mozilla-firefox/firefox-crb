@@ -22,6 +22,15 @@ from pathlib import Path
 
 from mozbuild.util import FileAvoidWrite
 
+HUNSPELL_DIR = Path("extensions") / "spellcheck" / "hunspell"
+
+
+def hunspell_files(l10n_base: str, locale: str) -> list[Path]:
+    hunspell = Path(l10n_base) / locale / HUNSPELL_DIR
+    if not hunspell.is_dir():
+        return []
+    return [entry for entry in hunspell.iterdir() if entry.is_file()]
+
 
 def merge_locale(
     locale: str,
@@ -53,14 +62,11 @@ def merge_locale(
             return result.returncode
 
         tmp_locale = Path(tmp) / locale
-        hunspell_rel = Path("extensions") / "spellcheck" / "hunspell"
-        spellcheck_src = Path(l10n_base) / locale / hunspell_rel
-        if spellcheck_src.is_dir():
-            spellcheck_dst = tmp_locale / hunspell_rel
+        if dictionaries := hunspell_files(l10n_base, locale):
+            spellcheck_dst = tmp_locale / HUNSPELL_DIR
             spellcheck_dst.mkdir(parents=True, exist_ok=True)
-            for entry in spellcheck_src.iterdir():
-                if entry.is_file():
-                    shutil.copy2(entry, spellcheck_dst / entry.name)
+            for entry in dictionaries:
+                shutil.copy2(entry, spellcheck_dst / entry.name)
 
         produced = set()
         for src in tmp_locale.rglob("*"):
