@@ -1489,6 +1489,461 @@ add_task(async function test_an_uninstalled_widget_leaves_new_tab() {
   BrowserTestUtils.removeTab(tab);
 });
 
+// Opens the card's menu and its About item with the mouse, because panel-list
+// only returns focus to its trigger after a keyboard open.
+async function openAbout(browser, widgetId) {
+  let menuButton = await SpecialPowers.spawn(browser, [widgetId], id => {
+    let rect = content.document
+      .querySelector(`moz-widget[widget-id="${id}"]`)
+      .shadowRoot.querySelector("#menu-button")
+      .getBoundingClientRect();
+    return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+  });
+  await BrowserTestUtils.synthesizeMouse(null, ...menuButton, {}, browser);
+  let aboutItem = await SpecialPowers.spawn(browser, [widgetId], async id => {
+    let item = content.document.querySelector(
+      `moz-widget[widget-id="${id}"] panel-item[data-l10n-id="newtab-widget-about-menu-item"]`
+    );
+    await ContentTaskUtils.waitForCondition(
+      () =>
+        item.closest("panel-list").hasAttribute("open") &&
+        item.getBoundingClientRect().width,
+      "Waiting for the menu"
+    );
+    let rect = item.getBoundingClientRect();
+    return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+  });
+  await BrowserTestUtils.synthesizeMouse(null, ...aboutItem, {}, browser);
+  await SpecialPowers.spawn(browser, [], () =>
+    ContentTaskUtils.waitForCondition(
+      () =>
+        content.document.querySelector("dialog.widget-about-overlay[open] dd")
+          ?.textContent,
+      "Waiting for the About overlay"
+    )
+  );
+}
+
+async function closeAbout(browser) {
+  await BrowserTestUtils.synthesizeKey("KEY_Escape", {}, browser);
+  await SpecialPowers.spawn(browser, [], () =>
+    ContentTaskUtils.waitForCondition(
+      () =>
+        !content.document.querySelector(".widget-about-overlay, [about-open]"),
+      "Waiting for About to close"
+    )
+  );
+}
+
+function aboutGeometry(browser, widgetId) {
+  return SpecialPowers.spawn(browser, [widgetId], id => {
+    let rect = el => el.getBoundingClientRect().toJSON();
+    let overlay = content.document.querySelector(
+      "dialog.widget-about-overlay[open]"
+    );
+    return {
+      card: rect(
+        content.document.querySelector(`moz-widget[widget-id="${id}"]`)
+      ),
+      overlay: overlay && rect(overlay),
+      // --space-xxlarge is 2rem.
+      offset:
+        2 *
+        parseFloat(
+          content.getComputedStyle(content.document.documentElement).fontSize
+        ),
+      innerWidth: content.innerWidth,
+      innerHeight: content.innerHeight,
+    };
+  });
+}
+
+async function resizeWindow(width, height) {
+  if (window.outerWidth == width && window.outerHeight == height) {
+    return;
+  }
+  let resized = BrowserTestUtils.waitForEvent(window, "resize");
+  window.resizeTo(width, height);
+  await resized;
+}
+
+add_task(async function test_about_opens_over_its_card_on_new_tab() {
+  let first = await installGeneratedWidget({
+    name: "First",
+    prompt: "First ".repeat(200),
+  });
+  let second = await installGeneratedWidget({ name: "Second" });
+  await TestUtils.waitForCondition(
+    () => widgetOrder().includes(first) && widgetOrder().includes(second),
+    "New widgets ordered"
+  );
+  let others = widgetOrder().filter(id => id != first && id != second);
+  Services.prefs.setStringPref(
+    ORDER_PREF,
+    [first, second, ...others].join(",")
+  );
+  WidgetManager.getWidgetByID(first).enabled = true;
+  WidgetManager.getWidgetByID(second).enabled = true;
+
+  let { outerWidth: originalWidth, outerHeight: originalHeight } = window;
+  // Leaves enough room for the overlay's default position over First.
+  await resizeWindow(originalWidth, originalHeight + 400);
+  registerCleanupFunction(() => resizeWindow(originalWidth, originalHeight));
+  let tab = await openNewTab();
+  registerCleanupFunction(() => {
+    if (gBrowser.tabs.includes(tab)) {
+      BrowserTestUtils.removeTab(tab);
+    }
+  });
+  let browser = tab.linkedBrowser;
+  await SpecialPowers.spawn(browser, [first, second], async (...ids) => {
+    await content.customElements.whenDefined("moz-widget");
+    let cards = ids.map(id =>
+      content.document.querySelector(`moz-widget[widget-id="${id}"]`)
+    );
+    for (let card of cards) {
+      await ContentTaskUtils.waitForCondition(
+        () =>
+          card?.querySelector(
+            'panel-item[data-l10n-id="newtab-widget-about-menu-item"]'
+          )?.textContent,
+        "Waiting for the card's menu to translate"
+      );
+      Assert.ok(card.checkVisibility(), "The card is visible");
+    }
+    Assert.less(
+      cards[0].getBoundingClientRect().left,
+      cards[1].getBoundingClientRect().left,
+      "First comes before Second"
+    );
+  });
+
+  await openAbout(browser, first);
+  await SpecialPowers.spawn(browser, [first], id => {
+    let doc = content.document;
+    let overlay = doc.querySelector("dialog.widget-about-overlay");
+    Assert.equal(
+      doc.activeElement,
+      overlay.querySelector(
+        'moz-button[data-l10n-id="newtab-widget-about-close-button"]'
+      ),
+      "Close has focus"
+    );
+    Assert.notEqual(
+      content.getComputedStyle(
+        doc.querySelector(`moz-widget[widget-id="${id}"]`),
+        "::after"
+      ).content,
+      "none",
+      "First has a scrim"
+    );
+    let [created, updated] = overlay.querySelectorAll(
+      ".widget-about-overlay-row:not(.widget-about-overlay-description) dd"
+    );
+    let description = overlay.querySelector(
+      ".widget-about-overlay-description dd"
+    );
+    Assert.ok(
+      description.textContent.startsWith("First"),
+      "The description is the prompt"
+    );
+    Assert.greater(
+      description.getBoundingClientRect().width,
+      1.5 * created.getBoundingClientRect().width,
+      "The description spans both columns"
+    );
+    Assert.ok(created.textContent, "Created has a value");
+    Assert.ok(updated.textContent, "Updated has a value");
+    let createdRect = created.getBoundingClientRect();
+    let updatedRect = updated.getBoundingClientRect();
+    Assert.lessOrEqual(
+      Math.abs(createdRect.top - updatedRect.top),
+      1,
+      "Created and Updated share a row"
+    );
+    Assert.greater(
+      updatedRect.left,
+      createdRect.left,
+      "Updated is right of Created"
+    );
+
+    let body = overlay.querySelector(".widget-about-overlay-body");
+    Assert.greater(body.scrollHeight, body.clientHeight, "The body scrolls");
+    Assert.ok(
+      ["auto", "scroll"].includes(content.getComputedStyle(body).overflowY),
+      "Users can scroll the body"
+    );
+    Assert.lessOrEqual(
+      overlay.scrollHeight,
+      overlay.clientHeight,
+      "The overlay doesn't scroll"
+    );
+    let header = overlay.querySelector(".widget-about-overlay-header");
+    let footer = overlay.querySelector(".widget-about-overlay-footer");
+    let headerRect = JSON.stringify(header.getBoundingClientRect());
+    let footerRect = JSON.stringify(footer.getBoundingClientRect());
+    body.scrollTop = body.scrollHeight;
+    Assert.equal(
+      JSON.stringify(header.getBoundingClientRect()),
+      headerRect,
+      "The header stays put"
+    );
+    Assert.equal(
+      JSON.stringify(footer.getBoundingClientRect()),
+      footerRect,
+      "The footer stays put"
+    );
+  });
+
+  let { card, overlay, offset, innerWidth, innerHeight } = await aboutGeometry(
+    browser,
+    first
+  );
+  Assert.lessOrEqual(
+    card.left + offset + overlay.width,
+    innerWidth,
+    "The overlay fits right of First"
+  );
+  Assert.lessOrEqual(
+    card.top + offset + overlay.height,
+    innerHeight,
+    "The overlay fits below First"
+  );
+  Assert.lessOrEqual(
+    Math.abs(overlay.left - (card.left + offset)),
+    1,
+    "The overlay starts the offset into the card"
+  );
+  Assert.lessOrEqual(
+    Math.abs(overlay.top - (card.top + offset)),
+    1,
+    "The overlay starts the offset down the card"
+  );
+  await SpecialPowers.spawn(browser, [first, second], (firstId, secondId) => {
+    let doc = content.document;
+    Assert.ok(
+      doc
+        .querySelector(`moz-widget[widget-id="${firstId}"]`)
+        .hasAttribute("about-open"),
+      "First is marked"
+    );
+    Assert.ok(
+      !doc
+        .querySelector(`moz-widget[widget-id="${secondId}"]`)
+        .hasAttribute("about-open"),
+      "Second isn't marked"
+    );
+  });
+
+  await closeAbout(browser);
+  await SpecialPowers.spawn(browser, [first], id => {
+    let firstCard = content.document.querySelector(
+      `moz-widget[widget-id="${id}"]`
+    );
+    Assert.equal(
+      firstCard.shadowRoot.activeElement?.id,
+      "menu-button",
+      "Focus returns to the menu button"
+    );
+  });
+
+  let { width: overlayWidth, height: overlayHeight } = overlay;
+  let geometry = await aboutGeometry(browser, second);
+  for (
+    let tries = 0;
+    tries < 20 &&
+    geometry.card.left + offset + overlayWidth <= geometry.innerWidth;
+    tries++
+  ) {
+    await resizeWindow(window.outerWidth - 50, window.outerHeight);
+    geometry = await aboutGeometry(browser, second);
+  }
+  Assert.greater(
+    geometry.card.left + offset + overlayWidth,
+    geometry.innerWidth,
+    "The overlay would overflow right of Second"
+  );
+  await openAbout(browser, second);
+  ({ card, overlay } = await aboutGeometry(browser, second));
+  Assert.lessOrEqual(
+    Math.abs(overlay.right - (card.right - offset)),
+    1,
+    "The overlay flips to end the offset before the card's right edge"
+  );
+  let secondOverlayHeight = overlay.height;
+  await closeAbout(browser);
+
+  await resizeWindow(window.outerWidth, originalHeight);
+  await SpecialPowers.spawn(browser, [second], id => {
+    content.document
+      .querySelector(`moz-widget[widget-id="${id}"]`)
+      .scrollIntoView({ block: "end" });
+  });
+  geometry = await aboutGeometry(browser, second);
+  Assert.greater(
+    geometry.card.top + offset + secondOverlayHeight,
+    geometry.innerHeight,
+    "The overlay would overflow below Second"
+  );
+  await openAbout(browser, second);
+  ({ card, overlay } = await aboutGeometry(browser, second));
+  Assert.lessOrEqual(
+    Math.abs(overlay.bottom - (card.bottom - offset)),
+    1,
+    "The overlay flips to end the offset above the card's bottom edge"
+  );
+  Assert.greaterOrEqual(overlay.top, 0, "The overlay's top is in view");
+  Assert.lessOrEqual(
+    overlay.bottom,
+    geometry.innerHeight,
+    "The overlay's bottom is in view"
+  );
+  await closeAbout(browser);
+
+  let scrollToCenter = id =>
+    SpecialPowers.spawn(browser, [id], cardId => {
+      content.document
+        .querySelector(`moz-widget[widget-id="${cardId}"]`)
+        .scrollIntoView({ block: "center" });
+    });
+  geometry = await aboutGeometry(browser, first);
+  await resizeWindow(
+    window.outerWidth,
+    window.outerHeight -
+      geometry.innerHeight +
+      geometry.card.height +
+      2 * offset +
+      50
+  );
+  await scrollToCenter(first);
+  geometry = await aboutGeometry(browser, first);
+  let shortHeight = Math.min(overlayHeight, geometry.innerHeight - 2 * offset);
+  Assert.greater(
+    geometry.card.top + offset + shortHeight,
+    geometry.innerHeight,
+    "The overlay would overflow below First"
+  );
+  Assert.less(
+    geometry.card.bottom - offset - shortHeight,
+    0,
+    "The overlay would overflow above First"
+  );
+  let assertOverlayInView = async () => {
+    await openAbout(browser, first);
+    geometry = await aboutGeometry(browser, first);
+    let close = await SpecialPowers.spawn(browser, [], () =>
+      content.document
+        .querySelector(
+          'dialog.widget-about-overlay moz-button[data-l10n-id="newtab-widget-about-close-button"]'
+        )
+        .getBoundingClientRect()
+        .toJSON()
+    );
+    for (let [name, rect] of [
+      ["The overlay", geometry.overlay],
+      ["Close", close],
+    ]) {
+      Assert.greaterOrEqual(rect.top, 0, `${name}'s top is in view`);
+      Assert.greaterOrEqual(rect.left, 0, `${name}'s left is in view`);
+      Assert.lessOrEqual(
+        rect.bottom,
+        geometry.innerHeight,
+        `${name}'s bottom is in view`
+      );
+      Assert.lessOrEqual(
+        rect.right,
+        geometry.innerWidth,
+        `${name}'s right is in view`
+      );
+    }
+    await closeAbout(browser);
+  };
+  await assertOverlayInView();
+
+  await resizeWindow(
+    window.outerWidth,
+    window.outerHeight - geometry.innerHeight + 250
+  );
+  await scrollToCenter(first);
+  geometry = await aboutGeometry(browser, first);
+  Assert.less(
+    geometry.innerHeight,
+    300,
+    "The page is shorter than the overlay's minimum height"
+  );
+  await assertOverlayInView();
+
+  await resizeWindow(window.outerWidth, originalHeight);
+  await scrollToCenter(first);
+  await openAbout(browser, first);
+  await SpecialPowers.spawn(browser, [], () => {
+    content.document.querySelector("dialog.widget-about-overlay").style.width =
+      "100vw";
+  });
+  geometry = await aboutGeometry(browser, first);
+  let { card: firstCard, overlay: wide } = geometry;
+  Assert.ok(
+    firstCard.left + offset + wide.width > geometry.innerWidth &&
+      firstCard.right - offset - wide.width < 0,
+    "The overlay fits on neither side of First"
+  );
+  let overlayOffset = wide.top - firstCard.top;
+  // Scroll the way that leaves the overlay more room where it opened.
+  let distance = wide.top > firstCard.top ? 40 : -40;
+  await SpecialPowers.spawn(browser, [distance], async y => {
+    content.scrollBy(0, y);
+    for (let frame = 0; frame < 2; frame++) {
+      await new Promise(resolve => content.requestAnimationFrame(resolve));
+    }
+  });
+  geometry = await aboutGeometry(browser, first);
+  Assert.greater(
+    Math.abs(geometry.card.top - firstCard.top),
+    30,
+    "The page scrolled"
+  );
+  Assert.lessOrEqual(
+    Math.abs(geometry.overlay.top - geometry.card.top - overlayOffset),
+    1,
+    "The overlay scrolls with First in a narrow window"
+  );
+  Assert.greaterOrEqual(
+    geometry.overlay.left,
+    0,
+    "The overlay's left is in view"
+  );
+  Assert.lessOrEqual(
+    geometry.overlay.right,
+    geometry.innerWidth,
+    "The overlay's right is in view"
+  );
+  await closeAbout(browser);
+
+  await resizeWindow(window.outerWidth, originalHeight);
+  await scrollToCenter(second);
+  await openAbout(browser, second);
+  let secondVisible = () =>
+    SpecialPowers.spawn(browser, [second], id =>
+      content.document
+        .querySelector(`moz-widget[widget-id="${id}"]`)
+        .checkVisibility()
+    );
+  for (let tries = 0; tries < 20 && (await secondVisible()); tries++) {
+    await resizeWindow(window.outerWidth - 100, window.outerHeight);
+  }
+  Assert.ok(!(await secondVisible()), "The collapsed row hides Second");
+  await SpecialPowers.spawn(browser, [], () =>
+    ContentTaskUtils.waitForCondition(
+      () =>
+        !content.document.querySelector(".widget-about-overlay, [about-open]"),
+      "Waiting for About to close with its card hidden"
+    )
+  );
+
+  await resizeWindow(originalWidth, originalHeight);
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function test_a_never_enabled_widget_leaves_the_order() {
   let id = await installGeneratedWidget({ name: "Never enabled" });
   await TestUtils.waitForCondition(
