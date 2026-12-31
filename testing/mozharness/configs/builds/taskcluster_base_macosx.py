@@ -20,9 +20,6 @@ config = {
         "WORKSPACE": "%(base_work_dir)s",
         "PATH": "/usr/local/bin:/bin:/sbin:/usr/bin:/usr/sbin",
     },
-    "upload_env": {
-        "UPLOAD_PATH": os.path.join(os.getcwd(), "public", "build"),
-    },
     "secret_files": [
         {
             "filename": "gls-gapi.data",
