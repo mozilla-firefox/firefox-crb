@@ -5,6 +5,7 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,7 +15,14 @@ import mozpack.path as mozpath
 import mozunit
 from mozpack.manifests import InstallManifest
 
-from mozbuild.action import package_tests
+from mozbuild.action import (
+    package_tests,
+    package_tests_jsreftest_manifests,
+    package_tests_manifest,
+    package_tests_stage,
+    package_tests_stage_cppunittests,
+    package_tests_stage_gtest,
+)
 
 SOURCE_FILES = (
     "mach",
@@ -85,9 +93,27 @@ class TestPackageTests(unittest.TestCase):
         with open(path, "w") as fh:
             fh.write(path)
 
+    @contextlib.contextmanager
+    def _configured(self, substs):
+        with mock.patch.multiple(
+            package_tests.buildconfig,
+            substs=substs,
+            topsrcdir=self.topsrcdir,
+            topobjdir=self.topobjdir,
+        ):
+            yield
+
     def _stage(self, **substs):
-        with mock.patch.object(package_tests.subprocess, "check_call") as check_call:
-            package_tests.stage(substs, self.topsrcdir, self.topobjdir)
+        stagers = {
+            "common": package_tests_stage,
+            "cppunittest": package_tests_stage_cppunittests,
+            "gtest": package_tests_stage_gtest,
+        }
+        with self._configured(substs), mock.patch.object(
+            package_tests.subprocess, "check_call"
+        ) as check_call:
+            for archive in substs.get("TEST_PKGS_TARZST", []):
+                self.assertEqual(stagers[archive].main([f"{self.stage}/{archive}"]), 0)
         return check_call
 
     def _staged(self):
@@ -98,38 +124,20 @@ class TestPackageTests(unittest.TestCase):
             + [d for d in dirs if not os.listdir(mozpath.join(root, d))]
         )
 
-    def test_package_tests_install_test_files(self):
-        source = mozpath.join(self.topsrcdir, "testing", "xpcshell", "head.js")
-        self._write(source)
-        manifest = InstallManifest()
-        manifest.add_copy(source, "xpcshell/head.js")
-        manifest.write(
-            path=mozpath.join(
-                self.topobjdir, "_build_manifests", "install", "_test_files"
-            )
-        )
-        package_tests.install_all_test_files(self.topobjdir)
-        self.assertTrue(
-            os.path.exists(mozpath.join(self.topobjdir, "_tests/xpcshell/head.js"))
-        )
-        self.assertTrue(
-            os.path.exists(mozpath.join(self.topobjdir, "install__test_files.track"))
-        )
-
     def test_package_tests_stage(self):
         check_call = self._stage(TEST_PKGS_TARZST=["common"])
         self.assertEqual(
             self._staged(),
             [
-                "bin/components",
-                "certs",
-                "config/mozbase_requirements.txt",
-                "config/sub/a.txt",
-                "extensions/specialpowers@mozilla.org.xpi/manifest.json",
-                "mach",
-                "modules",
-                "tools/mach/mach/main.py",
-                "tools/mach_initialize.py",
+                "common/bin/components",
+                "common/certs",
+                "common/config/mozbase_requirements.txt",
+                "common/config/sub/a.txt",
+                "common/extensions/specialpowers@mozilla.org.xpi/manifest.json",
+                "common/mach",
+                "common/modules",
+                "common/tools/mach/mach/main.py",
+                "common/tools/mach_initialize.py",
             ],
         )
         check_call.assert_not_called()
@@ -208,10 +216,6 @@ class TestPackageTests(unittest.TestCase):
             ],
         )
 
-    def test_package_tests_stage_cppunittests_no_compile_environment(self):
-        self._stage(TEST_PKGS_TARZST=["common", "cppunittest"])
-        self.assertFalse(os.path.exists(mozpath.join(self.stage, "cppunittest")))
-
     def test_package_tests_stage_gtest(self):
         check_call = self._stage(
             TEST_PKGS_TARZST=["common", "gtest"], OBJCOPY="objcopy"
@@ -252,16 +256,14 @@ class TestPackageTests(unittest.TestCase):
     def test_package_tests_manifest(self):
         manifest = mozpath.join(self.topobjdir, "dist", "test_packages.json")
         self._write(manifest)
-        paths = mock.Mock(basename="firefox", test_packages_file=manifest)
-        with mock.patch.object(package_tests.subprocess, "check_call") as check_call:
-            package_tests.write_test_packages_manifest(
-                {
-                    "JSSHELL_NAME": "jsshell.zip",
-                    "TEST_PKGS_TARZST": ["common", "xpcshell"],
-                },
-                self.topsrcdir,
-                paths,
-            )
+        substs = {
+            "JSSHELL_NAME": "jsshell.zip",
+            "TEST_PKGS_TARZST": ["common", "xpcshell"],
+        }
+        with self._configured(substs), mock.patch.object(
+            package_tests.subprocess, "check_call"
+        ) as check_call:
+            package_tests_manifest.main(["firefox", manifest])
         self.assertFalse(os.path.exists(manifest))
         check_call.assert_called_once_with([
             sys.executable,
@@ -276,73 +278,78 @@ class TestPackageTests(unittest.TestCase):
             "firefox.xpcshell.tests.tar.zst",
         ])
 
-    def test_package_tests_stage_clears_stage(self):
-        self._write(mozpath.join(self.stage, "stale.txt"))
-        self._stage(TEST_PKGS_TARZST=["common"])
-        self.assertNotIn("stale.txt", self._staged())
+    def test_package_tests_stage_clears_directory(self):
+        for archive, other in (("cppunittest", "gtest"), ("gtest", "cppunittest")):
+            with self.subTest(archive=archive):
+                stale = ("common/stale.txt", f"{archive}/stale.txt")
+                for path in (*stale, f"{other}/kept.txt"):
+                    self._write(mozpath.join(self.stage, path))
+                self._stage(TEST_PKGS_TARZST=["common", archive], BIN_SUFFIX=".exe")
+                staged = self._staged()
+                self.assertEqual([path for path in stale if path in staged], [])
+                self.assertIn(f"{other}/kept.txt", staged)
+
+    def test_package_tests_action_failure(self):
+        substs = {
+            "JSSHELL_NAME": "jsshell.zip",
+            "OBJCOPY": "objcopy",
+            "PKG_STRIP": "1",
+            "BIN_SUFFIX": ".exe",
+        }
+        for module, argv in (
+            (package_tests_stage_cppunittests, [f"{self.stage}/cppunittest"]),
+            (package_tests_stage_gtest, [f"{self.stage}/gtest"]),
+            (package_tests_manifest, ["firefox", f"{self.stage}/test_packages.json"]),
+            (package_tests_jsreftest_manifests, [f"{self.stage}/manifests"]),
+        ):
+            with self.subTest(module=module.__name__), self._configured(
+                substs
+            ), mock.patch.object(
+                package_tests.subprocess,
+                "check_call",
+                side_effect=subprocess.CalledProcessError(3, []),
+            ):
+                self.assertEqual(module.main(argv), 3)
 
     def test_package_tests_jsreftest_manifests(self):
         dest = mozpath.join(self.topobjdir, "js/src/tests/jsreftest-manifests")
         self._write(mozpath.join(dest, "stale.list"))
-        with mock.patch.object(package_tests.subprocess, "Popen") as popen:
-            process = package_tests.make_jsreftest_manifests(
-                self.topsrcdir, self.topobjdir
-            )
-        self.assertEqual(process, popen.return_value)
+        with self._configured({}), mock.patch.object(
+            package_tests.subprocess, "check_call"
+        ) as check_call:
+            package_tests_jsreftest_manifests.main([dest])
         self.assertFalse(os.path.exists(dest))
-        popen.assert_called_once_with([
+        check_call.assert_called_once_with([
             sys.executable,
             mozpath.join(self.topsrcdir, "js/src/tests/jstests.py"),
             "--make-manifests",
             dest,
         ])
 
-    def _archives(self, statuses):
-        archive_dir = mozpath.join(self.topobjdir, "upload")
-        with mock.patch.object(
-            package_tests.subprocess, "call", side_effect=statuses
-        ) as call:
-            status = package_tests.write_test_archives(
-                ["common", "xpcshell"], self.topobjdir, archive_dir, "firefox"
+    def test_package_tests_install_test_files(self):
+        source = mozpath.join(self.topsrcdir, "testing", "xpcshell", "head.js")
+        self._write(source)
+        manifest = InstallManifest()
+        manifest.add_copy(source, "xpcshell/head.js")
+        manifest.write(
+            path=mozpath.join(
+                self.topobjdir, "_build_manifests", "install", "_test_files"
             )
-        self.assertTrue(os.path.isdir(archive_dir))
-        return status, call
-
-    def test_package_tests_archives(self):
-        status, call = self._archives([0, 0])
-        self.assertEqual(status, 0)
-        self.assertEqual(
-            sorted(call.call_args_list),
-            [
-                mock.call(
-                    [
-                        sys.executable,
-                        "-m",
-                        "mozbuild.action.test_archive",
-                        name,
-                        mozpath.join(
-                            self.topobjdir, "upload", f"firefox.{name}.tests.tar.zst"
-                        ),
-                    ],
-                    cwd=self.topobjdir,
-                )
-                for name in ("common", "xpcshell")
-            ],
         )
-
-    def test_package_tests_archives_failure(self):
-        with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
-            status, _ = self._archives(
-                lambda args, cwd: {"common": 3, "xpcshell": 2}[args[3]]
-            )
-        self.assertEqual(status, 3)
+        package_tests.install_all_test_files(self.topobjdir)
         self.assertEqual(
-            sorted(stderr.getvalue().splitlines()),
-            [
-                "Writing the common test archive failed with status 3",
-                "Writing the xpcshell test archive failed with status 2",
-            ],
+            sorted(
+                mozpath.relpath(mozpath.join(root, name), self.topobjdir)
+                for root, _, files in os.walk(mozpath.join(self.topobjdir, "_tests"))
+                for name in files
+            ),
+            ["_tests/gtest/dependentlibs.list.gtest", "_tests/xpcshell/head.js"],
         )
+        track = InstallManifest(
+            path=mozpath.join(self.topobjdir, "install__test_files.track")
+        )
+        self.assertEqual(len(track), 1)
+        self.assertIn("xpcshell/head.js", track)
 
 
 class TestPackageTestsMain(unittest.TestCase):
@@ -363,9 +370,11 @@ class TestPackageTestsMain(unittest.TestCase):
         argv=(),
         stage_error=None,
         packages=("common",),
-        manifests_status=0,
+        manifests_error=None,
+        archive_status=0,
+        substs=None,
     ):
-        substs = {**self.SUBSTS, "TEST_PKGS_TARZST": list(packages)}
+        substs = {**self.SUBSTS, "TEST_PKGS_TARZST": list(packages), **(substs or {})}
         with contextlib.ExitStack() as es:
             es.enter_context(
                 mock.patch.object(package_tests.buildconfig, "substs", substs)
@@ -379,10 +388,10 @@ class TestPackageTestsMain(unittest.TestCase):
             self.install = es.enter_context(
                 mock.patch.object(package_tests, "install_all_test_files")
             )
-            es.enter_context(
+            self.stage = es.enter_context(
                 mock.patch.object(package_tests, "stage", side_effect=stage_error)
             )
-            es.enter_context(
+            manifest = es.enter_context(
                 mock.patch.object(package_tests, "write_test_packages_manifest")
             )
             self.download = es.enter_context(
@@ -393,78 +402,150 @@ class TestPackageTestsMain(unittest.TestCase):
                 )
             )
             self.manifests = es.enter_context(
-                mock.patch.object(package_tests, "make_jsreftest_manifests")
+                mock.patch.object(
+                    package_tests,
+                    "make_jsreftest_manifests",
+                    side_effect=manifests_error,
+                )
             )
-            self.manifests.return_value.wait.return_value = manifests_status
-            archives = es.enter_context(
-                mock.patch.object(package_tests, "write_test_archives", return_value=0)
+            self.cppunittests = es.enter_context(
+                mock.patch.object(package_tests, "stage_cppunittests")
+            )
+            self.archives = es.enter_context(
+                mock.patch.object(
+                    package_tests, "write_test_archives", return_value=archive_status
+                )
             )
             es.enter_context(mock.patch.dict(os.environ, environ, clear=True))
-            return package_tests.main(list(argv)), archives
+            self.calls = mock.Mock()
+            for name, called in (
+                ("install", self.install),
+                ("stage", self.stage),
+                ("manifest", manifest),
+                ("download", self.download),
+                ("archives", self.archives),
+            ):
+                self.calls.attach_mock(called, name)
+            return package_tests.main(list(argv))
 
-    def test_package_tests_main(self):
-        status, _ = self._main({})
-        self.assertEqual(status, 0)
-        self.install.assert_called_once_with("/obj")
+    BASENAME = "firefox-156.0a1.en-US.linux-x86_64"
 
-    def test_package_tests_main_upload_path(self):
-        status, archives = self._main({"UPLOAD_PATH": "/upload"})
-        self.assertEqual(status, 0)
+    def test_package_tests_main_order(self):
+        self._main({}, packages=["common", "web-platform"])
         self.assertEqual(
-            archives.call_args.args,
-            (
-                ["common"],
-                "/obj",
-                os.path.abspath("/upload"),
-                "firefox-156.0a1.en-US.linux-x86_64",
-            ),
+            [name for name, args, kwargs in self.calls.mock_calls],
+            ["install", "stage", "manifest", "download", "archives"],
         )
 
-    def test_package_tests_main_dist(self):
-        _, archives = self._main({})
-        self.assertEqual(archives.call_args.args[2], os.path.abspath("/obj/dist"))
+    def test_package_tests_main(self):
+        status = self._main({}, packages=["common", "xpcshell"])
+        self.assertEqual(status, 0)
+        self.install.assert_called_once_with("/obj")
+        self.stage.assert_called_once_with(
+            "/src", "/obj/dist", "/obj/dist/test-stage/common"
+        )
+        self.archives.assert_called_once_with(
+            ["common", "xpcshell"], os.path.abspath("/obj/dist"), self.BASENAME, "/obj"
+        )
+
+    def test_package_tests_main_upload_path(self):
+        self._main({"UPLOAD_PATH": "/upload"})
+        self.assertEqual(self.archives.call_args.args[1], os.path.abspath("/upload"))
 
     def test_package_tests_main_upload_path_empty(self):
-        _, archives = self._main({"UPLOAD_PATH": ""})
-        self.assertEqual(archives.call_args.args[2], os.path.abspath("/obj/dist"))
+        self._main({"UPLOAD_PATH": ""})
+        self.assertEqual(self.archives.call_args.args[1], os.path.abspath("/obj/dist"))
 
     def test_package_tests_main_ab_cd(self):
-        _, archives = self._main({}, argv=["--ab-cd=multi"])
+        self._main({}, argv=["--ab-cd=multi"])
         self.assertEqual(
-            archives.call_args.args[3], "firefox-156.0a1.multi.linux-x86_64"
+            self.archives.call_args.args[2], "firefox-156.0a1.multi.linux-x86_64"
+        )
+
+    def test_package_tests_main_simple_package_name(self):
+        self._main({"MOZ_SIMPLE_PACKAGE_NAME": "target"})
+        self.assertEqual(self.archives.call_args.args[2], "target")
+
+    def test_package_tests_main_cppunittests_compile_environment(self):
+        self._main({}, packages=["common", "cppunittest"])
+        self.cppunittests.assert_not_called()
+        self._main(
+            {},
+            packages=["common", "cppunittest"],
+            substs={"COMPILE_ENVIRONMENT": True},
+        )
+        self.assertEqual(
+            self.cppunittests.call_args.args[2], "/obj/dist/test-stage/cppunittest"
+        )
+
+    def test_package_tests_main_archive_failure(self):
+        status = self._main({}, packages=["common", "xpcshell"], archive_status=3)
+        self.assertEqual(status, 3)
+
+    def test_package_tests_write_test_archives(self):
+        calls = []
+
+        def call(command, cwd):
+            calls.append((command, cwd))
+            return 3 if command[-2] == "xpcshell" else 0
+
+        with mock.patch.object(package_tests.subprocess, "call", call), mock.patch(
+            "sys.stderr", new_callable=io.StringIO
+        ) as stderr:
+            status = package_tests.write_test_archives(
+                ["common", "xpcshell"], "/upload", "firefox", "/obj"
+            )
+        self.assertEqual(status, 3)
+        self.assertEqual(stderr.getvalue(), "xpcshell failed with status 3\n")
+        self.assertCountEqual(
+            calls,
+            [
+                (
+                    [
+                        sys.executable,
+                        "-m",
+                        "mozbuild.action.test_archive",
+                        name,
+                        f"/upload/firefox.{name}.tests.tar.zst",
+                    ],
+                    "/obj",
+                )
+                for name in ("common", "xpcshell")
+            ],
         )
 
     def test_package_tests_main_wpt_manifest_failure(self):
-        status, archives = self._main(
-            {}, download_status=1, packages=["common", "web-platform"]
-        )
+        status = self._main({}, download_status=1, packages=["common", "web-platform"])
         self.assertEqual(status, 1)
-        self.assertEqual(archives.call_count, 0)
+        self.archives.assert_not_called()
 
     def test_package_tests_main_wpt_manifest_not_packaged(self):
-        status, _ = self._main({}, download_status=1)
+        status = self._main({}, download_status=1)
         self.assertEqual(status, 0)
         self.download.assert_not_called()
 
     def test_package_tests_main_jsreftest_manifests(self):
-        status, _ = self._main({}, packages=["common", "jsreftest"])
+        status = self._main({}, packages=["common", "jsreftest"])
         self.assertEqual(status, 0)
-        self.manifests.assert_called_once_with("/src", "/obj")
-        self.manifests.return_value.wait.assert_called_once_with()
+        self.manifests.assert_called_once_with(
+            "/src", "/obj/js/src/tests/jsreftest-manifests"
+        )
 
     def test_package_tests_main_jsreftest_manifests_failure(self):
-        status, archives = self._main(
-            {}, packages=["common", "jsreftest"], manifests_status=2
+        status = self._main(
+            {},
+            packages=["common", "jsreftest"],
+            manifests_error=package_tests.subprocess.CalledProcessError(2, []),
         )
         self.assertEqual(status, 2)
-        self.assertEqual(archives.call_count, 0)
+        self.archives.assert_not_called()
 
     def test_package_tests_main_stage_failure(self):
-        status, archives = self._main(
+        status = self._main(
             {}, stage_error=package_tests.subprocess.CalledProcessError(3, [])
         )
         self.assertEqual(status, 3)
-        self.assertEqual(archives.call_count, 0)
+        self.archives.assert_not_called()
 
 
 if __name__ == "__main__":
