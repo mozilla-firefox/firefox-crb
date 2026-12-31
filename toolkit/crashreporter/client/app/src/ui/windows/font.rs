@@ -97,6 +97,7 @@ impl FontBuilder {
             font.lfHeight = DEFAULT_FONT_SIZE;
             self.scale_font_height(&mut font.lfHeight);
             font.lfWidth = 0;
+            font.lfQuality = Gdi::CLEARTYPE_QUALITY;
             Font(success!(pointer Gdi::CreateFontIndirectW(&font)))
         }
     }
@@ -113,6 +114,7 @@ impl FontBuilder {
             font.lfHeight = DEFAULT_FONT_SIZE;
             self.scale_font_height(&mut font.lfHeight);
             font.lfWidth = 0;
+            font.lfQuality = Gdi::CLEARTYPE_QUALITY;
             font.lfWeight = Gdi::FW_BOLD as i32;
 
             let ptr = Gdi::CreateFontIndirectW(&font);

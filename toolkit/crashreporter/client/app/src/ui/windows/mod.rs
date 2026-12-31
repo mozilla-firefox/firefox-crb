@@ -97,24 +97,6 @@ impl UI {
             success!(nonzero unsafe { Controls::InitCommonControlsEx(&icc) });
         }
 
-        // Enable font smoothing (per
-        // https://learn.microsoft.com/en-us/windows/win32/gdi/cleartype-antialiasing ).
-        unsafe {
-            // We don't check for failure on these, they are best-effort.
-            win::SystemParametersInfoW(
-                win::SPI_SETFONTSMOOTHING,
-                1,
-                std::ptr::null_mut(),
-                win::SPIF_UPDATEINIFILE | win::SPIF_SENDCHANGE,
-            );
-            win::SystemParametersInfoW(
-                win::SPI_SETFONTSMOOTHINGTYPE,
-                0,
-                win::FE_FONTSMOOTHINGCLEARTYPE as _,
-                win::SPIF_UPDATEINIFILE | win::SPIF_SENDCHANGE,
-            );
-        }
-
         // Enable correct layout direction.
         if unsafe { win::SetProcessDefaultLayout(if app.rtl { Gdi::LAYOUT_RTL } else { 0 }) } == 0 {
             log::warn!("failed to set process layout direction");
