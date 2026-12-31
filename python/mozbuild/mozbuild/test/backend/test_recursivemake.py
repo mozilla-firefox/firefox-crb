@@ -1282,6 +1282,11 @@ class TestRecursiveMakeBackend(BackendTester):
             m2 = InstallManifest(path=full)
             self.assertEqual(m, m2)
 
+    _CHECK_FINISH = (
+        "\t$(if $(filter check,$(AUTOMATION_STEPS)),"
+        "$(call BUILDSTATUS,TIER_FINISH check))"
+    )
+
     # A configuration that packages an application.
     _PACKAGED = {
         "COMPILE_ENVIRONMENT": "1",
@@ -1332,9 +1337,10 @@ class TestRecursiveMakeBackend(BackendTester):
             "SCCACHE_VERBOSE_STATS": "1",
         }
         unpackaged = {"MOZ_BUILD_APP": "memory"}
+        check_tests = {"tests": [{"argv": ["prog"]}], "rust": ["a/spec.json"]}
         seen = set()
         for substs in (windows, macos, android, unpackaged):
-            targets = build_targets(substs)
+            targets = build_targets(substs, check_tests)
             for name, target in targets.items():
                 for after in target.after:
                     self.assertIn(after, targets, name)
@@ -1353,6 +1359,7 @@ class TestRecursiveMakeBackend(BackendTester):
             "generated-sources-archive",
             "upload-package-archive",
             "package-analysis-archives",
+            "check-rust-0",
             "artifact",
             "android-fat-aar-artifact",
             "android-archive-geckoview",
@@ -1477,8 +1484,8 @@ class TestRecursiveMakeBackend(BackendTester):
             lines = fh.read().splitlines()
         block = [
             "ifneq (,$(filter automation,$(MAKECMDGOALS)))",
-            "AUTOMATION_STEPS ?= artifact buildsymbols upload upload-buildsymbols "
-            "sccache-stats",
+            "AUTOMATION_STEPS ?= artifact buildsymbols upload check "
+            "upload-buildsymbols sccache-stats",
             "sccache-stats: default",
             "endif",
         ]
@@ -1512,12 +1519,13 @@ class TestRecursiveMakeBackend(BackendTester):
                 ".PHONY: install-test-files package-tests upload-package-tests "
                 "buildsymbols upload-buildsymbols "
                 "uploadsymbols package-generated-sources "
-                "upload-package-generated-sources "
+                "upload-package-generated-sources check "
                 "package upload-package "
                 "upload "
                 "automation tier-start-package-tests tier-start-buildsymbols "
                 "tier-start-uploadsymbols tier-start-package "
-                "tier-start-package-generated-sources tier-start-upload",
+                "tier-start-package-generated-sources tier-start-upload "
+                "tier-start-check",
                 "automation: default $(AUTOMATION_STEPS)",
                 "install-test-files: tier-start-package-tests",
                 action(
@@ -1536,6 +1544,8 @@ class TestRecursiveMakeBackend(BackendTester):
                 "package-generated-sources: tier-start-package-generated-sources",
                 tier("FINISH", "package-generated-sources"),
                 "upload-package-generated-sources:",
+                "check: tier-start-check",
+                tier("FINISH", "check"),
                 "package: tier-start-package",
                 tier("FINISH", "package"),
                 "upload-package:",
@@ -1553,6 +1563,11 @@ class TestRecursiveMakeBackend(BackendTester):
                     "package package-tests buildsymbols package-generated-sources "
                     "sccache-stats upload-package upload-package-tests "
                     "upload-buildsymbols upload-package-generated-sources",
+                ),
+                *tier_start(
+                    "check",
+                    "package-tests buildsymbols uploadsymbols package "
+                    "package-generated-sources upload",
                 ),
             ],
         )
@@ -2101,6 +2116,90 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(
             self._cargo_spec(env, "rust-tests.json"),
             {"crates": ["flags-tests"]},
+        )
+
+    def test_check_tests_index(self):
+        env = self._consume("legacy-run-tests", RecursiveMakeBackend)
+        srcdir = mozpath.normsep(env.topsrcdir)
+        objdir = mozpath.normsep(env.topobjdir)
+        self.assertEqual(
+            self._cargo_spec(env, "check-tests.json"),
+            {
+                "rust": [],
+                "tests": [
+                    {
+                        "argv": [
+                            f"{objdir}/python3",
+                            f"{srcdir}/check.py",
+                            "--strict",
+                            f"{objdir}/dist/bin/prog",
+                        ],
+                        "cwd": objdir,
+                        "depends": [f"{srcdir}/check.py"],
+                        "description": "the check script",
+                        "env": {"FOO": "1"},
+                    },
+                    {
+                        "argv": [f"{objdir}/dist/bin/prog"],
+                        "cwd": objdir,
+                        "depends": [],
+                        "description": None,
+                        "env": {},
+                    },
+                ],
+            },
+        )
+
+    def test_check_tests_targets(self):
+        env = self._consume("legacy-run-tests", RecursiveMakeBackend)
+        rules = self._target_action_rules(env)
+        start = rules.index("check-test-0: tier-start-check")
+        self.assertEqual(
+            rules[start : start + 6],
+            [
+                "check-test-0: tier-start-check",
+                self._action("check_tests check.py", "0"),
+                "check-test-1: tier-start-check",
+                self._action("check_tests prog", "1"),
+                "check: check-test-0 check-test-1 tier-start-check",
+                self._CHECK_FINISH,
+            ],
+        )
+
+    def test_check_tests_targets_rust_tests(self):
+        env = self._get_environment(
+            "rust-library-flags", substs={"MOZ_RUST_TESTS": "1"}
+        )
+        env = self._consume("rust-library-flags", RecursiveMakeBackend, env=env)
+        rules = self._target_action_rules(env)
+        start = rules.index("check-rust-0: tier-start-check")
+        self.assertEqual(
+            rules[start : start + 4],
+            [
+                "check-rust-0: tier-start-check",
+                self._action("run_cargo", "--spec .cargo-tests-spec.json"),
+                "check: check-rust-0 tier-start-check",
+                self._CHECK_FINISH,
+            ],
+        )
+
+    def test_check_tests_index_rust_tests(self):
+        env = self._get_environment(
+            "rust-library-flags", substs={"MOZ_RUST_TESTS": "1"}
+        )
+        env = self._consume("rust-library-flags", RecursiveMakeBackend, env=env)
+        self.assertEqual(
+            self._cargo_spec(env, "check-tests.json"),
+            {
+                "rust": [".cargo-tests-spec.json"],
+                "tests": [],
+            },
+        )
+
+    def test_check_tests_index_without_rust_tests(self):
+        env = self._consume("rust-library-flags", RecursiveMakeBackend)
+        self.assertEqual(
+            self._cargo_spec(env, "check-tests.json"), {"rust": [], "tests": []}
         )
 
     def test_rust_library_command_spec_computed_flags(self):
