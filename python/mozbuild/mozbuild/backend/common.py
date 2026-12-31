@@ -49,6 +49,7 @@ from mozbuild.frontend.l10n_manifest import (
 )
 from mozbuild.frontend.reader import SandboxValidationError
 from mozbuild.licenses import LicenseCollection, LicenseError
+from mozbuild.packaging import UPLOAD_DIR
 from mozbuild.rust_commands import (
     CARGO_CONFIG,
     CARGO_SPEC_FILES,
@@ -337,7 +338,11 @@ def build_targets(substs):
             ab_cd,
         )),
         "upload": BuildTarget(
-            ("mozbuild.action.package_upload", ab_cd),
+            (
+                "mozbuild.action.package_upload",
+                ab_cd,
+                f"--upload-path={UPLOAD_DIR}",
+            ),
             follows=(
                 "package",
                 "package-tests",
