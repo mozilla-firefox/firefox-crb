@@ -13,6 +13,32 @@ const { AddonManager } = ChromeUtils.importESModule(
   "resource://gre/modules/AddonManager.sys.mjs"
 );
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  WidgetManager: "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs",
+});
+
+/**
+ * Finds where a custom widget is shown.
+ *
+ * @param {string} widgetId The widget's id in WidgetManager, which is also
+ *   the add-on id.
+ * @returns {"homepage"|"sidebar"|null} Null when no widget is registered.
+ */
+export function getWidgetLocation(widgetId) {
+  const widget = lazy.WidgetManager.getWidgetByID(widgetId);
+  if (!widget) {
+    return null;
+  }
+  return widget.enabled ? "homepage" : "sidebar";
+}
+
+const STATUS_L10N_IDS = {
+  homepage: "custom-widgets-row-homepage",
+  sidebar: "custom-widgets-row-sidebar",
+  none: "custom-widgets-row-updated",
+};
+
 /**
  * Orders custom widgets by name, then by id so widgets with the same name
  * keep a stable order.
@@ -45,12 +71,25 @@ class CustomWidgetsList extends MozLitElement {
   connectedCallback() {
     super.connectedCallback();
     AddonManagerListenerHandler.addListener(this);
+    lazy.WidgetManager.on("change", this.#onWidgetChange);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     AddonManagerListenerHandler.removeListener(this);
+    lazy.WidgetManager.off("change", this.#onWidgetChange);
   }
+
+  /**
+   * @param {string} eventName
+   * @param {string} widgetId The widget's id in WidgetManager, which is also
+   *   the add-on id.
+   */
+  #onWidgetChange = (eventName, widgetId) => {
+    if (this.addons.some(addon => addon.id == widgetId)) {
+      this.requestUpdate();
+    }
+  };
 
   // Called for updates too, which replace the add-on with the same id.
   onInstalled(addon) {
@@ -119,6 +158,15 @@ class CustomWidgetsList extends MozLitElement {
         addon =>
           html`<li class="custom-widget-row" data-addon-id=${addon.id}>
             <span class="custom-widget-name" dir="auto">${addon.name}</span>
+            <span
+              class="custom-widget-status"
+              data-l10n-id=${STATUS_L10N_IDS[
+                getWidgetLocation(addon.id) ?? "none"
+              ]}
+              data-l10n-args=${JSON.stringify({
+                date: addon.updateDate.getTime(),
+              })}
+            ></span>
           </li>`
       )}
     </ul>`;
