@@ -50,6 +50,19 @@ INSERT INTO aitab_pages (
 );
 `;
 
+// Rewrites the latest version in place. Nothing is changed or returned if the
+// page was written since the caller read it, whether that was this version
+// (updated_at) or a later one (MAX(version)).
+export const AITAB_PAGE_UPDATE = `
+UPDATE aitab_pages
+SET title = :title,
+    components_jsonb = jsonb(:components),
+    updated_at = :new_updated_at
+WHERE slug = :slug AND version = :version AND updated_at = :updated_at
+  AND version = (SELECT MAX(version) FROM aitab_pages WHERE slug = :slug)
+RETURNING uuid;
+`;
+
 // conv_id is NOT NULL and tool_conv_id is nullable because the two are not
 // the same kind of reference: a page cannot exist outside the chat it was
 // requested in, whereas the conversation that composed it is a resource that

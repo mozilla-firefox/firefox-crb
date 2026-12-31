@@ -19,6 +19,7 @@ import {
   AITAB_PAGES_TABLE,
   AITAB_PAGES_SLUG_VERSION_INDEX,
   AITAB_PAGE_INSERT,
+  AITAB_PAGE_UPDATE,
   GET_NEXT_VERSION,
   GET_AITAB_BY_SLUG,
   GET_AITAB_BY_SLUG_AND_VERSION,
@@ -138,6 +139,38 @@ class AITabStore extends SQLiteStoreBase {
    */
   async edit(page) {
     return this.#insertNextVersion(page, { expectNew: false });
+  }
+
+  /**
+   * Rewrites the title and components of a tab's latest version, keeping its
+   * version number. Rejects if the tab was written since `page` was read, or
+   * is not stored.
+   *
+   * @param {AITabRow} page - The version as it was read, with the new `title`
+   *   and `components`.
+   * @returns {Promise<AITabRow>} The version as it is now stored.
+   */
+  async updateVersion(page) {
+    await this.ensureDatabase();
+
+    // Later than the version it replaces even within the same millisecond, so
+    // a reader that compares timestamps sees the change.
+    const updatedAt = Math.max(Date.now() * 1000, page.updatedAt + 1);
+    const rows = await this.connection.executeCached(AITAB_PAGE_UPDATE, {
+      slug: page.slug,
+      version: page.version,
+      updated_at: page.updatedAt,
+      new_updated_at: updatedAt,
+      title: page.title,
+      components: toJSONOrNull(page.components),
+    });
+    if (!rows.length) {
+      throw new Error(
+        `updateVersion() called for version ${page.version} of tab "${page.slug}", which has changed since it was read`
+      );
+    }
+
+    return { ...page, updatedAt };
   }
 
   /**

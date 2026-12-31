@@ -640,6 +640,105 @@ add_task(async function test_delete_versions_before_spares_other_slugs() {
   );
 });
 
+add_task(async function test_update_version_rewrites_the_row_in_place() {
+  await AITabStore.create({
+    convId: "conv-update",
+    slug: "update-slug",
+    title: "V1",
+  });
+  const read = await AITabStore.edit({
+    convId: "conv-update",
+    slug: "update-slug",
+    title: "V2",
+    components: { surface: "before" },
+  });
+
+  const updated = await AITabStore.updateVersion({
+    ...read,
+    title: "V2, edited",
+    components: { surface: "after" },
+  });
+
+  const stored = await AITabStore.getBySlug("update-slug");
+  Assert.deepEqual(
+    await AITabStore.getVersionsBySlug("update-slug"),
+    [2, 1],
+    "No version is added"
+  );
+  Assert.equal(stored.uuid, read.uuid, "The same row is kept");
+  Assert.equal(stored.title, "V2, edited", "The title is rewritten");
+  Assert.deepEqual(
+    stored.components,
+    { surface: "after" },
+    "The components are rewritten"
+  );
+  Assert.equal(stored.createdAt, read.createdAt, "The creation time is kept");
+  Assert.greater(
+    stored.updatedAt,
+    read.updatedAt,
+    "The update time moves on, even within the same millisecond"
+  );
+  Assert.equal(
+    updated.updatedAt,
+    stored.updatedAt,
+    "The update time stored is the one returned"
+  );
+  Assert.equal(
+    (await AITabStore.getBySlugAndVersion("update-slug", 1)).title,
+    "V1",
+    "The other versions are left alone"
+  );
+});
+
+add_task(async function test_update_version_refuses_a_row_written_since() {
+  const read = await AITabStore.create({
+    convId: "conv-update-stale",
+    slug: "update-stale-slug",
+    title: "Read",
+  });
+  await AITabStore.updateVersion({ ...read, title: "Written meanwhile" });
+
+  await Assert.rejects(
+    AITabStore.updateVersion({ ...read, title: "Stale" }),
+    /has changed since it was read/,
+    "A row written after it was read is not rewritten"
+  );
+  await Assert.rejects(
+    AITabStore.updateVersion({ ...read, slug: "no-such-slug" }),
+    /has changed since it was read/,
+    "A row that is not stored is not written"
+  );
+  Assert.equal(
+    (await AITabStore.getBySlug("update-stale-slug")).title,
+    "Written meanwhile",
+    "The row keeps what was written meanwhile"
+  );
+});
+
+add_task(async function test_update_version_refuses_a_superseded_version() {
+  const read = await AITabStore.create({
+    convId: "conv-update-superseded",
+    slug: "update-superseded-slug",
+    title: "V1",
+  });
+  await AITabStore.edit({
+    convId: "conv-update-superseded",
+    slug: "update-superseded-slug",
+    title: "V2",
+  });
+
+  await Assert.rejects(
+    AITabStore.updateVersion({ ...read, title: "V1, edited" }),
+    /has changed since it was read/,
+    "A version is not rewritten once a later one is stored"
+  );
+  Assert.equal(
+    (await AITabStore.getBySlugAndVersion("update-superseded-slug", 1)).title,
+    "V1",
+    "The version is left alone"
+  );
+});
+
 async function readAIStorageDocument(slug) {
   const origin = Services.io.newURI(`ai://${slug}`);
   const response = await new CacheStorage(
