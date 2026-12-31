@@ -36,7 +36,8 @@ mini_window:
         type: string
         description: >
           Where the user started from, one of: "tab_context_menu",
-          "content_context_menu", "toolbar_button" or "link_context_menu".
+          "content_context_menu", "toolbar_button", "link_context_menu" or
+          "session_restore" (reopened by session restore).
       was_last_tab:
         type: boolean
         description: >
@@ -72,7 +73,8 @@ mini_window:
         description: >
           How it ended: "put_tab_back", "close_button", "kbd_close_window",
           "kbd_close_tab", "auto_return_guardrail", "origin_window_closed",
-          "navigated_away" (a cropped mini window left its page), or
+          "navigated_away" (a cropped mini window left its page),
+          "app_quit" (closed by quitting, and saved by session restore), or
           "unknown".
       duration_ms:
         type: quantity

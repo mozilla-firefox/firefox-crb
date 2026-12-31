@@ -1001,7 +1001,7 @@ export class MiniWindow {
     // This unload is on quit - we can safely discard the mini.
     if (Services.startup.shuttingDown) {
       lazy.logConsole.debug("#onUnload: discarding the mini on quit");
-      this.discard("origin_window_closed");
+      this.discard("app_quit");
       return;
     }
 

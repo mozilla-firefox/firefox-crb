@@ -305,8 +305,11 @@ class MiniWindowManagerClass {
   discardForOriginWin(originWin) {
     let minis = this.#minisForOriginWin(originWin);
     this._log.debug("discardForOriginWin", { count: minis.length });
+    let method = Services.startup.shuttingDown
+      ? "app_quit"
+      : "origin_window_closed";
     for (let mini of minis) {
-      mini.discard("origin_window_closed");
+      mini.discard(method);
     }
   }
 
