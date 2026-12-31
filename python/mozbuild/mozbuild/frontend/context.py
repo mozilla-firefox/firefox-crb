@@ -1893,6 +1893,16 @@ VARIABLES = {
         current locale is `en-US`.
         """,
     ),
+    "L10N_REPACK_CONFIG": (
+        Path,
+        str,
+        """The `l10n.toml` whose `locales` this directory repacks.
+
+        Each listed locale other than `en-US` gets `merge-<locale>`, `l10n-<locale>`,
+        `langpack-<locale>`, `repackage-zip-<locale>` and `installers-<locale>`
+        targets, plus `package-win32-installer-<locale>` on Windows.
+        """,
+    ),
     "WINCONSOLE": (
         bool,
         bool,
