@@ -126,6 +126,35 @@
         composer.remove();
       });
 
+      // Edits the textarea as a user would: focused, caret at the end, input event.
+      async function fill(composer, text) {
+        let field = composer.shadowRoot.querySelector("textarea");
+        field.focus();
+        field.value = text;
+        field.setSelectionRange(text.length, text.length);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        await composer.updateComplete;
+      }
+
+      add_task(async function test_submit_disabled_style() {
+        let composer = await createComposer();
+        try {
+          let submit = composer.shadowRoot.querySelector(".submit");
+          is(submit.type, "primary", "empty, disabled");
+          ok(submit.disabled, "empty is disabled");
+          composer.submitDisabled = true;
+          await fill(composer, "hello");
+          is(submit.type, "primary", "host-disabled");
+          ok(submit.disabled, "host-disabled is disabled");
+          composer.submitDisabled = false;
+          await composer.updateComplete;
+          is(submit.type, "primary", "enabled");
+          ok(!submit.disabled, "enabled");
+        } finally {
+          composer.remove();
+        }
+      });
+
       add_task(async function test_submit_disabled_keeps_prompt() {
         let composer = await createComposer({ submitDisabled: true });
         let submitted = false;
