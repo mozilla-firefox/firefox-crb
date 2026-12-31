@@ -87,3 +87,16 @@ custom-widgets-row-sidebar = In sidebar · Updated { DATETIME($date, month: "sho
 # Variables:
 #   $date (Number) - When the widget was last updated, in milliseconds since the epoch.
 custom-widgets-row-updated = Updated { DATETIME($date, month: "short", day: "numeric") }
+custom-widgets-details-prompt-label = How you described this widget:
+custom-widgets-details-created =
+    .label = Created
+custom-widgets-details-updated =
+    .label = Last updated
+# Shown next to the "Created" and "Last updated" labels.
+# Variables:
+#   $date (Number) - When the widget was created or last updated, in milliseconds since the epoch.
+custom-widgets-details-date = { DATETIME($date, month: "short", day: "numeric", year: "numeric") }
+custom-widgets-details-location =
+    .label = Location
+custom-widgets-details-location-homepage = On homepage
+custom-widgets-details-location-sidebar = In sidebar
