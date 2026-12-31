@@ -29,6 +29,7 @@ from mozbuild.frontend.data import (
     HostSources,
     IPDLCollection,
     JsShellArchive,
+    LegacyRunTests,
     MacOSBundle,
     Program,
     RustTests,
@@ -290,8 +291,7 @@ def automation_goals(substs, targets):
     this configuration."""
     steps = [
         *(step for step in BUILD_STEP_TARGETS if step in targets),
-        # `check` is a tier of its own, which runs after the other steps.
-        *(step for step in automation_steps(substs) if step != "check"),
+        *automation_steps(substs),
     ]
     return [
         *steps,
@@ -300,10 +300,13 @@ def automation_goals(substs, targets):
     ]
 
 
-def build_targets(substs):
+def build_targets(substs, check_tests=None):
     """The ``BuildTarget`` of every target of this configuration, by name.
 
-    A target comes after the targets its ``after`` names."""
+    A target comes after the targets its ``after`` names. ``check_tests`` is
+    the content of ``check-tests.json``, and ``check`` stands for one target
+    per test in it. A caller that has not read it gets ``check`` without its
+    tests."""
     ab_cd = f"--ab-cd={substs.get('MOZ_UI_LOCALE', 'en-US')}"
 
     actions = step_actions(substs)
@@ -323,6 +326,36 @@ def build_targets(substs):
     def uploads(step):
         return {f"upload-{step}": BuildTarget(after=step_targets(step, upload=True))}
 
+    def label(argv):
+        program = mozpath.basename(argv[0])
+        if program.startswith("python") and len(argv) > 1:
+            program = mozpath.basename(argv[1])
+        return program
+
+    # The tests declare only some of what they read, so each one comes after
+    # the whole build.
+    tests = (check_tests or {}).get("tests", ())
+    check = {
+        f"check-test-{i}": BuildTarget(
+            ("mozbuild.action.check_tests", str(i)),
+            reads="build",
+            label=label(test["argv"]),
+        )
+        for i, test in enumerate(tests)
+    }
+    check.update({
+        f"check-rust-{i}": BuildTarget(
+            ("mozbuild.action.run_cargo", "--spec", spec),
+            reads="build",
+            label=mozpath.basename(mozpath.dirname(spec)),
+        )
+        for i, spec in enumerate((check_tests or {}).get("rust", ()))
+    })
+    check["check"] = BuildTarget(after=tuple(check))
+    # Run the check tier after everything else.
+    check["check"] = check["check"]._replace(
+        follows=tuple(t for t in AUTOMATION_TARGETS if t != "check")
+    )
     stats = {}
     if substs.get("SCCACHE_VERBOSE_STATS"):
         stats["sccache-stats"] = BuildTarget(
@@ -388,6 +421,7 @@ def build_targets(substs):
             after=step_targets("package-generated-sources")
         ),
         **uploads("package-generated-sources"),
+        **check,
         "package": BuildTarget(after=step_targets("package")),
         **uploads("package"),
         "upload": BuildTarget(
@@ -617,6 +651,7 @@ class CommonBackend(BuildBackend):
         self._rust_libraries_for_spec = []
         self._rust_programs_for_spec = defaultdict(list)
         self._rust_tests_for_spec = []
+        self._check_tests = []
         self._macos_bundles = []
         self._symbols_directories = set()
         self._macos_bundle_specs = {}
@@ -833,6 +868,9 @@ class CommonBackend(BuildBackend):
             self._rust_tests_for_spec.append(obj)
             return False
 
+        elif isinstance(obj, LegacyRunTests):
+            self._check_tests.extend(self._check_test(obj, test) for test in obj.tests)
+
         elif isinstance(obj, MacOSBundle):
             self._macos_bundle_specs[obj] = macos_bundle_spec(
                 obj, self.environment.topobjdir
@@ -999,6 +1037,9 @@ class CommonBackend(BuildBackend):
         with self._write_file(mozpath.join(topobjdir, "rust-tests.json")) as fh:
             json.dump({"crates": sorted(test_crates)}, fh, sort_keys=True, indent=2)
 
+        with self._write_file(mozpath.join(topobjdir, "check-tests.json")) as fh:
+            json.dump(self._check_tests_index(), fh, sort_keys=True, indent=2)
+
         with self._write_file(mozpath.join(topobjdir, "macos-bundles.json")) as fh:
             json.dump(
                 {"bundles": sorted(self._macos_bundles, key=itemgetter("spec"))},
@@ -1006,6 +1047,33 @@ class CommonBackend(BuildBackend):
                 sort_keys=True,
                 indent=2,
             )
+
+    def _check_tests_index(self):
+        rust_specs = []
+        # If --enable-rust-tests has been set, run these as a part of the
+        # check step.
+        if self.environment.substs.get("MOZ_RUST_TESTS"):
+            rust_specs = sorted(
+                mozpath.join(tests.relobjdir, CARGO_SPEC_FILES["test"])
+                for tests in self._rust_tests_for_spec
+            )
+        return {"rust": rust_specs, "tests": self._check_tests}
+
+    def _check_test(self, obj, test):
+        def path(arg):
+            return mozpath.normsep(Path(obj._context, arg).full_path)
+
+        program, *args = test["args"]
+        return {
+            "argv": [
+                path(program),
+                *(arg if arg.startswith("-") else path(arg) for arg in args),
+            ],
+            "cwd": mozpath.normsep(obj.objdir),
+            "depends": [path(dep) for dep in test["depends"]],
+            "description": test["description"],
+            "env": test["env"] or {},
+        }
 
     def _expand_libs(self, input_bin):
         os_libs = []
