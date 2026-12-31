@@ -21,6 +21,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///toolkit/mozapps/extensions/internal/siteperms-addon-utils.sys.mjs",
   getSitePermsInstallPromptStringIds:
     "moz-src:///toolkit/mozapps/extensions/internal/siteperms-addon-utils.sys.mjs",
+  WidgetsController:
+    "moz-src:///browser/components/widgets/WidgetsController.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(lazy, "l10n", function () {
   return new Localization(
@@ -1844,6 +1846,11 @@ var gExtensionsNotifications = {
 
 var BrowserAddonUI = {
   async promptRemoveExtension(addon) {
+    if (addon.type === "generatedwidget") {
+      let remove = await lazy.WidgetsController.confirmDelete(window, addon);
+      return { remove, report: false };
+    }
+
     let { name } = addon;
     let [title, btnTitle] = await lazy.l10n.formatValues([
       { id: "addon-removal-title", args: { name } },
