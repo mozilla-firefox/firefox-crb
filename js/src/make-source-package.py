@@ -211,7 +211,6 @@ rsync_filter_list = """
 + /toolkit/crashreporter/mozannotation_server/**
 + /toolkit/crashreporter/process_reader/**
 + /toolkit/crashreporter/rust_minidump_writer_linux/**
-+ /toolkit/mozapps/installer/package-name.mk
 
 + /toolkit/components/glean/build_scripts/glean_parser_ext/**
 + /toolkit/components/glean/glean.mozbuild
