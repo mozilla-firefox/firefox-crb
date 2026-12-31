@@ -320,6 +320,20 @@ add_task(async function test_cancel_after_removed_elsewhere() {
         await loaded;
       },
     },
+    {
+      description: "Context menu",
+      async open(addon) {
+        const { win } = await openList();
+        const button = getMenuButton(win, addon);
+        await openMenu(win, addon, false);
+        const dialogWin = await chooseDelete(win, addon, false);
+        return { win, button, dialogWin };
+      },
+      async remove(win, addon) {
+        removeWidgets(provider, [addon]);
+        await getList(win).updateComplete;
+      },
+    },
   ];
   for (const { description, open, remove } of cases) {
     info(description);
@@ -336,5 +350,239 @@ add_task(async function test_cancel_after_removed_elsewhere() {
     ok(focus.notCalled, `${description}: the removed opener isn't focused`);
 
     await closeView(win);
+  }
+});
+
+async function openList() {
+  const win = await loadInitialView("generatedwidget");
+  const list = getList(win);
+  await list.updateComplete;
+  return { win, list };
+}
+
+function getMenuButton(win, addon) {
+  return win.document.querySelector(
+    `[data-addon-id="${addon.id}"] .custom-widget-menu-button`
+  );
+}
+
+function getMenuItem(win, addon, action) {
+  return win.document.querySelector(
+    `[data-addon-id="${addon.id}"] panel-item[action="${action}"]`
+  );
+}
+
+/**
+ * Opens a row's context menu.
+ *
+ * @param {Window} win
+ * @param {MockAddon} addon
+ * @param {boolean} keyboard Opens with Enter instead of a click.
+ * @returns {Promise<Element>} The panel-list that opened.
+ */
+async function openMenu(win, addon, keyboard) {
+  const button = getMenuButton(win, addon);
+  ok(button, `${addon.name} has a context menu button`);
+  const panel = win.document.querySelector(
+    `[data-addon-id="${addon.id}"] panel-list`
+  );
+  const shown = BrowserTestUtils.waitForEvent(panel, "shown");
+  if (keyboard) {
+    button.focus();
+    EventUtils.synthesizeKey("KEY_Enter", {}, win);
+  } else {
+    EventUtils.synthesizeMouseAtCenter(button, {}, win);
+  }
+  await shown;
+  return panel;
+}
+
+/**
+ * Chooses Delete in an open context menu and waits for the dialog.
+ *
+ * @param {Window} win
+ * @param {MockAddon} addon
+ * @param {boolean} keyboard Chooses with Enter.
+ * @returns {Promise<Window>} The dialog window.
+ */
+async function chooseDelete(win, addon, keyboard) {
+  const opened = BrowserTestUtils.promiseAlertDialogOpen(null, "", {
+    isSubDialog: true,
+  });
+  if (keyboard) {
+    is(
+      win.document.activeElement,
+      getMenuItem(win, addon, "delete"),
+      "Delete is focused"
+    );
+    EventUtils.synthesizeKey("KEY_Enter", {}, win);
+  } else {
+    EventUtils.synthesizeMouseAtCenter(
+      getMenuItem(win, addon, "delete"),
+      {},
+      win
+    );
+  }
+  const dialogWin = await opened;
+  is(
+    dialogWin.document.documentURI,
+    DIALOG_URL,
+    "The delete widget dialog opens"
+  );
+  return dialogWin;
+}
+
+add_task(async function test_menu_button_name() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Plant tracker" }]);
+  const { win } = await openList();
+  const button = getMenuButton(win, addon);
+  ok(button, "The row has a context menu button");
+
+  Assert.deepEqual(
+    win.document.l10n.getAttributes(button),
+    { id: "custom-widgets-menu-button", args: { name: addon.name } },
+    "The context menu button's name is made from the widget's name"
+  );
+  getName(win, addon).focus();
+  EventUtils.synthesizeKey("KEY_Tab", {}, win);
+  is(
+    win.document.activeElement,
+    button,
+    "The context menu button is the tab stop after the name"
+  );
+
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_menu_does_not_open_detail() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Menu" }]);
+  const { win } = await openList();
+
+  const panel = win.document.querySelector(
+    `[data-addon-id="${addon.id}"] panel-list`
+  );
+  const shown = BrowserTestUtils.waitForEvent(panel, "shown");
+  EventUtils.synthesizeMouseAtCenter(getMenuButton(win, addon), {}, win);
+  // A click reaching the row handler would already have changed currentViewId.
+  is(
+    win.gViewController.currentViewId,
+    LIST_VIEW_ID,
+    "Clicking the context menu button doesn't leave the list"
+  );
+  await shown;
+  ok(panel.open, "The context menu is open");
+
+  const hidden = BrowserTestUtils.waitForEvent(panel, "hidden");
+  EventUtils.synthesizeKey("KEY_Escape", {}, win);
+  await hidden;
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_menu_keyboard() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Keys" }]);
+  const { win } = await openList();
+  const panel = await openMenu(win, addon, true);
+
+  is(
+    win.document.activeElement,
+    getMenuItem(win, addon, "delete"),
+    "Delete is focused first"
+  );
+  const hidden = BrowserTestUtils.waitForEvent(panel, "hidden");
+  EventUtils.synthesizeKey("KEY_Escape", {}, win);
+  await hidden;
+  is(
+    win.document.activeElement,
+    getMenuButton(win, addon),
+    "Escape returns focus to the context menu button"
+  );
+
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_delete_from_menu_focus() {
+  const cases = [
+    {
+      description: "Focus moves to the next widget's name",
+      names: ["Alpha", "Beta"],
+      deleted: 0,
+      focused: (win, addons) => getName(win, addons[1]),
+    },
+    {
+      description: "Focus moves to the previous name after the last row",
+      names: ["Alpha", "Beta"],
+      deleted: 1,
+      focused: (win, addons) => getName(win, addons[0]),
+    },
+    {
+      description: "Focus moves to Create a widget when none are left",
+      names: ["Solo"],
+      deleted: 0,
+      focused: win => win.document.getElementById("custom-widgets-create"),
+    },
+  ];
+  for (const { description, names, deleted, focused } of cases) {
+    info(description);
+    await pushCustomWidgetsPrefs();
+    const addons = createWidgets(
+      provider,
+      names.map(name => ({ name }))
+    );
+    const addon = addons[deleted];
+    const uninstall = sinon.spy(addon, "uninstall");
+    const { win, list } = await openList();
+
+    await openMenu(win, addon, false);
+    const dialogWin = await chooseDelete(win, addon, false);
+    const uninstalled = promiseUninstalled(addon);
+    await closeDialog(dialogWin, "accept");
+    is(uninstall.callCount, 1, `${description}: uninstalled once`);
+    await uninstalled;
+    await list.updateComplete;
+    await TestUtils.waitForTick();
+
+    is(
+      win.gViewController.currentViewId,
+      LIST_VIEW_ID,
+      `${description}: the list is shown`
+    );
+    const target = focused(win, addons);
+    ok(target, `${description}: the focus target exists`);
+    is(win.document.activeElement, target, description);
+
+    await closeView(win);
+    removeWidgets(provider, addons);
+  }
+});
+
+add_task(async function test_cancel_from_menu_focus() {
+  for (const keyboard of [true, false]) {
+    const description = keyboard ? "Keyboard" : "Pointer";
+    info(description);
+    await pushCustomWidgetsPrefs();
+    const [addon] = createWidgets(provider, [{ name: "Kept" }]);
+    const uninstall = sinon.spy(addon, "uninstall");
+    const { win } = await openList();
+
+    await openMenu(win, addon, keyboard);
+    const dialogWin = await chooseDelete(win, addon, keyboard);
+    await closeDialog(dialogWin, "cancel");
+    await TestUtils.waitForTick();
+
+    is(uninstall.callCount, 0, `${description}: not uninstalled`);
+    is(
+      win.document.activeElement,
+      getMenuButton(win, addon),
+      `${description}: focus is back on the context menu button`
+    );
+
+    await closeView(win);
+    removeWidgets(provider, [addon]);
   }
 });

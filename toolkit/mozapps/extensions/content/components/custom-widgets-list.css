@@ -22,8 +22,9 @@ custom-widgets-list {
   }
 
   .custom-widget-row {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     padding: var(--box-padding);
     background-color: var(--background-color-box);
     border: var(--box-border);
@@ -39,6 +40,8 @@ custom-widgets-list {
   }
 
   .custom-widget-name {
+    grid-column: 1;
+    grid-row: 1;
     overflow-wrap: anywhere;
     text-align: match-parent;
 
@@ -54,6 +57,13 @@ custom-widgets-list {
   }
 
   .custom-widget-status {
+    grid-column: 1;
+    grid-row: 2;
     color: var(--text-color-deemphasized);
+  }
+
+  .custom-widget-menu-button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
