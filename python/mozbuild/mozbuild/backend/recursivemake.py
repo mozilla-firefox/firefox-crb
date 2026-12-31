@@ -1718,7 +1718,7 @@ class RecursiveMakeBackend(MakeBackend):
             .add_commands([
                 "$(REPORT_BUILD)",
                 "$(call BUILDSTATUS,START_Res $@)",
-                "$(PYTHON3) $(topsrcdir)/config/create_res.py $(DEFINES) $(INCLUDES)"
+                "$(PYTHON3) $(topsrcdir)/config/create_res.py $(COMPUTED_RCFLAGS)"
                 " -o $@ $<",
                 "$(call BUILDSTATUS,END_Res $@)",
             ])
