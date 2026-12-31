@@ -497,8 +497,6 @@ nsresult nsHTTPCompressConv::BrotliHandler(nsIInputStream* stream,
   *countRead = 0;
 
   const size_t kOutSize = 128 * 1024;  // just a chunk size, we call in a loop
-  uint8_t* outPtr;
-  size_t outSize;
   size_t avail = aAvail;
   BrotliDecoderResult res;
 
@@ -538,29 +536,23 @@ nsresult nsHTTPCompressConv::BrotliHandler(nsIInputStream* stream,
     }
   }
 
-  auto outBuffer = MakeUniqueFallible<uint8_t[]>(kOutSize);
-  if (outBuffer == nullptr) {
-    self->mBrotli->mStatus = NS_ERROR_OUT_OF_MEMORY;
-    return self->mBrotli->mStatus;
-  }
   do {
-    outSize = kOutSize;
-    outPtr = outBuffer.get();
-
     // brotli api is documented in brotli/dec/decode.h and brotli/dec/decode.c
     LOG(("nsHttpCompresssConv %p brotlihandler decompress %zu\n", self, avail));
+    // Given no output space, the decoder keeps everything in its ring buffer,
+    // and the BrotliDecoderTakeOutput loop below delivers it without a copy.
+    size_t outSize = 0;
+    uint8_t* outPtr = nullptr;
     size_t totalOut = self->mBrotli->mTotalOut;
     res = ::BrotliDecoderDecompressStream(
         self->mBrotli->mState, &avail,
         reinterpret_cast<const unsigned char**>(&dataIn), &outSize, &outPtr,
         &totalOut);
-    outSize = kOutSize - outSize;
     self->mBrotli->mTotalOut = totalOut;
     self->mBrotli->mBrotliStateIsStreamEnd =
         BrotliDecoderIsFinished(self->mBrotli->mState);
-    LOG(("nsHttpCompressConv %p brotlihandler decompress rv=%" PRIx32
-         " out=%zu\n",
-         self, static_cast<uint32_t>(res), outSize));
+    LOG(("nsHttpCompressConv %p brotlihandler decompress rv=%" PRIx32 "\n",
+         self, static_cast<uint32_t>(res)));
 
     if (res == BROTLI_DECODER_RESULT_ERROR) {
       DICTIONARY_LOG(
@@ -598,16 +590,6 @@ nsresult nsHTTPCompressConv::BrotliHandler(nsIInputStream* stream,
       return rv;
     };
 
-    if (outSize > 0) {
-      if (NS_FAILED(callOnDataAvailable(
-              self->mBrotli->mSourceOffset,
-              reinterpret_cast<const char*>(outBuffer.get()), outSize))) {
-        return self->mBrotli->mStatus;
-      }
-      self->mBrotli->mSourceOffset += outSize;
-    }
-
-    // See bug 1759745. If the decoder has more output data, take it.
     while (::BrotliDecoderHasMoreOutput(self->mBrotli->mState)) {
       outSize = kOutSize;
       const uint8_t* buffer =
