@@ -135,6 +135,8 @@ LICENSES["bsd3clause"].notice = """
 """
 LICENSES["bsd3clause"].paths = [
     "third_party/node/node_modules/react-transition-group/",
+    "third_party/rust/alloc-no-stdlib/",
+    "third_party/rust/alloc-stdlib/",
     "third_party/rust/bindgen/",
     "third_party/rust/subtle/",
     "third_party/rust/uritemplate-next/",

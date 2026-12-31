@@ -13,6 +13,11 @@ EXPORTS.brotli += [
     'include/brotli/types.h',
 ]
 
+# This library is the encoder and the code shared with it.  The decoder (dec/)
+# is deliberately not built, and stays in the tree only because vendoring still
+# imports it: the BrotliDecoder* C API comes from the brotli-decompressor
+# crate, linked into libxul through gkrust, and building dec/ as well would
+# define those symbols twice.
 UNIFIED_SOURCES += [
     'common/constants.c',
     'common/context.c',
@@ -20,12 +25,6 @@ UNIFIED_SOURCES += [
     'common/platform.c',
     'common/shared_dictionary.c',
     'common/transform.c',
-    'dec/bit_reader.c',
-    'dec/dec_static_init.c',
-    'dec/decode.c',
-    'dec/huffman.c',
-    'dec/prefix.c',
-    'dec/state.c',
     'enc/backward_references.c',
     'enc/backward_references_hq.c',
     'enc/bit_cost.c',
