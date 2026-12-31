@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatDialogFragment
 import androidx.compose.runtime.getValue
 import androidx.fragment.compose.content
@@ -17,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStarted
 import com.google.android.material.R as materialR
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -26,7 +28,6 @@ import mozilla.components.service.fxa.manager.FxaAccountManager
 import org.mozilla.fenix.R
 import org.mozilla.fenix.databinding.FragmentSignOutBinding
 import org.mozilla.fenix.ext.requireComponents
-import org.mozilla.fenix.ext.runIfFragmentIsAttached
 import org.mozilla.fenix.theme.FirefoxTheme
 
 class SignOutFragment : AppCompatDialogFragment() {
@@ -119,20 +120,13 @@ class SignOutFragment : AppCompatDialogFragment() {
         }
         isSigningOut.value = true
 
-        lifecycleScope
-            .launch {
-                val backgroundServices = requireComponents.backgroundServices
-                backgroundServices.accountManagerAvailableQueue.awaitReady()
-                backgroundServices.accountAbnormalities.userRequestedLogout()
-                accountManager.logout()
-            }
-            .invokeOnCompletion {
-                runIfFragmentIsAttached {
-                    if (this.isVisible) {
-                        dismiss()
-                    }
-                }
-            }
+        lifecycleScope.launch {
+            val backgroundServices = requireComponents.backgroundServices
+            backgroundServices.accountManagerAvailableQueue.awaitReady()
+            backgroundServices.accountAbnormalities.userRequestedLogout()
+            accountManager.logout()
+            dismissWhenStarted(lifecycle, ::dismiss)
+        }
     }
 
     override fun onDestroyView() {
@@ -142,4 +136,9 @@ class SignOutFragment : AppCompatDialogFragment() {
             _binding = null
         }
     }
+}
+
+@VisibleForTesting
+internal suspend fun dismissWhenStarted(lifecycle: Lifecycle, dismiss: () -> Unit) {
+    lifecycle.withStarted(dismiss)
 }
