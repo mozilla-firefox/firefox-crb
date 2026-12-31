@@ -324,6 +324,9 @@ interface GleanImpl {
     formRelevantTabsRequest: GleanEventWithExtras<{ flow_id?: string, model?: string, prompt_version?: string, tabs_sent?: string|number, threshold?: string, window_mode?: string }>;
     formRelevantTabsResponse: GleanEventWithExtras<{ error?: string|boolean, error_message?: string, flow_id?: string, latency_ms?: string|number, tabs_high?: string|number, tabs_low?: string|number, tabs_medium?: string|number, tabs_selected?: string|number, tabs_used?: string|number, window_mode?: string }>;
     getPageContent: GleanEventWithExtras<{ chat_id?: string, error_type?: string, length?: string|number, location?: string, message_seq?: string|number, outcome?: string, time?: string|number }>;
+    guestLimitAction: GleanEventWithExtras<{ action?: string, limit?: string, surface?: string }>;
+    guestLimitShown: GleanEventWithExtras<{ limit?: string, surface?: string }>;
+    guestVerification: GleanEventWithExtras<{ action?: string }>;
     historyClick: GleanEventWithExtras<{ chat_id?: string, location?: string, message_seq?: string|number, position?: string|number, total?: string|number }>;
     historyDisplayed: GleanEventWithExtras<{ chat_id?: string, location?: string, message_seq?: string|number, reason?: string, total?: string|number }>;
     intentChangePreview: GleanEventWithExtras<{ chat_id?: string, current_intent?: string, location?: string, message_seq?: string|number }>;

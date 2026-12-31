@@ -33,6 +33,8 @@ export class ChatAssistantError extends MozLitElement {
    *   an account, so the error can offer to sign in
    * @property {number} [resetTime] - When a guest's daily limit resets, in ms
    *   since the epoch
+   * @property {?string} [guestLimit] - The limit on guests the error is about,
+   *   from GuestLimits, for telemetry
    */
   static properties = {
     error: { type: Object },
@@ -97,7 +99,7 @@ export class ChatAssistantError extends MozLitElement {
     const event = new CustomEvent("aiChatError:sign-in", {
       bubbles: true,
       composed: true,
-      detail: { mozillaAccount },
+      detail: { mozillaAccount, guestLimit: this.error?.guestLimit ?? null },
     });
     this.dispatchEvent(event);
   }

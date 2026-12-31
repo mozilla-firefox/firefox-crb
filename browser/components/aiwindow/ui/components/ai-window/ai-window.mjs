@@ -133,6 +133,8 @@ const lazy = XPCOMUtils.declareLazy({
   maxChatTurns: { pref: "browser.smartwindow.chat.maxTurns" },
   nextDailyBudgetReset:
     "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs",
+  guestLimitForChatError:
+    "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs",
   log() {
     return console.createInstance({
       logModule: "AIWindow",
@@ -3901,6 +3903,9 @@ export class AIWindow extends MozLitElement {
     console.error(error);
     const errorCode = getErrorCode(error);
     const isGuest = lazy.AuthProvider.currentProviderName === "guest";
+    const guestLimit = error.clientReason
+      ? null
+      : lazy.guestLimitForChatError(errorCode, isGuest);
     const newErrorMessage = {
       role: "",
       content: {
@@ -3909,6 +3914,7 @@ export class AIWindow extends MozLitElement {
         httpStatus: error.status ?? 0,
         clientReason: error.clientReason,
         isGuest,
+        guestLimit,
         resetTime:
           isGuest && errorCode === ERROR_CODES.BUDGET_EXCEEDED
             ? lazy.nextDailyBudgetReset()
@@ -3916,6 +3922,12 @@ export class AIWindow extends MozLitElement {
       },
     };
     this.#dispatchMessageToChatContent(newErrorMessage);
+    if (guestLimit) {
+      Glean.smartWindow.guestLimitShown.record({
+        limit: guestLimit,
+        surface: "chat_error",
+      });
+    }
     return resolveModelResponseError(error);
   }
 

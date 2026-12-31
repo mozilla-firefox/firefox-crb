@@ -3,9 +3,10 @@
 
 "use strict";
 
-const { nextDailyBudgetReset } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs"
-);
+const { guestLimitForChatError, nextDailyBudgetReset } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs"
+  );
 
 add_task(function test_nextDailyBudgetReset() {
   const cases = [
@@ -33,6 +34,25 @@ add_task(function test_nextDailyBudgetReset() {
       new Date(nextDailyBudgetReset(Date.parse(now))).toISOString(),
       new Date(expected).toISOString(),
       `Resets at 00:20 New York time ${description}`
+    );
+  }
+});
+
+add_task(function test_guestLimitForChatError() {
+  const cases = [
+    [1, true, "daily_budget"],
+    [11, true, "guest_pool_hourly_budget"],
+    [15, true, "guests_disabled"],
+    [15, false, "guests_disabled"],
+    [1, false, null],
+    [11, false, null],
+    [2, true, null],
+  ];
+  for (const [code, isGuest, expected] of cases) {
+    Assert.equal(
+      guestLimitForChatError(code, isGuest),
+      expected,
+      `Error ${code} for ${isGuest ? "a guest" : "an account user"}`
     );
   }
 });

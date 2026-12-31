@@ -13,6 +13,17 @@ const PREF_AUTH_IMPL = "browser.smartwindow.auth.impl";
 const PREF_REFUSAL = "browser.smartwindow.auth.guest.refusal";
 const NOTIFICATION_VALUE = "smartwindow-guests-disabled";
 
+/**
+ * @param {string} action
+ */
+function assertGuestLimitAction(action) {
+  Assert.deepEqual(
+    Glean.smartWindow.guestLimitAction.testGetValue()?.map(e => e.extra),
+    [{ limit: "guests_disabled", surface: "infobar", action }],
+    `guest_limit_action records ${action} on the infobar`
+  );
+}
+
 function getNotification(win) {
   return win.gNotificationBox.getNotificationWithValue(NOTIFICATION_VALUE);
 }
@@ -38,6 +49,7 @@ describe("guests disabled notification", () => {
   let sb;
 
   beforeEach(() => {
+    Services.fog.testResetFOG();
     sb = sinon.createSandbox();
   });
 
@@ -68,6 +80,14 @@ describe("guests disabled notification", () => {
       "smartwindow-guests-disabled-notification"
     );
     Assert.ok(!getNotification(window), "No infobar in a classic window");
+    const shown = await TestUtils.waitForCondition(() =>
+      Glean.smartWindow.guestLimitShown.testGetValue()
+    );
+    Assert.deepEqual(
+      shown.map(e => e.extra),
+      [{ limit: "guests_disabled", surface: "infobar" }],
+      "guest_limit_shown is recorded once, for the one Smart Window window"
+    );
   });
 
   it("shows in Smart Windows opened while guest access is off", async () => {
@@ -148,6 +168,7 @@ describe("guests disabled notification", () => {
       "The account sign-in starts"
     );
     Assert.ok(getNotification(page.win), "The infobar stays open");
+    assertGuestLimitAction("sign_in");
   });
 
   it("stays closed in every window once dismissed", async () => {
@@ -164,6 +185,7 @@ describe("guests disabled notification", () => {
       () => !getNotification(newWin),
       "Dismissing closes the infobar in the other window too"
     );
+    assertGuestLimitAction("dismiss");
     GuestsDisabledNotification.maybeShow(page.win);
     // Gives an infobar that shouldn't show the chance to.
     await new Promise(resolve => SimpleTest.executeSoon(resolve));

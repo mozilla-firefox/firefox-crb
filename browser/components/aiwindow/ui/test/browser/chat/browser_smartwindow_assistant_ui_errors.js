@@ -161,6 +161,7 @@ describe("chat assistant error", () => {
       const shown = await showError(browser, {
         error: 1,
         isGuest: true,
+        guestLimit: "daily_budget",
         resetTime,
       });
 
@@ -181,13 +182,17 @@ describe("chat assistant error", () => {
       );
       Assert.deepEqual(
         await clickErrorButton(browser, "aiChatError:sign-in"),
-        { mozillaAccount: true },
+        { mozillaAccount: true, guestLimit: "daily_budget" },
         "The sign in button asks for a Mozilla account"
       );
     });
 
     it("offers to sign in when access without an account is turned off", async () => {
-      const shown = await showError(browser, { error: 15, httpStatus: 401 });
+      const shown = await showError(browser, {
+        error: 15,
+        httpStatus: 401,
+        guestLimit: "guests_disabled",
+      });
 
       Assert.deepEqual(
         shown,
@@ -206,13 +211,17 @@ describe("chat assistant error", () => {
       );
       Assert.deepEqual(
         await clickErrorButton(browser, "aiChatError:sign-in"),
-        { mozillaAccount: true },
+        { mozillaAccount: true, guestLimit: "guests_disabled" },
         "The sign in button asks for a Mozilla account"
       );
     });
 
     it("offers a guest to sign in when guests use up their shared budget", async () => {
-      const shown = await showError(browser, { error: 11, isGuest: true });
+      const shown = await showError(browser, {
+        error: 11,
+        isGuest: true,
+        guestLimit: "guest_pool_hourly_budget",
+      });
 
       Assert.deepEqual(
         shown,
@@ -231,7 +240,7 @@ describe("chat assistant error", () => {
       );
       Assert.deepEqual(
         await clickErrorButton(browser, "aiChatError:sign-in"),
-        { mozillaAccount: true },
+        { mozillaAccount: true, guestLimit: "guest_pool_hourly_budget" },
         "The sign in button asks for a Mozilla account"
       );
     });
@@ -303,7 +312,7 @@ describe("chat assistant error", () => {
       );
       Assert.deepEqual(
         await clickErrorButton(browser, "aiChatError:sign-in"),
-        { mozillaAccount: false },
+        { mozillaAccount: false, guestLimit: null },
         "The sign in button runs the usual sign-in"
       );
     });

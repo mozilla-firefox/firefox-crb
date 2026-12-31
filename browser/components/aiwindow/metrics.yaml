@@ -1986,6 +1986,89 @@ smart_window:
     notification_emails: *emails
     expires: never
 
+  guest_limit_shown:
+    type: event
+    description: |
+      Recorded when Smart Window tells someone using it without an account
+      that they hit a limit on guests. The infobar records it once for each
+      window it shows in. The access modal records it once the modal closes.
+      For chat_error, recorded when the error is added to the chat, like
+      model_response, so it may happen while the sidebar is closed.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2097971
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2097971
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    extra_keys:
+      limit: &guest_limit
+        type: string
+        description: >
+          The limit. One of: guests_disabled (access without an account is
+          turned off on the server), max_guests (the server has as many guests
+          as it allows), guest_pool_hourly_budget (guests used up their shared
+          hourly budget), or daily_budget (the guest reached their daily limit)
+      surface:
+        type: string
+        description: >
+          Where the limit was shown. One of: access_modal (the modal shown
+          when signing in as a guest fails), chat_error (an error in the chat),
+          or infobar (the infobar shown in every Smart Window window when
+          access without an account is turned off)
+    expires: never
+
+  guest_limit_action:
+    type: event
+    description: |
+      Recorded when someone who was told about a limit on guests signs in or
+      dismisses it. Whether the sign-in finished comes from
+      signin_flow_completed. The access modal's buttons aren't recorded here,
+      since Spotlight's own telemetry records them.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2097971
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2097971
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    extra_keys:
+      limit: *guest_limit
+      surface:
+        type: string
+        description: >
+          Where the limit was shown. One of: chat_error or infobar
+      action:
+        type: string
+        description: >
+          What the user did. One of: sign_in (clicked Sign in) or dismiss
+          (closed the infobar). The chat error can't be dismissed, so it only
+          records sign_in
+    expires: never
+
+  guest_verification:
+    type: event
+    description: |
+      Recorded when Smart Window shows the guest verification modal, which
+      shows a Fastly challenge when the server asks someone using Smart Window
+      without an account to prove they are a person, and when the modal
+      closes.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2097971
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2097971
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    extra_keys:
+      action:
+        type: string
+        description: >
+          One of: shown (the modal opened), passed (the challenge was passed
+          and the modal closed on its own), or closed (the user closed the
+          modal without passing the challenge)
+    expires: never
+
   open_window:
     type: event
     description: |
