@@ -577,7 +577,9 @@ class RecursiveMakeBackend(MakeBackend):
             objdir = self.environment.topobjdir
         else:
             objdir = obj.objdir
+        return self._get_backend_file(obj, objdir)
 
+    def _get_backend_file(self, obj, objdir):
         if objdir not in self._backend_files:
             self._backend_files[objdir] = BackendMakeFile(
                 obj.srcdir,
@@ -1969,6 +1971,17 @@ class RecursiveMakeBackend(MakeBackend):
 
     def _process_locale_repack(self, obj, backend_file):
         repack = locale_repack_description(obj)
+        directory_backend_file = self._get_backend_file(obj, obj.objdir)
+        for target in (
+            "merge",
+            "l10n",
+            "chrome",
+            *repack.packaging,
+            *(("installers",) if repack.packaging else ()),
+        ):
+            directory_backend_file.write_rule_once(
+                Rule([f"{target}-%"]).add_commands(["$(MAKE) -C $(DEPTH) $@"])
+            )
         locale = repack.locale
         config = mozpath.join("$(topsrcdir)", repack.config)
         scan = repack.listing
