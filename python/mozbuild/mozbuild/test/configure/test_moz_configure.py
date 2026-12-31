@@ -243,6 +243,20 @@ class TestMozConfigure(BaseConfigureTest):
             Path(topsrcdir) / "config" / "milestone.txt"
         )
 
+    def test_automation_setting(self):
+        name = "MOZ_AUTOMATION_CHECK"
+        cases = (
+            ({}, "", None),
+            ({name: "0"}, "", None),
+            ({name: "1"}, "", True),
+            ({}, f"export {name}=1\n", True),
+            ({name: "1"}, f"export {name}=0\n", None),
+        )
+        for environ, mozconfig, expected in cases:
+            with self.subTest(environ=environ, mozconfig=mozconfig):
+                sandbox = self.get_sandbox({}, {}, [], environ, mozconfig=mozconfig)
+                self.assertIs(sandbox.get_config(name), expected)
+
 
 class TestConfVars(BaseConfigureTest):
     def test_loading(self):
