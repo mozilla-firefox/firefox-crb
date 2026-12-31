@@ -83,17 +83,28 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--destdir",
-        default="",
+        default=os.environ.get("DESTDIR", ""),
         metavar="DIR",
-        help="Prefix every installed path with this staging directory",
+        help="Prefix every installed path with this staging directory. "
+        "Defaults to DESTDIR.",
     )
     parser.add_argument(
-        "--installdir", metavar="DIR", help="Directory the application is installed in"
+        "--installdir",
+        default=os.environ.get("installdir"),
+        metavar="DIR",
+        help="Directory the application is installed in. Defaults to installdir.",
     )
     parser.add_argument(
-        "--bindir", metavar="DIR", help="Directory the launcher symlink is created in"
+        "--bindir",
+        default=os.environ.get("bindir"),
+        metavar="DIR",
+        help="Directory the launcher symlink is created in. Defaults to bindir.",
     )
-    parser.add_argument("--pkg-dir", help="Staged package directory name")
+    parser.add_argument(
+        "--pkg-dir",
+        default=os.environ.get("MOZ_PKG_DIR"),
+        help="Staged package directory name. Defaults to MOZ_PKG_DIR.",
+    )
     return parser
 
 

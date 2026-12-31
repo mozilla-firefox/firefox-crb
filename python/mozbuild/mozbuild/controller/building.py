@@ -46,6 +46,12 @@ from rich.live import Live
 from rich.text import Text
 
 from ..backend import get_backend_class
+from ..backend.common import (
+    BUILD_STEP_TARGETS,
+    TARGET_ENABLED,
+    automation_steps,
+    build_targets,
+)
 from ..base import (
     MozbuildObject,
     build_environment,
@@ -1372,89 +1378,49 @@ def sccache_server_env(upload_path):
     }
 
 
-def _android(substs):
-    return substs.get("MOZ_BUILD_APP") == "mobile/android"
-
-
-BUILD_STEPS = {
-    "artifact": lambda substs: substs.get("MOZ_ARTIFACT_BUILDS"),
-    "android-fat-aar-artifact": lambda substs: substs.get(
-        "MOZ_ANDROID_FAT_AAR_ARCHITECTURES"
-    ),
-    "android-stage-package": _android,
-    "android-archive-geckoview": _android,
-}
-
-POST_BUILD_STEPS = ("android-stage-package", "android-archive-geckoview")
-
-BUILD_STEP_ENV = {
-    "android-archive-geckoview": {"GRADLE_INVOKED_WITHIN_MACH_BUILD": "1"},
-}
-
-
 def select_build_steps(what, substs, directory=None):
     if directory is not None:
         return [], what
-    enabled_steps = [step for step, enabled in BUILD_STEPS.items() if enabled(substs)]
+    known = build_targets(substs)
+    enabled_steps = [step for step in BUILD_STEP_TARGETS if step in known]
     if not what:
         return enabled_steps, None
-    steps = [t for t in what if t in BUILD_STEPS]
-    if disabled := [step for step in steps if step not in enabled_steps]:
+    steps = [
+        t for t in what if t in BUILD_STEP_TARGETS or (t in DRIVER_STEPS and t in known)
+    ]
+    if disabled := [
+        step
+        for step in what
+        if (step in BUILD_STEP_TARGETS and step not in enabled_steps)
+        or (step in TARGET_ENABLED and not TARGET_ENABLED[step](substs))
+    ]:
         raise ValueError(f"Not enabled in this build: {', '.join(disabled)}")
-    targets = [t for t in what if t not in BUILD_STEPS]
+    after = [
+        target for step in steps if step in DRIVER_STEPS for target in known[step].after
+    ]
+    targets = [*after, *(t for t in what if t not in steps and t not in after)]
     if {"all", "default"} & set(targets):
-        return enabled_steps, targets
+        steps = [*enabled_steps, *(s for s in steps if s not in BUILD_STEP_TARGETS)]
     return steps, targets
 
 
-def build_step_command(step, substs, environ, topsrcdir, topobjdir, verbose):
-    python = substs["PYTHON3"]
-    mach = mozpath.join(topsrcdir, "mach")
-    if step == "android-stage-package":
-        return [
-            python,
-            "-m",
-            "mozbuild.action.package_configured",
-            "--mode=stage",
-            f"--ab-cd={substs['MOZ_UI_LOCALE']}",
-        ]
-    if step == "android-archive-geckoview":
-        command = [python, mach, "--log-no-times", "android", "archive-geckoview"]
-        if environ.get("MOZ_AUTOMATION"):
-            command.append("--no-configuration-cache")
-        return command
-    if step == "artifact":
-        command = [
-            mach,
-            "--log-no-times",
-            "artifact",
-            "install",
-        ]
-        if symbols := substs.get("MOZ_ARTIFACT_BUILD_SYMBOLS"):
-            command.append("--symbols=full" if symbols == "full" else "--symbols")
-        if not substs.get("ENABLE_TESTS"):
-            command.append("--no-tests")
-    elif step == "android-fat-aar-artifact":
-        android = substs["MOZ_ANDROID_FAT_AAR_ARCHITECTURES"]
-        command = [
-            "-m",
-            "mozbuild.action.fat_aar",
-            "--android-architectures",
-            *android,
-        ]
-        if desktop := substs.get("MOZ_ANDROID_FAT_AAR_DESKTOP_ARCHITECTURES", []):
-            command += ["--desktop-architectures", *desktop]
-        for prefix, archs in (("", android), ("DESKTOP_", desktop)):
-            for arch in archs:
-                var = f"MOZ_ANDROID_FAT_AAR_{prefix}{arch.upper().replace('-', '_')}"
-                if path := environ.get(var):
-                    command += [f"--{arch.replace('_', '-')}", path]
-        command += ["--distdir", mozpath.join(topobjdir, "dist", "fat-aar")]
-    else:
+DRIVER_STEPS = (
+    "install",
+    "upload",
+)
+
+
+def build_step_command(step, substs):
+    targets = build_targets(substs)
+    if step not in targets:
         raise ValueError(f"Unknown build step: {step}")
-    if verbose:
-        command.append("-v")
-    return [python, *command]
+    if action := targets[step].action:
+        return [substs["PYTHON3"], "-m", *action]
+    if not targets[step].after:
+        raise ValueError(f"The backend builds {step}")
+    # The step stands for targets that the backend builds.
+    mach = mozpath.join(substs["top_srcdir"], "mach")
+    return [substs["PYTHON3"], mach, "build", *targets[step].after]
 
 
 class BuildDriver(MozbuildObject):
@@ -1688,7 +1654,7 @@ class BuildDriver(MozbuildObject):
                 write_source_repo(self.topobjdir, self.topsrcdir, substs)
 
                 append_env = build_environment(
-                    self.mozconfig["make_extra"], substs, append_env
+                    self.mozconfig["make_extra"], substs, append_env, verbose=verbose
                 )
 
                 try:
@@ -1696,19 +1662,21 @@ class BuildDriver(MozbuildObject):
                 except ValueError as e:
                     self.log(logging.ERROR, "build_error", {"error": str(e)}, "{error}")
                     return 1
-                pre_steps = [s for s in steps if s not in POST_BUILD_STEPS]
-                post_steps = [s for s in steps if s in POST_BUILD_STEPS]
+                build_steps = []
+                if targets is None and "Make" in active_backend:
+                    build_steps, steps = steps, []
+                known = build_targets(substs)
+                pre_steps = [s for s in steps if known[s].first]
+                post_steps = [s for s in steps if s not in pre_steps]
 
                 def run_post_steps(env):
                     if not post_steps:
                         return 0
-                    return self._run_build_steps(
-                        post_steps, substs, output, verbose, env
-                    )
+                    return self._run_build_steps(post_steps, substs, output, env)
 
                 if pre_steps:
                     status = self._run_build_steps(
-                        pre_steps, substs, output, verbose, append_env
+                        pre_steps, substs, output, append_env
                     )
                 if not status and targets == []:
                     status = run_post_steps(append_env)
@@ -1745,6 +1713,8 @@ class BuildDriver(MozbuildObject):
                     if directory is not None:
                         make_dir = mozpath.join(self.topobjdir, directory)
                         make_target = target
+                    elif target in known:
+                        make_dir, make_target = None, target
                     else:
                         make_dir, make_target = resolve_target_to_make(
                             self.topobjdir, path_arg.relpath()
@@ -1831,7 +1801,8 @@ class BuildDriver(MozbuildObject):
                     verbose=verbose,
                     keep_going=keep_going,
                     append_env=append_env,
-                    post_steps=run_post_steps,
+                    post_steps=run_post_steps if post_steps else None,
+                    build_steps=build_steps,
                 )
 
             self.log(
@@ -2278,21 +2249,14 @@ class BuildDriver(MozbuildObject):
             to_write = "\n".join([line.rstrip() for line in to_write.splitlines()])
             fh.write(to_write)
 
-    def _run_build_steps(self, steps, substs, output, verbose, append_env):
+    def _run_build_steps(self, steps, substs, output, append_env):
         output.on_stdout_line(f"BUILDSTATUS TIERS {' '.join(steps)}")
         for step in steps:
             output.on_stdout_line(f"BUILDSTATUS TIER_START {step}")
             status = self.run_process(
-                build_step_command(
-                    step,
-                    substs,
-                    {**os.environ, **(append_env or {})},
-                    self.topsrcdir,
-                    self.topobjdir,
-                    verbose,
-                ),
+                build_step_command(step, substs),
                 cwd=self.topobjdir,
-                append_env={**(append_env or {}), **BUILD_STEP_ENV.get(step, {})},
+                append_env=append_env,
                 line_handler=output.on_stdout_line,
                 stderr_line_handler=output.on_stderr_line,
                 ensure_exit_code=False,
@@ -2312,7 +2276,8 @@ class BuildDriver(MozbuildObject):
         verbose=None,
         keep_going=False,
         append_env=None,
-        post_steps=lambda env: 0,
+        post_steps=None,
+        build_steps=(),
     ):
         append_env = dict(append_env or {})
         append_env["TOPSRCDIR"] = self.topsrcdir
@@ -2351,6 +2316,9 @@ class BuildDriver(MozbuildObject):
 
         sccache = managed_sccache(mozconfig["make_extra"])
         automation = os.environ.get("MOZ_AUTOMATION")
+        steps = [*build_steps]
+        if automation:
+            steps += automation_steps(self.substs)
         make = self.substs["GMAKE"]
         flags = []
         if automation and (make_version(make) or (0,)) >= (4, 0):
@@ -2409,13 +2377,40 @@ class BuildDriver(MozbuildObject):
             # server, because it would otherwise keep running and holding a
             # jobserver token.
             try:
-                status = run_make(
-                    *(("default", "automation-parallel") if automation else ())
-                )
-                if not status:
+                tiers = f"BUILDSTATUS TIERS {' '.join(steps)}"
+                targets = build_targets(self.substs)
+                stats = targets.get("sccache-stats")
+                # `check` is a tier of its own, which make runs after the
+                # other steps.
+                goals = [
+                    *(s for s in steps if s != "check"),
+                    *(("sccache-stats",) if stats else ()),
+                ]
+                # Giving the steps, even none, replaces the default list of the backend.
+                automation_goals = ("automation", f"AUTOMATION_STEPS={' '.join(goals)}")
+                together = bool(steps and not post_steps)
+                if together:
+                    line_handler(tiers)
+                    status = run_make("default", *automation_goals)
+                else:
+                    status = run_make()
+                if not status and post_steps:
                     status = post_steps(append_env)
-                if not status and automation:
-                    status = run_make("automation/build")
+                if not status and stats and not steps:
+                    self.run_process(
+                        [self.substs["PYTHON3"], "-m", *stats.action],
+                        cwd=self.topobjdir,
+                        append_env=append_env,
+                        line_handler=line_handler,
+                        stderr_line_handler=stderr_line_handler,
+                        ensure_exit_code=False,
+                        ignore_children=True,
+                    )
+                if not status and steps and not together:
+                    line_handler(tiers)
+                    status = run_make(*automation_goals)
+                if not status and "check" in steps:
+                    status = run_make("check", "--keep-going")
             finally:
                 if sccache:
                     # Terminate sccache server. This prints sccache stats.
