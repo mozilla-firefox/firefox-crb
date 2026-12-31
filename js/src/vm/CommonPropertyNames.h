@@ -295,6 +295,7 @@
   MACRO_(lower, "lower")                                                       \
   MACRO_(ltr, "ltr")                                                           \
   MACRO_(many, "many")                                                         \
+  MACRO_(MakeWasmCallBindImport, "MakeWasmCallBindImport")                     \
   MACRO_(MapConstructorInit, "MapConstructorInit")                             \
   MACRO_(MapIteratorNext, "MapIteratorNext")                                   \
   MACRO_(Map_Iterator_, "Map Iterator")                                        \

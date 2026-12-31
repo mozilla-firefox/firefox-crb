@@ -46,6 +46,7 @@
 #include "vm/JSFunction.h"
 #include "vm/JSObject.h"
 #include "vm/PlainObject.h"  // js::PlainObject
+#include "vm/SelfHosting.h"
 #include "wasm/WasmBuiltins.h"
 #include "wasm/WasmCode.h"
 #include "wasm/WasmDebug.h"
@@ -68,6 +69,7 @@
 #include "gc/StoreBuffer-inl.h"
 #include "vm/ArrayBufferObject-inl.h"
 #include "vm/JSObject-inl.h"
+#include "vm/Realm-inl.h"
 #include "wasm/WasmGcObject-inl.h"
 #include "wasm/WasmInstance-inl.h"
 
@@ -2396,15 +2398,16 @@ void Instance::mulI64Wide(Instance* instance, uint32_t isSigned) {
 //      `(thisValue, ...args) => targetFunc.call(thisValue, ...args)`;
 //      but in a form the VM can pattern match on easily.
 //
-// When all of these conditions match, we set the `isFunctionCallBind` flag on
+// When all of these conditions match, and the function type allows a JIT exit,
+// we call a self-hosted function that does the same as the bound function, see
+// NewFunctionCallBindImport. Otherwise we set the `isFunctionCallBind` flag on
 // FuncImportInstanceData and set callable to `targetFunc`. Then
 // Instance::callImport reads the flag to figure out if the first parameter
 // should be stored in invokeArgs.thisv() or in normal arguments.
 //
-// JIT exits do not support this flag yet, and so we don't use them on the
+// JIT exits do not support this flag, and so we don't use them on the
 // targetFunc. This is okay because we couldn't use them on BoundFunctionObject
-// anyways, and so this is strictly faster. Eventually we can add JIT exit
-// support here.
+// anyways, and so this is strictly faster.
 JSObject* MaybeOptimizeFunctionCallBind(const wasm::FuncType& funcType,
                                         JSObject* f) {
   // Skip this for functions with no args. This is useless as it would result
@@ -2503,6 +2506,34 @@ Instance* Instance::create(JSContext* cx, Handle<WasmInstanceObject*> object,
 void Instance::destroy(Instance* instance) {
   instance->~Instance();
   js_free(instance->allocatedBase_);
+}
+
+// Sets `result`, if possible, to a self-hosted function that calls `target` as
+// Function.prototype.call.bind(target) would.
+static bool NewFunctionCallBindImport(JSContext* cx, const FuncType& funcType,
+                                      HandleObject target,
+                                      MutableHandleFunction result) {
+  if (!JitOptions.enableWasmJitExit || !funcType.canHaveJitExit()) {
+    return true;
+  }
+
+  // The function has the realm of the target, as the import did without it.
+  AutoRealm ar(cx, target);
+  Handle<PropertyName*> name = cx->names().MakeWasmCallBindImport;
+  FixedInvokeArgs<2> args(cx);
+  args[0].setObject(*target);
+  args[1].setNumber(uint32_t(funcType.args().length()));
+  RootedValue fn(cx);
+  if (!CallSelfHostedFunction(cx, name, UndefinedHandleValue, args, &fn)) {
+    return false;
+  }
+
+  // A Debugger's onNativeCall hook can replace the result with anything.
+  if (fn.isObject() && fn.toObject().is<JSFunction>() &&
+      fn.toObject().as<JSFunction>().isSelfHostedBuiltin()) {
+    result.set(&fn.toObject().as<JSFunction>());
+  }
+  return true;
 }
 
 bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
@@ -2718,11 +2749,16 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
       }
     } else if (JSObject* callable =
                    MaybeOptimizeFunctionCallBind(funcType, f)) {
+      RootedObject target(cx, callable);
+      RootedFunction wrapper(cx);
+      if (!NewFunctionCallBindImport(cx, funcType, target, &wrapper)) {
+        return false;
+      }
       import.instance = this;
-      import.callable = callable;
+      import.callable = wrapper ? wrapper.get() : target.get();
       import.realm = import.callable->nonCCWRealm();
       import.code = code().sharedStubs().base() + fi.interpExitCodeOffset();
-      import.isFunctionCallBind = true;
+      import.isFunctionCallBind = !wrapper;
     } else {
       import.instance = this;
       import.realm = import.callable->nonCCWRealm();

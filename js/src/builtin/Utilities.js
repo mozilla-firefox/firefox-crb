@@ -135,3 +135,32 @@ function outer() {
     return "foo";
   };
 }
+
+// Creates the function that a wasm import of the form
+// `Function.prototype.call.bind(target)` calls. Unlike a bound function, it has
+// a JIT exit. Returns null for more parameters than it handles.
+function MakeWasmCallBindImport(target, nargs) {
+  switch (nargs) {
+    case 1:
+      return function (t) {
+        return callContentFunction(target, t);
+      };
+    case 2:
+      return function (t, a) {
+        return callContentFunction(target, t, a);
+      };
+    case 3:
+      return function (t, a, b) {
+        return callContentFunction(target, t, a, b);
+      };
+    case 4:
+      return function (t, a, b, c) {
+        return callContentFunction(target, t, a, b, c);
+      };
+    case 5:
+      return function (t, a, b, c, d) {
+        return callContentFunction(target, t, a, b, c, d);
+      };
+  }
+  return null;
+}
