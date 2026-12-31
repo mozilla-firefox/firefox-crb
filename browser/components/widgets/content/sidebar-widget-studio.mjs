@@ -32,7 +32,10 @@ const { GENERATION_ERRORS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
 );
 
-const FOOTER_ERRORS = new Set([GENERATION_ERRORS.BLOCKED]);
+const FOOTER_ERRORS = new Set([
+  GENERATION_ERRORS.AUTH,
+  GENERATION_ERRORS.BLOCKED,
+]);
 
 const FOOTER_MESSAGES = new Set(["sign-in", "blocked"]);
 
@@ -135,6 +138,8 @@ export class SidebarWidgetStudio extends SidebarPage {
   #filledFailure = null;
   /** @type {?{prompt: string, widgetId: ?string}} */
   #pendingPrompt = null;
+  /** @type {?boolean} The sign-in status of the last update. */
+  #wasAuthenticated = null;
 
   constructor() {
     super();
@@ -438,6 +443,18 @@ export class SidebarWidgetStudio extends SidebarPage {
     ) {
       this.editing = null;
     }
+    let { authenticated } = this.authentication;
+    let failure = this.#footerFailure;
+    if (
+      failure &&
+      authenticated === true &&
+      (this.#wasAuthenticated === false ||
+        (failure.error == GENERATION_ERRORS.AUTH &&
+          lazy.WidgetsController.lastFailure.signedInSince))
+    ) {
+      this.#restoreFooterFailure(failure);
+    }
+    this.#wasAuthenticated = authenticated;
   }
 
   /**
@@ -454,10 +471,43 @@ export class SidebarWidgetStudio extends SidebarPage {
       return;
     }
     this.#filledFailure = failure;
+    this.#refillComposer(failure);
+  }
+
+  #refillComposer(failure) {
     let widget = this.widgets.all.find(({ id }) => id == failure.widgetId);
     this.editing = widget ? { id: widget.id, name: widget.name } : null;
     this.composing = true;
     this.#pendingPrompt = failure;
+  }
+
+  /**
+   * After sign-in, restores a footer failure's prompt unless a draft exists,
+   * and dismisses an AUTH failure. A BLOCKED failure is dismissed once
+   * unblocked.
+   *
+   * @param {{prompt: string, error: string, widgetId: ?string}} failure
+   */
+  #restoreFooterFailure(failure) {
+    if (!this.#hasDraft) {
+      this.#filledFailure = failure;
+      this.#refillComposer(failure);
+    }
+    if (failure.error == GENERATION_ERRORS.AUTH) {
+      this.widgets.dismiss();
+    }
+  }
+
+  async #signIn() {
+    let failure = this.widgets.failed;
+    if (
+      (await this.authentication.signIn()) &&
+      this.authentication.authenticated === true &&
+      this.widgets.failed === failure &&
+      failure?.error == GENERATION_ERRORS.AUTH
+    ) {
+      this.#restoreFooterFailure(failure);
+    }
   }
 
   /**
@@ -894,7 +944,7 @@ export class SidebarWidgetStudio extends SidebarPage {
       type="primary"
       data-l10n-id="widget-studio-sign-in-button"
       ?disabled=${this.authentication.pending}
-      @click=${() => this.authentication.signIn()}
+      @click=${this.#signIn}
     ></moz-button>`;
   }
 
@@ -1039,6 +1089,9 @@ export class SidebarWidgetStudio extends SidebarPage {
     }
     if (!authentication.authenticated) {
       return widgets.all.length ? "sign-in" : null;
+    }
+    if (widgets.failed?.error == GENERATION_ERRORS.AUTH) {
+      return "sign-in";
     }
     if (widgets.blocked) {
       return "blocked";

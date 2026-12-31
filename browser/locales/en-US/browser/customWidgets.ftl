@@ -164,6 +164,8 @@ widget-studio-sign-in-calendar-period = This month
 
 # Shown at the bottom of the Custom Widgets sidebar, instead of the sign-in
 # prompt, to people who are signed out but still have widgets they made earlier.
+# Also shown in place of the text field for describing a widget after a request
+# fails because the account couldn’t be verified.
 widget-studio-signed-out-message = Sign in again to create or edit widgets.
 
 ## Shown at the bottom of the Custom Widgets sidebar, in place of the text field
