@@ -315,7 +315,7 @@ def install_requirements_file(
 
 # on try, we create tests packages where tests, like
 # xpcshell tests, don't have the same path.
-# see - python/mozbuild/mozbuild/action/test_archive.py
+# see - python/mozbuild/mozbuild/test_archive_files.py
 # this mapping will map paths when running there.
 # The key is the source path, and the value the list of candidate ci paths,
 # tried in order. A single source directory can hold tests of several flavors,
