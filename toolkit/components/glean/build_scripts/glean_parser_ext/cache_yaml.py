@@ -9,10 +9,20 @@ import buildconfig
 from run_glean_parser import parse
 
 
+class SortedSet(set):
+    def __reduce__(self):
+        return set, (sorted(self),)
+
+
 def main(out_fd, *args):
     interesting_yamls = buildconfig.substs.get("MOZ_GLEAN_INTERESTING_METRICS_FILES")
-    parse_result = parse(args, interesting_yamls)
-    pickle.dump(parse_result, out_fd)
+    objects, options = parse(args, interesting_yamls)
+    for category in objects.values():
+        for obj in category.values():
+            for name, value in vars(obj).items():
+                if type(value) is set:
+                    setattr(obj, name, SortedSet(value))
+    pickle.dump((objects, options), out_fd)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 [DEFAULT]
 subsuite = "fog"
 
+["test_cache_yaml.py"]
+
 ["test_gifft.py"]
 
 ["test_glean_parser_cpp.py"]
