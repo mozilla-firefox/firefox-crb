@@ -22,7 +22,6 @@ const { CREATION_ERRORS } = ChromeUtils.importESModule(
 );
 
 const ERROR_L10N_IDS = new Map([
-  [GENERATION_ERRORS.BLOCKED, "widget-generation-error-blocked"],
   [GENERATION_ERRORS.AUTH, "widget-generation-error-auth"],
   [GENERATION_ERRORS.SERVICE, "widget-generation-error-service"],
   [GENERATION_ERRORS.RATE_LIMIT, "widget-generation-error-rate-limit"],
