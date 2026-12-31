@@ -292,17 +292,23 @@ class TrustPanel {
     UrlbarPrefs.addObserver(this);
 
     customElements.whenDefined("breach-alert-panel").then(() => {
-      const breachAlertElement = document.getElementById(
-        "trustpanel-breach-alert-section"
-      );
-      if (breachAlertElement) {
-        breachAlertElement.addEventListener(
-          "dismissBreachAlert",
-          this.dismissBreachAlert.bind(this)
-        );
-        breachAlertElement.addEventListener("breachAlertMonitorOpened", () => {
-          this.#closingReason = CLOSING_REASONS.MONITOR_OPENED;
-        });
+      for (let id of [
+        "trustpanel-breach-alert-section",
+        "trustpanel-breach-alert-section-redesign",
+      ]) {
+        const breachAlertElement = document.getElementById(id);
+        if (breachAlertElement) {
+          breachAlertElement.addEventListener(
+            "dismissBreachAlert",
+            this.dismissBreachAlert.bind(this)
+          );
+          breachAlertElement.addEventListener(
+            "breachAlertMonitorOpened",
+            () => {
+              this.#closingReason = CLOSING_REASONS.MONITOR_OPENED;
+            }
+          );
+        }
       }
     });
   }
@@ -1020,8 +1026,12 @@ class TrustPanel {
       graphicSection.hidden = true;
       breachAlertGraphicSection.hidden = false;
       breachAlertGraphicSection.breachStatus = breachedStatus.status;
-      breachAlertGraphicSection.breachNames =
-        breachedStatus.applicableBreaches?.map(breach => breach.Name);
+      breachAlertGraphicSection.host = this.#displayHost;
+      breachAlertGraphicSection.breachNames = (
+        breachedStatus.applicableBreaches ?? []
+      )
+        .toSorted((a, b) => b.BreachDate.localeCompare(a.BreachDate))
+        .map(breach => breach.Name);
       breachAlertGraphicSection.affectedEmails = breachedStatus.affectedEmails;
     } else {
       graphicSection.hidden = false;
