@@ -89,6 +89,15 @@ function clickPlaceholderButton(placeholder, l10nId) {
   EventUtils.synthesizeMouseAtCenter(button, {}, placeholder.documentGlobal);
 }
 
+// The creating placeholder has no stop button, so send its cancel event.
+function cancelGeneration(placeholder) {
+  placeholder.dispatchEvent(
+    new placeholder.documentGlobal.CustomEvent("WidgetPlaceholder:Edit", {
+      bubbles: true,
+    })
+  );
+}
+
 /**
  * Clicks a failed placeholder's Retry button and waits for the model request.
  *
@@ -769,7 +778,7 @@ add_task(async function test_cancel_returns_prompt() {
   let { placeholder } = panel;
   await placeholder.updateComplete;
 
-  clickPlaceholderButton(placeholder, "widget-placeholder-cancel-button");
+  cancelGeneration(placeholder);
   await Assert.rejects(run, error => error.name == "AbortError", "Run aborted");
   respond("A late reply.");
   await waitForComposerFocus(panel);
@@ -819,7 +828,7 @@ add_task(async function test_placeholder_shown_in_every_window() {
 
   await SimpleTest.promiseFocus(window);
   await panel.placeholder.updateComplete;
-  clickPlaceholderButton(panel.placeholder, "widget-placeholder-cancel-button");
+  cancelGeneration(panel.placeholder);
   await Assert.rejects(
     second.run,
     error => error.name == "AbortError",
@@ -1150,7 +1159,7 @@ add_task(async function test_edit_keeps_canceled_edit_prompt() {
   let { run } = await submitPrompt(panel);
   let { placeholder } = panel;
   await placeholder.updateComplete;
-  clickPlaceholderButton(placeholder, "widget-placeholder-cancel-button");
+  cancelGeneration(placeholder);
   await Assert.rejects(run, error => error.name == "AbortError", "Run aborted");
   await waitForComposerFocus(panel);
   is(composerChip(panel)?.label, "Plant watering schedule", "Chip restored");
