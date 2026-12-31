@@ -193,6 +193,68 @@ add_task(async function test_local_files_are_separate() {
   registry.destroy();
 });
 
+add_task(async function test_site_visit_invalidation() {
+  await PlacesUtils.history.clear();
+  const initialURL = "https://example.com/initial";
+  const knownOriginURL = "https://example.com/known-origin";
+  const newOriginURL = "http://example.com/new-origin";
+  const initialFileURL = "file:///directory/initial.html";
+  const newFileURL = "file:///directory/new.html";
+  await PlacesTestUtils.addVisits([
+    initialURL,
+    initialFileURL,
+    "https://mozilla.org/",
+  ]);
+
+  let registryUpdated;
+  const registry = await HistorySiteRegistry.create({
+    onUpdate: () => registryUpdated?.resolve(),
+  });
+
+  try {
+    const [localFiles, example, mozilla] = registry.containers;
+    await Promise.all(registry.containers.map(container => container.load()));
+    const unrelatedVisits = mozilla.children;
+
+    registryUpdated = Promise.withResolvers();
+    await PlacesTestUtils.addVisits([
+      { uri: knownOriginURL, title: "Known origin" },
+      newFileURL,
+    ]);
+    await registryUpdated.promise;
+    Assert.ok(
+      example.children.some(
+        ({ url, title }) => url === knownOriginURL && title === "Known origin"
+      ),
+      "The affected site shows the new visit and title"
+    );
+    Assert.ok(
+      localFiles.children.some(({ url }) => url === newFileURL),
+      "Local Files shows the new file visit"
+    );
+    Assert.equal(
+      mozilla.children,
+      unrelatedVisits,
+      "An unrelated loaded site is not refreshed"
+    );
+
+    registryUpdated = Promise.withResolvers();
+    await PlacesTestUtils.addVisits(newOriginURL);
+    await registryUpdated.promise;
+    Assert.equal(
+      registry.containers[1],
+      example,
+      "The site container is reused"
+    );
+    Assert.ok(
+      example.children.some(({ url }) => url === newOriginURL),
+      "Rediscovery includes a new origin under the existing site label"
+    );
+  } finally {
+    registry.destroy();
+  }
+});
+
 add_task(async function test_registry_observes_places_events() {
   await PlacesUtils.history.clear();
   const now = new Date();
