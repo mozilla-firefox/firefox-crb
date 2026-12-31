@@ -57,6 +57,55 @@ function checkNoOverflow(win) {
   }
 }
 
+add_task(async function test_open_by_click_and_enter() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Clicked" }]);
+  const win = await loadInitialView("generatedwidget");
+  const row = () => win.document.querySelector(`[data-addon-id="${addon.id}"]`);
+
+  let loaded = waitForViewLoad(win);
+  EventUtils.synthesizeMouseAtCenter(
+    row().querySelector(".custom-widget-status"),
+    {},
+    win
+  );
+  await loaded;
+  is(
+    win.gViewController.currentViewId,
+    detailViewId(addon),
+    "Clicking the row outside the name opens the detail page"
+  );
+  ok(
+    !win.document.querySelector(".back-button").disabled,
+    "The back button is enabled"
+  );
+
+  loaded = waitForViewLoad(win);
+  win.history.back();
+  await loaded;
+  is(win.gViewController.currentViewId, LIST_VIEW_ID, "Back returns to list");
+
+  const name = row().querySelector(".custom-widget-name");
+  is(name.localName, "a", "The name is a link");
+  is(
+    name.getAttribute("href"),
+    detailViewId(addon),
+    "The name links to the detail page"
+  );
+  name.focus();
+  loaded = waitForViewLoad(win);
+  EventUtils.synthesizeKey("KEY_Enter", {}, win);
+  await loaded;
+  is(
+    win.gViewController.currentViewId,
+    detailViewId(addon),
+    "Enter on the name opens the detail page"
+  );
+
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
 add_task(async function test_detail_content() {
   await pushCustomWidgetsPrefs();
   const installDate = new Date(2025, 2, 3);
