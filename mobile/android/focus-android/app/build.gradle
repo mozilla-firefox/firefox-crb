@@ -283,6 +283,7 @@ dependencies {
     implementation project(':components:ui-widgets')
 
     implementation libs.androidx.activity
+    implementation libs.androidx.activity.compose
     implementation libs.androidx.appcompat
     implementation libs.androidx.browser
     implementation libs.androidx.cardview
