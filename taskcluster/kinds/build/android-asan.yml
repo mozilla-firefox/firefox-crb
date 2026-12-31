@@ -27,9 +27,6 @@ task-defaults:
             - name: public/build/geckoview_example.apk
               path: /builds/worker/workspace/obj-build/gradle/build/mobile/android/geckoview_example/outputs/apk/debug/geckoview_example-debug.apk
               type: file
-            - name: public/build
-              path: /builds/worker/artifacts/
-              type: directory
     run:
         using: mozharness
         script: "mozharness/scripts/fx_desktop_build.py"
