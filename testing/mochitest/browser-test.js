@@ -1080,7 +1080,129 @@ Tester.prototype = {
           "Is there an animation still running? " +
           "Consider talking to the performance team for tips to solve this."
       );
+      await this.logVsyncUsers().catch(ex =>
+        this.currentTest.addResult(new testMessage(`vsync: ${ex}`))
+      );
     }
+  },
+
+  /**
+   * Logs what may be keeping vsync enabled: the visible documents that are still
+   * refreshing, with their animations, and the processes too busy to say they no
+   * longer need vsync. Takes at most 5 seconds.
+   */
+  async logVsyncUsers() {
+    const { SpecialPowers } = window;
+    const { SpecialPowersForProcess } = ChromeUtils.importESModule(
+      "resource://testing-common/SpecialPowersProcessActor.sys.mjs"
+    );
+    // Late answers would be logged in the next test.
+    let done = false;
+    const log = message => {
+      if (!done) {
+        this.currentTest.addResult(new testMessage(`vsync: ${message}`));
+      }
+    };
+    const start = performance.now();
+    const elapsed = () => `${Math.round(performance.now() - start)} ms`;
+
+    const logRefreshing = async context => {
+      // Background tabs usually refresh on a timer instead of vsync.
+      if (done || !context || (context.isContent && !context.isActive)) {
+        return;
+      }
+      const { animations, nestedIds, refreshing } = await SpecialPowers.spawn(
+        context,
+        [],
+        () => {
+          /* global content */
+          const { document, frameElement, windowUtils } = content;
+          let refreshing = false;
+          try {
+            refreshing = windowUtils.refreshDriverHasPendingTick;
+          } catch {
+            // The document isn't displayed.
+          }
+          const roots = [document, ...document.getConnectedShadowRoots()];
+          const nestedIds = roots
+            .flatMap(root => [...root.querySelectorAll("*")])
+            .flatMap(element => element.browsingContext?.id ?? []);
+          const animations = roots
+            .flatMap(root => root.getAnimations())
+            .filter(({ playState }) => playState == "running")
+            .map(({ animationName, effect, transitionProperty }) => {
+              const name = animationName ?? transitionProperty ?? "animate()";
+              const { pseudoElement, target } = effect ?? {};
+              const className = target?.getAttribute("class") ?? "";
+              return `${name} on <${target?.localName} id="${target?.id}" class="${className}">${pseudoElement ?? ""}`;
+            });
+          // Most frames share the refresh driver of a parent in their process.
+          if (
+            frameElement &&
+            !frameElement.hasAttribute("forceOwnRefreshDriver") &&
+            !animations.length
+          ) {
+            refreshing = false;
+          }
+          return { animations, nestedIds, refreshing };
+        }
+      );
+      if (refreshing && context.isActive) {
+        const uri = context.currentWindowGlobal?.documentURI.spec;
+        log(
+          `${uri} is still refreshing, animations: ` +
+            (animations.join(", ") ||
+              "none from CSS or animate(), maybe an image, SVG or script")
+        );
+      }
+      await Promise.allSettled(
+        nestedIds.map(id => logRefreshing(BrowsingContext.get(id)))
+      );
+    };
+
+    const unanswered = new Map();
+    const waitForAnswer = async process => {
+      const description = `process ${process.osPid} (${process.remoteType})`;
+      const spawner = new SpecialPowersForProcess(
+        this.currentTest.scope,
+        process
+      );
+      unanswered.set(spawner, description);
+      try {
+        await spawner.spawn([], () => {});
+        if (performance.now() - start > 1000) {
+          log(`${description} took ${elapsed()} to answer`);
+        }
+      } finally {
+        spawner.destroy();
+        unanswered.delete(spawner);
+      }
+    };
+
+    // Windows and processes can go away while they are being asked.
+    await Promise.race([
+      Promise.allSettled([
+        ...[...Services.wm.getEnumerator(null)].map(win =>
+          logRefreshing(win.browsingContext)
+        ),
+        ...ChromeUtils.getAllDOMProcesses()
+          .filter(process => process.childID)
+          .map(waitForAnswer),
+        this.TestUtils.waitForCondition(() => !ChromeUtils.vsyncEnabled()).then(
+          () => log(`disabled ${elapsed()} after the test failed`)
+        ),
+      ]),
+      new Promise(resolve => setTimeout(resolve, 5000)),
+    ]);
+    for (const [spawner, description] of unanswered) {
+      log(`${description} did not answer in ${elapsed()}`);
+      // Holds the scope of this test, which would look like a leak.
+      spawner.destroy();
+    }
+    if (ChromeUtils.vsyncEnabled()) {
+      log(`still enabled ${elapsed()} after the test failed`);
+    }
+    done = true;
   },
 
   getNewRepeatingTimers() {
