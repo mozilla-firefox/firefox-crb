@@ -492,7 +492,7 @@ describe("ContentSection", () => {
               ...WALLPAPER_STATE.Prefs,
               values: {
                 ...WALLPAPER_STATE.Prefs.values,
-                widgetStudioAvailable: true,
+                customWidgetsAvailable: true,
               },
             },
           }}
@@ -507,7 +507,9 @@ describe("ContentSection", () => {
         </WrapWithProvider>
       );
 
-      fireEvent.click(container.querySelector(".widget-studio-cta moz-button"));
+      fireEvent.click(
+        container.querySelector(".custom-widgets-cta moz-button")
+      );
 
       expect(onClose).toHaveBeenCalledTimes(1);
     });

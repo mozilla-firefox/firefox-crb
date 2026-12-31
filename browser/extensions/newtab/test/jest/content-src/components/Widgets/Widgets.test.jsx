@@ -1734,24 +1734,24 @@ describe("<Widgets> manage widgets menu item", () => {
 });
 
 describe("<Widgets> create widget button", () => {
-  const novaState = widgetStudioAvailable => ({
+  const novaState = customWidgetsAvailable => ({
     ...ENABLED_STATE,
     Prefs: {
       ...ENABLED_STATE.Prefs,
       values: {
         ...ENABLED_STATE.Prefs.values,
         "nova.enabled": true,
-        widgetStudioAvailable,
+        customWidgetsAvailable,
       },
     },
   });
 
-  it("is hidden when Widget Studio is unavailable", () => {
+  it("is hidden when the Custom Widgets sidebar is unavailable", () => {
     const { container } = renderWidgets(novaState(false));
     expect(container.querySelector("#create-widget-button")).toBeNull();
   });
 
-  it("opens Widget Studio and records telemetry when clicked", () => {
+  it("opens the Custom Widgets sidebar and records telemetry when clicked", () => {
     const { container, store } = renderWidgets(novaState(true));
     fireEvent.click(container.querySelector("#create-widget-button"));
     const actions = actionsFrom(store);
@@ -1765,7 +1765,7 @@ describe("<Widgets> create widget button", () => {
       })
     );
     expect(actions).toContainEqual(
-      expect.objectContaining({ type: at.OPEN_WIDGET_STUDIO })
+      expect.objectContaining({ type: at.OPEN_CUSTOM_WIDGETS_SIDEBAR })
     );
   });
 });

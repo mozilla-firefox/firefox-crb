@@ -52,7 +52,7 @@ async function typePrompt(panel, prompt = PROMPT) {
 /**
  * Submits the focused composer and waits for the model request.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @returns {Promise<{request: object, respond: Function, run: Promise}>} the
  *   captured request and the WidgetCreator.create call it belongs to
  */
@@ -122,7 +122,7 @@ function editButtonFor(panel, id) {
 /**
  * Focuses a widget's card and clicks its edit button.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @param {string} id - the widget's id
  */
 async function editWidget(panel, id) {

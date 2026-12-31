@@ -455,8 +455,8 @@ describe("PrefsFeed", () => {
       );
     });
   });
-  describe("widgetStudioAvailable", () => {
-    const WIDGET_STUDIO_PREFS = [
+  describe("customWidgetsAvailable", () => {
+    const CUSTOM_WIDGETS_PREFS = [
       "browser.widgets.generated.enabled",
       "sidebar.revamp",
       "browser.ai.control.generatedWidgets",
@@ -473,7 +473,7 @@ describe("PrefsFeed", () => {
     function initialValue() {
       feed.onAction({ type: at.INIT });
       const [[{ data }]] = feed.store.dispatch.mock.calls;
-      return data.widgetStudioAvailable;
+      return data.customWidgetsAvailable;
     }
 
     const AVAILABLE = {
@@ -528,7 +528,7 @@ describe("PrefsFeed", () => {
     it("observes its prefs on init and drops them on uninit", () => {
       feed.init();
       feed.uninit();
-      for (const pref of WIDGET_STUDIO_PREFS) {
+      for (const pref of CUSTOM_WIDGETS_PREFS) {
         expect(services.prefs.addObserver).toHaveBeenCalledWith(pref, feed);
         expect(services.prefs.removeObserver).toHaveBeenCalledWith(pref, feed);
       }
@@ -542,7 +542,7 @@ describe("PrefsFeed", () => {
       const broadcast = value =>
         ac.BroadcastToContent({
           type: at.PREF_CHANGED,
-          data: { name: "widgetStudioAvailable", value },
+          data: { name: "customWidgetsAvailable", value },
         });
 
       setPlatformPrefs({

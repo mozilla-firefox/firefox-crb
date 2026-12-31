@@ -65,7 +65,7 @@ function calendarDayState(day) {
 /**
  * The widgets sidebar panel.
  */
-export class SidebarWidgetStudio extends SidebarPage {
+export class SidebarWidgets extends SidebarPage {
   static properties = {
     composing: { type: Boolean, state: true },
     editing: { type: Object, state: true },
@@ -515,7 +515,7 @@ export class SidebarWidgetStudio extends SidebarPage {
 
     let doc = this.topWindow.document;
     this.menu = doc.createElement("panel-list");
-    this.menu.id = "widget-studio-menu";
+    this.menu.id = "sidebar-widgets-menu";
     this.menu.slot = "actions";
 
     let shareFeedback = doc.createElement("panel-item");
@@ -978,7 +978,7 @@ export class SidebarWidgetStudio extends SidebarPage {
   render() {
     return html`<link
         rel="stylesheet"
-        href="chrome://browser/content/widgets/sidebar-widget-studio.css"
+        href="chrome://browser/content/widgets/sidebar-widgets.css"
       />
       ${this.signInTemplate()}
       <div class="widgets" ?hidden=${!this.#showsGroups}>
@@ -993,4 +993,4 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 }
 
-customElements.define("sidebar-widget-studio", SidebarWidgetStudio);
+customElements.define("sidebar-widgets", SidebarWidgets);

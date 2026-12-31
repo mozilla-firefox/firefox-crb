@@ -11,14 +11,14 @@ support-files = ["head.js"]
 
 ["browser_generated_widgets_prefs.js"]
 
-["browser_sidebar_widget_studio.js"]
+["browser_sidebar_widgets.js"]
 
-["browser_sidebar_widget_studio_groups.js"]
+["browser_sidebar_widgets_creation.js"]
 
-["browser_sidebar_widget_studio_signed_out.js"]
+["browser_sidebar_widgets_groups.js"]
+
+["browser_sidebar_widgets_sign_in.js"]
+
+["browser_sidebar_widgets_signed_out.js"]
 
 ["browser_widget_generation_telemetry.js"]
-
-["browser_widget_studio_creation.js"]
-
-["browser_widget_studio_sign_in.js"]

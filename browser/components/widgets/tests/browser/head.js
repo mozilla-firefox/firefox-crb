@@ -34,19 +34,19 @@ ChromeUtils.defineLazyGetter(this, "SidebarTestUtils", () => {
 });
 
 /**
- * Opens Widget Studio and optionally waits for the sign-in status.
+ * Opens the Custom Widgets sidebar and optionally waits for the sign-in status.
  *
  * @param {Window} [win=window] - the browser window
  * @param {object} [options]
  * @param {boolean} [options.waitForStatus=true] - pass false to return while the sign-in status is still unknown
- * @returns {Promise<SidebarWidgetStudio>} the panel
+ * @returns {Promise<SidebarWidgets>} the panel
  */
 async function openWidgetsSidebar(win = window, { waitForStatus = true } = {}) {
   await SidebarTestUtils.showPanel(win, WIDGETS_VIEW);
   const panel = await TestUtils.waitForCondition(
     () =>
       win.SidebarController.browser.contentDocument?.querySelector(
-        "sidebar-widget-studio"
+        "sidebar-widgets"
       ),
     "Panel in the sidebar"
   );
@@ -57,7 +57,7 @@ async function openWidgetsSidebar(win = window, { waitForStatus = true } = {}) {
 }
 
 /**
- * Closes Widget Studio and resets the mocked account lookup.
+ * Closes the Custom Widgets sidebar and resets the mocked account lookup.
  */
 function closeWidgetsSidebar() {
   SidebarController.hide();
@@ -80,7 +80,7 @@ function holdSignedInUser() {
 /**
  * Waits for the sign-in status and the panel's resulting update.
  *
- * @param {SidebarWidgetStudio} panel - the panel to wait for
+ * @param {SidebarWidgets} panel - the panel to wait for
  */
 async function waitForSignInStatus(panel) {
   await TestUtils.waitForCondition(
@@ -317,7 +317,7 @@ async function openCardMenu(card) {
 /**
  * Returns the card of a widget in the widgets sidebar.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @param {string} id - the widget's id
  * @returns {?MozWidget} the card
  */
@@ -328,7 +328,7 @@ function cardFor(panel, id) {
 /**
  * Returns a group's card in the widgets sidebar.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @param {string} group - "homepage" or "sidebar"
  * @returns {?Element} the group's moz-card, or null when it isn't rendered
  */
@@ -339,7 +339,7 @@ function groupFor(panel, group) {
 /**
  * Returns the slot a group renders for a widget.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @param {string} id - the widget's id
  * @param {string} group - "homepage" or "sidebar"
  * @returns {?Element} the slot, or null when the widget isn't in that group
@@ -351,7 +351,7 @@ function widgetSlotInGroup(panel, id, group) {
 /**
  * Whether focus is on a group's heading.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @param {string} group - "homepage" or "sidebar"
  * @returns {boolean}
  */
@@ -367,7 +367,7 @@ function groupHeadingFocused(panel, group) {
 /**
  * Folds or unfolds a group without clicking, so focus doesn't move.
  *
- * @param {Element} panel - the sidebar-widget-studio
+ * @param {Element} panel - the sidebar-widgets element
  * @param {string} group - "homepage" or "sidebar"
  * @param {boolean} expanded - whether the group should be open
  */

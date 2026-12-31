@@ -89,16 +89,16 @@ function recordsHistory() {
 
 // The prefs that decide whether the Custom Widgets sidebar can open. They are
 // read directly, not through GeneratedWidgetsFeature, because New Tab can run
-// on Firefox versions that don't have that module. Keep widgetStudioAvailable()
-// in step with GeneratedWidgetsFeature.isEnabled.
-const WIDGET_STUDIO_PREFS = [
+// on Firefox versions that don't have that module. Keep
+// customWidgetsAvailable() in step with GeneratedWidgetsFeature.isEnabled.
+const CUSTOM_WIDGETS_PREFS = [
   "browser.widgets.generated.enabled",
   "sidebar.revamp",
   "browser.ai.control.generatedWidgets",
   "browser.ai.control.default",
 ];
 
-function widgetStudioAvailable() {
+function customWidgetsAvailable() {
   const control = Services.prefs.getStringPref(
     "browser.ai.control.generatedWidgets",
     ""
@@ -748,9 +748,9 @@ export class PrefsFeed {
       Services.prefs.addObserver(pref, this);
     }
 
-    this._widgetStudioAvailable = widgetStudioAvailable();
-    values.widgetStudioAvailable = this._widgetStudioAvailable;
-    for (const pref of WIDGET_STUDIO_PREFS) {
+    this._customWidgetsAvailable = customWidgetsAvailable();
+    values.customWidgetsAvailable = this._customWidgetsAvailable;
+    for (const pref of CUSTOM_WIDGETS_PREFS) {
       Services.prefs.addObserver(pref, this);
     }
   }
@@ -914,7 +914,7 @@ export class PrefsFeed {
     for (const pref of RECORDS_HISTORY_PREFS) {
       Services.prefs.removeObserver(pref, this);
     }
-    for (const pref of WIDGET_STUDIO_PREFS) {
+    for (const pref of CUSTOM_WIDGETS_PREFS) {
       Services.prefs.removeObserver(pref, this);
     }
   }
@@ -1267,16 +1267,16 @@ export class PrefsFeed {
               })
             );
           }
-        } else if (WIDGET_STUDIO_PREFS.includes(data)) {
-          const nextWidgetStudioAvailable = widgetStudioAvailable();
-          if (nextWidgetStudioAvailable !== this._widgetStudioAvailable) {
-            this._widgetStudioAvailable = nextWidgetStudioAvailable;
+        } else if (CUSTOM_WIDGETS_PREFS.includes(data)) {
+          const nextCustomWidgetsAvailable = customWidgetsAvailable();
+          if (nextCustomWidgetsAvailable !== this._customWidgetsAvailable) {
+            this._customWidgetsAvailable = nextCustomWidgetsAvailable;
             this.store.dispatch(
               ac.BroadcastToContent({
                 type: at.PREF_CHANGED,
                 data: {
-                  name: "widgetStudioAvailable",
-                  value: nextWidgetStudioAvailable,
+                  name: "customWidgetsAvailable",
+                  value: nextCustomWidgetsAvailable,
                 },
               })
             );

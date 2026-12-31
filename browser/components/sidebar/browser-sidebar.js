@@ -281,7 +281,7 @@ var SidebarController = {
         {
           name: "widgets",
           elementId: "sidebar-switcher-widgets",
-          url: "chrome://browser/content/widgets/sidebar-widget-studio.html",
+          url: "chrome://browser/content/widgets/sidebar-widgets.html",
           menuId: "menu_widgetsSidebar",
           menuL10nId: "menu-view-custom-widgets",
           revampL10nId: "sidebar-menu-custom-widgets-label",

@@ -668,17 +668,17 @@ add_task(async function test_onAction_ABOUT_SPONSORED_TOP_SITES() {
   sandbox.restore();
 });
 
-add_task(async function test_onAction_OPEN_WIDGET_STUDIO() {
+add_task(async function test_onAction_OPEN_CUSTOM_WIDGETS_SIDEBAR() {
   info(
     "PlacesFeed.onAction should open the Custom Widgets sidebar in the " +
-      "window that sent OPEN_WIDGET_STUDIO"
+      "window that sent OPEN_CUSTOM_WIDGETS_SIDEBAR"
   );
   let sandbox = sinon.createSandbox();
   let feed = getPlacesFeedForTest(sandbox);
   let show = sandbox.stub();
 
   feed.onAction({
-    type: "OPEN_WIDGET_STUDIO",
+    type: "OPEN_CUSTOM_WIDGETS_SIDEBAR",
     _target: { window: { SidebarController: { show } } },
   });
 

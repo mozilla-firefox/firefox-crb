@@ -86,7 +86,7 @@ add_task(async function test_opt_in_out_in_keeps_both_prefs() {
     let panel = await openWidgetsSidebar();
     await TestUtils.waitForCondition(
       () => panel.querySelector(`moz-widget[widget-id="${id}"]`),
-      "Widget Studio shows the same widget after opting in again"
+      "The Custom Widgets sidebar shows the same widget after opting in again"
     );
   } finally {
     SidebarController.hide();

@@ -269,7 +269,7 @@ add_task(async function test_header_actions_cleanup() {
         SidebarController.hide();
         await TestUtils.waitForCondition(
           () => !panelHeader.querySelector(':scope > [slot="actions"]'),
-          "Hiding Widget Studio removes its header actions"
+          "Hiding the Custom Widgets sidebar removes its header actions"
         );
       }
     }
@@ -278,7 +278,7 @@ add_task(async function test_header_actions_cleanup() {
     is(
       panelHeader.querySelectorAll(':scope > [slot="actions"]').length,
       0,
-      "Switching panels removes Widget Studio's header actions"
+      "Switching panels removes the Custom Widgets sidebar's header actions"
     );
   } finally {
     SidebarController.hide();

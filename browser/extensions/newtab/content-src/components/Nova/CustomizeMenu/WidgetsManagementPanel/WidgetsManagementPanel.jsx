@@ -58,7 +58,7 @@ function WidgetsManagementPanel({ togglePanel, showPanel, setPref, onClose }) {
 
   const openCustomWidgets = button => {
     dispatch(ac.UserEvent({ event: "CUSTOM_WIDGETS_CLICK", button }));
-    dispatch(ac.OnlyToMain({ type: at.OPEN_WIDGET_STUDIO }));
+    dispatch(ac.OnlyToMain({ type: at.OPEN_CUSTOM_WIDGETS_SIDEBAR }));
     onClose();
   };
 
@@ -153,8 +153,8 @@ function WidgetsManagementPanel({ togglePanel, showPanel, setPref, onClose }) {
                 />
               ))}
             </div>
-            {prefs.widgetStudioAvailable && !hasCustomWidgets && (
-              <div className="widget-studio-cta">
+            {prefs.customWidgetsAvailable && !hasCustomWidgets && (
+              <div className="custom-widgets-cta">
                 <img
                   src="chrome://newtab/content/data/content/assets/sparkles-16.svg"
                   alt=""
@@ -167,7 +167,7 @@ function WidgetsManagementPanel({ togglePanel, showPanel, setPref, onClose }) {
                 />
               </div>
             )}
-            {prefs.widgetStudioAvailable && hasCustomWidgets && (
+            {prefs.customWidgetsAvailable && hasCustomWidgets && (
               <div className="custom-widgets-section">
                 <h3>
                   <span data-l10n-id="newtab-widget-manage-custom-widgets-title" />
