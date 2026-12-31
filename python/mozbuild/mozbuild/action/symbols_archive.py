@@ -85,6 +85,10 @@ def main(argv):
 
     args = parser.parse_args(argv)
 
+    # An archive from an earlier build must not pass for one this build wrote.
+    if os.path.exists(args.archive):
+        os.remove(args.archive)
+
     excludes = []
     includes = []
 

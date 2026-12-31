@@ -16,6 +16,9 @@ from mozbuild.packaging import (
     no_pkg_files,
     package_basename,
     quote_defines,
+    symbols_archive_actions,
+    upload_destination,
+    upload_symbols_actions,
 )
 
 _SUBSTS = {
@@ -135,6 +138,96 @@ def test_jsshell_name():
 
 def test_jsshell_name_simple_name():
     assert jsshell_name(platform="win64", simple_name="target") == "target.jsshell.zip"
+
+
+def test_upload_destination():
+    assert upload_destination("dist/target.zip") == "dist/upload/target.zip"
+    assert (
+        upload_destination("dist/win64/xpi/target.langpack.xpi")
+        == "dist/upload/win64/xpi/target.langpack.xpi"
+    )
+    assert (
+        upload_destination("browser/installer/windows/instgen/setup.exe")
+        == "dist/upload/setup.exe"
+    )
+    assert upload_destination("dist/target.zip", "/upload") == "/upload/target.zip"
+
+
+_SIMPLE = {**_SUBSTS, "MOZ_SIMPLE_PACKAGE_NAME": "target"}
+
+
+def _described(actions):
+    """The module, arguments, inputs and outputs of each action. A directory
+    output ends in `/` and an optional one in `?`."""
+    return {
+        action.id: (
+            action.steps[0].module.rpartition(".")[2],
+            [arg.text for arg in action.steps[0].args],
+            [path.path for path in action.inputs],
+            [
+                f"{o.path.path}{'/' if o.directory else ''}{'?' if o.optional else ''}"
+                for o in action.outputs
+            ],
+        )
+        for action in actions
+    }
+
+
+def _upload(name, file):
+    record = f"upload-records/{name}.json"
+    return {
+        f"upload-{name}": (
+            "package_upload_file",
+            ["--upload-path", "dist/upload", "--record", record, file],
+            [file],
+            [f"dist/upload/{file.rpartition('/')[2]}?", record],
+        )
+    }
+
+
+def _symbols(name, archive, directory, *flags):
+    archive = f"dist/target.{archive}"
+    directory = f"dist/{directory}"
+    return {
+        f"symbols-{name}": (
+            "symbols_archive",
+            [archive, directory, *flags],
+            [directory],
+            [archive],
+        ),
+        **_upload(f"symbols-{name}", archive),
+    }
+
+
+def test_symbols_archive_actions():
+    main, gtest = "crashreporter-symbols", "crashreporter-symbols-gtest"
+    zips = {
+        **_symbols("zip", f"{main}.zip", main),
+        **_symbols("gtest-zip", f"{gtest}.zip", gtest),
+    }
+    full = {
+        **_symbols("full", f"{main}-full.tar.zst", main, "--full-archive"),
+        **_symbols(
+            "gtest-full",
+            f"{gtest}-full.tar.zst",
+            gtest,
+            "--full-archive",
+            "--test-only",
+        ),
+    }
+    for substs, expected in (
+        ({}, {}),
+        ({"MOZ_CRASHREPORTER": "1"}, zips),
+        ({"MOZ_ENABLE_FULL_SYMBOLS": "1"}, {**zips, **full}),
+    ):
+        assert _described(symbols_archive_actions({**_SIMPLE, **substs})) == expected
+
+
+def test_upload_symbols_actions():
+    archive = "dist/target.crashreporter-symbols-full.tar.zst"
+    upload = {"uploadsymbols-full": ("upload_symbols", [archive], [archive], [])}
+    for substs, expected in (({}, {}), ({"MOZ_ENABLE_FULL_SYMBOLS": "1"}, upload)):
+        assert _described(upload_symbols_actions({**_SIMPLE, **substs})) == expected
 
 
 def test_package_paths_locale():
