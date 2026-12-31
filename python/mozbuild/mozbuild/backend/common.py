@@ -7,6 +7,7 @@ import json
 import os
 from collections import defaultdict
 from operator import itemgetter
+from typing import NamedTuple, Optional
 
 import mozpack.path as mozpath
 
@@ -55,6 +56,7 @@ from mozbuild.rust_commands import (
     CargoCommand,
     cargo_spec,
 )
+from mozbuild.testing import install_all_test_files_args
 
 
 def configured_defines(environment):
@@ -161,6 +163,223 @@ def objdir_preprocess_entries(obj, depdir, configured):
                     configured,
                 ),
             )
+
+
+class BuildTarget(NamedTuple):
+    """A target that runs every time a build asks for it."""
+
+    # The module and the arguments of the one action the target runs. Empty
+    # when the target only stands for the targets in `after`.
+    action: tuple = ()
+    # The targets that always finish before the target runs.
+    after: tuple = ()
+    # "build" when a target that a step comes after reads outputs of the build.
+    reads: Optional[str] = None
+    # What the action works on, for the resource usage profile.
+    label: str = ""
+    # The targets it also comes after when the same build runs them.
+    follows: tuple = ()
+    # The build and every other target come after the target.
+    first: bool = False
+
+
+BUILD_STEP_TARGETS = (
+    "artifact",
+    "android-fat-aar-artifact",
+    "android-stage-package",
+    "android-archive-geckoview",
+)
+
+# The automation steps, each with the configuration value that selects it. A
+# step comes after the steps it depends on.
+AUTOMATION_SETTINGS = {
+    "package-tests": "MOZ_AUTOMATION_PACKAGE_TESTS",
+    "buildsymbols": "MOZ_AUTOMATION_BUILD_SYMBOLS",
+    "uploadsymbols": "MOZ_AUTOMATION_UPLOAD_SYMBOLS",
+    "package": "MOZ_AUTOMATION_PACKAGE",
+    "package-generated-sources": "MOZ_AUTOMATION_PACKAGE_GENERATED_SOURCES",
+    "upload": "MOZ_AUTOMATION_UPLOAD",
+    "check": "MOZ_AUTOMATION_CHECK",
+}
+
+AUTOMATION_TARGETS = tuple(AUTOMATION_SETTINGS)
+
+# The targets that only some configurations can build.
+TARGET_ENABLED = {
+    # We can't package tests if they aren't enabled.
+    "package-tests": lambda substs: bool(
+        substs.get("ENABLE_TESTS") and substs.get("MOZ_WIDGET_TOOLKIT")
+    ),
+}
+
+
+def automation_steps(substs):
+    """The automation steps this configuration runs, in order."""
+    disabled = {
+        target for target, enabled in TARGET_ENABLED.items() if not enabled(substs)
+    }
+    # Narrow the definition of cross compilation to not include win32 builds
+    # on win64.
+    fuzzy_cross_compile = substs.get("CROSS_COMPILE") and not (
+        str(substs.get("HOST_OS_ARCH")) == substs.get("OS_TARGET")
+        and substs.get("TARGET_CPU", "").startswith("x86")
+    )
+    # Don't run check when cross compiling, when doing artifact builds
+    # or when building instrumented builds for PGO.
+    if (
+        substs.get("USE_ARTIFACT")
+        or fuzzy_cross_compile
+        or substs.get("MOZ_PROFILE_GENERATE")
+    ):
+        disabled.add("check")
+    if not (substs.get("COMPILE_ENVIRONMENT") or substs.get("MOZ_ARTIFACT_BUILDS")):
+        disabled.update(set(AUTOMATION_SETTINGS) - {"package-tests", "upload"})
+    return [
+        step
+        for step, setting in AUTOMATION_SETTINGS.items()
+        if step not in disabled and substs.get(setting)
+    ]
+
+
+def automation_goals(substs, targets):
+    """The targets of ``targets`` that a build of ``automation`` asks for in
+    this configuration."""
+    return [
+        *(step for step in BUILD_STEP_TARGETS if step in targets),
+        # `check` is a tier of its own, which runs after the other steps.
+        *(step for step in automation_steps(substs) if step != "check"),
+        *(("sccache-stats",) if "sccache-stats" in targets else ()),
+    ]
+
+
+def build_targets(substs):
+    """The ``BuildTarget`` of every target of this configuration, by name.
+
+    A target comes after the targets its ``after`` names."""
+    ab_cd = f"--ab-cd={substs.get('MOZ_UI_LOCALE', 'en-US')}"
+
+    stats = {}
+    if substs.get("SCCACHE_VERBOSE_STATS"):
+        stats["sccache-stats"] = BuildTarget(
+            ("mozbuild.action.sccache_stats",), follows=("default",)
+        )
+    steps = {}
+    if substs.get("MOZ_ARTIFACT_BUILDS"):
+        artifact = ["mozbuild.action.artifact_install"]
+        if artifact_symbols := substs.get("MOZ_ARTIFACT_BUILD_SYMBOLS"):
+            artifact.append(
+                "--symbols=full" if artifact_symbols == "full" else "--symbols"
+            )
+        if not substs.get("ENABLE_TESTS"):
+            artifact.append("--no-tests")
+        steps["artifact"] = BuildTarget(tuple(artifact), first=True)
+    if fat_aar := substs.get("MOZ_ANDROID_FAT_AAR_ARCHITECTURES"):
+        desktop = substs.get("MOZ_ANDROID_FAT_AAR_DESKTOP_ARCHITECTURES", [])
+        steps["android-fat-aar-artifact"] = BuildTarget(
+            (
+                "mozbuild.action.fat_aar",
+                "--android-architectures",
+                *fat_aar,
+                *(("--desktop-architectures", *desktop) if desktop else ()),
+            ),
+            follows=("artifact",),
+            first=True,
+        )
+    android = substs.get("MOZ_BUILD_APP") == "mobile/android"
+    if android:
+        steps["android-stage-package"] = BuildTarget(after=("stage-package",))
+        steps["android-archive-geckoview"] = BuildTarget(
+            (
+                "mozbuild.action.android_archive_geckoview",
+                *(
+                    ("--no-configuration-cache",)
+                    if substs.get("MOZ_AUTOMATION")
+                    else ()
+                ),
+            ),
+            after=("android-stage-package",),
+        )
+    hashes = {}
+    # Only builds with the `reproducible` taskgraph attribute, and their
+    # reproduced copies, set MOZ_RUST_ARTIFACT_HASHES.
+    if substs.get("MOZ_RUST_ARTIFACT_HASHES"):
+        hashes["rust-artifact-hashes"] = BuildTarget(
+            ("mozbuild.action.rust_artifact_hashes",), reads="build"
+        )
+    targets = {
+        **stats,
+        **steps,
+        "install-test-files": BuildTarget(
+            (
+                "mozbuild.action.process_install_manifest",
+                *install_all_test_files_args(),
+            ),
+            reads="build",
+        ),
+        "package-tests": BuildTarget(
+            ("mozbuild.action.package_tests", ab_cd), after=("install-test-files",)
+        ),
+        "buildsymbols": BuildTarget(("mozbuild.action.package_symbols",)),
+        "uploadsymbols": BuildTarget(
+            ("mozbuild.action.package_symbols", "--upload"), follows=("buildsymbols",)
+        ),
+        **hashes,
+        "package-generated-sources": BuildTarget(
+            ("mozbuild.action.package_generated_sources",), after=tuple(hashes)
+        ),
+        "stage-package": BuildTarget(
+            ("mozbuild.action.package_configured", "--mode=stage", ab_cd),
+            reads="build",
+        ),
+        "package": BuildTarget((
+            "mozbuild.action.package_configured",
+            "--mode=package",
+            ab_cd,
+        )),
+        "upload": BuildTarget(
+            ("mozbuild.action.package_upload", ab_cd),
+            follows=(
+                "package",
+                "package-tests",
+                "buildsymbols",
+                "package-generated-sources",
+                "sccache-stats",
+            ),
+        ),
+        "install": BuildTarget(
+            ("mozbuild.action.package_install",), after=("stage-package",)
+        ),
+        "automation": BuildTarget(),
+    }
+    if substs.get("JS_STANDALONE"):
+        del targets["install"]
+    if android:
+        # `package` stages the directory that `stage-package` wrote for Gradle.
+        for name in ("package", "upload"):
+            targets[name] = targets[name]._replace(
+                follows=(*targets[name].follows, "android-archive-geckoview")
+            )
+    return targets
+
+
+def target_names(targets, name):
+    """The target ``name`` of ``targets`` and every target it comes after, each
+    after the ones it comes after."""
+    names = {}
+
+    def visit(name):
+        for dep in targets[name].after:
+            visit(dep)
+        names[name] = None
+
+    visit(name)
+    return list(names)
+
+
+def target_actions(targets, name):
+    """The actions the target ``name`` of ``targets`` runs, each after the
+    actions of the targets it comes after."""
+    return [targets[n].action for n in target_names(targets, name) if targets[n].action]
 
 
 def pattern_link_parts(source):
