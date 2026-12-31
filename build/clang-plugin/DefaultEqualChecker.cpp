@@ -53,7 +53,7 @@ void DefaultEqualChecker::check(const MatchFinder::MatchResult &Result) {
     const CXXMethodDecl *MD = Result.Nodes.getNodeAs<CXXMethodDecl>("neq");
     if (!hasDefaultCompareOperatorSignature(MD, RD))
       return;
-    StringRef Filename =
+    SmallString<1024> Filename =
         getFilename(Result.Context->getSourceManager(), MD->getBeginLoc());
     diag(MD->getBeginLoc(),
          "'not equal' operator is redundant with defaulted 'equal' operator",
@@ -66,7 +66,7 @@ void DefaultEqualChecker::check(const MatchFinder::MatchResult &Result) {
   const CXXRecordDecl *RD = MD->getParent();
 
   // Skiplist {
-  StringRef Filename =
+  SmallString<1024> Filename =
       getFilename(Result.Context->getSourceManager(), MD->getBeginLoc());
   if (Filename.ends_with("ServoStyleConsts.h"))
     return;
