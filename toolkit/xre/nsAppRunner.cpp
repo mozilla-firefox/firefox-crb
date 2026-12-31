@@ -4873,12 +4873,20 @@ int XREMain::XRE_mainInit(bool* aExitFlag) {
   }
 
 #ifdef MOZ_THUNDERBIRD
-  // Set an explicit application name for Thunderbird.
-  // We do NOT set one for `firefox`.
-  // FOG uses a default one,
-  // background tasks overwrite it using `initializeFOG`.
+// Set an explicit application name for Thunderbird.
+// We do NOT set one for `firefox`.
+// FOG uses a default one,
+// background tasks overwrite it using `initializeFOG`.
+#  if !defined(MOZ_ENTERPRISE)
   FOG::SetApplicationID("thunderbird.desktop"_ns);
+#  else
+  FOG::SetApplicationID("thunderbird.enterprise.desktop"_ns);
+#  endif
 #endif  // MOZ_THUNDERBIRD
+
+#if defined(MOZ_ENTERPRISE) && !defined(MOZ_THUNDERBIRD)
+  FOG::SetApplicationID("firefox.enterprise.desktop"_ns);
+#endif
 
   nsCOMPtr<nsIFile> xreBinDirectory;
   xreBinDirectory = mDirProvider.GetGREBinDir();
