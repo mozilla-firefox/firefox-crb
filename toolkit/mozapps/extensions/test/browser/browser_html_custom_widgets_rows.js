@@ -106,6 +106,69 @@ add_task(async function test_name_link_is_described_by_status() {
   removeWidgets(provider, addons);
 });
 
+add_task(async function test_long_name_keeps_menu_button_in_row() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "W".repeat(75) }]);
+  const win = await loadInitialView("generatedwidget");
+  const list = getList(win);
+  // A narrow list stands in for a narrow window or a high zoom level.
+  list.querySelector(".custom-widgets-list").style.width = "250px";
+
+  const row = getRow(list, addon);
+  const rowBox = row.getBoundingClientRect();
+  const button = row.querySelector(".custom-widget-menu-button");
+  const buttonBox = button.getBoundingClientRect();
+  const name = row.querySelector(".custom-widget-name");
+  const nameBox = name.getBoundingClientRect();
+  Assert.lessOrEqual(
+    name.scrollWidth,
+    name.clientWidth,
+    "The name's text fits its box"
+  );
+  ok(
+    buttonBox.left >= rowBox.left && buttonBox.right <= rowBox.right,
+    `The context menu button is inside the row (${buttonBox.left}-${buttonBox.right} in ${rowBox.left}-${rowBox.right})`
+  );
+  ok(
+    nameBox.left >= rowBox.left && nameBox.right <= rowBox.right,
+    `The name is inside the row (${nameBox.left}-${nameBox.right} in ${rowBox.left}-${rowBox.right})`
+  );
+
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_menu_button_hover_leaves_name_alone() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Hovered" }]);
+  const win = await loadInitialView("generatedwidget");
+  const row = getRow(getList(win), addon);
+  const name = row.querySelector(".custom-widget-name");
+
+  EventUtils.synthesizeMouseAtCenter(
+    row.querySelector(".custom-widget-menu-button"),
+    { type: "mousemove" },
+    win
+  );
+  await TestUtils.waitForTick();
+  is(
+    win.getComputedStyle(name).textDecorationLine,
+    "none",
+    "Hovering the context menu button doesn't underline the name"
+  );
+
+  // The pointer position carries over to the next about:addons tab.
+  EventUtils.synthesizeMouse(
+    win.document.body,
+    1,
+    1,
+    { type: "mousemove" },
+    win
+  );
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
 add_task(async function test_rows_are_boxes() {
   await pushCustomWidgetsPrefs();
   const addons = createWidgets(provider, [{ name: "One" }, { name: "Two" }]);

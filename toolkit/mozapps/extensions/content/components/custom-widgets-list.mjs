@@ -148,8 +148,26 @@ class CustomWidgetsList extends MozLitElement {
   }
 
   #onRowClick(e) {
+    if (e.target.closest("moz-button, panel-list")) {
+      return;
+    }
     e.preventDefault();
     gViewController.loadView(`detail/${e.currentTarget.dataset.addonId}`);
+  }
+
+  async #onMenuClick(e, addon) {
+    const action = e.target.getAttribute("action");
+    if (action == "delete") {
+      const button = e.currentTarget
+        .closest(".custom-widget-row")
+        .querySelector(".custom-widget-menu-button");
+      if (!(await deleteCustomWidget(addon)) && button.isConnected) {
+        // The window-modal dialog doesn't return focus to its opener.
+        button.focus();
+      } else {
+        await this.focusAfterRemoval(addon);
+      }
+    }
   }
 
   /**
@@ -201,6 +219,7 @@ class CustomWidgetsList extends MozLitElement {
         addon => addon.id,
         addon => {
           const domId = lazy.ExtensionCommon.makeWidgetId(addon.id);
+          const menuId = `custom-widget-menu-${domId}`;
           const statusId = `custom-widget-status-${domId}`;
           return html`<li
             class="custom-widget-row"
@@ -224,6 +243,20 @@ class CustomWidgetsList extends MozLitElement {
                 date: addon.updateDate.getTime(),
               })}
             ></span>
+            <moz-button
+              class="custom-widget-menu-button"
+              type="ghost"
+              iconsrc="chrome://global/skin/icons/more.svg"
+              .menuId=${menuId}
+              data-l10n-id="custom-widgets-menu-button"
+              data-l10n-args=${JSON.stringify({ name: addon.name })}
+            ></moz-button>
+            <panel-list id=${menuId} @click=${e => this.#onMenuClick(e, addon)}>
+              <panel-item
+                action="delete"
+                data-l10n-id="custom-widgets-menu-delete"
+              ></panel-item>
+            </panel-list>
           </li>`;
         }
       )}
