@@ -513,6 +513,67 @@ add_task(async function test_source_text_selection() {
   BrowserTestUtils.removeTab(tab);
 });
 
+/**
+ * Searches from the selected tab, with the results opening elsewhere.
+ *
+ * @param {object} options - For SearchUIUtils.loadSearch.
+ */
+async function assertSourceElsewhere(options) {
+  resetTelemetry();
+  searchCounts.clear();
+
+  await SearchUIUtils.loadSearch({
+    sapSource: "smartwindow_actions",
+    searchText: "test",
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    window,
+    ...options,
+  });
+  let impressions = await TestUtils.waitForCondition(
+    () => Glean.serp.impression.testGetValue(),
+    "Waiting for the results page to be recorded"
+  );
+
+  Assert.deepEqual(
+    impressions.map(({ extra }) => extra.source),
+    ["smartwindow_actions"],
+    "The results page has the search's source"
+  );
+  Assert.equal(
+    Glean.sap.counts.testGetValue().length,
+    1,
+    "The search is counted once"
+  );
+}
+
+add_task(async function test_source_background_tab() {
+  let selected = gBrowser.selectedTab;
+  let tabPromise = BrowserTestUtils.waitForNewTab(gBrowser);
+
+  await assertSourceElsewhere({ inBackground: true, where: "tab" });
+
+  Assert.equal(gBrowser.selectedTab, selected, "It opened in the background");
+  BrowserTestUtils.removeTab(await tabPromise);
+});
+
+add_task(async function test_source_new_window() {
+  let windowPromise = BrowserTestUtils.waitForNewWindow();
+
+  await assertSourceElsewhere({ where: "window" });
+
+  await BrowserTestUtils.closeWindow(await windowPromise);
+});
+
+add_task(async function test_source_unselected_tab() {
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+  let other = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+
+  await assertSourceElsewhere({ tab });
+
+  BrowserTestUtils.removeTab(other);
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function test_source_smartwindow_actions() {
   resetTelemetry();
 
