@@ -285,9 +285,14 @@ void Http2Session::ShutdownStream(Http2StreamBase* aStream, nsresult aReason) {
   } else if (!mCleanShutdown && PossibleZeroRTTRetryError(aReason)) {
     CloseStream(aStream, aReason);
   } else {
-    // The connection went away without a clean GOAWAY-based shutdown, but
-    // this stream never received any response data, so it is safe to retry
-    // it on a new connection.
+    // The connection went away without a clean GOAWAY-based shutdown, and this
+    // stream never received any response data.  The server may still have
+    // processed the request, so only a safe method can be retried on a new
+    // connection.
+    if (nsHttpTransaction* trans = aStream->HttpTransaction();
+        trans && aStream->HasRegisteredID()) {
+      trans->SetMayHaveBeenProcessed();
+    }
     CloseStream(aStream, NS_ERROR_NET_UNCLEAN_SHUTDOWN);
   }
 }
@@ -3175,7 +3180,7 @@ nsresult Http2Session::WriteSegmentsAgain(nsAHttpSegmentWriter* writer,
     }
 
     // There is no bounds checking on the error code. We provide special
-    // handling for a few cases; all others trigger a retry.
+    // handling for a few cases; all others can trigger a retry.
     if (mDownstreamRstReason == REFUSED_STREAM_ERROR) {
       streamCleanupCode = NS_ERROR_NET_RESET;  // can retry this 100% safely
       mInputFrameDataStream->ReuseConnectionOnRestartOK(true);
@@ -3197,12 +3202,17 @@ nsresult Http2Session::WriteSegmentsAgain(nsAHttpSegmentWriter* writer,
                               : NS_ERROR_NET_INTERRUPT;
     } else {
       // Unrecognized RST_STREAM error code. Use NS_ERROR_NET_RESET so the
-      // transaction restart path retries the request.
+      // transaction restart path retries the request.  The server may have
+      // processed it, so that's only done for safe methods.
       if (mInputFrameDataStream->RecvdData()) {
         streamCleanupCode = NS_ERROR_NET_PARTIAL_TRANSFER;
       } else {
         streamCleanupCode = NS_ERROR_NET_RESET;
         mInputFrameDataStream->ReuseConnectionOnRestartOK(true);
+        if (nsHttpTransaction* trans =
+                mInputFrameDataStream->HttpTransaction()) {
+          trans->SetMayHaveBeenProcessed();
+        }
       }
     }
 

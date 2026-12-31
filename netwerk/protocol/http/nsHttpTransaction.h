@@ -131,6 +131,9 @@ class nsHttpTransaction final : public nsAHttpTransaction,
   void DisableSpdy() override;
   void DisableHttp2ForProxy() override;
   void DoNotRemoveAltSvc() override { mDoNotRemoveAltSvc = true; }
+  // The server may have acted on the request, even though we got no response.
+  // Close() then only restarts the transaction if the method is safe.
+  void SetMayHaveBeenProcessed() { mMayHaveBeenProcessed = true; }
   void DoNotResetIPFamilyPreference() override {
     mDoNotResetIPFamilyPreference = true;
   }
@@ -563,6 +566,7 @@ class nsHttpTransaction final : public nsAHttpTransaction,
   bool mDeferredSendProgress{false};
   bool mWaitingOnPipeOut{false};
   bool mDoNotRemoveAltSvc{false};
+  bool mMayHaveBeenProcessed{false};
   bool mDoNotResetIPFamilyPreference{false};
   bool mIsHttp2Websocket{false};
   bool mIsTRRTransaction{false};
