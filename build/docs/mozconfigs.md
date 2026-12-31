@@ -27,13 +27,15 @@ ac_add_options --enable-optimize
 
 #### mk_add_options
 
-This function is used to inject statements into client.mk for execution.
-It is typically used to define variables, notably the object directory.
+This function sets variables that `./mach build` reads, notably the
+object directory. A value that starts with `export` sets an environment
+variable for every command of the build instead.
 
 e.g.:
 
 ```
 mk_add_options AUTOCLOBBER=1
+mk_add_options "export LD_LIBRARY_PATH=$MOZ_FETCHES_DIR/clang/lib"
 ```
 
 ### Special mk_add_options Variables
