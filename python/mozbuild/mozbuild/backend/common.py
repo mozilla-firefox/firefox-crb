@@ -54,6 +54,7 @@ from mozbuild.packaging import (
     UPLOAD_DIR,
     generated_sources_actions,
     symbols_archive_actions,
+    test_package_actions,
     upload_symbols_actions,
 )
 from mozbuild.rust_commands import (
@@ -256,6 +257,7 @@ def step_actions(substs):
     if not substs.get("MOZ_PKG_APPNAME"):
         return {}
     return {
+        "package-tests": test_package_actions(substs),
         "buildsymbols": symbols_archive_actions(substs),
         "uploadsymbols": upload_symbols_actions(substs),
         "package-generated-sources": generated_sources_actions(substs),
@@ -371,7 +373,7 @@ def build_targets(substs):
             reads="build",
         ),
         "package-tests": BuildTarget(
-            ("mozbuild.action.package_tests", ab_cd), after=("install-test-files",)
+            after=("install-test-files", *step_targets("package-tests"))
         ),
         **uploads("package-tests"),
         **action_targets,
