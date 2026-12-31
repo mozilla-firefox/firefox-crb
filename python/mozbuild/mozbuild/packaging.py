@@ -18,6 +18,14 @@ from mozshellutil import quote as shell_quote
 from mozbuild.action_model import Action, Arg, Output, RootedPath, Step
 from mozbuild.util import get_rust_build_kind
 
+CHROME_STAGE_DIR = "chrome-stage"
+
+
+def chrome_stage_prefix(substs: Mapping[str, str]) -> str:
+    """Where the chrome files are under the chrome stage directory of a locale."""
+    return substs["MOZ_PKG_RESPATH"] if substs.get("MOZ_PKG_MANIFEST") else "bin"
+
+
 NO_PKG_FILES = (
     "core",
     "bsdecho",
