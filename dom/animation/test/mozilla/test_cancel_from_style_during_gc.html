@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Test a GC while a style update cancels an animation</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../testcommon.js"></script>
+<style>
+  @keyframes fade {
+    to {
+      opacity: 0;
+    }
+  }
+</style>
+<div id="log"></div>
+<script>
+  "use strict";
+
+  const { gczeal } = SpecialPowers.Cu.getJSTestingFunctions();
+  const ZEAL_MINOR_GC = 7;
+
+  // Rejecting the finished promise allocates during the style traversal. With
+  // gczeal, that starts a minor GC, which preserves the new node's wrapper.
+  async function cancelDuringGC(t, createNode) {
+    const div = addDiv(t, { style: "animation: fade 100s" });
+    const [animation] = div.getAnimations();
+    const { finished } = animation;
+    const style = getComputedStyle(div);
+
+    // Run the code below once first, so that only the rejection allocates there.
+    createNode().expando = 1;
+    assert_equals(style.opacity, "1", "The animation just started");
+
+    const node = createNode();
+    div.style.animation = "none";
+    gczeal?.(ZEAL_MINOR_GC, 1);
+    node.expando = 1;
+    style.opacity;
+    gczeal?.(0);
+
+    assert_equals(animation.playState, "idle", "The style update cancelled it");
+    const error = await finished.catch(e => e);
+    assert_equals(error.name, "AbortError", "The promise was rejected");
+    assert_equals(node.expando, 1, "The wrapper was preserved");
+  }
+
+  const createElement = options => document.createElement("div", options);
+  const createShadowRoot = options =>
+    createElement().attachShadow({ mode: "open", ...options });
+
+  promise_test(async t => {
+    await cancelDuringGC(t, createElement);
+  }, "Element using the global registry");
+
+  promise_test(async t => {
+    const customElementRegistry = new CustomElementRegistry();
+    await cancelDuringGC(t, () => createElement({ customElementRegistry }));
+  }, "Element using a scoped registry");
+
+  promise_test(async t => {
+    await cancelDuringGC(t, createShadowRoot);
+  }, "Shadow root using the global registry");
+
+  promise_test(async t => {
+    const customElementRegistry = new CustomElementRegistry();
+    await cancelDuringGC(t, () => createShadowRoot({ customElementRegistry }));
+  }, "Shadow root using a scoped registry");
+</script>
