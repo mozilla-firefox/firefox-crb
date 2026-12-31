@@ -60,6 +60,8 @@ skip-if = ["os == 'win'"] # The action and its tests create symlinks, which Wind
 
 ["action/test_process_install_manifest.py"]
 
+["action/test_run_action.py"]
+
 ["action/test_run_cargo.py"]
 
 ["action/test_test_archive.py"]
@@ -183,6 +185,8 @@ skip-if = ["os == 'win'"] # The action and its tests create symlinks, which Wind
 ["repackaging/test_utils.py"]
 
 ["repackaging/test_rpm.py"]
+
+["test_action_model.py"]
 
 ["test_artifact_cache.py"]
 
