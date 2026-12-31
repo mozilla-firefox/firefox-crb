@@ -18,6 +18,18 @@ from mozbuild.controller.building import (
 ANDROID = {"MOZ_BUILD_APP": "mobile/android"}
 ARTIFACT = {"MOZ_ARTIFACT_BUILDS": True}
 TESTS = {"ENABLE_TESTS": True, "MOZ_WIDGET_TOOLKIT": "gtk"}
+# A configuration that packages an application.
+PACKAGED = {
+    "MOZ_BUILD_APP": "browser",
+    "MOZ_PKG_BASENAME": "firefox-156.0a1.en-US.linux-x86_64",
+    "MOZ_PKG_APPNAME": "firefox",
+    "MOZ_PKG_VERSION": "156.0a1",
+    "MOZ_PKG_PLATFORM": "linux-x86_64",
+    "PKG_SUFFIX": ".tar.xz",
+    "MOZ_PKG_DIR_DEFAULT": "firefox",
+    "JSSHELL_NAME": "jsshell-linux-x86_64.zip",
+    "MOZ_UI_LOCALE": "en-US",
+}
 
 
 class TestSelectBuildSteps(unittest.TestCase):
@@ -66,13 +78,11 @@ class TestSelectBuildSteps(unittest.TestCase):
 
     def test_select_build_steps_packaging_target(self):
         self.assertEqual(
-            select_build_steps(["install"], {"MOZ_UI_LOCALE": "en-US"}),
+            select_build_steps(["install"], PACKAGED),
             (["install"], ["stage-package"]),
         )
         self.assertEqual(
-            select_build_steps(
-                ["install", "package-dupes", "upload"], {"MOZ_UI_LOCALE": "en-US"}
-            ),
+            select_build_steps(["install", "package-dupes", "upload"], PACKAGED),
             (["install", "upload"], ["stage-package", "package-dupes"]),
         )
 
@@ -83,13 +93,11 @@ class TestSelectBuildSteps(unittest.TestCase):
                 ([], [target]),
             )
 
-    def test_select_build_steps_packaging_target_js_standalone(self):
-        self.assertEqual(
-            select_build_steps(
-                ["install"], {"JS_STANDALONE": True, "MOZ_UI_LOCALE": "en-US"}
-            ),
-            ([], ["install"]),
-        )
+    def test_select_build_steps_install_not_a_step(self):
+        for substs in ({**PACKAGED, "JS_STANDALONE": True}, {"MOZ_UI_LOCALE": "en-US"}):
+            self.assertEqual(
+                select_build_steps(["install"], substs), ([], ["install"]), substs
+            )
 
     def test_select_build_steps_requested_disabled(self):
         with self.assertRaisesRegex(ValueError, "Not enabled in this build: artifact"):
@@ -156,7 +164,7 @@ class TestBuildStepCommand(unittest.TestCase):
 
     def test_build_step_command_install(self):
         self.assertEqual(
-            self._command({"MOZ_UI_LOCALE": "de"}, step="install"),
+            self._command(PACKAGED, step="install"),
             ["python3", "-m", "mozbuild.action.package_install"],
         )
 
