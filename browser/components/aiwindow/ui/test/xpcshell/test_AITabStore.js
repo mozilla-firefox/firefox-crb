@@ -27,6 +27,7 @@ const EXPECTED_COLUMNS = {
   components_jsonb: "BLOB",
   localstate_jsonb: "BLOB",
   page_type: "INTEGER",
+  manually_edited: "INTEGER",
 };
 
 async function getTableColumns(conn, table) {
@@ -58,7 +59,7 @@ add_task(async function test_schema_version() {
     AITabStore.CURRENT_SCHEMA_VERSION,
     "Schema version matches the store's current version"
   );
-  Assert.equal(version, 5, "Schema version is 5 after the AIStorage migration");
+  Assert.equal(version, 6, "Schema version is 6 with manually_edited");
 });
 
 add_task(async function test_aitab_pages_columns() {
@@ -79,6 +80,7 @@ add_task(async function test_aitab_pages_columns() {
   Assert.ok(columns.slug.notNull, "slug is NOT NULL");
   Assert.ok(columns.title.notNull, "title is NOT NULL");
   Assert.ok(columns.page_type.notNull, "page_type is NOT NULL");
+  Assert.ok(columns.manually_edited.notNull, "manually_edited is NOT NULL");
 
   // The chat a page belongs to is not optional; the conversation it was
   // composed in is unknown for every row written before the column existed.
@@ -673,6 +675,140 @@ add_task(async function test_delete_versions_before_spares_other_slugs() {
   );
 });
 
+add_task(async function test_update_version_rewrites_the_row_in_place() {
+  await AITabStore.create({
+    convId: "conv-update",
+    slug: "update-slug",
+    title: "V1",
+  });
+  const read = await AITabStore.edit({
+    convId: "conv-update",
+    slug: "update-slug",
+    title: "V2",
+    components: { surface: "before" },
+  });
+
+  const updated = await AITabStore.updateVersion({
+    ...read,
+    title: "V2, edited",
+    components: { surface: "after" },
+  });
+
+  const stored = await AITabStore.getBySlug("update-slug");
+  Assert.deepEqual(
+    await AITabStore.getVersionsBySlug("update-slug"),
+    [2, 1],
+    "No version is added"
+  );
+  Assert.equal(stored.uuid, read.uuid, "The same row is kept");
+  Assert.equal(stored.title, "V2, edited", "The title is rewritten");
+  Assert.deepEqual(
+    stored.components,
+    { surface: "after" },
+    "The components are rewritten"
+  );
+  Assert.equal(stored.createdAt, read.createdAt, "The creation time is kept");
+  Assert.greater(
+    stored.updatedAt,
+    read.updatedAt,
+    "The update time moves on, even within the same millisecond"
+  );
+  Assert.equal(
+    updated.updatedAt,
+    stored.updatedAt,
+    "The update time stored is the one returned"
+  );
+  Assert.equal(
+    (await AITabStore.getBySlugAndVersion("update-slug", 1)).title,
+    "V1",
+    "The other versions are left alone"
+  );
+});
+
+add_task(async function test_update_version_marks_the_version_as_edited() {
+  const read = await AITabStore.create({
+    convId: "conv-edited",
+    slug: "edited-slug",
+    title: "V1",
+  });
+  Assert.strictEqual(read.manuallyEdited, false, "A new page is not edited");
+  Assert.strictEqual(
+    (await AITabStore.getBySlug("edited-slug")).manuallyEdited,
+    false,
+    "It is stored as not edited"
+  );
+
+  const updated = await AITabStore.updateVersion({ ...read, title: "Edited" });
+  Assert.strictEqual(updated.manuallyEdited, true, "The update returns it");
+  Assert.strictEqual(
+    (await AITabStore.getBySlug("edited-slug")).manuallyEdited,
+    true,
+    "The version is marked as edited"
+  );
+
+  const next = await AITabStore.edit({ ...updated, title: "V2" });
+  Assert.strictEqual(next.manuallyEdited, false, "A later version starts over");
+  Assert.strictEqual(
+    (await AITabStore.getBySlug("edited-slug")).manuallyEdited,
+    false,
+    "It is stored as not edited"
+  );
+  Assert.strictEqual(
+    (await AITabStore.getBySlugAndVersion("edited-slug", 1)).manuallyEdited,
+    true,
+    "The version before it keeps its mark"
+  );
+});
+
+add_task(async function test_update_version_refuses_a_row_written_since() {
+  const read = await AITabStore.create({
+    convId: "conv-update-stale",
+    slug: "update-stale-slug",
+    title: "Read",
+  });
+  await AITabStore.updateVersion({ ...read, title: "Written meanwhile" });
+
+  await Assert.rejects(
+    AITabStore.updateVersion({ ...read, title: "Stale" }),
+    /has changed since it was read/,
+    "A row written after it was read is not rewritten"
+  );
+  await Assert.rejects(
+    AITabStore.updateVersion({ ...read, slug: "no-such-slug" }),
+    /has changed since it was read/,
+    "A row that is not stored is not written"
+  );
+  Assert.equal(
+    (await AITabStore.getBySlug("update-stale-slug")).title,
+    "Written meanwhile",
+    "The row keeps what was written meanwhile"
+  );
+});
+
+add_task(async function test_update_version_refuses_a_superseded_version() {
+  const read = await AITabStore.create({
+    convId: "conv-update-superseded",
+    slug: "update-superseded-slug",
+    title: "V1",
+  });
+  await AITabStore.edit({
+    convId: "conv-update-superseded",
+    slug: "update-superseded-slug",
+    title: "V2",
+  });
+
+  await Assert.rejects(
+    AITabStore.updateVersion({ ...read, title: "V1, edited" }),
+    /has changed since it was read/,
+    "A version is not rewritten once a later one is stored"
+  );
+  Assert.equal(
+    (await AITabStore.getBySlugAndVersion("update-superseded-slug", 1)).title,
+    "V1",
+    "The version is left alone"
+  );
+});
+
 async function readAIStorageDocument(slug) {
   const origin = Services.io.newURI(`ai://${slug}`);
   const response = await new CacheStorage(
@@ -877,6 +1013,27 @@ add_task(async function test_page_type_is_added_to_a_v3_database() {
     (await AITabStore.getBySlug("slug-v3")).pageType,
     DEFAULT_AITAB_PAGE_TYPE,
     "A page stored before the column existed reads back as the default type"
+  );
+});
+
+add_task(async function test_manually_edited_is_added_to_a_v5_database() {
+  await AITabStore.connection.execute(
+    "ALTER TABLE aitab_pages DROP COLUMN manually_edited"
+  );
+  await AITabStore.connection.execute(
+    `INSERT INTO aitab_pages (uuid, conv_id, slug, version, title, created_at, updated_at)
+     VALUES ('uuid-v5', 'conv-v5', 'slug-v5', 1, 'Stored under v5', 0, 0)`
+  );
+
+  await AITabStore.applyMigrations(5);
+
+  const columns = await getTableColumns(AITabStore.connection, "aitab_pages");
+  Assert.equal(columns.manually_edited?.type, "INTEGER", "The column is added");
+  Assert.ok(columns.manually_edited.notNull, "It is NOT NULL");
+  Assert.strictEqual(
+    (await AITabStore.getBySlug("slug-v5")).manuallyEdited,
+    false,
+    "A page stored before the column existed reads back as not edited"
   );
 });
 

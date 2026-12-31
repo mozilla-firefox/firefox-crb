@@ -35,7 +35,8 @@ CREATE TABLE aitab_pages (
   context_jsonb BLOB,
   components_jsonb BLOB,
   localstate_jsonb BLOB,
-  page_type INTEGER NOT NULL DEFAULT ${DEFAULT_AITAB_PAGE_TYPE}
+  page_type INTEGER NOT NULL DEFAULT ${DEFAULT_AITAB_PAGE_TYPE},
+  manually_edited INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 `;
 
@@ -48,6 +49,20 @@ INSERT INTO aitab_pages (
   :updated_at, jsonb(:context), jsonb(:components), jsonb(:localstate),
   :page_type
 );
+`;
+
+// Rewrites the latest version in place with the user's own edits. Nothing is changed or returned if the
+// page was written since the caller read it, whether that was this version
+// (updated_at) or a later one (MAX(version)).
+export const AITAB_PAGE_UPDATE = `
+UPDATE aitab_pages
+SET title = :title,
+    components_jsonb = jsonb(:components),
+    updated_at = :new_updated_at,
+    manually_edited = 1
+WHERE slug = :slug AND version = :version AND updated_at = :updated_at
+  AND version = (SELECT MAX(version) FROM aitab_pages WHERE slug = :slug)
+RETURNING uuid;
 `;
 
 // conv_id is NOT NULL and tool_conv_id is nullable because the two are not
@@ -63,6 +78,12 @@ ALTER TABLE aitab_pages ADD COLUMN tool_conv_id TEXT;
 // column existed is backfilled with, and they were all chat pages.
 export const ADD_PAGE_TYPE_COLUMN = `
 ALTER TABLE aitab_pages ADD COLUMN page_type INTEGER NOT NULL DEFAULT ${DEFAULT_AITAB_PAGE_TYPE};
+`;
+
+// Whether the user edited this version after the model wrote it. An insert
+// leaves it at 0, so the version the model writes next starts out unedited.
+export const ADD_MANUALLY_EDITED_COLUMN = `
+ALTER TABLE aitab_pages ADD COLUMN manually_edited INTEGER NOT NULL DEFAULT 0;
 `;
 
 // Compound index on (slug, version): serves both "latest version for a slug"
@@ -109,7 +130,7 @@ SELECT EXISTS (SELECT 1 FROM aitab_pages WHERE slug = :slug) AS taken;
 
 const AITAB_PAGE_COLUMNS = `
   uuid, conv_id, tool_conv_id, slug, version, title, created_at, updated_at,
-  page_type,
+  page_type, manually_edited,
   json(context_jsonb) AS context,
   json(components_jsonb) AS components,
   json(localstate_jsonb) AS localstate

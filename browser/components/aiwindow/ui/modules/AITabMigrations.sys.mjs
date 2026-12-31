@@ -4,6 +4,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import {
+  ADD_MANUALLY_EDITED_COLUMN,
   ADD_PAGE_TYPE_COLUMN,
   ADD_TOOL_CONV_ID_COLUMN,
   AITAB_PAGES_SLUG_VERSION_INDEX,
@@ -123,5 +124,28 @@ export const migrations = [
         console.error(`Could not copy the AITab page ${slug} to AIStorage`, e);
       }
     }
+  },
+
+  /**
+   * v6: manually_edited records that the user edited a version after the model
+   * wrote it. No page could be edited by hand before it, so there is nothing
+   * to backfill.
+   *
+   * @param {object} connection - The open database connection.
+   * @param {number} version - Schema version the database is migrating from.
+   */
+  async (connection, version) => {
+    if (version >= 6) {
+      return;
+    }
+
+    // Looked for first for the same reason as tool_conv_id in v3: a
+    // downgrade leaves the column behind.
+    const columns = await connection.execute("PRAGMA table_info(aitab_pages)");
+    if (columns.some(row => row.getResultByName("name") == "manually_edited")) {
+      return;
+    }
+
+    await connection.execute(ADD_MANUALLY_EDITED_COLUMN);
   },
 ];

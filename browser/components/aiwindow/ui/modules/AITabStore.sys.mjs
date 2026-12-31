@@ -19,6 +19,7 @@ import {
   AITAB_PAGES_TABLE,
   AITAB_PAGES_SLUG_VERSION_INDEX,
   AITAB_PAGE_INSERT,
+  AITAB_PAGE_UPDATE,
   GET_NEXT_VERSION,
   UPDATE_AITAB_LOCALSTATE,
   GET_AITAB_BY_SLUG,
@@ -47,6 +48,8 @@ import {
  * @property {string} slug - URL identifier shared across versions.
  * @property {number} version - Sequential version number.
  * @property {number} pageType - One of AITAB_PAGE_TYPES.
+ * @property {boolean} manuallyEdited - Whether the user edited this version
+ *   after the model wrote it.
  * @property {string} title - Page title.
  * @property {number} createdAt - Creation time in microseconds since the Unix epoch.
  * @property {number} updatedAt - Update time in microseconds since the Unix epoch.
@@ -190,6 +193,39 @@ class AITabStore extends SQLiteStoreBase {
    */
   async createReserved(page) {
     return this.#insertNextVersion(page, { expectNew: true, reserved: true });
+  }
+
+  /**
+   * Rewrites the title and components of a tab's latest version with the
+   * user's own edits, keeping its version number, and marks it as manually
+   * edited. Rejects if the tab was written since `page` was read, or
+   * is not stored.
+   *
+   * @param {AITabRow} page - The version as it was read, with the new `title`
+   *   and `components`.
+   * @returns {Promise<AITabRow>} The version as it is now stored.
+   */
+  async updateVersion(page) {
+    await this.ensureDatabase();
+
+    // Later than the version it replaces even within the same millisecond, so
+    // a reader that compares timestamps sees the change.
+    const updatedAt = Math.max(Date.now() * 1000, page.updatedAt + 1);
+    const rows = await this.connection.executeCached(AITAB_PAGE_UPDATE, {
+      slug: page.slug,
+      version: page.version,
+      updated_at: page.updatedAt,
+      new_updated_at: updatedAt,
+      title: page.title,
+      components: toJSONOrNull(page.components),
+    });
+    if (!rows.length) {
+      throw new Error(
+        `updateVersion() called for version ${page.version} of tab "${page.slug}", which has changed since it was read`
+      );
+    }
+
+    return { ...page, updatedAt, manuallyEdited: true };
   }
 
   /**
@@ -341,6 +377,7 @@ class AITabStore extends SQLiteStoreBase {
       slug: row.getResultByName("slug"),
       version: row.getResultByName("version"),
       pageType: row.getResultByName("page_type"),
+      manuallyEdited: !!row.getResultByName("manually_edited"),
       title: row.getResultByName("title"),
       createdAt: row.getResultByName("created_at"),
       updatedAt: row.getResultByName("updated_at"),
@@ -474,6 +511,7 @@ class AITabStore extends SQLiteStoreBase {
       slug: storedSlug,
       version,
       pageType: storedPageType,
+      manuallyEdited: false,
       title,
       createdAt: now,
       updatedAt: now,
