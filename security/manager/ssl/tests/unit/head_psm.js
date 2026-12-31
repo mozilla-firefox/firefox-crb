@@ -510,8 +510,8 @@ function getSSLStatistics() {
 // directory's moz.build.
 //
 // Modify TEST_HARNESS_BINS in
-// testing/mochitest/Makefile.in and NO_PKG_FILES in
-// toolkit/mozapps/installer/packager.mk to make sure the new executable
+// python/mozbuild/mozbuild/action/test_archive.py and NO_PKG_FILES in
+// python/mozbuild/mozbuild/packaging.py to make sure the new executable
 // gets included in the packages used for shipping the tests to the test
 // runners in our build/test farm. (Things will work fine locally without
 // these changes but will break on TBPL.)
