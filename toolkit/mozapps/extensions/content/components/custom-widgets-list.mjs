@@ -4,7 +4,10 @@
 
 import { html, repeat } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
-import { GENERATED_WIDGET_TYPE } from "../aboutaddons-utils.mjs";
+import {
+  AddonManagerListenerHandler,
+  GENERATED_WIDGET_TYPE,
+} from "../aboutaddons-utils.mjs";
 
 const { AddonManager } = ChromeUtils.importESModule(
   "resource://gre/modules/AddonManager.sys.mjs"
@@ -27,6 +30,9 @@ class CustomWidgetsList extends MozLitElement {
     addons: { state: true },
   };
 
+  // Set when a widget is installed or removed while load() is fetching.
+  #changed = false;
+
   constructor() {
     super();
     this.addons = [];
@@ -36,13 +42,48 @@ class CustomWidgetsList extends MozLitElement {
     return this;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    AddonManagerListenerHandler.addListener(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    AddonManagerListenerHandler.removeListener(this);
+  }
+
+  // Called for updates too, which replace the add-on with the same id.
+  onInstalled(addon) {
+    if (addon.type == GENERATED_WIDGET_TYPE) {
+      this.#changed = true;
+      this.addons = [...this.addons.filter(a => a.id != addon.id), addon].sort(
+        compareWidgets
+      );
+    }
+  }
+
+  onUninstalled(addon) {
+    if (addon.type == GENERATED_WIDGET_TYPE) {
+      this.#changed = true;
+    }
+    this.addons = this.addons.filter(a => a.id != addon.id);
+  }
+
   /**
    * Fetches the custom widgets and sorts them for rendering.
    *
    * @returns {Promise<void>}
    */
   async load() {
-    const addons = await AddonManager.getAddonsByTypes([GENERATED_WIDGET_TYPE]);
+    // The view connects this element only after the fetch, and the fetch can
+    // outlast a change made meanwhile, so listen first and fetch again if a
+    // widget was installed or removed before the fetch ended.
+    AddonManagerListenerHandler.addListener(this);
+    let addons;
+    do {
+      this.#changed = false;
+      addons = await AddonManager.getAddonsByTypes([GENERATED_WIDGET_TYPE]);
+    } while (this.#changed);
     this.addons = addons.sort(compareWidgets);
   }
 
