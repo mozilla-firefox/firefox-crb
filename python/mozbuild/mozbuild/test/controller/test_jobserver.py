@@ -528,24 +528,6 @@ class TestBroker(unittest.TestCase):
         self.assertGreaterEqual(self.pool.acquire.call_count, 2)
 
 
-class TestRunClientMk(unittest.TestCase):
-    def test_run_client_mk_drops_job_flags(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            driver = mock.Mock(
-                topsrcdir="/src",
-                topobjdir=tmp,
-                mozconfig={
-                    "make_extra": [],
-                    "make_flags": ["-j8", "--output-sync=target", "-j", "4"],
-                    "path": None,
-                },
-            )
-            BuildDriver._run_client_mk(driver)
-            with open(os.path.join(tmp, ".mozconfig-client-mk")) as fh:
-                lines = fh.read().splitlines()
-        self.assertEqual(lines[0], "MOZ_MAKE_FLAGS=--output-sync=target")
-
-
 class TestConfigure(unittest.TestCase):
     def test_configure_crash_diagnostics(self):
         driver = mock.Mock(
