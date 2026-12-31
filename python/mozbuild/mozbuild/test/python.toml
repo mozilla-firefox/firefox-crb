@@ -35,6 +35,8 @@ subsuite = "mozbuild"
 
 ["action/test_generate_updater_ini.py"]
 
+["action/test_mozjs_install.py"]
+
 ["action/test_nsis_build.py"]
 
 ["action/test_nsis_stage.py"]

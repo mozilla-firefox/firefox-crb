@@ -380,6 +380,19 @@ class TestRecursiveMakeBackend(BackendTester):
         end = next(i for i, l in enumerate(lines) if l.startswith("EXTRA_MDDEPEND"))
         return lines[start : end + 1]
 
+    def test_mozjs_install(self):
+        def root_deps_mk(substs):
+            env = self._get_environment("exports", substs=substs)
+            env = self._consume("exports", RecursiveMakeBackend, env=env)
+            with open(mozpath.join(env.topobjdir, "root-deps.mk")) as fh:
+                return fh.read()
+
+        self.assertNotIn("mozjs", root_deps_mk({}))
+
+        standalone = root_deps_mk({"JS_STANDALONE": "1"})
+        self.assertIn("install:\n\t$(call py_action,mozjs_install,)\n", standalone)
+        self.assertNotIn("mozjs-install", standalone)
+
     def test_locale_repacks(self):
         env = self._get_environment(
             "locale-repacks", substs={"MOZ_PKG_LANGPACK_SUBDIRS": ["browser"]}
@@ -1946,20 +1959,15 @@ class TestRecursiveMakeBackend(BackendTester):
         )
         env = self._consume("stub0", RecursiveMakeBackend, env=env)
 
-        phony = self._target_action_rules(env)[0].split()
+        standalone = self._target_action_rules(env)
+        self.assertIn("install:", standalone)
+        self.assertNotIn(self._action("package_install"), standalone)
         default = self._get_environment("stub0", substs=self._PACKAGED)
         default = self._consume("stub0", RecursiveMakeBackend, env=default)
         rules = self._target_action_rules(default)
         self.assertIn("install: stage-package", rules)
         self.assertIn(self._action("package_install"), rules)
-        self.assertEqual(
-            [
-                t
-                for t in self._target_action_rules(default)[0].split()
-                if t != "install"
-            ],
-            phony,
-        )
+        self.assertEqual(rules[0], standalone[0])
 
     def test_test_archive_targets(self):
         env = self._get_environment(
