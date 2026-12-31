@@ -5,6 +5,7 @@
 package org.mozilla.fenix.components.usecases
 
 import android.net.Uri
+import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.prompt.ShareData
 import org.mozilla.fenix.GleanMetrics.NativeShareSheet
@@ -19,7 +20,7 @@ import org.mozilla.fenix.utils.Settings
 /**
  * Use cases for sharing content via the system share sheet or the in-app [ShareFragment].
  *
- * @param browserStore [BrowserStore] used to dispatch PDF share action.
+ * @param browserStore [BrowserStore] used to dispatch PDF share action and look up the icon of the shared tab.
  * @param shareSheetLauncher [ShareSheetLauncher] used to show the system share sheet.
  * @param settings [Settings] used for accessing user preferences.
  */
@@ -70,6 +71,7 @@ class ShareUseCases(
                     subject = subject,
                     isPrivate = isPrivate,
                     isCustomTab = isCustomTab,
+                    icon = id?.takeUnless { isPrivate }?.let { browserStore.state.findTab(it)?.content?.icon },
                 )
             }
 
