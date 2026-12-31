@@ -12,6 +12,7 @@ import copy
 import json
 import os
 import pathlib
+import shutil
 import sys
 import time
 from datetime import datetime
@@ -524,21 +525,13 @@ items from that key's value."
 
         return env
 
-    def query_mach_build_env(self, multiLocale=None):
-        c = self.config
-        if multiLocale is None and self.query_is_nightly():
-            multiLocale = c.get("multi_locale", False)
-        mach_env = {}
-        if c.get("upload_env"):
-            mach_env.update(c["upload_env"])
+    def query_upload_path(self):
+        """The directory in the object directory that the build uploads into,
+        which is the directory the task publishes."""
+        return self.query_abs_dirs()["upload_path"]
 
-        # this prevents taskcluster from overwriting the target files with
-        # the multilocale files. Put everything from the en-US build in a
-        # separate folder.
-        if multiLocale and self.config.get("taskcluster_nightly"):
-            if "UPLOAD_PATH" in mach_env:
-                mach_env["UPLOAD_PATH"] = os.path.join(mach_env["UPLOAD_PATH"], "en-US")
-        return mach_env
+    def query_mach_build_env(self):
+        return {"UPLOAD_PATH": self.query_upload_path()}
 
     def _get_mozconfig(self):
         """assign mozconfig."""
@@ -659,6 +652,19 @@ items from that key's value."
         work_dir = dirs["abs_work_dir"]
         branch = self.branch
 
+        # The multi locale files get the names of the en-US ones, so put
+        # everything from the en-US build in a separate folder first.
+        if self.config.get("taskcluster_nightly"):
+            upload_path = self.query_upload_path()
+            en_us = os.path.join(upload_path, "en-US")
+            self.mkdir_p(en_us)
+            for name in os.listdir(upload_path):
+                # mozharness writes its own data next to the uploads.
+                if name != "en-US" and not name.startswith("perfherder-data"):
+                    os.rename(
+                        os.path.join(upload_path, name), os.path.join(en_us, name)
+                    )
+
         # Building a nightly with the try repository fails because a
         # config-file does not exist for try. Default to mozilla-central
         # settings (arbitrarily).
@@ -694,7 +700,7 @@ items from that key's value."
             "upload",
         ]
         env = self.query_build_env()
-        env.update(self.query_mach_build_env(multiLocale=False))
+        env.update(self.query_mach_build_env())
         self.run_command(
             upload_cmd,
             env=env,
@@ -840,9 +846,7 @@ items from that key's value."
         return data
 
     def _load_sccache_stats(self):
-        stats_file = os.path.join(
-            self.query_abs_dirs()["base_work_dir"], "artifacts", "sccache-stats.json"
-        )
+        stats_file = os.path.join(self.query_upload_path(), "sccache-stats.json")
         if not os.path.exists(stats_file):
             msg = "%s does not exist; not loading sccache stats" % stats_file
             if (
@@ -1352,7 +1356,9 @@ items from that key's value."
                 continue
             dest_file = os.path.join(upload_short_dir, art)
             try:
-                os.rename(source_file, dest_file)
+                # The upload directory is in the object directory, which can be
+                # on another file system.
+                shutil.move(source_file, dest_file)
                 if os.path.exists(dest_file):
                     self.info(
                         f"Successfully moved artifact {source_file} to {dest_file}"
