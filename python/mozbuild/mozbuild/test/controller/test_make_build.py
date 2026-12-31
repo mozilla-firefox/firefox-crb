@@ -54,6 +54,7 @@ class TestMakeBuild(unittest.TestCase):
         makeflags="-j4",
         mozconfig_path=None,
         process_status=0,
+        post_status=None,
     ):
         driver = self.driver = self._driver(
             list(make_extra),
@@ -61,6 +62,14 @@ class TestMakeBuild(unittest.TestCase):
             mozconfig_path=mozconfig_path,
             process_status=process_status,
         )
+        kwargs = {}
+        if post_status is not None:
+
+            def post_steps(env):
+                self.calls.append(("post-steps", env))
+                return post_status
+
+            kwargs["post_steps"] = post_steps
 
         @contextlib.contextmanager
         def jobserver(jobs, make):
@@ -69,13 +78,45 @@ class TestMakeBuild(unittest.TestCase):
         with mock.patch.dict(os.environ, environ or {}, clear=True), mock.patch.object(
             building, "jobserver", jobserver
         ), mock.patch.object(building, "make_version", return_value=(4, 4)):
-            status = BuildDriver._run_make_build(driver, append_env={"FOO": "1"})
+            status = BuildDriver._run_make_build(
+                driver, append_env={"FOO": "1"}, **kwargs
+            )
         return status, [call[:-1] for call in self.calls], self.calls
 
     def test_make_build(self):
         status, calls, _ = self._run()
         self.assertEqual(status, 0)
         self.assertEqual(calls, [("make",)])
+
+    def test_make_build_post_steps(self):
+        status, calls, full = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            makeflags="-j4 --jobserver-auth=3,4",
+            post_status=0,
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                ("make", "--output-sync=line", "default", "automation-parallel"),
+                ("post-steps",),
+                ("make", "--output-sync=line", "automation/build"),
+            ],
+        )
+        self.assertEqual(full[1][-1]["MAKEFLAGS"], "-j4 --jobserver-auth=3,4")
+
+    def test_make_build_post_steps_failure(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"}, make_status=(0,), post_status=3
+        )
+        self.assertEqual(status, 3)
+        self.assertEqual(
+            calls,
+            [
+                ("make", "--output-sync=line", "default", "automation-parallel"),
+                ("post-steps",),
+            ],
+        )
 
     def test_make_build_found_mozconfig(self):
         mozconfig = os.path.join(self._tmp.name, "mozconfig")
