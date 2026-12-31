@@ -48,88 +48,72 @@ import org.mozilla.focus.GleanMetrics.SearchEngines
 import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.ext.settings
-import org.mozilla.focus.settings.ManualAddSearchEngineSettingsFragment.Companion.SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS
-import org.mozilla.focus.settings.ManualAddSearchEngineSettingsFragment.Companion.VALID_RESPONSE_CODE_UPPER_BOUND
-import org.mozilla.focus.settings.ManualAddSearchEngineSettingsFragment.Companion.isValidSearchQueryURL
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.utils.SupportUtils
 import org.mozilla.focus.utils.ViewUtils
 
+private const val LOGTAG = "ManualAddSearchEngine"
+private const val SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS = 4000
+private const val VALID_RESPONSE_CODE_UPPER_BOUND = 300
+
 /**
- * A fragment that provides a user interface for manually adding a custom search engine.
+ * Checks if a given search query URL is valid.
  *
- * @see ManualAddSearchEnginePage
+ * A URL is considered valid if the network request is successful and returns a status code less than
+ * [VALID_RESPONSE_CODE_UPPER_BOUND] (typically meaning a success or redirect, but not an error).
+ *
+ * @param client The [Client] to use for making the network request.
+ * @param query The search query URL string to validate. This string should contain "%s" as a placeholder for the search
+ *   term.
+ * @param ioDispatcher The [CoroutineDispatcher] on which to perform the network operation. Defaults to
+ *   [Dispatchers.IO].
+ * @return `true` if the search query URL is valid, `false` otherwise (e.g., malformed URL, network error, etc).
+ * @see UrlStringUtils.toNormalizedURL
+ * @see SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS
+ * @see VALID_RESPONSE_CODE_UPPER_BOUND
  */
-class ManualAddSearchEngineSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.action_option_add_search_engine
+suspend fun isValidSearchQueryURL(
+    client: Client,
+    query: String,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): Boolean =
+    withContext(ioDispatcher) {
+        // we should share the code to substitute and normalize the search string
+        // (see SearchEngine.buildSearchUrl).
+        val encodedTestQuery = Uri.encode("testSearchEngineValidation")
 
-    @Composable override fun Content() = ManualAddSearchEnginePage()
+        val normalizedHttpsSearchURLStr = UrlStringUtils.toNormalizedURL(query)
+        val searchURLStr = normalizedHttpsSearchURLStr.replace("%s".toRegex(), encodedTestQuery)
 
-    companion object {
-        private const val LOGTAG = "ManualAddSearchEngine"
-        private const val SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS = 4000
-        private const val VALID_RESPONSE_CODE_UPPER_BOUND = 300
+        try {
+            URL(searchURLStr)
+        } catch (e: MalformedURLException) {
+            // Don't log exception to avoid leaking URL.
+            Log.d(LOGTAG, "Failure to get response code from server: returning invalid search query")
+            return@withContext false
+        }
 
-        /**
-         * Checks if a given search query URL is valid.
-         *
-         * A URL is considered valid if the network request is successful and returns a status code less than
-         * [VALID_RESPONSE_CODE_UPPER_BOUND] (typically meaning a success or redirect, but not an error).
-         *
-         * @param client The [Client] to use for making the network request.
-         * @param query The search query URL string to validate. This string should contain "%s" as a placeholder for
-         *   the search term.
-         * @param ioDispatcher The [CoroutineDispatcher] on which to perform the network operation. Defaults to
-         *   [Dispatchers.IO].
-         * @return `true` if the search query URL is valid, `false` otherwise (e.g., malformed URL, network error, etc).
-         * @see UrlStringUtils.toNormalizedURL
-         * @see SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS
-         * @see VALID_RESPONSE_CODE_UPPER_BOUND
-         */
-        suspend fun isValidSearchQueryURL(
-            client: Client,
-            query: String,
-            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        ): Boolean =
-            withContext(ioDispatcher) {
-                // we should share the code to substitute and normalize the search string
-                // (see SearchEngine.buildSearchUrl).
-                val encodedTestQuery = Uri.encode("testSearchEngineValidation")
+        val request =
+            Request(
+                url = searchURLStr,
+                connectTimeout = SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS.toLong() to TimeUnit.MILLISECONDS,
+                readTimeout = SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS.toLong() to TimeUnit.MILLISECONDS,
+                redirect = FOLLOW,
+                private = true,
+            )
 
-                val normalizedHttpsSearchURLStr = UrlStringUtils.toNormalizedURL(query)
-                val searchURLStr = normalizedHttpsSearchURLStr.replace("%s".toRegex(), encodedTestQuery)
+        return@withContext try {
+            val response = client.fetch(request)
+            // Close the response stream to ensure the body is closed correctly. See
+            // https://bugzilla.mozilla.org/show_bug.cgi?id=1603114.
+            response.close()
 
-                try {
-                    URL(searchURLStr)
-                } catch (e: MalformedURLException) {
-                    // Don't log exception to avoid leaking URL.
-                    Log.d(LOGTAG, "Failure to get response code from server: returning invalid search query")
-                    return@withContext false
-                }
-
-                val request =
-                    Request(
-                        url = searchURLStr,
-                        connectTimeout = SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS.toLong() to TimeUnit.MILLISECONDS,
-                        readTimeout = SEARCH_QUERY_VALIDATION_TIMEOUT_MILLIS.toLong() to TimeUnit.MILLISECONDS,
-                        redirect = FOLLOW,
-                        private = true,
-                    )
-
-                return@withContext try {
-                    val response = client.fetch(request)
-                    // Close the response stream to ensure the body is closed correctly. See
-                    // https://bugzilla.mozilla.org/show_bug.cgi?id=1603114.
-                    response.close()
-
-                    response.status < VALID_RESPONSE_CODE_UPPER_BOUND
-                } catch (e: IOException) {
-                    Log.d(LOGTAG, "Failure to get response code from server: returning invalid search query")
-                    false
-                }
-            }
+            response.status < VALID_RESPONSE_CODE_UPPER_BOUND
+        } catch (e: IOException) {
+            Log.d(LOGTAG, "Failure to get response code from server: returning invalid search query")
+            false
+        }
     }
-}
 
 /**
  * Settings page for manually adding a custom search engine.

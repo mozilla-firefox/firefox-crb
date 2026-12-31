@@ -19,17 +19,7 @@ import mozilla.components.browser.state.action.SearchAction
 import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.locale.LocaleManager
 import mozilla.components.support.locale.LocaleUseCases
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
-
-/** A [BaseComposeFragment] responsible for displaying and managing the language selection screen. */
-class LanguageFragment : BaseComposeFragment() {
-    override val titleRes: Int
-        get() = R.string.preference_language
-
-    @Composable override fun Content() = LanguagePage()
-}
 
 /** Settings page for selecting the language of the app. */
 @Composable

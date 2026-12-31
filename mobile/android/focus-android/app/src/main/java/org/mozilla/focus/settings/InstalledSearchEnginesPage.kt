@@ -18,20 +18,12 @@ import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.focus.Components
 import org.mozilla.focus.GleanMetrics.SearchEngines
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 
 private const val ENGINE_TYPE_CUSTOM = "custom"
 private const val ENGINE_TYPE_BUNDLED = "bundled"
-
-/** Settings fragment for managing installed search engines. */
-class InstalledSearchEnginesSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_choose_search_engine
-
-    @Composable override fun Content() = InstalledSearchEnginesPage()
-}
 
 /** Settings page for choosing among the installed search engines, adding, removing and restoring them. */
 @Composable

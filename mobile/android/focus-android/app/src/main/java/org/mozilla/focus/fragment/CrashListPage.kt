@@ -12,21 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.lib.crash.R as crashR
 import mozilla.components.lib.crash.ui.CrashList
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
-
-/** Fragment showing list of past crashes. */
-class CrashListFragment : BaseComposeFragment() {
-    override val titleRes: Int = crashR.string.mozac_lib_crash_activity_title
-
-    @Composable override fun Content() = CrashListPage()
-
-    companion object {
-        const val FRAGMENT_TAG = "crash-list-fragment"
-    }
-}
 
 /** Page showing the list of past crashes. */
 @Composable

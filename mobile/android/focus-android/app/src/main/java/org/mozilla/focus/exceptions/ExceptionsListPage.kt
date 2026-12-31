@@ -8,20 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import mozilla.components.browser.state.store.BrowserStore
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.RefreshOnResume
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.AppStore
 import org.mozilla.focus.state.Screen
-
-/** Settings fragment listing the websites for which tracking protection is disabled. */
-class ExceptionsListFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_exceptions
-
-    @Composable override fun Content() = ExceptionsListPage()
-}
 
 /** Settings page listing the websites for which tracking protection is disabled. */
 @Composable

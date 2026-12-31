@@ -27,13 +27,6 @@ import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.Settings
 
-/** Settings fragment for general application settings like theme and language. */
-class GeneralSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_category_general
-
-    @Composable override fun Content() = GeneralSettingsPage()
-}
-
 /** Settings page for general application settings like theme and language. */
 @Composable
 fun GeneralSettingsPage() {

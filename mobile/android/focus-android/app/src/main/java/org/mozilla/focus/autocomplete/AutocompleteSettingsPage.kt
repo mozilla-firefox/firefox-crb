@@ -11,22 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import org.mozilla.focus.GleanMetrics.Autocomplete
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.RefreshOnResume
 import org.mozilla.focus.settings.openInPrivateTab
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.Settings
 import org.mozilla.focus.utils.SupportUtils
-
-/** Settings UI for configuring autocomplete. */
-class AutocompleteSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_subitem_autocomplete
-
-    @Composable override fun Content() = AutocompleteSettingsPage()
-}
 
 /** Settings page for configuring autocomplete. */
 @Composable

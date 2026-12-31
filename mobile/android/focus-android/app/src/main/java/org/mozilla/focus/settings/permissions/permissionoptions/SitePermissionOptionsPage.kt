@@ -6,7 +6,6 @@ package org.mozilla.focus.settings.permissions.permissionoptions
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,49 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import mozilla.components.lib.state.ext.observeAsComposableState
-import mozilla.components.support.utils.ext.getParcelableCompat
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.permissions.SitePermissionOption
 import org.mozilla.focus.state.AppAction
-
-/**
- * A fragment that displays a list of options for a specific site permission (e.g., Camera, Location).
- *
- * This fragment receives a [SitePermission] object via its arguments, which defines the permission to be configured.
- *
- * @see SitePermissionOptionsPage
- */
-class SitePermissionOptionsFragment : BaseComposeFragment() {
-
-    private val sitePermission: SitePermission
-        get() =
-            requireArguments().getParcelableCompat(SITE_PERMISSION, SitePermission::class.java)
-                ?: throw IllegalAccessError("Site permission is not set for fragment")
-
-    companion object {
-        const val FRAGMENT_TAG = "SitePermissionOptionsFragment"
-        private const val SITE_PERMISSION = "sitePermission"
-
-        /**
-         * Creates a [Bundle] containing the provided [SitePermission]. This is useful for passing the site permission
-         * data to fragments or other components.
-         *
-         * @param sitePermission The [SitePermission] to be added to the bundle.
-         * @return A new [Bundle] instance with the site permission parcelable.
-         */
-        fun bundleForSitePermission(sitePermission: SitePermission): Bundle {
-            return Bundle().apply {
-                putParcelable(SITE_PERMISSION, sitePermission)
-            }
-        }
-    }
-
-    override val titleRes: Int?
-        get() = sitePermission.labelRes
-
-    @Composable override fun Content() = SitePermissionOptionsPage(sitePermission)
-}
 
 /**
  * Settings page that displays a list of options for a specific site permission (e.g., Camera, Location). It allows the

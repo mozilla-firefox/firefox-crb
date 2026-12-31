@@ -10,19 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.RefreshOnResume
 import org.mozilla.focus.settings.permissions.permissionoptions.SitePermissionOptionsStorage
 import org.mozilla.focus.state.AppAction
-
-/** Settings fragment for managing site permissions. */
-class SitePermissionsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_site_permissions
-
-    @Composable override fun Content() = SitePermissionsPage()
-}
 
 /** Settings page listing the site permissions, each opening its options. */
 @Composable

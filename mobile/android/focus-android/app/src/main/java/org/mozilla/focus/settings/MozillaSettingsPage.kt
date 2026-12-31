@@ -6,18 +6,10 @@ package org.mozilla.focus.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.SupportUtils
-
-/** Settings fragment for Mozilla-related links and information. */
-class MozillaSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_category_mozilla
-
-    @Composable override fun Content() = MozillaSettingsPage()
-}
 
 /** Settings page with Mozilla-related links and information. */
 @Composable

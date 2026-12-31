@@ -18,20 +18,12 @@ import org.mozilla.focus.GleanMetrics.AdvancedSettings
 import org.mozilla.focus.R
 import org.mozilla.focus.ext.application
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.RefreshOnResume
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.AppStore
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.AppConstants.isDevBuild
 import org.mozilla.focus.utils.Settings
-
-/** Fragment responsible for displaying and managing advanced settings. */
-class AdvancedSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_category_advanced
-
-    @Composable override fun Content() = AdvancedSettingsPage()
-}
 
 /** Settings page for the advanced options. */
 @Composable

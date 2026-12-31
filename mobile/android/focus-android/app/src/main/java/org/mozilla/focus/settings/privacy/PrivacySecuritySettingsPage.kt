@@ -28,19 +28,11 @@ import org.mozilla.focus.engine.EngineSharedPreferencesListener.ChangeSource
 import org.mozilla.focus.engine.EngineSharedPreferencesListener.TrackerChanged
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.nimbus.FocusNimbus
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.openInPrivateTab
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.Settings
 import org.mozilla.focus.utils.SupportUtils
-
-/** Settings fragment for privacy and security options. */
-class PrivacySecuritySettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_privacy_and_security_header
-
-    @Composable override fun Content() = PrivacySecuritySettingsPage()
-}
 
 /** Settings page for privacy and security options. */
 @Composable

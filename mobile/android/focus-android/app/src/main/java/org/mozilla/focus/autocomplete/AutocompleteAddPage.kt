@@ -20,22 +20,10 @@ import mozilla.components.support.ktx.android.view.hideKeyboard
 import org.mozilla.focus.GleanMetrics.Autocomplete
 import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.ExcludeFromAutofill
 import org.mozilla.focus.settings.PageTopBarActions
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.utils.ViewUtils
-
-/**
- * Fragment showing settings UI to add custom autocomplete domains.
- *
- * @see AutocompleteAddPage
- */
-class AutocompleteAddFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_autocomplete_title_add
-
-    @Composable override fun Content() = AutocompleteAddPage()
-}
 
 /**
  * Settings page to add custom autocomplete domains.

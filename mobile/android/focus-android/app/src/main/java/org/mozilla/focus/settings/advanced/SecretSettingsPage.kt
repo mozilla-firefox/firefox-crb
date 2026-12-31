@@ -11,18 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlin.system.exitProcess
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.RefreshOnResume
 import org.mozilla.focus.utils.Settings
-
-/** Settings fragment for secret/debug options. */
-class SecretSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_secret_settings
-
-    @Composable override fun Content() = SecretSettingsPage()
-}
 
 /** Settings page for secret/debug options. */
 @Composable

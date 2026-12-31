@@ -17,16 +17,8 @@ import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
 import mozilla.components.lib.state.ext.observeAsComposableState
 import org.mozilla.focus.Components
 import org.mozilla.focus.GleanMetrics.SearchEngines
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.state.AppAction
-
-/** Settings fragment for removing search engines. */
-class RemoveSearchEnginesSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_search_remove_title
-
-    @Composable override fun Content() = RemoveSearchEnginesPage()
-}
 
 /** Settings page for checking search engines and removing them. */
 @Composable

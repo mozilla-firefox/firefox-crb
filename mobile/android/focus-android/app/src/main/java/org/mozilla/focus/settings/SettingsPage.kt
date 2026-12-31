@@ -6,16 +6,8 @@ package org.mozilla.focus.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.state.AppAction
-
-/** A fragment that displays the main settings screen. */
-class SettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.menu_settings
-
-    @Composable override fun Content() = SettingsPage()
-}
 
 /**
  * The main settings page. When a user interacts with a setting that opens a sub-page (e.g., "Search"), it dispatches an

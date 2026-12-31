@@ -4,13 +4,13 @@
 
 package org.mozilla.focus.fragment
 
+import android.app.Activity
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.net.toUri
-import androidx.fragment.app.FragmentActivity
 import mozilla.components.lib.crash.R as crashR
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
@@ -26,29 +26,25 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestFocusApplication::class, qualifiers = "en")
-class CrashListFragmentTest {
+class CrashListPageTest {
 
-    @get:Rule val composeTestRule = createEmptyComposeRule()
+    @get:Rule val composeTestRule = createComposeRule()
 
     @Test
-    fun `WHEN there are no crashes THEN the title and the empty state are shown`() {
-        launchFragment()
+    fun `WHEN there are no crashes THEN the empty state is shown`() {
+        composeTestRule.setContent { CrashListPage() }
         val emptyText = testContext.getString(crashR.string.mozac_lib_crash_no_crashes)
 
         composeTestRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
             composeTestRule.onAllNodesWithText(emptyText).fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule
-            .onNodeWithText(testContext.getString(crashR.string.mozac_lib_crash_activity_title))
-            .assertIsDisplayed()
         composeTestRule.onNodeWithText(emptyText).assertIsDisplayed()
     }
 
     @Test
     fun `WHEN a crash report is opened THEN it is viewed in Focus and the activity finishes`() {
-        val fragment = launchFragment()
-        val activity = fragment.requireActivity()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
         openCrashReport(activity, REPORT_URL)
 
@@ -57,16 +53,6 @@ class CrashListFragmentTest {
         assertEquals(REPORT_URL.toUri(), intent.data)
         assertEquals(activity.packageName, intent.`package`)
         assertTrue(activity.isFinishing)
-    }
-
-    private fun launchFragment(): CrashListFragment {
-        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
-        val fragment = CrashListFragment()
-        activity.supportFragmentManager
-            .beginTransaction()
-            .add(android.R.id.content, fragment, CrashListFragment.FRAGMENT_TAG)
-            .commitNow()
-        return fragment
     }
 
     private companion object {

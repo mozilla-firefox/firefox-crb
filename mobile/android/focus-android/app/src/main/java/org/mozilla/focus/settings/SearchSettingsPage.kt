@@ -15,19 +15,11 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.focus.GleanMetrics.SearchEngines
 import org.mozilla.focus.GleanMetrics.ShowSearchSuggestions
-import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.Settings
 import org.mozilla.focus.utils.SupportUtils
-
-/** Settings fragment for search-related options. */
-class SearchSettingsFragment : BaseComposeFragment() {
-    override val titleRes: Int = R.string.preference_category_search
-
-    @Composable override fun Content() = SearchSettingsPage()
-}
 
 /** Settings page for search-related options. */
 @Composable

@@ -28,7 +28,6 @@ import mozilla.components.support.utils.ext.packageManagerCompatHelper
 import org.mozilla.focus.BuildConfig
 import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
-import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.openInPrivateTab
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen.Settings.Page.About
@@ -41,14 +40,6 @@ import org.mozilla.focus.utils.SupportUtils.manifestoURL
 import org.mozilla.geckoview.BuildConfig as GeckoViewBuildConfig
 
 private const val GECKO_EMOJI = " \uD83E\uDD8E "
-
-/** A [BaseComposeFragment] responsible for displaying the [About] screen. */
-class AboutFragment : BaseComposeFragment() {
-
-    override val titleRes: Int = R.string.menu_about
-
-    @Composable override fun Content() = AboutPage()
-}
 
 /** The [About] settings page, showing the app version, what the app does and a link to learn more. */
 @Composable

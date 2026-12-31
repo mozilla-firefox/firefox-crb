@@ -13,14 +13,6 @@ import mozilla.components.support.license.LibrariesList
 import mozilla.components.support.license.LicenseData
 import org.mozilla.focus.R
 
-/** Displays the list of software licenses used within the app and it's full license content. */
-class AboutLibrariesFragment : BaseComposeFragment() {
-    override val titleText: String
-        get() = getString(R.string.open_source_licenses_title, getString(R.string.app_name))
-
-    @Composable override fun Content() = AboutLibrariesPage()
-}
-
 /** Settings page listing the software licenses used within the app, showing a license's content when clicked. */
 @Composable
 fun AboutLibrariesPage() {
