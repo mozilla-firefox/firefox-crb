@@ -19,8 +19,10 @@ from mozbuild.action import locale_manifest
 from mozbuild.action.package_analysis_archives import check_fetches_dir
 from mozbuild.action.package_stage import package_stage
 from mozbuild.packaging import (
+    CHROME_STAGE_DIR,
     PackageOptions,
     all_locales,
+    chrome_stage_prefix,
     configured_package,
     echo_command,
     locale_manifest_file,
@@ -30,12 +32,10 @@ from mozbuild.packaging import (
     package_parser,
     rewrite_sanitizer_dylib,
 )
-from mozbuild.util import FileAvoidWrite
 
 
 def _stage(
     *,
-    multilocale_txt: str,
     locale_manifest_path: str,
     base_path: str,
     locales: Iterable[str],
@@ -44,9 +44,6 @@ def _stage(
     **package_stage_args,
 ) -> int:
     locales = all_locales(locales)
-
-    with FileAvoidWrite(multilocale_txt) as out:
-        out.write(multilocale_content(locales))
 
     locale_manifest.write_locale_manifest(
         Path(locale_manifest_path), base_path, locales, locale_entries
@@ -93,7 +90,6 @@ def package_configured_stage(package: PackageOptions) -> int:
     environ = package.environ
     dist = package.dist
     binpath = substs["MOZ_PKG_BINPATH"]
-    respath = substs["MOZ_PKG_RESPATH"]
     manifest = substs.get("MOZ_PKG_MANIFEST")
     locales = environ.get("MOZ_CHROME_MULTILOCALE", "").split()
 
@@ -104,6 +100,28 @@ def package_configured_stage(package: PackageOptions) -> int:
     if rc := _check_symbol_archives(package) or check_fetches_dir(package):
         return rc
 
+    prefix = chrome_stage_prefix(substs)
+    extra_sources = []
+    for locale in locales:
+        if locale == "en-US":
+            continue
+        chrome_stage = mozpath.join(dist, CHROME_STAGE_DIR, f"locale-{locale}")
+        if not os.path.isdir(mozpath.join(chrome_stage, prefix)):
+            print(
+                f"No chrome files are staged for locale {locale} in "
+                f"{chrome_stage}. Run `./mach build chrome-{locale}` first.",
+                file=sys.stderr,
+            )
+            return 1
+        extra_sources.append(chrome_stage)
+    contents = None
+    if extra_sources:
+        contents = {
+            mozpath.join(prefix, "res", "multilocale.txt"): multilocale_content(
+                locales
+            ).encode()
+        }
+
     omni = substs["MOZ_PACKAGER_FORMAT"] == "omni"
     jarlog = substs.get(
         "PGO_JARLOG_PATH",
@@ -111,9 +129,6 @@ def package_configured_stage(package: PackageOptions) -> int:
     )
 
     if rc := _stage(
-        multilocale_txt=mozpath.join(
-            dist, binpath if package.android else respath, "res", "multilocale.txt"
-        ),
         locale_manifest_path=mozpath.join(
             package.topobjdir, locale_manifest_file(substs)
         ),
@@ -121,6 +136,8 @@ def package_configured_stage(package: PackageOptions) -> int:
         locales=locales,
         locale_entries=substs.get("MOZ_CHROME_LOCALE_ENTRIES", []),
         source=dist,
+        extra_sources=extra_sources,
+        contents=contents,
         destination=destination,
         manifest=manifest,
         removals=substs.get("MOZ_PKG_REMOVALS"),

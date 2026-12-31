@@ -4175,25 +4175,16 @@ def package_l10n(command_context, locales, verbose=False, package_tests=False):
         ensure_exit_code=True,
     )
 
-    if (
-        command_context.substs["MOZ_BUILD_APP"] == "browser"
-        and command_context.substs.get("MOZ_WIDGET_TOOLKIT") == "cocoa"
-    ):
-        command_context.log(
-            logging.INFO, "package-multi-locale", {}, "Repackaging browser"
-        )
-        if status := _assemble_staged_macos_bundles(command_context):
-            return status
-
     command_context.log(
         logging.INFO,
         "package-multi-locale",
         {},
         "Invoking multi-locale `mach package`",
     )
-    android = command_context.substs["MOZ_BUILD_APP"] == "mobile/android"
-    # Building `package` would first put the chrome manifests back without the locales.
-    ret = _package_locale(command_context, "multi" if android else None, append_env)
+    if command_context.substs["MOZ_BUILD_APP"] == "mobile/android":
+        ret = _package_locale(command_context, "multi", append_env)
+    else:
+        ret = _build_targets(command_context, "package", append_env=append_env)
     if ret:
         return ret
 
@@ -4244,15 +4235,6 @@ def package_l10n(command_context, locales, verbose=False, package_tests=False):
             pass_thru=True,
             ensure_exit_code=True,
         )
-
-    command_context.log(
-        logging.WARNING,
-        "package-multi-locale",
-        {"locales": locales},
-        "A later `./mach build` rewrites the chrome manifests in dist/bin "
-        "without the registrations for {locales}. After a build, run "
-        "`./mach package-multi-locale` again before packaging.",
-    )
 
     return 0
 
