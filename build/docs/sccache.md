@@ -96,8 +96,9 @@ build (level 1) never reads the level 3 caches.
 ## Running the sccache server
 
 `build/mozconfig.cache` sets `MOZBUILD_MANAGE_SCCACHE_DAEMON` to the sccache
-binary from the fetched toolchain. `client.mk` then starts the sccache server
-before the build, so it inherits the make jobserver, and stops it at the end.
+binary from the fetched toolchain. `BuildDriver` then starts the sccache
+server before the build, so it inherits the make jobserver, and stops it at the
+end.
 The server log is uploaded as the `sccache.log` artifact.
 
 ## Statistics
