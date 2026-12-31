@@ -14,15 +14,14 @@ import org.mozilla.focus.R
 import org.mozilla.focus.activity.MainActivity
 import org.mozilla.focus.biometrics.BiometricAuthenticationFragment
 import org.mozilla.focus.fragment.BrowserFragment
-import org.mozilla.focus.fragment.CrashListFragment
 import org.mozilla.focus.fragment.UrlInputFragment
 import org.mozilla.focus.fragment.onboarding.OnboardingFirstFragment
 import org.mozilla.focus.fragment.onboarding.OnboardingSecondFragment
 import org.mozilla.focus.fragment.onboarding.OnboardingStep
 import org.mozilla.focus.fragment.onboarding.OnboardingStorage
 import org.mozilla.focus.nimbus.FocusNimbus
+import org.mozilla.focus.settings.SettingsHostFragment
 import org.mozilla.focus.settings.permissions.permissionoptions.SitePermission
-import org.mozilla.focus.settings.permissions.permissionoptions.SitePermissionOptionsFragment
 import org.mozilla.focus.state.Screen
 
 /**
@@ -128,7 +127,7 @@ class MainActivityNavigation(
 
     /** Show content of about:crashes */
     override fun showCrashList() {
-        navigateTo<CrashListFragment>(tag = CrashListFragment.FRAGMENT_TAG)
+        showSettingsHost()
     }
 
     /**
@@ -162,29 +161,26 @@ class MainActivityNavigation(
     /**
      * Navigates to the specified settings page.
      *
-     * This function determines which settings fragment to display based on the [page] parameter. It then replaces the
-     * current fragment with the new settings fragment, ensuring that the same fragment is not added multiple times.
+     * The settings host shows the page of the current [Screen], so moving between settings pages keeps the same
+     * fragment.
      *
      * @param page The specific settings page to navigate to, defined in [Screen.Settings.Page].
      */
     override fun navigateToSettings(page: Screen.Settings.Page) {
-        val tag = "settings_${page.fragmentClass.simpleName}"
-
-        navigateTo(page.fragmentClass, tag = tag)
+        showSettingsHost()
     }
 
     /**
-     * Navigates to the site permission options screen. This function displays a fragment that allows users to configure
-     * specific permissions for a website.
+     * Navigates to the site permission options screen, shown by the settings host like the other settings pages.
      *
-     * @param sitePermission The [SitePermission] object containing information about the site and its current
-     *   permissions.
+     * @param sitePermission The [SitePermission] whose options are shown.
      */
     override fun navigateToSitePermissionOptions(sitePermission: SitePermission) {
-        navigateTo<SitePermissionOptionsFragment>(
-            tag = SitePermissionOptionsFragment.FRAGMENT_TAG,
-            args = SitePermissionOptionsFragment.bundleForSitePermission(sitePermission),
-        )
+        showSettingsHost()
+    }
+
+    private fun showSettingsHost() {
+        navigateTo<SettingsHostFragment>(tag = SettingsHostFragment.FRAGMENT_TAG)
     }
 
     /**
