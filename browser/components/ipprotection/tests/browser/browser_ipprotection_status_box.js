@@ -278,12 +278,12 @@ add_task(async function test_generic_error_bandwidth_without_usage() {
     {
       bandwidthUnlimited: true,
       hasUpgraded: false,
-      l10nId: "ipprotection-unlimited-bandwidth-promo",
+      l10nId: "ipprotection-unlimited-bandwidth-promo-1",
     },
     {
       bandwidthUnlimited: true,
       hasUpgraded: true,
-      l10nId: "ipprotection-unlimited-bandwidth-upgraded",
+      l10nId: "ipprotection-unlimited-bandwidth-upgraded-1",
     },
     { bandwidthUnlimited: false, hasUpgraded: false, l10nId: null },
   ]) {

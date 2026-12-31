@@ -640,7 +640,7 @@ add_task(async function test_unlimited_bandwidth_promo() {
   );
   Assert.equal(
     bandwidthEl.getAttribute("data-l10n-id"),
-    "ipprotection-unlimited-bandwidth-promo",
+    "ipprotection-unlimited-bandwidth-promo-1",
     "Promo string should be shown"
   );
   Assert.equal(
@@ -683,7 +683,7 @@ add_task(async function test_unlimited_bandwidth_upgraded() {
   Assert.ok(bandwidthEl, "Bandwidth element should be rendered");
   Assert.equal(
     bandwidthEl.getAttribute("data-l10n-id"),
-    "ipprotection-unlimited-bandwidth-upgraded",
+    "ipprotection-unlimited-bandwidth-upgraded-1",
     "Upgraded string should be shown"
   );
   Assert.equal(
