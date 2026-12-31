@@ -1075,6 +1075,9 @@
       "chrome://mozapps/content/extensions/components/categories-box.mjs": [
         "../../../toolkit/mozapps/extensions/content/components/categories-box.mjs"
       ],
+      "chrome://mozapps/content/extensions/components/custom-widget-details.mjs": [
+        "../../../toolkit/mozapps/extensions/content/components/custom-widget-details.mjs"
+      ],
       "chrome://mozapps/content/extensions/components/custom-widgets-list.mjs": [
         "../../../toolkit/mozapps/extensions/content/components/custom-widgets-list.mjs"
       ],
