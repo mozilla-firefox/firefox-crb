@@ -71,7 +71,10 @@ class FxDesktopBuild(BuildScript):
             # '{mozharness_repo}/build/build/', I have '{
             # mozharness_repo}/build/src/'
             "abs_obj_dir": os.path.join(abs_dirs["abs_work_dir"], self._query_objdir()),
-            "upload_path": self.config["upload_env"]["UPLOAD_PATH"],
+            # The build uploads into its object directory.
+            "upload_path": os.path.join(
+                abs_dirs["abs_work_dir"], self._query_objdir(), "dist", "upload"
+            ),
         }
         abs_dirs.update(dirs)
         self.abs_dirs = abs_dirs
