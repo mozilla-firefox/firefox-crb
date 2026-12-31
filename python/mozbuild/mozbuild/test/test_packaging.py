@@ -10,6 +10,7 @@ from mozbuild.packaging import (
     all_locales,
     configured_package_paths,
     echo_command,
+    generated_sources_actions,
     jsshell_name,
     langpack_basename,
     multilocale_content,
@@ -228,6 +229,46 @@ def test_upload_symbols_actions():
     upload = {"uploadsymbols-full": ("upload_symbols", [archive], [archive], [])}
     for substs, expected in (({}, {}), ({"MOZ_ENABLE_FULL_SYMBOLS": "1"}, upload)):
         assert _described(upload_symbols_actions({**_SIMPLE, **substs})) == expected
+
+
+def test_generated_sources_actions():
+    archive = "dist/target.generated-files.tar.gz"
+    hashes = "dist/target.rust-artifacts.txt"
+    rust = "x86_64-pc-windows-msvc"
+    aidl = "gradle/build/mobile/android/geckoview/generated/aidl_source_output_dir"
+
+    def archived(*inputs):
+        return {
+            "generated-sources-archive": (
+                "package_generated_sources",
+                [archive],
+                ["generated-sources.json", "ipc/ipdl/_ipdlheaders", *inputs],
+                [archive],
+            ),
+            **_upload("generated-sources-archive", archive),
+        }
+
+    hashed = {
+        "rust-artifact-hashes": (
+            "rust_artifact_hashes",
+            [hashes],
+            ["debug/deps", f"{rust}/debug/deps"],
+            [hashes],
+        ),
+        **_upload("rust-artifact-hashes", hashes),
+    }
+    debug_rust = {"RUST_TARGET": rust, "MOZ_DEBUG_RUST": "1"}
+    for substs, expected in (
+        ({}, archived()),
+        ({"MOZ_RUST_ARTIFACT_HASHES": "1"}, archived()),
+        ({"RUST_TARGET": rust}, archived(f"{rust}/release/build")),
+        (
+            {**debug_rust, "MOZ_RUST_ARTIFACT_HASHES": "1"},
+            {**archived(f"{rust}/debug/build"), **hashed},
+        ),
+        ({"MOZ_WIDGET_TOOLKIT": "android"}, archived(aidl)),
+    ):
+        assert _described(generated_sources_actions({**_SIMPLE, **substs})) == expected
 
 
 def test_package_paths_locale():
