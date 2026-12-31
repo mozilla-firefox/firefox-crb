@@ -6,7 +6,7 @@ that the IPDL compiler is successfully compiling correct
 specifications, and successfully rejecting erroneous specifications.
 
 To run these tests yourself locally, the correct invocation is
-   ./mach python -m mozbuild.action.check_tests ipc/ipdl/test/ipdl
+   ./mach build check-ipdl
 
 
 The second category (gtest/) is C++ tests of IPDL semantics.  These
