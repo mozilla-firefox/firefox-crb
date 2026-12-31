@@ -53,6 +53,7 @@ from mozbuild.licenses import LicenseCollection, LicenseError
 from mozbuild.packaging import (
     UPLOAD_DIR,
     generated_sources_actions,
+    package_actions,
     symbols_archive_actions,
     test_package_actions,
     upload_symbols_actions,
@@ -261,6 +262,7 @@ def step_actions(substs):
         "buildsymbols": symbols_archive_actions(substs),
         "uploadsymbols": upload_symbols_actions(substs),
         "package-generated-sources": generated_sources_actions(substs),
+        "package": package_actions(substs),
     }
 
 
@@ -386,15 +388,7 @@ def build_targets(substs):
             after=step_targets("package-generated-sources")
         ),
         **uploads("package-generated-sources"),
-        "stage-package": BuildTarget(
-            ("mozbuild.action.package_configured", "--mode=stage", ab_cd),
-            reads="build",
-        ),
-        "package": BuildTarget((
-            "mozbuild.action.package_configured",
-            "--mode=package",
-            ab_cd,
-        )),
+        "package": BuildTarget(after=step_targets("package")),
         **uploads("package"),
         "upload": BuildTarget(
             (
@@ -419,14 +413,15 @@ def build_targets(substs):
         ),
         "automation": BuildTarget(),
     }
-    if substs.get("JS_STANDALONE"):
+    # Only a configuration that stages an application can install it.
+    if substs.get("JS_STANDALONE") or "stage-package" not in targets:
         del targets["install"]
     if android:
-        # `package` stages the directory that `stage-package` wrote for Gradle.
-        for name in ("package", "upload"):
-            targets[name] = targets[name]._replace(
-                follows=(*targets[name].follows, "android-archive-geckoview")
-            )
+        for name in ("package-analysis-archives", "upload", "check"):
+            if name in targets:
+                targets[name] = targets[name]._replace(
+                    follows=(*targets[name].follows, "android-archive-geckoview")
+                )
     return targets
 
 
