@@ -161,6 +161,10 @@ class TestInstallManifest(TestWithTmpDir):
         with open("%s/base/foo/file2" % source, "a"):
             pass
 
+        os.mkdir(f"{source}/base/foo/__pycache__")
+        with open(f"{source}/base/foo/__pycache__/file1.cpython-312.pyc", "a"):
+            pass
+
         m = InstallManifest()
         m.add_pattern_link("%s/base" % source, "**", "dest")
 
@@ -178,6 +182,10 @@ class TestInstallManifest(TestWithTmpDir):
             pass
 
         with open("%s/base/foo/file2" % source, "a"):
+            pass
+
+        os.mkdir(f"{source}/base/foo/__pycache__")
+        with open(f"{source}/base/foo/__pycache__/file1.cpython-312.pyc", "a"):
             pass
 
         m = InstallManifest()
