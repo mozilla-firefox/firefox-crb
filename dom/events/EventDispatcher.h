@@ -396,8 +396,10 @@ class EventDispatcher {
       WidgetEvent* aEvent, const nsAString& aEventType,
       dom::CallerType aCallerType = dom::CallerType::System);
 
-  static void GetComposedPathFor(WidgetEvent* aEvent,
-                                 nsTArray<RefPtr<dom::EventTarget>>& aPath);
+  enum class IncludingClosedShadow : bool { No, Yes };
+  static void GetComposedPathFor(const WidgetEvent*,
+                                 nsTArray<RefPtr<dom::EventTarget>>&,
+                                 IncludingClosedShadow);
 
   /**
    * Called at shutting down.
