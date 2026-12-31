@@ -1729,6 +1729,9 @@ void nsHttpConnection::CloseTransaction(nsAHttpTransaction* trans,
 
   if (mCurrentBytesRead > mMaxBytesRead) mMaxBytesRead = mCurrentBytesRead;
 
+  // trans may be gone once we close mTransaction below.
+  const bool isNullTransaction = trans && trans->IsNullTransaction();
+
   // mask this error code because its not a real error.
   if (reason == NS_BASE_STREAM_CLOSED) reason = NS_OK;
 
@@ -1767,8 +1770,11 @@ void nsHttpConnection::CloseTransaction(nsAHttpTransaction* trans,
   }
 
   // flag the connection as reused here for convenience sake.  certainly
-  // it might be going away instead ;-)
-  mIsReused = true;
+  // it might be going away instead ;-)  A null transaction never sent a
+  // request, so the next transaction is still the first to use the connection.
+  if (!isNullTransaction) {
+    mIsReused = true;
+  }
 }
 
 bool nsHttpConnection::CheckCanWrite0RTTData() {
