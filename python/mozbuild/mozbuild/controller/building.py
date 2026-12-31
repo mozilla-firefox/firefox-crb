@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, namedtuple
+from contextlib import nullcontext
 from datetime import datetime
 from itertools import dropwhile, islice, takewhile
 from pathlib import Path
@@ -1699,11 +1700,29 @@ class BuildDriver(MozbuildObject):
                 monitor.tiers.finish_setup()
 
             if status is None and "Make" not in active_backend:
-                status = backend_cls(config).build(
-                    self, output, jobs, verbose, targets, append_env=append_env
-                )
-                if status == 0:
-                    status = run_post_steps(append_env)
+                backend = backend_cls(config)
+                # Only a full build manages the sccache daemon and runs the
+                # automation steps.
+                if targets:
+                    status = backend.build(
+                        self, output, jobs, verbose, targets, append_env=append_env
+                    )
+                    if status == 0:
+                        status = run_post_steps(append_env)
+                else:
+                    status = self._run_backend_build(
+                        lambda env: backend.build(
+                            self, output, jobs, verbose, targets, append_env=env
+                        ),
+                        line_handler=output.on_stdout_line,
+                        stderr_line_handler=output.on_stderr_line,
+                        jobs=jobs,
+                        job_size=job_size,
+                        verbose=verbose,
+                        keep_going=keep_going,
+                        append_env=append_env,
+                        post_steps=run_post_steps if post_steps else None,
+                    )
 
                 if status and clobber_requested:
                     for line in CLOBBER_REQUESTED_MESSAGE.splitlines():
@@ -2328,20 +2347,55 @@ class BuildDriver(MozbuildObject):
         if mozconfig["path"]:
             append_env["FOUND_MOZCONFIG"] = mozpath.normsep(mozconfig["path"])
 
-        sccache = managed_sccache(mozconfig["make_extra"])
+        return self._run_backend_build(
+            line_handler=line_handler,
+            stderr_line_handler=stderr_line_handler,
+            jobs=jobs,
+            job_size=job_size,
+            verbose=verbose,
+            keep_going=keep_going,
+            append_env=append_env,
+            post_steps=post_steps,
+            build_steps=build_steps,
+        )
+
+    def _run_backend_build(
+        self,
+        build=None,
+        line_handler=None,
+        stderr_line_handler=None,
+        jobs=0,
+        job_size=0,
+        verbose=None,
+        keep_going=False,
+        append_env=None,
+        post_steps=None,
+        build_steps=(),
+    ):
+        """Run a full build in the managed sccache daemon, then the post build
+        and automation steps. `build` takes the environment and runs the build
+        of a backend. Without it, make builds."""
+        make = None if build else self.substs["GMAKE"]
+        append_env = dict(append_env or {})
+        sccache = managed_sccache(self.mozconfig["make_extra"])
         automation = os.environ.get("MOZ_AUTOMATION")
         steps = [*build_steps]
         if automation:
             steps += automation_steps(self.substs)
         if "buildsymbols" in steps:
             append_env["MOZ_DUMP_SYMBOLS"] = "1"
-        make = self.substs["GMAKE"]
         flags = []
-        if automation and (make_version(make) or (0,)) >= (4, 0):
+        if make and automation and (make_version(make) or (0,)) >= (4, 0):
             flags.append("--output-sync=line")
 
-        with jobserver(self.resolve_num_jobs(jobs, job_size), make) as makeflags:
-            append_env["MAKEFLAGS"] = makeflags
+        pool = (
+            jobserver(self.resolve_num_jobs(jobs, job_size), make)
+            if make
+            else nullcontext()
+        )
+        with pool as makeflags:
+            if makeflags:
+                append_env["MAKEFLAGS"] = makeflags
 
             def run_sccache(*args, extra_env=None, quiet=False):
                 return self.run_process(
@@ -2369,8 +2423,8 @@ class BuildDriver(MozbuildObject):
                 )
 
             if sccache:
-                # In automation, manage an sccache daemon. It shares the
-                # jobserver with make.
+                # In automation, manage an sccache daemon. When the build
+                # runs make, it shares the jobserver with make.
                 upload_path = os.environ.get("UPLOAD_PATH")
                 if not upload_path:
                     self.log(
@@ -2399,19 +2453,21 @@ class BuildDriver(MozbuildObject):
                 goals = [
                     *steps,
                     *upload_goals(steps, targets),
-                    *(("sccache-stats",) if stats else ()),
+                    *(("sccache-stats",) if stats and make else ()),
                 ]
                 # Giving the steps, even none, replaces the default list of the backend.
                 automation_goals = ("automation", f"AUTOMATION_STEPS={' '.join(goals)}")
-                together = bool(steps and not post_steps)
+                together = bool(make and steps and not post_steps)
                 if together:
                     line_handler(tiers)
                     status = run_make("default", *automation_goals)
                 else:
-                    status = run_make()
+                    status = build(append_env) if build else run_make()
+                if status is None:
+                    return None
                 if not status and post_steps:
                     status = post_steps(append_env)
-                if not status and stats and not steps:
+                if not status and stats and not (make and steps):
                     self.run_process(
                         [self.substs["PYTHON3"], "-m", *stats.action],
                         cwd=self.topobjdir,
@@ -2421,7 +2477,8 @@ class BuildDriver(MozbuildObject):
                         ensure_exit_code=False,
                         ignore_children=True,
                     )
-                if not status and steps and not together:
+                # A backend other than Make builds the steps as its own targets.
+                if not status and steps and not together and make:
                     line_handler(tiers)
                     status = run_make(*automation_goals)
             finally:
