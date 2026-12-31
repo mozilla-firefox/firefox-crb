@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 import org.mozilla.focus.GleanMetrics.Autocomplete
 
 /**
- * Holds the custom autocomplete URLs shown by [AutocompleteListFragment], removes and reorders them.
+ * Holds the custom autocomplete URLs shown by [AutocompleteListPage], removes and reorders them.
  *
  * Each reordering step is saved and recorded on its own, so the saved order always matches the order shown.
  *
