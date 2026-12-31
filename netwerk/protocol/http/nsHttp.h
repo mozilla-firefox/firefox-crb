@@ -221,6 +221,11 @@ inline bool IsValidToken(const nsACString& s) {
 // Strip the leading or trailing HTTP whitespace per fetch spec section 2.2.
 void TrimHTTPWhitespace(const nsACString& aSource, nsACString& aDest);
 
+// Splits a combined header value into its list items, keeping commas inside
+// quoted strings. Quoted strings are returned with their quotes and escapes.
+// https://fetch.spec.whatwg.org/#header-value-get-decode-and-split
+nsTArray<nsCString> GetDecodeAndSplit(const nsACString& aValue);
+
 // Returns true if the specified value is reasonable given the defintion
 // in RFC 2616 section 4.2.  Full strict validation is not performed
 // currently as it would require full parsing of the value.

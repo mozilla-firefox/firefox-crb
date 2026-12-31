@@ -64,6 +64,29 @@ const run_test = (loader, resource_type) => {
     `header value contains the origin, a space, then a wildcard. ` +
     `(${resource_type})`);
 
+  attribute_test(loader, remote_tao_response('"fake,*,fake"'),
+    invariants.assert_tao_failure_resource,
+    `The timing allow check algorithm will fail when the Timing-Allow-Origin ` +
+    `header value has a wildcard inside a quoted string. (${resource_type})`);
+
+  attribute_test(loader, remote_tao_response('"fake\\",*"'),
+    invariants.assert_tao_failure_resource,
+    `The timing allow check algorithm will fail when the Timing-Allow-Origin ` +
+    `header value has a wildcard after an escaped quote inside a quoted ` +
+    `string. (${resource_type})`);
+
+  attribute_test(loader, remote_tao_response('"fake,*'),
+    invariants.assert_tao_failure_resource,
+    `The timing allow check algorithm will fail when the Timing-Allow-Origin ` +
+    `header value has a wildcard inside an unterminated quoted string. ` +
+    `(${resource_type})`);
+
+  attribute_test(loader, remote_tao_response('fake"fake,fake",*'),
+    invariants.assert_tao_pass_no_redirect_http,
+    `The timing allow check algorithm will pass when the Timing-Allow-Origin ` +
+    `header value list contains a wildcard after a quoted string. ` +
+    `(${resource_type})`);
+
   attribute_test(loader, custom_cors_response({}, REMOTE_ORIGIN),
     invariants.assert_tao_failure_resource,
     `The timing allow check algorithm will fail when the Timing-Allow-Origin ` +
