@@ -36,7 +36,7 @@ export class AITabChild extends JSWindowActorChild {
 
   receiveMessage({ name, data }) {
     if (!this.contentWindow) {
-      return;
+      return undefined;
     }
 
     const win = this.contentWindow;
@@ -49,9 +49,17 @@ export class AITabChild extends JSWindowActorChild {
         );
         break;
 
+      case "AITab:IsEditing": {
+        const status = win.document
+          .querySelector("aitab-page")
+          ?.getAttribute("status");
+        return status == "editing" || status == "applying";
+      }
+
       default:
         break;
     }
+    return undefined;
   }
 
   /**

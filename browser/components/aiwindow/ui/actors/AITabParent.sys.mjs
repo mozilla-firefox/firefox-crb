@@ -209,6 +209,20 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
+   * Sends the stored version of the page to a page that is in edit mode, where
+   * a reload would throw away the changes staged there.
+   *
+   * @returns {Promise<boolean>} Whether the page is in edit mode.
+   */
+  async refreshIfEditing() {
+    if (!(await this.sendQuery("AITab:IsEditing"))) {
+      return false;
+    }
+    await this.#refreshPage();
+    return true;
+  }
+
+  /**
    * The slug and URL of the page this tab is showing. The slug of an ai:
    * AITab document is the host of its principal, the slug of about:smartpage
    * is read from the URL. The URL is kept so deleting the page also removes
