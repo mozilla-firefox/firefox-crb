@@ -72,6 +72,55 @@ describe("Smartbar tab state input tracking", () => {
       );
     });
 
+    it("should default to chat on a tab with no input after leaving a typed URL", async () => {
+      await typeInSmartbar(sidebarBrowser, "example.com");
+      await waitForSmartbarAction(sidebarBrowser, "navigate");
+
+      await switchSidebarTab(win, tabA);
+
+      const smartbar = getSidebarSmartbar(win);
+      Assert.equal(smartbar.value, "", "Tab A has no input");
+      Assert.equal(smartbar.smartbarAction, "chat", "Tab A defaults to chat");
+      Assert.ok(
+        smartbar.querySelector("input-model-select").checkVisibility(),
+        "Tab A shows the model switcher"
+      );
+    });
+
+    it("should navigate again on return to a tab with a typed URL", async () => {
+      await typeInSmartbar(sidebarBrowser, "example.com");
+      await waitForSmartbarAction(sidebarBrowser, "navigate");
+      await switchSidebarTab(win, tabA);
+      await typeInSmartbar(sidebarBrowser, "hello");
+      await waitForSmartbarAction(sidebarBrowser, "chat");
+
+      await switchSidebarTab(win, tabB);
+
+      const smartbar = getSidebarSmartbar(win);
+      Assert.equal(smartbar.value, "example.com", "Tab B's URL is restored");
+      Assert.equal(smartbar.smartbarAction, "navigate", "Tab B opens the URL");
+      await stubLoadURL(sidebarBrowser, { captureURL: true });
+      await submitSmartbar(sidebarBrowser, { action: null });
+      const { called } = await getStubLoadURLResult(sidebarBrowser);
+      Assert.ok(called, "Enter opens the restored URL");
+    });
+
+    it("should keep chat for a restored agent command", async () => {
+      await typeInSmartbar(sidebarBrowser, "/watch this page");
+      await waitForSmartbarAction(sidebarBrowser, "chat");
+
+      await switchSidebarTab(win, tabA);
+      await switchSidebarTab(win, tabB);
+
+      const smartbar = getSidebarSmartbar(win);
+      Assert.equal(
+        smartbar.value,
+        "/watch this page",
+        "Tab B's command is restored"
+      );
+      Assert.equal(smartbar.smartbarAction, "chat", "Tab B sends the command");
+    });
+
     it("should restore each tab's stored context chips on switch", async () => {
       const smartbar = getSidebarSmartbar(win);
       const tabBChip = {

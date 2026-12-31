@@ -66,9 +66,9 @@ describe("Moving a Smart Window page to another window", () => {
 
         // Verify the CTA button is functional after re-adoption, testing that the
         // actor connection and SmartbarInput currentPage guard are both working.
-        await typeInSmartbar(reAdoptedTab.linkedBrowser, "hello");
+        await typeInSmartbar(reAdoptedTab.linkedBrowser, "example.com");
 
-        await waitForSmartbarAction(reAdoptedTab.linkedBrowser, "chat");
+        await waitForSmartbarAction(reAdoptedTab.linkedBrowser, "navigate");
       });
     });
   });
