@@ -361,6 +361,12 @@ static BuiltinModuleFuncId JSStringFuncs[] = {
     BuiltinModuleFuncId::StringCompare};
 static const char* JSStringModuleName = "wasm:js-string";
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+static BuiltinModuleFuncId JSPrototypesFuncs[] = {
+    BuiltinModuleFuncId::PrototypesConfigureAll};
+static const char* JSPrototypesModuleName = "wasm:js/prototypes";
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
 Maybe<BuiltinModuleId> wasm::ImportMatchesBuiltinModule(
     mozilla::Span<const char> importName,
     const BuiltinModuleIds& enabledBuiltins) {
@@ -380,6 +386,12 @@ Maybe<BuiltinModuleId> wasm::ImportMatchesBuiltinModule(
     return Some(BuiltinModuleId::IntGemm);
   }
 #endif  // ENABLE_WASM_MOZ_INTGEMM
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (enabledBuiltins.jsPrototypes &&
+      importName == mozilla::MakeStringSpan(JSPrototypesModuleName)) {
+    return Some(BuiltinModuleId::JSPrototypes);
+  }
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
   // Not supported for implicit instantiation yet
   MOZ_RELEASE_ASSERT(!enabledBuiltins.selfTest);
   return Nothing();
@@ -417,6 +429,24 @@ bool wasm::ImportFieldMatchesBuiltinModuleDefinition(
 #ifdef ENABLE_WASM_MOZ_INTGEMM
   if (module == BuiltinModuleId::IntGemm) {
     for (BuiltinModuleFuncId funcId : IntGemmFuncs) {
+      const BuiltinModuleFunc& func = BuiltinModuleFuncs::getFromId(funcId);
+      if (importName == mozilla::MakeStringSpan(func.exportName())) {
+        if (matchedFunc) {
+          *matchedFunc = &func;
+        }
+        if (matchedFuncId) {
+          *matchedFuncId = funcId;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+#endif
+
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  if (module == BuiltinModuleId::JSPrototypes) {
+    for (BuiltinModuleFuncId funcId : JSPrototypesFuncs) {
       const BuiltinModuleFunc& func = BuiltinModuleFuncs::getFromId(funcId);
       if (importName == mozilla::MakeStringSpan(func.exportName())) {
         if (matchedFunc) {
@@ -470,6 +500,10 @@ bool wasm::CompileBuiltinModule(JSContext* cx, BuiltinModuleId module,
       return CompileBuiltinModule(cx, JSStringFuncs, Nothing(), result);
     case BuiltinModuleId::JSStringConstants:
       MOZ_CRASH();
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    case BuiltinModuleId::JSPrototypes:
+      return CompileBuiltinModule(cx, JSPrototypesFuncs, Nothing(), result);
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
     default:
       MOZ_CRASH();
   }

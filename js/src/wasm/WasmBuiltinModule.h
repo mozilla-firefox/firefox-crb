@@ -37,11 +37,12 @@ struct Import;
 
 struct MOZ_STACK_CLASS BuiltinModuleInstances {
   explicit BuiltinModuleInstances(JSContext* cx)
-      : selfTest(cx), intGemm(cx), jsString(cx) {}
+      : selfTest(cx), intGemm(cx), jsString(cx), jsPrototypes(cx) {}
 
   Rooted<JSObject*> selfTest;
   Rooted<JSObject*> intGemm;
   Rooted<JSObject*> jsString;
+  Rooted<JSObject*> jsPrototypes;
 
   MutableHandle<JSObject*> operator[](BuiltinModuleId module) {
     switch (module) {
@@ -53,6 +54,9 @@ struct MOZ_STACK_CLASS BuiltinModuleInstances {
       }
       case BuiltinModuleId::JSString: {
         return &jsString;
+      }
+      case BuiltinModuleId::JSPrototypes: {
+        return &jsPrototypes;
       }
       default: {
         MOZ_CRASH();
