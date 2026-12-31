@@ -2053,7 +2053,7 @@ class TestRecursiveMakeBackend(BackendTester):
         )
         self.assertEqual(spec.input_discovery, "untracked")
 
-    def test_ipdl_sources(self):
+    def _consume_ipdl_sources(self, compile_environment=True):
         env = self._get_environment("ipdl_sources")
 
         # Use the ipdl directory as the IPDL root for testing.
@@ -2063,8 +2063,23 @@ class TestRecursiveMakeBackend(BackendTester):
         # the correct objdir.
         env.substs = dict(env.substs)
         env.substs["IPDL_ROOT"] = ipdl_root
+        if not compile_environment:
+            del env.substs["COMPILE_ENVIRONMENT"]
 
         self._consume("ipdl_sources", RecursiveMakeBackend, env)
+        return env, ipdl_root
+
+    def test_ipdl_sources_no_compile_environment(self):
+        env, ipdl_root = self._consume_ipdl_sources(compile_environment=False)
+
+        with open(mozpath.join(ipdl_root, "backend.mk")) as fh:
+            self.assertNotIn("ipdl.track", fh.read())
+        with open(mozpath.join(env.topobjdir, "root.mk")) as fh:
+            export_dirs = next(l for l in fh if l.startswith("export_dirs"))
+        self.assertNotIn("ipdl", export_dirs.split())
+
+    def test_ipdl_sources(self):
+        env, ipdl_root = self._consume_ipdl_sources()
 
         self.assertFalse(os.path.exists(mozpath.join(ipdl_root, "ipdlsrcs.mk")))
         manifest_path = mozpath.join(ipdl_root, "backend.mk")
@@ -2074,16 +2089,20 @@ class TestRecursiveMakeBackend(BackendTester):
         topsrcdir = mozpath.normsep(env.topsrcdir)
         ipdlsrcs_file_path = mozpath.join(ipdl_root, "ipdlsrcs.txt")
 
-        ipdlsrcs = ["bar1.ipdl", "foo1.ipdl"]
-        ipdlsrcs.extend(
-            "%s/%s" % (topsrcdir, path)
+        static_ipdlsrcs = [
+            f"{topsrcdir}/{path}"
             for path in (
                 "bar/bar.ipdl",
                 "bar/bar2.ipdlh",
                 "foo/foo.ipdl",
                 "foo/foo2.ipdlh",
             )
-        )
+        ]
+        ipdlsrcs = [
+            f"{ipdl_root}/bar1.ipdl",
+            f"{ipdl_root}/foo1.ipdl",
+            *static_ipdlsrcs,
+        ]
 
         self.maxDiff = None
         deps = (
@@ -2099,12 +2118,29 @@ class TestRecursiveMakeBackend(BackendTester):
             *preprocess,
             f"foo1.ipdl: {topsrcdir}/foo/foo1.ipdl {deps}",
             *preprocess,
-            f"ALL_IPDLSRCS := {' '.join(ipdlsrcs)}",
-            f"ALL_IPDLSRCS_FILE := {ipdlsrcs_file_path}",
-            f"IPDLDIRS := {ipdl_root} {topsrcdir}/bar {topsrcdir}/foo",
+            f"ALL_IPDLSRCS := bar1.ipdl foo1.ipdl {' '.join(static_ipdlsrcs)}",
+            "EXPORT_TARGETS += ipdl.track",
+            "EXTRA_MDDEPEND_FILES += $(MDDEPDIR)/ipdl.track.pp",
+            "ipdl.track: $(ALL_IPDLSRCS) ipdlsrcs.txt"
+            " $(srcdir)/sync-messages.ini $(srcdir)/message-metadata.ini",
+            "$(call BUILDSTATUS,START_Ipdl ipdl.py)",
+            "$(PYTHON3) $(srcdir)/ipdl.py"
+            " --sync-msg-list=$(srcdir)/sync-messages.ini"
+            " --msg-metadata=$(srcdir)/message-metadata.ini"
+            " --outheaders-dir=$(@D)/_ipdlheaders"
+            " --outcpp-dir=$(@D)"
+            f" -I{ipdl_root} -I{topsrcdir}/bar -I{topsrcdir}/foo"
+            " --file-list ipdlsrcs.txt"
+            " --depfile=$(MDDEPDIR)/ipdl.track.pp --depfile-target=$@",
+            "touch $@",
+            "$(call BUILDSTATUS,END_Ipdl ipdl.py)",
         ]
 
         self.assertEqual(lines[2 : 2 + len(expected)], expected)
+
+        with open(mozpath.join(env.topobjdir, "root.mk")) as fh:
+            export_dirs = next(l for l in fh if l.startswith("export_dirs"))
+        self.assertIn("ipdl", export_dirs.split())
 
         # Check the ipdlsrcs.txt file was written correctly.
         self.assertTrue(ipdlsrcs_file_path, "ipdlsrcs.txt was written")
