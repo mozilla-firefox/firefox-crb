@@ -29,7 +29,6 @@ MOZ_SRC_FILES += [
     "Conversation.sys.mjs",
     "ConversationSuggestions.sys.mjs",
     "HistoryThumbnails.sys.mjs",
-    "IntentClassifier.sys.mjs",
     "ManageTabs.sys.mjs",
     "Message.sys.mjs",
     "MLPAErrors.sys.mjs",
@@ -50,6 +49,10 @@ MOZ_SRC_FILES += [
     "TitleGeneration.sys.mjs",
     "TokenStreamParser.sys.mjs",
     "Utils.sys.mjs",
+]
+
+TESTING_JS_MODULES += [
+    "IntentClassifier.sys.mjs",
 ]
 
 XPCSHELL_TESTS_MANIFESTS += [
