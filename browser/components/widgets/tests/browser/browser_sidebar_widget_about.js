@@ -479,6 +479,7 @@ add_task(
     let shownPanels = [];
     let onShown = event => shownPanels.push(event.target.id);
     document.addEventListener("popupshown", onShown);
+    Services.fog.testResetFOG();
 
     let { installDate, dates } = await startOpeningAbout(
       card,
@@ -490,6 +491,10 @@ add_task(
       await TestUtils.waitForTick();
 
       ok(!shownPanels.includes(ABOUT_OVERLAY_ID), "No About overlay shown");
+      ok(
+        !Glean.customWidgets.openWidgetAbout.testGetValue(),
+        "An open canceled before the overlay shows is not recorded"
+      );
       ok(!aboutOverlay(), "No About overlay left in the window");
       ok(!card.hasAttribute("about-open"), "Card not dimmed");
     } finally {
@@ -593,5 +598,35 @@ add_task(async function test_missing_dates_are_omitted() {
 
   await closeAbout();
   WidgetManager.unregister(widget.id);
+  SidebarController.hide();
+});
+
+add_task(async function test_open_widget_about_is_recorded_when_shown() {
+  let panel = await openWidgetsSidebar();
+  let id = await installGeneratedWidget({ name: "First" });
+  let card = await drawnCard(panel, id);
+  Services.fog.testResetFOG();
+
+  await openAbout(card);
+  is(
+    Glean.customWidgets.openWidgetAbout.testGetValue()?.length,
+    1,
+    "The first shown About overlay is recorded"
+  );
+  await closeAbout();
+  await openAbout(card);
+  is(
+    Glean.customWidgets.openWidgetAbout.testGetValue()?.length,
+    2,
+    "The second shown About overlay is recorded"
+  );
+  await closeAbout();
+  is(
+    Glean.customWidgets.openWidgetAbout.testGetValue()?.length,
+    2,
+    "Closing the overlay records nothing"
+  );
+
+  await uninstallGeneratedWidgets();
   SidebarController.hide();
 });
