@@ -2,7 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
+import {
+  classMap,
+  html,
+  nothing,
+} from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-button.mjs";
@@ -18,6 +22,20 @@ const SAVE_EVENT = "aitab-header:save";
 const EDIT_ICON = "chrome://global/skin/icons/edit-outline.svg";
 
 /** @typedef {{ favicon?: string, title?: string, href: string }} SourceLink */
+
+/**
+ * @param {Element} element - An element that has focus, or holds it in its
+ *   shadow tree.
+ * @returns {boolean} Whether that focus shows a ring, as focus that was moved
+ *   with the keyboard does.
+ */
+function showsFocusRing(element) {
+  let focused = element;
+  while (focused.shadowRoot?.activeElement) {
+    focused = focused.shadowRoot.activeElement;
+  }
+  return focused.matches(":focus-visible");
+}
 
 /**
  * Header for a generated AI Tab page, rendered from the page config's `Header`
@@ -55,12 +73,14 @@ export class AITabHeader extends MozLitElement {
     refreshing: { type: Boolean },
     editable: { type: Boolean },
     canEdit: { type: Boolean },
-    editing: { type: Boolean },
+    editing: { type: Boolean, reflect: true },
     applying: { type: Boolean },
     pendingRequests: { type: Number },
   };
 
-  #focusActions = false;
+  #modeChanged = false;
+  /** @type {?FocusOptions} */
+  #actionFocus = null;
 
   constructor() {
     super();
@@ -80,22 +100,30 @@ export class AITabHeader extends MozLitElement {
       changedProperties.has("editing") &&
       changedProperties.get("editing") !== undefined
     ) {
+      this.#modeChanged = true;
       // Changing mode replaces the buttons, which would drop keyboard focus
-      // on the floor if one of them has it.
-      this.#focusActions = !!this.shadowRoot.activeElement?.closest(
-        ".aitab-header-actions"
-      );
+      // on the floor if one of them has it. Leaving edit mode also puts the
+      // header back at the top of the page, and only focus that shows a ring
+      // has to be followed there: a reader who used a pointer stays where
+      // they are.
+      const focused = this.shadowRoot.activeElement;
+      this.#actionFocus = focused?.closest(".aitab-header-actions")
+        ? { preventScroll: !showsFocusRing(focused) }
+        : null;
     }
   }
 
   updated() {
-    if (this.#focusActions) {
-      this.#focusActions = false;
-      this.#focusFirstAction();
+    if (this.#actionFocus) {
+      this.#focusFirstAction(this.#actionFocus);
+      this.#actionFocus = null;
     }
   }
 
-  async #focusFirstAction() {
+  /**
+   * @param {FocusOptions} options
+   */
+  async #focusFirstAction(options) {
     const button = Array.from(
       this.renderRoot.querySelectorAll(".aitab-header-actions moz-button")
     ).find(action => action.checkVisibility());
@@ -107,7 +135,7 @@ export class AITabHeader extends MozLitElement {
 
     // A button that was just created has nothing to focus until it renders.
     await button.updateComplete;
-    button.focus();
+    button.focus(options);
   }
 
   #emit(type) {
@@ -138,6 +166,21 @@ export class AITabHeader extends MozLitElement {
     }
 
     return html`<span class="aitab-eyebrow">${this.createdAt}</span>`;
+  }
+
+  #renderText() {
+    if (!this.editing) {
+      return html`<div class="aitab-header-text">
+        ${this.#renderCreatedAt()}
+        <h1 class="aitab-title">${this.title}</h1>
+      </div>`;
+    }
+
+    // A template of its own rather than a condition in the one above, so that
+    // the text is created anew and fades in.
+    return html`<div class="aitab-header-text">
+      <h1 class="aitab-title">${this.title}</h1>
+    </div>`;
   }
 
   #renderReferences() {
@@ -226,16 +269,18 @@ export class AITabHeader extends MozLitElement {
         rel="stylesheet"
         href="chrome://browser/content/aiwindow/components/aitab-header.css"
       />
-      <header class="aitab-header">
+      <header
+        class=${classMap({
+          "aitab-header": true,
+          "aitab-header-mode-changed": this.#modeChanged,
+        })}
+      >
         <img
           class="aitab-header-logo"
           src="chrome://branding/content/about-logo.svg"
           alt=""
         />
-        <div class="aitab-header-text">
-          ${this.#renderCreatedAt()}
-          <h1 class="aitab-title">${this.title}</h1>
-        </div>
+        ${this.#renderText()}
         <div class="aitab-header-end">
           ${this.#renderReferences()} ${this.#renderActions()}
         </div>
