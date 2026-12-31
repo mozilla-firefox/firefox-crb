@@ -205,6 +205,16 @@ def _pattern_expansion_hash(manifest):
     return hashlib.md5("\n".join(sorted(paths)).encode()).hexdigest() if paths else ""
 
 
+def install_all_test_files_args(objdir=""):
+    """The `process_install_manifest` arguments that install every test file."""
+    return [
+        "--track",
+        mozpath.join(objdir, "install__test_files.track"),
+        mozpath.join(objdir, "_tests"),
+        mozpath.join(objdir, "_build_manifests", "install", "_test_files"),
+    ]
+
+
 def install_test_files(topsrcdir, topobjdir, tests_root, force=False):
     """Installs the requested test files to the objdir. This is invoked by
     test runners to avoid installing tens of thousands of test files when

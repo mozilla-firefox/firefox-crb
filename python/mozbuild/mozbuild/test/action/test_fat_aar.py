@@ -3,10 +3,11 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import mozunit
 
+from mozbuild.action import fat_aar as fat_aar_action
 from mozbuild.action.fat_aar import _artifact_job, fat_aar
 
 
@@ -40,6 +41,66 @@ class TestDesktopArchives(unittest.TestCase):
                 fat_aar("distdir", {}, desktop_zip_paths={"linux-x86-64": None}), 1
             )
         download.assert_not_called()
+
+
+class TestMain(unittest.TestCase):
+    def _main(self, argv, environ):
+        with patch.dict("os.environ", environ, clear=True), patch.object(
+            fat_aar_action.buildconfig, "topobjdir", "/obj"
+        ), patch.object(fat_aar_action, "fat_aar", return_value=0) as fat_aar:
+            self.assertEqual(fat_aar_action.main(argv), 0)
+        return fat_aar.call_args
+
+    def test_main_environment(self):
+        self.assertEqual(
+            self._main(
+                [
+                    "--android-architectures",
+                    "arm64-v8a",
+                    "x86_64",
+                    "--desktop-architectures",
+                    "linux-x86-64",
+                ],
+                {
+                    "MOZ_ANDROID_FAT_AAR_ARM64_V8A": "/fetches/arm64.zip",
+                    "MOZ_ANDROID_FAT_AAR_ARMEABI_V7A": "/fetches/arm.zip",
+                    "MOZ_ANDROID_FAT_AAR_X86_64": "",
+                    "MOZ_ANDROID_FAT_AAR_DESKTOP_LINUX_X86_64": "/fetches/linux.zip",
+                    "BUILD_VERBOSE_LOG": "1",
+                },
+            ),
+            call(
+                "/obj/dist/fat-aar",
+                {"arm64-v8a": "/fetches/arm64.zip", "x86_64": None},
+                {"linux-x86-64": "/fetches/linux.zip"},
+                no_process=False,
+                no_compatibility_check=False,
+                verbose=True,
+            ),
+        )
+
+    def test_main_arguments(self):
+        self.assertEqual(
+            self._main(
+                [
+                    "--android-architectures",
+                    "x86_64",
+                    "--x86-64",
+                    "/given.zip",
+                    "--distdir",
+                    "/dist",
+                ],
+                {"MOZ_ANDROID_FAT_AAR_X86_64": "/fetches/x86_64.zip"},
+            ),
+            call(
+                "/dist",
+                {"x86_64": "/given.zip"},
+                {},
+                no_process=False,
+                no_compatibility_check=False,
+                verbose=False,
+            ),
+        )
 
 
 if __name__ == "__main__":
