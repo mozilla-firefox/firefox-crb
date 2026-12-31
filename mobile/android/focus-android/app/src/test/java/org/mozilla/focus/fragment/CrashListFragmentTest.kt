@@ -50,7 +50,7 @@ class CrashListFragmentTest {
         val fragment = launchFragment()
         val activity = fragment.requireActivity()
 
-        fragment.openCrashReport(REPORT_URL)
+        openCrashReport(activity, REPORT_URL)
 
         val intent = shadowOf(activity).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, intent.action)
