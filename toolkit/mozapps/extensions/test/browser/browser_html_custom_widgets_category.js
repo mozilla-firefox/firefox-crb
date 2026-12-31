@@ -25,6 +25,10 @@ function getCategoriesBox(win) {
   return win.document.querySelector("categories-box");
 }
 
+function getMain(win) {
+  return win.document.getElementById("main");
+}
+
 add_task(async function test_not_rendered_without_provider_pref() {
   await pushCustomWidgetsPrefs({ provider: false, labs: false });
   const win = await loadInitialView("extension");
@@ -66,6 +70,13 @@ add_task(async function test_shown_with_zero_widgets() {
     getHeading(win).getAttribute("data-l10n-id"),
     "generatedwidget-heading",
     "The page heading is the Custom widgets heading"
+  );
+  const list = getMain(win).querySelector("custom-widgets-list");
+  ok(list, "The Custom widgets list is shown");
+  is(
+    list.querySelectorAll(".custom-widget-row").length,
+    0,
+    "The list has no rows"
   );
 
   await closeView(win);
@@ -193,6 +204,46 @@ add_task(async function test_selected_category_highlighted() {
   );
 
   await closeView(win);
+});
+
+add_task(async function test_rows_sorted_and_isolated() {
+  await pushCustomWidgetsPrefs();
+  const idA =
+    "00000000-0000-4000-8000-00000000000a@generated-widget.mozilla.org";
+  const idB =
+    "00000000-0000-4000-8000-00000000000b@generated-widget.mozilla.org";
+  const addons = createWidgets(provider, [
+    { name: "beta" },
+    { name: "Alpha" },
+    { name: "مهام" },
+    { name: "To do", id: idB },
+    { name: "To do", id: idA },
+  ]);
+  const win = await loadInitialView("generatedwidget");
+
+  const rows = [...getMain(win).querySelectorAll(".custom-widget-row")];
+  const names = rows.map(
+    row => row.querySelector(".custom-widget-name").textContent
+  );
+  is(rows.length, 5, "Every widget has a row");
+  Assert.deepEqual(
+    names,
+    ["beta", "Alpha", "مهام", "To do", "To do"].sort((a, b) =>
+      a.localeCompare(b)
+    ),
+    "Rows are sorted by name"
+  );
+  Assert.deepEqual(
+    rows.filter((row, i) => names[i] === "To do").map(r => r.dataset.addonId),
+    [idA, idB],
+    "Widgets with the same name are sorted by id"
+  );
+  for (const name of getMain(win).querySelectorAll(".custom-widget-name")) {
+    is(name.getAttribute("dir"), "auto", `${name.textContent} has dir="auto"`);
+  }
+
+  await closeView(win);
+  removeWidgets(provider, addons);
 });
 
 add_task(async function test_restored_route_without_provider_sets_no_heading() {
