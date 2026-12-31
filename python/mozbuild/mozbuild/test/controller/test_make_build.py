@@ -312,9 +312,8 @@ class TestMakeBuild(unittest.TestCase):
                     "--output-sync=line",
                     "default",
                     "automation",
-                    "AUTOMATION_STEPS=",
+                    "AUTOMATION_STEPS=check",
                 ),
-                ("make", "--output-sync=line", "check", "--keep-going"),
             ],
         )
 
@@ -414,13 +413,13 @@ class TestMakeBuild(unittest.TestCase):
             (
                 None,
                 [
-                    "BUILDSTATUS TIERS package",
+                    "BUILDSTATUS TIERS check",
                     (
                         "make",
                         "--output-sync=line",
                         "default",
                         "automation",
-                        "AUTOMATION_STEPS=package sccache-stats",
+                        "AUTOMATION_STEPS=check sccache-stats",
                     ),
                 ],
             ),
@@ -429,12 +428,12 @@ class TestMakeBuild(unittest.TestCase):
                 [
                     ("make", "--output-sync=line"),
                     ("post-steps",),
-                    "BUILDSTATUS TIERS package",
+                    "BUILDSTATUS TIERS check",
                     (
                         "make",
                         "--output-sync=line",
                         "automation",
-                        "AUTOMATION_STEPS=package sccache-stats",
+                        "AUTOMATION_STEPS=check sccache-stats",
                     ),
                 ],
             ),
@@ -442,7 +441,7 @@ class TestMakeBuild(unittest.TestCase):
             self.calls = []
             status, calls, _ = self._run(
                 environ={"MOZ_AUTOMATION": "1"},
-                steps=("package",),
+                steps=("check",),
                 substs={
                     "COMPILE_ENVIRONMENT": True,
                     "PYTHON3": "python3",
