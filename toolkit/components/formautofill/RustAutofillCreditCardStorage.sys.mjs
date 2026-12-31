@@ -429,13 +429,14 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
   /**
    * Reads no encrypted field, so it never needs the key or prompts.
    *
-   * @returns {Promise<{total: number, withSecurityCode: number}>}
+   * @returns {Promise<{total: number, withSecurityCode: number, withLabel: number}>}
    */
   async getSavedCounts() {
     const cards = await (await this._store()).listCreditCardCandidates();
     return {
       total: cards.length,
       withSecurityCode: cards.filter(card => card.hasCvv).length,
+      withLabel: cards.filter(card => card.ccLabel).length,
     };
   }
 

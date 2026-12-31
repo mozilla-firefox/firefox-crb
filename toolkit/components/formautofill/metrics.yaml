@@ -60,6 +60,23 @@ formautofill.creditcards:
     notification_emails:
       - autofill@lists.mozilla.org
     expires: never
+  saved_label_count:
+    type: quantity
+    unit: credit cards
+    lifetime: application
+    description: >
+      The number of saved credit cards that have a label. Read and sent like
+      saved_count, but only while credit card labels are available. Reports
+      only the count, never a label or its length.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2112491
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2112491
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - autofill@lists.mozilla.org
+    expires: never
   cvv_saving_toggled:
     type: event
     description: >

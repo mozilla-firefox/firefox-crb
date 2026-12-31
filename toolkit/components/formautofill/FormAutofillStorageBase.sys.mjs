@@ -1754,13 +1754,16 @@ export class CreditCardsBase extends AutofillRecords {
   }
 
   /**
-   * @returns {Promise<{total: number, withSecurityCode: number}>}
+   * Labels are only offered from the Rust store, so none are counted here.
+   *
+   * @returns {Promise<{total: number, withSecurityCode: number, withLabel: number}>}
    */
   async getSavedCounts() {
     const records = this._data.filter(r => !r.deleted);
     return {
       total: records.length,
       withSecurityCode: records.filter(r => r["cc-csc"]).length,
+      withLabel: 0,
     };
   }
 

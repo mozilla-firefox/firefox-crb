@@ -21,6 +21,7 @@ const CVV_SUPPORTED_PREF = "extensions.formautofill.creditCards.cvv.supported";
 const CVV_ENABLED_PREF = "extensions.formautofill.creditCards.cvv.enabled";
 const RUST_ACTIVE_PREF =
   "extensions.formautofill.creditCards.storage.rust.active";
+const LABEL_PREF = "extensions.formautofill.creditCards.label.enabled";
 
 const CARD_1 = {
   "cc-name": "Jane Doe",
@@ -42,6 +43,10 @@ function savedCounts() {
   ];
 }
 
+function savedLabelCount() {
+  return Glean.formautofillCreditcards.savedLabelCount.testGetValue();
+}
+
 async function waitForCounts(expected, message) {
   await TestUtils.waitForCondition(
     () => ObjectUtils.deepEqual(savedCounts(), expected),
@@ -58,6 +63,7 @@ add_setup(async () => {
     Services.prefs.clearUserPref(CVV_SUPPORTED_PREF);
     Services.prefs.clearUserPref(CVV_ENABLED_PREF);
     Services.prefs.clearUserPref(RUST_ACTIVE_PREF);
+    Services.prefs.clearUserPref(LABEL_PREF);
   });
 });
 
@@ -74,6 +80,7 @@ add_task(async function test_counts_follow_the_json_store() {
   const guid = await creditCards.add(CARD_1);
   await creditCards.add(CARD_2);
   await waitForCounts([2, 0], "counts follow an add");
+  Assert.equal(savedLabelCount(), null, "labels aren't counted in this store");
 
   await creditCards.remove(guid);
   await waitForCounts([1, 0], "counts follow a remove");
@@ -86,6 +93,7 @@ add_task(async function test_counts_follow_the_rust_store() {
   Services.prefs.setStringPref(CVV_SUPPORTED_PREF, "on");
   Services.prefs.setBoolPref(CVV_ENABLED_PREF, true);
   Services.prefs.setBoolPref(RUST_ACTIVE_PREF, true);
+  Services.prefs.setBoolPref(LABEL_PREF, true);
 
   await initRustComponents(PathUtils.profileDir);
   const store = await createAutofillStoreWithStaticKeyManager(
@@ -98,8 +106,21 @@ add_task(async function test_counts_follow_the_rust_store() {
   Services.fog.testResetFOG();
 
   const withCode = await adapter.add({ ...CARD_1, "cc-csc": "123" });
-  await adapter.add(CARD_2);
+  const withLabel = await adapter.add({ ...CARD_2, "cc-label": "Travel" });
   await waitForCounts([2, 1], "a card with a code is counted");
+  Assert.equal(savedLabelCount(), 1, "a card with a label is counted");
+
+  await adapter.update(withLabel, { "cc-label": "" }, true);
+  await TestUtils.waitForCondition(
+    () => savedLabelCount() === 0,
+    "a cleared label is no longer counted"
+  );
+
+  await adapter.update(withLabel, { "cc-label": "Work" }, true);
+  await TestUtils.waitForCondition(
+    () => savedLabelCount() === 1,
+    "an edit that adds a label is counted"
+  );
 
   await adapter.update(withCode, { "cc-csc": "" }, true);
   await waitForCounts([2, 0], "a cleared code is no longer counted");
@@ -114,7 +135,7 @@ add_task(async function test_counts_follow_the_rust_store() {
   store.getCreditCard = store.getAllCreditCards = read;
   Assert.deepEqual(
     await adapter.getSavedCounts(),
-    { total: 2, withSecurityCode: 1 },
+    { total: 2, withSecurityCode: 1, withLabel: 1 },
     "counts are read without decrypting a card"
   );
   delete store.getCreditCard;
@@ -122,6 +143,18 @@ add_task(async function test_counts_follow_the_rust_store() {
 
   await adapter.removeAll();
   await waitForCounts([0, 0], "counts follow a clear");
+  Assert.equal(savedLabelCount(), 0, "the label count follows a clear");
+
+  Services.prefs.setBoolPref(LABEL_PREF, false);
+  Services.fog.testResetFOG();
+  await adapter.add({ ...CARD_2, "cc-label": "Travel" });
+  await waitForCounts([1, 0], "counts follow an add");
+  Assert.equal(
+    savedLabelCount(),
+    null,
+    "labels aren't counted while they aren't available"
+  );
+  await adapter.removeAll();
 
   storage.getCreditCards.restore();
 });

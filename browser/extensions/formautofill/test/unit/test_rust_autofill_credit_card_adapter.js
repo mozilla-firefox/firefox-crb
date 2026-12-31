@@ -1549,7 +1549,7 @@ add_task(async function test_paths_that_never_decrypt() {
     Assert.equal(await adapter.refreshCount(), 2, "refreshCount()");
     Assert.deepEqual(
       await adapter.getSavedCounts(),
-      { total: 2, withSecurityCode: 1 },
+      { total: 2, withSecurityCode: 1, withLabel: 0 },
       "getSavedCounts()"
     );
     await adapter.notifyUsed(guid);
