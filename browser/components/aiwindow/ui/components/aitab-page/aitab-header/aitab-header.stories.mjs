@@ -54,6 +54,8 @@ aitab-page-edit-apply =
             [one] Apply { $count } change
            *[other] Apply { $count } changes
         }
+aitab-page-edit-title =
+    .aria-label = Page title
     `,
   },
 };
