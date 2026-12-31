@@ -190,5 +190,56 @@ add_task(async function test_local_files_are_separate() {
     [localhostURL],
     "HTTP localhost has its own hostname container"
   );
-  registry.unloadAll();
+  registry.destroy();
+});
+
+add_task(async function test_registry_observes_places_events() {
+  await PlacesUtils.history.clear();
+  const now = new Date();
+  const initialURL = "https://example.com/initial";
+  const addedURL = "https://mozilla.org/added";
+  await PlacesTestUtils.addVisits({
+    uri: initialURL,
+    visitDate: new Date(now.getTime() - 1000),
+  });
+
+  let registryUpdated;
+  const registry = await HistorySiteRegistry.create({
+    onUpdate: () => registryUpdated?.resolve(),
+  });
+
+  Assert.deepEqual(
+    registry.containers.map(({ host }) => host),
+    ["example.com"],
+    "Registry starts with one site."
+  );
+
+  // Insert a visit to a new site.
+  registryUpdated = Promise.withResolvers();
+  await PlacesTestUtils.addVisits({ uri: addedURL, visitDate: now });
+  await registryUpdated.promise;
+  Assert.ok(
+    registry.containers.some(({ host }) => host === "mozilla.org"),
+    "Visiting a new site adds its group."
+  );
+  // Remove the site's last visit.
+  registryUpdated = Promise.withResolvers();
+  await PlacesUtils.history.remove(addedURL);
+  await registryUpdated.promise;
+  Assert.ok(
+    !registry.containers.some(({ host }) => host === "mozilla.org"),
+    "Removing the last visit from a site removes its group."
+  );
+
+  // Clear history.
+  registryUpdated = Promise.withResolvers();
+  await PlacesUtils.history.clear();
+  await registryUpdated.promise;
+  Assert.equal(
+    registry.containers.length,
+    0,
+    "Clearing history removes all site groups."
+  );
+
+  registry.destroy();
 });
