@@ -94,6 +94,12 @@ skip-if = [
   "tsan", # Bug 1911801: 256 TSan content processes with the profiler running exhaust the worker's memory
 ]
 
+["browser_vsync_main_thread_priority.js"]
+support-files = ["file_dummy.html"]
+run-if = [
+  "os == 'mac'", # Only macOS lowers the priority of the main thread
+]
+
 ["browser_wpi_isolate_everything.js"]
 support-files = ["browser_wpi_base.js"]
 

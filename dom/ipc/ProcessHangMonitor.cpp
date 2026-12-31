@@ -28,6 +28,7 @@
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/ScriptSettings.h"
+#include "mozilla/dom/VsyncMainChild.h"
 #include "mozilla/ipc/Endpoint.h"
 #include "mozilla/ipc/ProcessChild.h"
 #include "mozilla/ipc/TaskFactory.h"
@@ -651,7 +652,8 @@ mozilla::ipc::IPCResult HangMonitorChild::RecvSetMainThreadQoSPriority(
 
 #ifdef XP_MACOSX
   // If the new priority is the background (low) priority, we can tell the OS to
-  // put the main thread on low-power cores. Alternately, if we are changing
+  // put the main thread on low-power cores, but only while the main thread
+  // doesn't observe vsync (see VsyncMainChild). Alternately, if we are changing
   // from the background to a higher priority, we change the main thread back to
   // the |user-interactive| state, defined in MacOS's QoS documentation as
   // reserved for main threads.
@@ -666,11 +668,12 @@ mozilla::ipc::IPCResult HangMonitorChild::RecvSetMainThreadQoSPriority(
       pthread_override_qos_class_start_np(mMainPThread, qosClass, 0);
   if (NS_FAILED(NS_DispatchToMainThread(NS_NewRunnableFunction(
           "HangMonitorChild::RecvSetMainThreadQoSPriority",
-          [qosClass, qosOverride, aQoSPriority] {
+          [qosOverride, aQoSPriority] {
             MOZ_LOG(
                 gQoSLog, LogLevel::Debug,
                 ("Override %s sent to main thread.", DefineQoS(aQoSPriority)));
-            pthread_set_qos_class_self_np(qosClass, 0);
+            dom::VsyncMainChild::SetLowPriorityWithoutVsync(
+                aQoSPriority == nsIThread::QOS_PRIORITY_LOW);
             if (qosOverride) {
               pthread_override_qos_class_end_np(qosOverride);
               MOZ_LOG(gQoSLog, LogLevel::Debug,
