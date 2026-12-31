@@ -1408,6 +1408,7 @@ def select_build_steps(what, substs, directory=None):
 
 DRIVER_STEPS = (
     "install",
+    "package-compare",
     "upload",
 )
 
