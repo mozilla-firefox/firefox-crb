@@ -317,15 +317,30 @@ export async function createAITab(
 
 /**
  * Reloads the selected tab of the chat's window when it shows the page with
- * `slug`, so a modified page displays its new version.
+ * `slug`, so a modified page displays its new version. A page in edit mode is
+ * sent the new version instead, because a reload would throw away the changes
+ * staged there.
  *
  * @param {BrowsingContext} [browsingContext]
  * @param {string} slug
  */
-function reloadSelectedSmartPage(browsingContext, slug) {
+async function showModifiedSmartPage(browsingContext, slug) {
   const browser = browsingContext?.topChromeWindow?.gBrowser?.selectedBrowser;
   const url = browser?.currentURI && URL.parse(browser.currentURI.spec);
-  if (lazy.getSmartPageName(url) === slug) {
+  if (lazy.getSmartPageName(url) !== slug) {
+    return;
+  }
+
+  let editing = false;
+  try {
+    editing = await browser.browsingContext.currentWindowGlobal
+      .getActor("AITab")
+      .refreshIfEditing();
+  } catch (error) {
+    // The page can be closed or replaced while it is asked.
+    lazy.console.error("Could not ask a Smart Page for its mode", error);
+  }
+  if (!editing && browser.isConnected) {
     browser.reload();
   }
 }
@@ -408,7 +423,7 @@ class GeneratePageToolImpl extends Tool {
       return { result: toolResult, ui: uiData, endsTurn: true };
     }
     if (success) {
-      reloadSelectedSmartPage(browsingContext, toolResult.page.slug);
+      await showModifiedSmartPage(browsingContext, toolResult.page.slug);
     }
     return { result: toolResult };
   }
