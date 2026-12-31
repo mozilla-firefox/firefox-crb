@@ -2854,10 +2854,36 @@ class RecursiveMakeBackend(MakeBackend):
             )
         )
 
-        mk.add_statement(f"ALL_IPDLSRCS_FILE := {ipdl_srcs_path}")
-        mk.add_statement(f"IPDLDIRS := {' '.join(ipdl_include_dirs)}")
+        backend_file = self._backend_files[ipdl_dir]
+        if self.environment.substs.get("COMPILE_ENVIRONMENT"):
+            mk.add_statement("EXPORT_TARGETS += ipdl.track")
+            self._no_skip["export"].add(backend_file.relobjdir)
 
-        mk.dump(self._backend_files[ipdl_dir].fh, removal_guard=False)
+            # NB: the IPDL compiler manages .ipdl-->.h/.cpp dependencies itself,
+            # which is why we don't have explicit .h/.cpp targets here
+            includes = " ".join(f"-I{d}" for d in ipdl_include_dirs)
+            list_file = mozpath.relpath(ipdl_srcs_path, ipdl_dir)
+            mk.add_statement("EXTRA_MDDEPEND_FILES += $(MDDEPDIR)/ipdl.track.pp")
+            mk.create_rule(["ipdl.track"]).add_dependencies([
+                "$(ALL_IPDLSRCS)",
+                list_file,
+                "$(srcdir)/sync-messages.ini",
+                "$(srcdir)/message-metadata.ini",
+            ]).add_commands([
+                "$(call BUILDSTATUS,START_Ipdl ipdl.py)",
+                "$(PYTHON3) $(srcdir)/ipdl.py"
+                " --sync-msg-list=$(srcdir)/sync-messages.ini"
+                " --msg-metadata=$(srcdir)/message-metadata.ini"
+                " --outheaders-dir=$(@D)/_ipdlheaders"
+                " --outcpp-dir=$(@D)"
+                f" {includes}"
+                f" --file-list {list_file}"
+                " --depfile=$(MDDEPDIR)/ipdl.track.pp --depfile-target=$@",
+                "touch $@",
+                "$(call BUILDSTATUS,END_Ipdl ipdl.py)",
+            ])
+
+        mk.dump(backend_file, removal_guard=False)
 
     def _handle_webidl_build(
         self,

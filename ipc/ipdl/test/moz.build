@@ -5,3 +5,5 @@
 DIRS += ["ipdl"]
 
 TEST_DIRS += ["gtest"]
+
+PYTHON_UNITTEST_MANIFESTS += ["python/python.toml"]
