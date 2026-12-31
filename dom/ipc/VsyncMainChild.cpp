@@ -8,7 +8,39 @@
 #include "mozilla/VsyncDispatcher.h"
 #include "nsThreadUtils.h"
 
+#ifdef XP_MACOSX
+#  include <pthread/qos.h>
+#endif
+
 namespace mozilla::dom {
+
+#ifdef XP_MACOSX
+static uint32_t sObservingCount = 0;
+static bool sLowPriorityWithoutVsync = false;
+
+static void UpdateMainThreadPriority() {
+  pthread_set_qos_class_self_np(sLowPriorityWithoutVsync && !sObservingCount
+                                    ? QOS_CLASS_BACKGROUND
+                                    : QOS_CLASS_USER_INTERACTIVE,
+                                0);
+}
+
+/* static */
+void VsyncMainChild::SetLowPriorityWithoutVsync(bool aLowPriority) {
+  MOZ_ASSERT(NS_IsMainThread());
+  sLowPriorityWithoutVsync = aLowPriority;
+  UpdateMainThreadPriority();
+}
+#endif
+
+static void ChangeObservingCount(int32_t aChange) {
+#ifdef XP_MACOSX
+  sObservingCount += aChange;
+  if (sLowPriorityWithoutVsync) {
+    UpdateMainThreadPriority();
+  }
+#endif
+}
 
 VsyncMainChild::VsyncMainChild()
     : mIsShutdown(false), mVsyncRate(TimeDuration::Forever()) {
@@ -26,6 +58,8 @@ void VsyncMainChild::AddChildRefreshTimer(VsyncObserver* aVsyncObserver) {
   }
 
   if (mObservers.IsEmpty()) {
+    // Before asking for vsync, so that this thread can release it again.
+    ChangeObservingCount(1);
     (void)PVsyncChild::SendObserve();
   }
   mObservers.AppendElement(std::move(aVsyncObserver));
@@ -39,6 +73,7 @@ void VsyncMainChild::RemoveChildRefreshTimer(VsyncObserver* aVsyncObserver) {
 
   if (mObservers.RemoveElement(aVsyncObserver) && mObservers.IsEmpty()) {
     (void)PVsyncChild::SendUnobserve();
+    ChangeObservingCount(-1);
   }
 }
 
@@ -49,6 +84,7 @@ void VsyncMainChild::ActorDestroy(ActorDestroyReason aActorDestroyReason) {
 
   if (!mObservers.IsEmpty()) {
     (void)PVsyncChild::SendUnobserve();
+    ChangeObservingCount(-1);
   }
   mObservers.Clear();
 }

@@ -31,6 +31,13 @@ class VsyncMainChild final : public VsyncChild {
 
   TimeDuration GetVsyncRate();
 
+#ifdef XP_MACOSX
+  // Sets whether the main thread runs at low priority while it doesn't observe
+  // vsync. At low priority it may not run for minutes on a busy machine, which
+  // would keep vsync enabled.
+  static void SetLowPriorityWithoutVsync(bool aLowPriority);
+#endif
+
  private:
   ~VsyncMainChild() override;
 
