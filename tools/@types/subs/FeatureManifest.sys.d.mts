@@ -1706,6 +1706,26 @@ export const FeatureManifest: {
             };
         };
     };
+    adsClientStartup: {
+        description: string;
+        owner: string;
+        hasExposure: boolean;
+        allowCoenrollment: boolean;
+        variables: {
+            booleanFlags: {
+                type: string;
+                description: string;
+            };
+            integerFlags: {
+                type: string;
+                description: string;
+            };
+            stringFlags: {
+                type: string;
+                description: string;
+            };
+        };
+    };
     newtabTrainhop: {
         description: string;
         owner: string;
