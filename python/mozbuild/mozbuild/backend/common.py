@@ -14,7 +14,7 @@ import mozpack.path as mozpath
 from mozbuild.action_model import Action, dumps
 from mozbuild.backend.base import BuildBackend
 from mozbuild.dirutils import mkdir
-from mozbuild.frontend.context import ObjDirPath, Path
+from mozbuild.frontend.context import AbsolutePath, ObjDirPath, Path
 from mozbuild.frontend.data import (
     BaseProgram,
     BaseRustLibrary,
@@ -31,6 +31,7 @@ from mozbuild.frontend.data import (
     IPDLCollection,
     JsShellArchive,
     LegacyRunTests,
+    LocalizedFiles,
     MacOSBundle,
     Program,
     RustTests,
@@ -614,6 +615,59 @@ def pattern_link_dest(source, install_dir):
     if source.target_basename != mozpath.basename(source.full_path):
         return mozpath.join(install_dir, source.target_basename)
     return install_dir
+
+
+PREBUILT_LIBRARY_SUFFIXES = (".dll", ".dylib", ".so")
+
+
+def file_installs(obj, files):
+    """Yield ``(kind, source, dest)`` for each entry of a ``*_FILES`` declaration.
+    ``dest`` is relative to the object directory. ``kind`` is ``link``, ``built``,
+    ``prebuilt``, or ``pattern`` for a ``(base, pattern)`` and a directory."""
+    # Exports are not interesting to artifact builds.
+    if obj.config.substs.get("MOZ_ARTIFACT_BUILDS") and mozpath.basedir(
+        obj.install_target, ("dist/include",)
+    ):
+        return
+    localized = isinstance(obj, LocalizedFiles)
+    for path, walk_files in files.walk():
+        dest_dir = mozpath.join(obj.install_target, path)
+        for f in walk_files:
+            dest = mozpath.join(dest_dir, f.target_basename)
+            if isinstance(f, ObjDirPath):
+                yield "built", f, dest
+            elif "*" in f:
+                if localized or f.startswith("/") or isinstance(f, AbsolutePath):
+                    # A rooted pattern, and every LOCALIZED_FILES pattern, names
+                    # the directory to search, so what it matches is the path
+                    # below the destination.
+                    yield (
+                        "pattern",
+                        pattern_link_parts(f.full_path),
+                        pattern_link_dest(f, dest_dir),
+                    )
+                else:
+                    # A srcdir-relative pattern keeps the directories it
+                    # matched, so `foo/**` installs under `<dest>/foo`.
+                    yield "pattern", (f.srcdir, f), dest_dir
+            elif isinstance(f, AbsolutePath) and not localized:
+                if not f.full_path.lower().endswith((
+                    *PREBUILT_LIBRARY_SUFFIXES,
+                    ".pdb",
+                )):
+                    raise Exception(
+                        "Absolute paths installed to FINAL_TARGET_FILES must"
+                        " only be shared libraries or associated debug"
+                        " information."
+                    )
+                if " " in f.target_basename:
+                    raise Exception(
+                        "Absolute paths installed to FINAL_TARGET_FILES must"
+                        f" not have a space in their file name: {f.full_path}"
+                    )
+                yield "prebuilt", f, dest
+            else:
+                yield "link", f, dest
 
 
 def record_chrome_manifest_entry(entries, obj):
