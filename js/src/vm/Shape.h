@@ -126,6 +126,7 @@ class JSONPrinter;
 class NativeShape;
 class Shape;
 class PropertyIteratorObject;
+class WasmGcObject;
 
 namespace gc {
 class TenuringTracer;
@@ -162,17 +163,20 @@ using ShapeSetForAdd =
 // * For shared shapes, a set of shapes used to speed up addProperty.
 // * For prototype shapes, the most recently used initial shape allocated for a
 //   prototype object with this shape.
+// * For Wasm GC shapes, a pointer to the Wasm object that is a descriptor.
 // * For any shape, a PropertyIteratorObject used to speed up GetIterator.
 //
-// The cache is purely an optimization and is purged on GC (all shapes with a
-// non-None ShapeCachePtr are added to a vector in the Zone).
+// Except for the Wasm descriptor, the cache is purely an optimization and is
+// purged on GC (those shapes are added to a vector in the Zone). The descriptor
+// is a strong edge that lives as long as the shape.
 class ShapeCachePtr {
   enum {
     SINGLE_SHAPE_FOR_ADD = 0,
     SHAPE_SET_FOR_ADD = 1,
     SHAPE_WITH_PROTO = 2,
     ITERATOR = 3,
-    MASK = 3
+    WASM_OBJECT = 4,
+    MASK = 7
   };
 
   uintptr_t bits = 0;
@@ -180,6 +184,15 @@ class ShapeCachePtr {
  public:
   bool isNone() const { return !bits; }
   void setNone() { bits = 0; }
+
+  bool operator==(const ShapeCachePtr& other) const = default;
+
+  // Relaxed atomic load, used when tracing under concurrent marking.
+  ShapeCachePtr atomicGet() const {
+    ShapeCachePtr result;
+    result.bits = __atomic_load_n(&bits, __ATOMIC_RELAXED);
+    return result;
+  }
 
   bool isSingleShapeForAdd() const {
     return (bits & MASK) == SINGLE_SHAPE_FOR_ADD && !isNone();
@@ -192,6 +205,7 @@ class ShapeCachePtr {
     MOZ_ASSERT(shape);
     MOZ_ASSERT((uintptr_t(shape) & MASK) == 0);
     MOZ_ASSERT(!isShapeSetForAdd());  // Don't leak the ShapeSet.
+    MOZ_ASSERT(!isWasmGcObject());    // Don't drop the descriptor.
     bits = uintptr_t(shape) | SINGLE_SHAPE_FOR_ADD;
   }
 
@@ -204,6 +218,7 @@ class ShapeCachePtr {
     MOZ_ASSERT(hash);
     MOZ_ASSERT((uintptr_t(hash) & MASK) == 0);
     MOZ_ASSERT(!isShapeSetForAdd());  // Don't leak the ShapeSet.
+    MOZ_ASSERT(!isWasmGcObject());    // Don't drop the descriptor.
     bits = uintptr_t(hash) | SHAPE_SET_FOR_ADD;
   }
 
@@ -218,6 +233,7 @@ class ShapeCachePtr {
     MOZ_ASSERT(shape);
     MOZ_ASSERT((uintptr_t(shape) & MASK) == 0);
     MOZ_ASSERT(!isShapeSetForAdd());  // Don't leak the ShapeSet.
+    MOZ_ASSERT(!isWasmGcObject());    // Don't drop the descriptor.
     bits = uintptr_t(shape) | SHAPE_WITH_PROTO;
   }
 
@@ -230,10 +246,33 @@ class ShapeCachePtr {
     MOZ_ASSERT(iter);
     MOZ_ASSERT((uintptr_t(iter) & MASK) == 0);
     MOZ_ASSERT(!isShapeSetForAdd());  // Don't leak the ShapeSet.
+    MOZ_ASSERT(!isWasmGcObject());    // Don't drop the descriptor.
     bits = uintptr_t(iter) | ITERATOR;
   }
+
+  bool isWasmGcObject() const { return (bits & MASK) == WASM_OBJECT; }
+  WasmGcObject* toWasmGcObject() const {
+    MOZ_ASSERT(isWasmGcObject());
+    return reinterpret_cast<WasmGcObject*>(bits & ~uintptr_t(MASK));
+  }
+  void setWasmGcObject(WasmGcObject* ptr) {
+    MOZ_ASSERT((uintptr_t(ptr) & MASK) == 0);
+    MOZ_ASSERT(isNone() || isWasmGcObject());  // Overwrite only Wasm objects.
+    bits = uintptr_t(ptr) | WASM_OBJECT;
+  }
+
   friend class js::jit::MacroAssembler;
 } JS_HAZ_GC_POINTER;
+
+template <typename F>
+auto MapGCThingTyped(const ShapeCachePtr& cache, F&& f) {
+  if (cache.isWasmGcObject()) {
+    return mozilla::Some(
+        f(reinterpret_cast<JSObject*>(cache.toWasmGcObject())));
+  }
+  using ReturnType = decltype(f(static_cast<JSObject*>(nullptr)));
+  return mozilla::Maybe<ReturnType>();
+}
 
 // BaseShapes store the object's class, realm and prototype. BaseShapes are
 // immutable tuples stored in a per-Zone hash table.
@@ -720,6 +759,10 @@ class ProxyShape : public Shape {
 };
 
 // Shape used for a WasmGCObject.
+//
+// If the Wasm object describes other object, the cache_ field of WasmGCShape
+// has the back reference to that object. See also SMDOC for Wasm custom
+// descriptors.
 class WasmGCShape : public Shape {
   // The shape's recursion group.
   const wasm::RecGroup* recGroup_;
@@ -744,6 +787,27 @@ class WasmGCShape : public Shape {
                                JS::Realm* realm, TaggedProto proto,
                                const wasm::RecGroup* recGroup,
                                ObjectFlags objectFlags);
+
+  static WasmGCShape* getShape(JSContext* cx, const JSClass* clasp,
+                               JS::Realm* realm, TaggedProto proto,
+                               const wasm::RecGroup* recGroup,
+                               WasmGcObject* descriptor,
+                               ObjectFlags objectFlags);
+
+  void traceChildren(JSTracer* trc);
+
+  bool hasWasmGCDescriptor() const {
+    MOZ_ASSERT(isWasmGC());
+    return cache_.isWasmGcObject();
+  }
+  WasmGcObject* wasmGCDescriptor() const {
+    MOZ_ASSERT(isWasmGC());
+    return cache_.isWasmGcObject() ? cache_.toWasmGcObject() : nullptr;
+  }
+  void setWasmGCDescriptor(WasmGcObject* obj) {
+    MOZ_ASSERT(isWasmGC());
+    return cache_.setWasmGcObject(obj);
+  }
 
   // Release the reference to the recursion group.
   inline void finalize(JS::GCContext* gcx);

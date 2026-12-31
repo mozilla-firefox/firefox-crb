@@ -488,7 +488,8 @@ class alignas(16) Instance {
   // Constant expression support
 
   void constantGlobalGet(uint32_t globalIndex, MutableHandleVal result);
-  WasmStructObject* constantStructNewDefault(JSContext* cx, uint32_t typeIndex);
+  WasmStructObject* constantStructNewDefault(JSContext* cx, uint32_t typeIndex,
+                                             WasmGCShape* shape);
   WasmArrayObject* constantArrayNewDefault(JSContext* cx, uint32_t typeIndex,
                                            uint32_t numElements);
 
@@ -649,12 +650,16 @@ class alignas(16) Instance {
   static void postBarrierWholeCell(Instance* instance, gc::Cell* object);
   static void* exceptionNew(Instance* instance, void* exceptionArg);
   static int32_t throwException(Instance* instance, void* exceptionArg);
+  WasmGCShape* structNewShape(TypeDefInstanceData* typeDefData);
   template <bool ZeroFields>
   static void* structNewIL(Instance* instance, uint32_t typeDefIndex,
                            gc::AllocSite* allocSite);
   template <bool ZeroFields>
   static void* structNewOOL(Instance* instance, uint32_t typeDefIndex,
                             gc::AllocSite* allocSite);
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+  static int32_t structInitDescriptor(Instance* instance, WasmGcObject* obj);
+#endif
   template <bool ZeroFields>
   static void* arrayNew(Instance* instance, uint32_t numElements,
                         uint32_t typeDefIndex, gc::AllocSite* allocSite);

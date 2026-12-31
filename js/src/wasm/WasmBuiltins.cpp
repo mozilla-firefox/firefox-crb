@@ -437,6 +437,16 @@ constexpr SymbolicAddressSignature SASigContUnwind = {
 FOR_EACH_BUILTIN_MODULE_FUNC(VISIT_BUILTIN_FUNC)
 #undef VISIT_BUILTIN_FUNC
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+constexpr SymbolicAddressSignature SASigStructInitDescriptor = {
+    SymbolicAddress::StructInitDescriptor,
+    _VOID,
+    _FailOnNegI32,
+    _ThrowReported,
+    2,
+    {_PTR, _RoN, _END}};
+#endif
+
 }  // namespace wasm
 }  // namespace js
 
@@ -1801,6 +1811,13 @@ void* wasm::AddressOf(SymbolicAddress imm, ABIFunctionType* abiType) {
       MOZ_ASSERT(*abiType == ToABIType(SASigThrowException));
       return FuncCast(Instance::throwException, *abiType);
 
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    case SymbolicAddress::StructInitDescriptor:
+      *abiType = Args_Int32_GeneralGeneral;
+      MOZ_ASSERT(*abiType == ToABIType(SASigStructInitDescriptor));
+      return FuncCast(Instance::structInitDescriptor, *abiType);
+#endif  // ENABLE_WASM_CUSTOM_DESCRIPTORS
+
 #ifdef WASM_CODEGEN_DEBUG
     case SymbolicAddress::PrintI32:
       *abiType = Args_General1;
@@ -1987,6 +2004,9 @@ bool wasm::NeedsBuiltinThunk(SymbolicAddress sym) {
     case SymbolicAddress::ContNew:
     case SymbolicAddress::ContNewEmpty:
     case SymbolicAddress::ContUnwind:
+#endif
+#ifdef ENABLE_WASM_CUSTOM_DESCRIPTORS
+    case SymbolicAddress::StructInitDescriptor:
 #endif
       return true;
 
