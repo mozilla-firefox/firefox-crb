@@ -141,11 +141,16 @@ function mockAlertsService() {
  * @param {object} options
  * @param {string} options.toolName
  * @param {object} options.toolParams - The arguments the model calls it with.
+ * @param {BrowsingContext} [options.browsingContext] - Where the chat is.
  * @returns {Promise<{body: any, toolUIData: object}>} Once the turn is over,
  *   the tool's result and the UI data it attached to the assistant message, if
  *   any.
  */
-async function callTool(mockEngine, conversation, { toolName, toolParams }) {
+async function callTool(
+  mockEngine,
+  conversation,
+  { toolName, toolParams, browsingContext }
+) {
   const { Chat } = ChromeUtils.importESModule(
     "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs"
   );
@@ -158,7 +163,7 @@ async function callTool(mockEngine, conversation, { toolName, toolParams }) {
 
   conversation.addUserMessage(`Call ${toolName}`);
   conversation.addAssistantMessage("text", "");
-  const turn = Chat.fetchWithHistory({ conversation });
+  const turn = Chat.fetchWithHistory({ conversation, browsingContext });
   const id = await mockEngine.respondToWithToolCall({ toolName, toolParams });
 
   // Most tools hand their result back to the model for a follow-up turn, which
