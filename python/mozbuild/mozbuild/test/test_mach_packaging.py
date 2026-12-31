@@ -237,14 +237,14 @@ class TestInstallCommand(unittest.TestCase):
 
     def test_js_standalone(self):
         context = _context({**_SUBSTS, "JS_STANDALONE": "1"})
-        context._run_make.return_value = 0
-        with self._desktop():
-            with _routed() as calls:
-                rc = mach_commands.install(context)
+        with self._desktop(), _routed() as calls:
+            rc = mach_commands.install(context)
 
         self.assertEqual(rc, 0)
-        self.assertEqual(calls["build"].call_count, 0)
-        self.assertEqual(context._run_make.call_args.kwargs["target"], "install")
+        self.assertEqual(context._run_make.call_count, 0)
+        self.assertEqual(
+            calls["build"].call_args_list, [mock.call(context, "mozjs-install")]
+        )
 
 
 class TestSingleLocaleUpload(unittest.TestCase):
