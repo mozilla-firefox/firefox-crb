@@ -74,7 +74,8 @@ MOZ_AUTOMATION_TIERS := $(foreach sym,$(moz_automation_symbols),$(if $(filter 1,
 automation-parallel:
 
 ifeq (1,$(MOZ_AUTOMATION_PACKAGE_TESTS))
-automation-parallel: download-wpt-manifest
+automation-parallel:
+	$(call py_action,download_wpt_manifest)
 AUTOMATION_EXTRA_CMDLINE-package-tests = WPT_MANIFEST_UPDATED=1
 endif
 
