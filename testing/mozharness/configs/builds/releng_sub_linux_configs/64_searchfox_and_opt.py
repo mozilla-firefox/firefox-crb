@@ -10,9 +10,6 @@ config = {
         "build",
     ],
     "vcs_share_base": "/builds/hg-shared",
-    "upload_env": {
-        "UPLOAD_PATH": "/builds/worker/artifacts",
-    },
     "env": {
         "MOZBUILD_STATE_PATH": os.path.join(os.getcwd(), ".mozbuild"),
         "DISPLAY": ":2",
