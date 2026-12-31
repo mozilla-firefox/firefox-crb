@@ -100,3 +100,4 @@ custom-widgets-details-location =
     .label = Location
 custom-widgets-details-location-homepage = On homepage
 custom-widgets-details-location-sidebar = In sidebar
+custom-widgets-details-delete = Delete widget

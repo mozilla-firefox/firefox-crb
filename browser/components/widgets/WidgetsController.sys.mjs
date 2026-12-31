@@ -34,6 +34,8 @@ const ORDER_PREF = "browser.widgets.studio.order";
 const EXPANDED_GROUPS_PREF = "browser.widgets.studio.expandedGroups";
 const NEWTAB_ORDER_PREF = "browser.newtabpage.activity-stream.widgets.order";
 const WIDGETS_VIEW = "viewWidgetsSidebar";
+const DELETE_DIALOG_URL =
+  "chrome://browser/content/widgets/delete-widget-dialog.xhtml";
 const NOTIFICATIONS = {
   CREATED: "custom-widgets-notification-created",
   FAILED: "custom-widgets-notification-failed",
@@ -139,6 +141,24 @@ async function notify(l10nId, args) {
 export class WidgetsController {
   /** @type {CreationFailure} */
   static lastFailure = new CreationFailure();
+
+  /**
+   * Asks the user to confirm deleting a generated widget. Once they confirm,
+   * cancels a pending edit of that widget, which would otherwise keep
+   * generating and then fail because the widget is gone.
+   *
+   * @param {Window} win - The browser window to open the dialog in.
+   * @param {{id: string, name: string}} widget - The widget to delete.
+   * @returns {Promise<boolean>} Whether the user confirmed.
+   */
+  static async confirmDelete(win, widget) {
+    let params = { name: widget.name, accepted: false };
+    await win.gDialogBox.open(DELETE_DIALOG_URL, params);
+    if (params.accepted && lazy.WidgetCreator.widgetId == widget.id) {
+      lazy.WidgetCreator.cancel();
+    }
+    return params.accepted;
+  }
 
   /**
    * Aborted on disconnect to remove the event listeners and stop pending
