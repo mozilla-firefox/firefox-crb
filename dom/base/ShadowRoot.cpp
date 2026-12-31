@@ -46,8 +46,9 @@ NS_IMPL_CYCLE_COLLECTION_CLASS(ShadowRoot)
 
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(ShadowRoot, DocumentFragment)
   DocumentOrShadowRoot::Traverse(tmp, cb);
-  if (tmp->GetCustomElementRegistryState() ==
-      CustomElementRegistryState::Scoped) {
+  // See Element::TraverseCustomElementRegistry for why this uses HasFlag.
+  if (tmp->HasFlag(static_cast<uint32_t>(CustomElementRegistryState::Scoped) *
+                   SHADOWROOT_CUSTOM_ELEMENT_REGISTRY_LOW_BIT)) {
     RefPtr<CustomElementRegistry> registry =
         CustomElementRegistry::GetScopedRegistry(*tmp);
     NS_CYCLE_COLLECTION_NOTE_EDGE_NAME(cb, "scoped CustomElementRegistry");
