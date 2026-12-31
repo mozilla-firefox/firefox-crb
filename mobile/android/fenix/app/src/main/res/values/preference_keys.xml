@@ -169,6 +169,8 @@
     <string name="pref_key_search_widget_ids" translatable="false">pref_key_search_widget_ids</string>
     <!-- Key for the app version code that last published the search bar widget previews -->
     <string name="pref_key_search_bar_widget_previews_version" translatable="false">pref_key_search_bar_widget_previews_version</string>
+    <!-- Key for the locale of the last published search bar widget previews -->
+    <string name="pref_key_search_bar_widget_previews_locale" translatable="false">pref_key_search_bar_widget_previews_locale</string>
     <!-- Key for credit cards sync preference in the account settings fragment -->
     <string name="pref_key_sync_credit_cards" translatable="false">pref_key_sync_credit_cards</string>
     <!-- Key for Address sync preference in the account settings fragment -->

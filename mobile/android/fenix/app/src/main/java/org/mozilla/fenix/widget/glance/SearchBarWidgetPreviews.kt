@@ -7,6 +7,9 @@ package org.mozilla.fenix.widget.glance
 import android.content.Context
 import android.os.Build
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import mozilla.components.support.locale.LocaleManager
 import org.mozilla.fenix.BuildConfig
 import org.mozilla.fenix.ext.components
 
@@ -19,20 +22,28 @@ object SearchBarWidgetPreviews {
             CompactSearchBarWidgetReceiver::class,
         )
 
+    private val mutex = Mutex()
+
     /**
-     * Publishes the previews once per app version. Generated previews need Android 15, and the system rate limits
-     * publishing, so a failed attempt is retried on a later launch.
+     * Publishes the previews once per app version and locale. Generated previews need Android 15, and the system rate
+     * limits publishing, so a failed attempt is retried on a later launch.
      */
-    suspend fun publishIfNeeded(context: Context) {
+    suspend fun publishIfNeeded(context: Context) = mutex.withLock {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            return
+            return@withLock
         }
 
         val settings = context.components.settings
-        if (settings.searchBarWidgetPreviewsVersion == BuildConfig.VERSION_CODE) {
-            return
+        val locale = (LocaleManager.getCurrentLocale(context) ?: LocaleManager.getSystemDefault()).toLanguageTag()
+        val isUpToDate =
+            settings.searchBarWidgetPreviewsVersion == BuildConfig.VERSION_CODE &&
+                settings.searchBarWidgetPreviewsLocale == locale
+        if (isUpToDate) {
+            return@withLock
         }
 
+        // Reset the old locale, in case rate limiting prevents some previews from being published.
+        settings.searchBarWidgetPreviewsLocale = ""
         val manager = GlanceAppWidgetManager(context)
         val allPublished =
             receivers
@@ -41,6 +52,7 @@ object SearchBarWidgetPreviews {
 
         if (allPublished) {
             settings.searchBarWidgetPreviewsVersion = BuildConfig.VERSION_CODE
+            settings.searchBarWidgetPreviewsLocale = locale
         }
     }
 }

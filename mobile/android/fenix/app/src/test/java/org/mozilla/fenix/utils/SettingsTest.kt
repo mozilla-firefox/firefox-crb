@@ -2082,4 +2082,16 @@ class SettingsTest {
 
         assertFalse(settings.shouldShowPerDeviceSyncNotice)
     }
+
+    @Test
+    fun `GIVEN no value has been set WHEN reading searchBarWidgetPreviewsLocale THEN it defaults to empty`() {
+        assertEquals("", settings.searchBarWidgetPreviewsLocale)
+    }
+
+    @Test
+    fun `GIVEN a locale has been set WHEN reading searchBarWidgetPreviewsLocale THEN it returns the new value`() {
+        settings.searchBarWidgetPreviewsLocale = "fr-FR"
+
+        assertEquals("fr-FR", settings.searchBarWidgetPreviewsLocale)
+    }
 }

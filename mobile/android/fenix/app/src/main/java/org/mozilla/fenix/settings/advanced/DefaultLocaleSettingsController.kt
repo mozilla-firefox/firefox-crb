@@ -54,7 +54,7 @@ interface LocaleSettingsController {
  *   locale changes.
  * @param localeUseCase A set of use cases for managing the application's locale, including setting a new locale or
  *   resetting to the system default.
- * @param updateWidgets Updates the home screen widgets to use the new locale.
+ * @param updateWidgets Updates the home screen widgets and their previews to use the new locale.
  */
 class DefaultLocaleSettingsController(
     private val activity: Activity,
