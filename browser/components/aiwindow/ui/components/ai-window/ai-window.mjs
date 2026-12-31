@@ -1030,16 +1030,22 @@ export class AIWindow extends MozLitElement {
     }
   }
 
-  // Show the suggestions above the input when the Smartbar is at the bottom
-  // of the window, so the list is not cut off. The Smartbar is at the bottom
-  // in sidebar mode, and in fullpage mode after a chat starts.
-  #updateSmartbarSuggestionsPosition() {
+  // The Smartbar is at the bottom of the window in sidebar mode, and in
+  // fullpage mode after a chat starts. There, show the suggestions above the
+  // input so the list is not cut off, and default to chat instead of search.
+  // Attached tabs also default to chat, since a search would ignore them.
+  #updateSmartbarPositionAndAction() {
+    if (!this.#smartbar) {
+      return;
+    }
     const isAtBottom =
       this.mode === MODE.SIDEBAR || this.classList.contains("chat-active");
-    this.#smartbar?.setAttribute(
+    this.#smartbar.setAttribute(
       "suggestions-position",
       isAtBottom ? "top" : "bottom"
     );
+    this.#smartbar.defaultSmartbarAction =
+      isAtBottom || this.#smartbar.contextChips.length ? "chat" : "search";
   }
 
   #setupWindowModeObserver() {
@@ -2287,7 +2293,7 @@ export class AIWindow extends MozLitElement {
       );
     }
     this.#smartbar = smartbar;
-    this.#updateSmartbarSuggestionsPosition();
+    this.#updateSmartbarPositionAndAction();
     this.#memoriesButton = smartbar.querySelector("memories-icon-button");
     this.syncSmartbarMemoriesStateFromConversation();
 
@@ -2323,6 +2329,7 @@ export class AIWindow extends MozLitElement {
    * @private
    */
   #handleContextChips = () => {
+    this.#updateSmartbarPositionAndAction();
     this.#dispatchChromeEvent(lazy.AIWINDOW_EVENT.CONTEXT_CHIPS_CHANGED, {
       bubbles: true,
       detail: {
@@ -3323,7 +3330,7 @@ export class AIWindow extends MozLitElement {
   #resetConversationState() {
     this.classList.remove("chat-active");
     this.#updateBrowserTabbable();
-    this.#updateSmartbarSuggestionsPosition();
+    this.#updateSmartbarPositionAndAction();
     this.#hostBrowser?.setAttribute(
       "data-conversation-id",
       this.#conversation.id
@@ -3335,7 +3342,7 @@ export class AIWindow extends MozLitElement {
     if (isActive) {
       this.classList.add("chat-active");
       this.#updateBrowserTabbable();
-      this.#updateSmartbarSuggestionsPosition();
+      this.#updateSmartbarPositionAndAction();
       this.#smartbar?.suppressStartQuery({ permanent: true });
       this.#smartbar?.view.close();
       if (this.#smartbar?.inputField) {
@@ -3346,7 +3353,7 @@ export class AIWindow extends MozLitElement {
 
     this.classList.remove("chat-active");
     this.#updateBrowserTabbable();
-    this.#updateSmartbarSuggestionsPosition();
+    this.#updateSmartbarPositionAndAction();
     this.#smartbar?.unsuppressStartQuery();
     if (this.#smartbar?.inputField) {
       this.#smartbar.inputField.showPlaceholderAnimation =
