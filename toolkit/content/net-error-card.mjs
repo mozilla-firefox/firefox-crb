@@ -585,6 +585,7 @@ export class NetErrorCard extends MozLitElement {
       mitmName: this.errorInfo?.issuerCommonName ?? "",
       offline: gOffline,
       filePath: getFilePath(),
+      protocols: searchParams.get("d"),
       showOSXPermissionWarning:
         !gIsCertError && RPMShowOSXLocalNetworkPermissionWarning(),
       loopback: gErrorCode === "connectionFailure" ? getLoopbackInfo() : null,

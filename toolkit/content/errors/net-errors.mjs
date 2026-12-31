@@ -964,8 +964,8 @@ export const NET_ERRORS = [
     category: "net",
     bodyTitleL10nId: "unknownProtocolFound-title",
     introContent: {
-      dataL10nId: "fp-neterror-offline-intro",
-      dataL10nArgs: { hostname: null },
+      dataL10nId: "neterror-short-desc-unknown-protocol-found",
+      dataL10nArgs: { protocols: null },
     },
     descriptionParts: [{ tag: "li", dataL10nId: "neterror-unknown-protocol" }],
     buttons: {
