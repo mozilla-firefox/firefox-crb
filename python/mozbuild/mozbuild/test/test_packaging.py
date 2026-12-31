@@ -39,6 +39,23 @@ _SUBSTS = {
 }
 
 
+def test_configured_package_paths_environ():
+    paths = configured_package_paths(
+        substs=_SUBSTS,
+        topobjdir="/obj",
+        ab_cd="de",
+        environ={"MOZ_SIMPLE_PACKAGE_NAME": "target", "MOZ_PKG_DIR": "pkg"},
+    )
+    assert (paths.package, paths.pkg_dir) == ("target.zip", "pkg")
+
+
+def test_configured_package_paths_defaults():
+    paths = configured_package_paths(
+        substs={**_SUBSTS, "MOZ_UI_LOCALE": "fr"}, topobjdir="/obj"
+    )
+    assert (paths.package, paths.pkg_dir) == ("firefox-156.0a1.fr.win64.zip", "firefox")
+
+
 def _package_options(substs=None, **kwargs):
     return PackageOptions(
         substs={**_SUBSTS, "MOZ_BUILD_APP": "browser", **(substs or {})},
@@ -536,6 +553,22 @@ def test_package_paths_langpack():
     )
 
     assert simple.langpack == "target.langpack.xpi"
+
+
+def test_configured_package_paths_langpack():
+    substs = {**_SUBSTS, "PKG_LANGPACK_PATH": "win64/xpi/"}
+    for environ, langpack in (
+        ({"PKG_LANGPACK_PATH": "xpi/"}, "xpi/firefox-156.0a1.de.langpack.xpi"),
+        ({"PKG_LANGPACK_PATH": ""}, "firefox-156.0a1.de.langpack.xpi"),
+        ({"PKG_LANGPACK_BASENAME": "langpack-de"}, "win64/xpi/langpack-de.xpi"),
+        ({"PKG_LANGPACK_BASENAME": ""}, "win64/xpi/firefox-156.0a1.de.langpack.xpi"),
+    ):
+        paths = configured_package_paths(
+            substs=substs, topobjdir="/obj", ab_cd="de", environ=environ
+        )
+
+        assert paths.langpack == langpack
+        assert paths.langpack_file == f"/obj/dist/{langpack}"
 
 
 def test_configured_package_paths_simple_name():
