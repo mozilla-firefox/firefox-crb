@@ -5,9 +5,17 @@
 import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://global/content/elements/moz-button.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/ai-grouped-chip-container.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-page-actions.mjs";
+
+const EDIT_EVENT = "aitab-header:edit";
+const CANCEL_EVENT = "aitab-header:cancel";
+const SAVE_EVENT = "aitab-header:save";
+
+const EDIT_ICON = "chrome://global/skin/icons/edit-outline.svg";
 
 /** @typedef {{ favicon?: string, title?: string, href: string }} SourceLink */
 
@@ -20,6 +28,11 @@ import "chrome://browser/content/aiwindow/components/aitab-page-actions.mjs";
  * supplied by the renderer from the stored page's creation date rather than
  * from the page config.
  *
+ * In edit mode the page actions give way to Cancel and Save. The header
+ * performs none of this itself: it fires `aitab-header:edit`,
+ * `aitab-header:cancel` and `aitab-header:save`. All of them bubble and cross
+ * shadow boundaries.
+ *
  * @property {string} createdAt - Ready to display run date, already localized
  *   by AITabParent. The component does no date handling of its own.
  * @property {string} title - Page title.
@@ -27,6 +40,12 @@ import "chrome://browser/content/aiwindow/components/aitab-page-actions.mjs";
  * @property {boolean} refreshing - Whether sources are being re-fetched.
  * @property {boolean} editable - Whether the page can be revised, which
  *   decides the page actions offered.
+ * @property {boolean} canEdit - Whether edit mode is offered.
+ * @property {boolean} editing - Whether the page is in edit mode.
+ * @property {boolean} applying - Whether the edits are being saved. Cancel
+ *   and Save are disabled meanwhile.
+ * @property {number} pendingRequests - How many changes requested from the
+ *   assistant wait to be applied. Save says so when there are any.
  */
 export class AITabHeader extends MozLitElement {
   static properties = {
@@ -35,7 +54,13 @@ export class AITabHeader extends MozLitElement {
     references: { type: Array },
     refreshing: { type: Boolean },
     editable: { type: Boolean },
+    canEdit: { type: Boolean },
+    editing: { type: Boolean },
+    applying: { type: Boolean },
+    pendingRequests: { type: Number },
   };
+
+  #focusActions = false;
 
   constructor() {
     super();
@@ -44,6 +69,67 @@ export class AITabHeader extends MozLitElement {
     this.references = [];
     this.refreshing = false;
     this.editable = true;
+    this.canEdit = false;
+    this.editing = false;
+    this.applying = false;
+    this.pendingRequests = 0;
+  }
+
+  willUpdate(changedProperties) {
+    if (
+      changedProperties.has("editing") &&
+      changedProperties.get("editing") !== undefined
+    ) {
+      // Changing mode replaces the buttons, which would drop keyboard focus
+      // on the floor if one of them has it.
+      this.#focusActions = !!this.shadowRoot.activeElement?.closest(
+        ".aitab-header-actions"
+      );
+    }
+  }
+
+  updated() {
+    if (this.#focusActions) {
+      this.#focusActions = false;
+      this.#focusFirstAction();
+    }
+  }
+
+  async #focusFirstAction() {
+    const button = Array.from(
+      this.renderRoot.querySelectorAll(".aitab-header-actions moz-button")
+    ).find(action => action.checkVisibility());
+    // Reading mode has no button of the header's own unless edit mode is
+    // offered.
+    if (!button) {
+      return;
+    }
+
+    // A button that was just created has nothing to focus until it renders.
+    await button.updateComplete;
+    button.focus();
+  }
+
+  #emit(type) {
+    this.dispatchEvent(
+      new CustomEvent(type, { bubbles: true, composed: true })
+    );
+  }
+
+  /**
+   * Fires the event of a button that changes mode, unless the click is the
+   * second of a double-click. By then the buttons of the other mode are under
+   * the pointer, and the click would press one of them.
+   *
+   * @param {string} type
+   * @param {MouseEvent} event
+   */
+  #onModeClick(type, event) {
+    if (event.detail > 1) {
+      return;
+    }
+
+    this.#emit(type);
   }
 
   #renderCreatedAt() {
@@ -71,6 +157,65 @@ export class AITabHeader extends MozLitElement {
     ></ai-grouped-chip-container>`;
   }
 
+  #renderEditButton() {
+    if (!this.canEdit) {
+      return nothing;
+    }
+
+    return html`
+      <moz-button
+        class="aitab-action-edit aitab-action-edit-labelled"
+        iconSrc=${EDIT_ICON}
+        data-l10n-id="aitab-page-edit"
+        @click=${event => this.#onModeClick(EDIT_EVENT, event)}
+      ></moz-button>
+      <moz-button
+        class="aitab-action-edit aitab-action-edit-compact"
+        type="icon"
+        iconSrc=${EDIT_ICON}
+        data-l10n-id="aitab-page-edit-compact"
+        @click=${event => this.#onModeClick(EDIT_EVENT, event)}
+      ></moz-button>
+    `;
+  }
+
+  #renderActions() {
+    if (!this.editing) {
+      return html`<div class="aitab-header-actions aitab-header-read-actions">
+        ${this.#renderEditButton()}
+        <aitab-page-actions
+          ?refreshing=${this.refreshing}
+          .editable=${this.editable}
+        ></aitab-page-actions>
+      </div>`;
+    }
+
+    const applies = this.pendingRequests > 0;
+    return html`<div class="aitab-header-actions aitab-header-edit-actions">
+      <moz-button
+        class="aitab-action-cancel"
+        ?disabled=${this.applying}
+        data-l10n-id="aitab-page-edit-cancel"
+        @click=${event => this.#onModeClick(CANCEL_EVENT, event)}
+      ></moz-button>
+      <moz-button
+        class="aitab-action-save"
+        type="primary"
+        iconSrc=${applies
+          ? "chrome://global/skin/icons/reload.svg"
+          : "chrome://global/skin/icons/check.svg"}
+        ?disabled=${this.applying}
+        data-l10n-id=${applies
+          ? "aitab-page-edit-apply"
+          : "aitab-page-edit-save"}
+        data-l10n-args=${applies
+          ? JSON.stringify({ count: this.pendingRequests })
+          : nothing}
+        @click=${event => this.#onModeClick(SAVE_EVENT, event)}
+      ></moz-button>
+    </div>`;
+  }
+
   render() {
     return html`
       <link
@@ -92,12 +237,7 @@ export class AITabHeader extends MozLitElement {
           <h1 class="aitab-title">${this.title}</h1>
         </div>
         <div class="aitab-header-end">
-          ${this.#renderReferences()}
-          <aitab-page-actions
-            class="aitab-header-actions"
-            ?refreshing=${this.refreshing}
-            .editable=${this.editable}
-          ></aitab-page-actions>
+          ${this.#renderReferences()} ${this.#renderActions()}
         </div>
       </header>
     `;
