@@ -8,10 +8,12 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import buildconfig
 import mozpack.path as mozpath
 
+from mozbuild.action import download_wpt_manifest
 from mozbuild.packaging import PackagePaths
 
 TEST_EXTENSIONS = ("specialpowers@mozilla.org.xpi",)
@@ -178,8 +180,47 @@ def write_test_packages_manifest(substs, topsrcdir, paths):
     ])
 
 
+def make_jsreftest_manifests(topsrcdir, topobjdir):
+    # Generate the jsreftest manifests outside of the staging directory, so
+    # that they don't wait for stage() to empty it.
+    dest = mozpath.join(topobjdir, "js", "src", "tests", "jsreftest-manifests")
+    if os.path.exists(dest):
+        shutil.rmtree(dest)
+    return subprocess.Popen([
+        sys.executable,
+        mozpath.join(topsrcdir, "js", "src", "tests", "jstests.py"),
+        "--make-manifests",
+        dest,
+    ])
+
+
+def write_test_archives(archives, topobjdir, archive_dir, basename):
+    os.makedirs(archive_dir, exist_ok=True)
+
+    def write(name):
+        if status := subprocess.call(
+            [
+                sys.executable,
+                "-m",
+                "mozbuild.action.test_archive",
+                name,
+                mozpath.join(archive_dir, f"{basename}.{name}.tests.tar.zst"),
+            ],
+            cwd=topobjdir,
+        ):
+            print(
+                f"Writing the {name} test archive failed with status {status}",
+                file=sys.stderr,
+            )
+        return status
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as executor:
+        statuses = list(executor.map(write, archives))
+    return next((status for status in statuses if status), 0)
+
+
 def _parser():
-    parser = argparse.ArgumentParser(description="Stage the test packages.")
+    parser = argparse.ArgumentParser(description="Stage and archive the test packages.")
     parser.add_argument("--ab-cd", default="en-US", help="The locale being packaged")
     return parser
 
@@ -195,12 +236,35 @@ def main(argv):
         ab_cd=args.ab_cd,
         simple_name=os.environ.get("MOZ_SIMPLE_PACKAGE_NAME") or None,
     )
+    archive_dir = os.environ.get("UPLOAD_PATH") or paths.pkg_output_dir
+    archives = substs.get("TEST_PKGS_TARZST", [])
+    manifests = (
+        make_jsreftest_manifests(topsrcdir, topobjdir)
+        if "jsreftest" in archives
+        else None
+    )
     try:
         stage(substs, topsrcdir, topobjdir)
         write_test_packages_manifest(substs, topsrcdir, paths)
     except subprocess.CalledProcessError as e:
         return e.returncode
-    return 0
+    finally:
+        manifests_status = manifests.wait() if manifests else 0
+    if manifests_status:
+        return manifests_status
+    # In automation, the automation-parallel target already updated the manifest.
+    if (
+        "web-platform" in archives
+        and not os.environ.get("WPT_MANIFEST_UPDATED")
+        and download_wpt_manifest.main()
+    ):
+        return 1
+    return write_test_archives(
+        archives,
+        topobjdir,
+        os.path.abspath(archive_dir),
+        paths.basename,
+    )
 
 
 if __name__ == "__main__":
