@@ -13,6 +13,8 @@ from typing import Iterable, Mapping, Optional, Sequence
 import mozpack.path as mozpath
 from mozshellutil import quote as shell_quote
 
+from mozbuild.action_model import Action, Arg, Output, RootedPath, Step
+
 NO_PKG_FILES = (
     "core",
     "bsdecho",
@@ -190,7 +192,27 @@ def configured_package_paths(
     )
 
 
+def symbols_archive_name(paths: PackagePaths, archive: str) -> str:
+    return {
+        "full": f"{paths.symbol_full_archive_basename}.tar.zst",
+        "gtest-full": f"{paths.symbol_gtest_full_archive_basename}.tar.zst",
+        "zip": f"{paths.symbol_archive_basename}.zip",
+        "gtest-zip": f"{paths.symbol_gtest_archive_basename}.zip",
+    }[archive]
+
+
 UPLOAD_DIR = "dist/upload"
+# The checksums of the files each target uploaded.
+UPLOAD_RECORDS = "upload-records"
+
+
+def upload_destination(file: str, upload_path: str = UPLOAD_DIR) -> str:
+    """Where an upload puts ``file``, which is relative to the object
+    directory: at its path below ``dist``, or at the top of the upload
+    directory for a file from elsewhere."""
+    if mozpath.basedir(file, ["dist"]):
+        return mozpath.join(upload_path, mozpath.relpath(file, "dist"))
+    return mozpath.join(upload_path, mozpath.basename(file))
 
 
 def files_to_upload(
@@ -213,8 +235,8 @@ def files_to_upload(
         paths.installer_package,
         mozpath.join(dist, paths.langpack),
         mozpath.join(out, paths.mozharness_package),
-        mozpath.join(out, f"{paths.symbol_archive_basename}.zip"),
-        mozpath.join(out, f"{paths.symbol_gtest_archive_basename}.zip"),
+        mozpath.join(out, symbols_archive_name(paths, "zip")),
+        mozpath.join(out, symbols_archive_name(paths, "gtest-zip")),
         mozpath.join(out, paths.generated_source_file_package),
         mozpath.join(out, paths.rust_artifact_hashes_file),
         paths.sourcestamp_file,
@@ -224,8 +246,8 @@ def files_to_upload(
         paths.mozinfo_file,
         paths.test_packages_file,
         paths.jsshell,
-        mozpath.join(out, f"{paths.symbol_full_archive_basename}.tar.zst"),
-        mozpath.join(out, f"{paths.symbol_gtest_full_archive_basename}.tar.zst"),
+        mozpath.join(out, symbols_archive_name(paths, "full")),
+        mozpath.join(out, symbols_archive_name(paths, "gtest-full")),
         mozpath.join(installer_objdir, "instgen", "setup.exe"),
         mozpath.join(installer_objdir, "instgen", "setup-stub.exe"),
         mozpath.join(topsrcdir, "toolchains.json"),
@@ -308,6 +330,125 @@ def package_defines(*, substs: Mapping[str, str], ab_cd: str = "en-US") -> list[
     tokens += shlex.split(substs.get("ACDEFINES", "").replace("$$", "$"))
     tokens.append(f"-DAB_CD={ab_cd}")
     return [_bare_define(token) for token in tokens]
+
+
+def _objdir(relative: str) -> RootedPath:
+    return RootedPath("topobjdir", relative)
+
+
+def upload_action(name: str, files: Sequence[str]) -> Action:
+    """The action that puts the ``files`` the target ``name`` writes into the
+    upload directory."""
+    record = f"{UPLOAD_RECORDS}/{name}.json"
+    arguments = ("--upload-path", UPLOAD_DIR, "--record", record, *files)
+    return Action(
+        relobjdir="",
+        id=f"upload-{name}",
+        description=f"upload-{name}",
+        steps=(
+            Step(
+                module="mozbuild.action.package_upload_file",
+                args=tuple(Arg(text=argument) for argument in arguments),
+            ),
+        ),
+        inputs=tuple(_objdir(file) for file in files),
+        outputs=(
+            # A target does not write every file it can write in every build.
+            *(
+                Output(_objdir(upload_destination(file)), optional=True)
+                for file in files
+            ),
+            Output(_objdir(record)),
+        ),
+        manual=True,
+        force=True,
+        category="upload",
+    )
+
+
+def _target(
+    name: str,
+    module: str,
+    arguments: Sequence[str] = (),
+    *,
+    inputs: Sequence[str] = (),
+    outputs: Sequence[str] = (),
+    uploads: Sequence[str] = (),
+) -> tuple[Action, ...]:
+    """The action of the target ``name`` and, with ``uploads``, the action that
+    uploads them. Paths are relative to the top object directory, where the
+    module runs. An output ending in ``/`` is a directory only this target fills."""
+    action = Action(
+        relobjdir="",
+        id=name,
+        description=name,
+        steps=(
+            Step(
+                module=f"mozbuild.action.{module}",
+                args=tuple(Arg(text=argument) for argument in arguments),
+            ),
+        ),
+        inputs=tuple(_objdir(p) for p in inputs),
+        outputs=tuple(
+            Output(_objdir(p.rstrip("/")), directory=p.endswith("/")) for p in outputs
+        ),
+        # Only the inputs in the object directory are declared.
+        input_discovery="untracked",
+        manual=True,
+        force=True,
+    )
+    return (action, *((upload_action(name, uploads),) if uploads else ()))
+
+
+def _configured_paths(substs: Mapping[str, str], ab_cd: Optional[str] = None):
+    return PackagePaths(
+        substs=substs,
+        dist_dir="dist",
+        ab_cd=ab_cd or substs.get("MOZ_UI_LOCALE", "en-US"),
+    )
+
+
+def symbols_archive_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
+    """The actions that write the crash reporter symbols archives."""
+    full = substs.get("MOZ_ENABLE_FULL_SYMBOLS")
+    if not (substs.get("MOZ_CRASHREPORTER") or full):
+        return ()
+    paths = _configured_paths(substs)
+    archives = [
+        ("zip", "crashreporter-symbols", ()),
+        ("gtest-zip", "crashreporter-symbols-gtest", ()),
+    ]
+    if full:
+        archives += [
+            ("full", "crashreporter-symbols", ("--full-archive",)),
+            (
+                "gtest-full",
+                "crashreporter-symbols-gtest",
+                ("--full-archive", "--test-only"),
+            ),
+        ]
+    actions = ()
+    for name, directory, flags in archives:
+        archive = mozpath.join(paths.pkg_output_dir, symbols_archive_name(paths, name))
+        symbols = mozpath.join(paths.dist_dir, directory)
+        actions += _target(
+            f"symbols-{name}",
+            "symbols_archive",
+            (archive, symbols, *flags),
+            inputs=[symbols],
+            outputs=[archive],
+            uploads=[archive],
+        )
+    return actions
+
+
+def upload_symbols_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
+    """The action that uploads the full crash reporter symbols archive."""
+    if not substs.get("MOZ_ENABLE_FULL_SYMBOLS"):
+        return ()
+    paths = _configured_paths(substs)
+    archive = mozpath.join(paths.pkg_output_dir, symbols_archive_name(paths, "full"))
+    return _target("uploadsymbols-full", "upload_symbols", (archive,), inputs=[archive])
 
 
 def _optional_step(environ: Mapping[str, str], name: str, automation: bool) -> bool:
