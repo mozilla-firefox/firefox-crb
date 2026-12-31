@@ -80,22 +80,6 @@ export default [
     },
   },
   {
-    // These files use fluent-dom to insert content
-    files: [
-      "content-src/components/Zap.jsx",
-      "content-src/components/MultiStageAboutWelcome.jsx",
-      "content-src/components/MultiStageScreen.jsx",
-      "content-src/components/MultiStageProtonScreen.jsx",
-      "content-src/components/MultiSelect.jsx",
-    ],
-    rules: {
-      "jsx-a11y-x/anchor-has-content": "off",
-      "jsx-a11y-x/heading-has-content": "off",
-      "jsx-a11y-x/label-has-associated-control": "off",
-      "jsx-a11y-x/no-onchange": "off",
-    },
-  },
-  {
     files: ["content-src/**", "tests/unit/**"],
     languageOptions: { globals: globals.node },
   },

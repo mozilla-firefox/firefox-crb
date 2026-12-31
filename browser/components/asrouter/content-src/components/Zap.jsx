@@ -52,6 +52,7 @@ export const Zap = props => {
   } else {
     return (
       <Localized text={props.text}>
+        {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
         <h1 />
       </Localized>
     );

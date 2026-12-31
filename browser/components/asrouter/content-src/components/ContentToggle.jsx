@@ -17,6 +17,7 @@ export const ContentToggle = ({ content, toggled, onToggle }) => {
   }
 
   return (
+    // eslint-disable-next-line jsx-a11y-x/label-has-associated-control -- Text comes from the Localized child.
     <label className="content-toggle-label">
       <input type="checkbox" checked={toggled} onChange={onChange} />
       <Localized text={data.label}>

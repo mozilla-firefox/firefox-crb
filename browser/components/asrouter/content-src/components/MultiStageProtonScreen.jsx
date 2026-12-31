@@ -468,6 +468,7 @@ export const ProtonScreenActionButtons = props => {
             }}
           ></input>
           <Localized text={content.checkbox.label}>
+            {/* eslint-disable-next-line jsx-a11y-x/label-has-associated-control -- Filled by Localized. */}
             <label htmlFor="action-checkbox"></label>
           </Localized>
         </div>
@@ -544,6 +545,7 @@ export class ProtonScreen extends React.PureComponent {
         >
           {this.renderPicture({ ...rest })}
           <Localized text={title}>
+            {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
             <h1
               id="mainContentHeader"
               tabIndex={this.props.requireAction ? -1 : undefined}
@@ -555,6 +557,7 @@ export class ProtonScreen extends React.PureComponent {
     }
     return (
       <Localized text={title}>
+        {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
         <h1
           id="mainContentHeader"
           tabIndex={this.props.requireAction ? -1 : undefined}
@@ -965,6 +968,7 @@ export class ProtonScreen extends React.PureComponent {
       return (
         <HeroTextWrapper className="simple">
           <Localized text={hero_text}>
+            {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
             <h1 />
           </Localized>
         </HeroTextWrapper>
@@ -974,10 +978,12 @@ export class ProtonScreen extends React.PureComponent {
     return (
       <HeroTextWrapper className="hero-text">
         <Localized text={hero_text.title}>
+          {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
           <h1 />
         </Localized>
         {hero_text.subtitle && (
           <Localized text={hero_text.subtitle}>
+            {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
             <h2 />
           </Localized>
         )}
@@ -1334,6 +1340,7 @@ export class ProtonScreen extends React.PureComponent {
                     : null}
                   {content.subtitle ? (
                     <Localized text={content.subtitle}>
+                      {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
                       <h2
                         data-l10n-args={JSON.stringify({
                           "addon-name": this.props.addonName,

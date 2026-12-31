@@ -34,6 +34,7 @@ export const CTAParagraph = props => {
         <img
           className="cta-paragraph-icon"
           src={content?.icon?.iconURL}
+          alt=""
           style={MultiStageUtils.getValidStyle(
             content?.icon,
             CONFIGURABLE_STYLES
@@ -42,6 +43,8 @@ export const CTAParagraph = props => {
       </div>
       <Localized text={content.text}>
         {content.text.string_name && typeof handleAction === "function" ? (
+          // Only catches events bubbling from the link below.
+          // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions
           <span
             data-l10n-id={content.text.string_id}
             onClick={onClick}
@@ -59,6 +62,7 @@ export const CTAParagraph = props => {
             {" "}
             {/* <a> is valid here because of click and keyup handling. */}
             {/* <button> cannot be used due to fluent integration. <a> content is provided by fluent */}
+            {/* eslint-disable-next-line jsx-a11y-x/anchor-is-valid, jsx-a11y-x/anchor-has-content */}
             <a
               data-l10n-name={content.text.string_name}
               tabIndex="0"

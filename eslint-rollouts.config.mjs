@@ -100,27 +100,6 @@ export default [
     },
   },
   {
-    // TODO: Bug 2088027 - Fix the asrouter regressions caused when the jsx-a11y rules
-    // were accidentally disabled for a while.
-    name: "rollout-jsx-a11y-fixes-asrouter",
-    files: [
-      "browser/components/asrouter/content-src/components/CTAParagraph.jsx",
-      "browser/components/asrouter/content-src/components/ContentToggle.jsx",
-      "browser/components/asrouter/content-src/components/MSLocalized.jsx",
-      "browser/components/asrouter/content-src/components/MultiSelect.jsx",
-      "browser/components/asrouter/content-src/components/MultiStageProtonScreen.jsx",
-      "browser/components/asrouter/content-src/components/Zap.jsx",
-    ],
-    rules: {
-      "jsx-a11y-x/alt-text": "warn",
-      "jsx-a11y-x/anchor-has-content": "warn",
-      "jsx-a11y-x/anchor-is-valid": "warn",
-      "jsx-a11y-x/heading-has-content": "warn",
-      "jsx-a11y-x/label-has-associated-control": "warn",
-      "jsx-a11y-x/no-static-element-interactions": "warn",
-    },
-  },
-  {
     // Bug 881389 - Complete switching to console.createInstance from custom
     // modules. To support the gradual switch, we log these as warnings until
     // they have been transitioned.

@@ -163,6 +163,8 @@ export const Localized = ({ text, children }) => {
   if (text.string_id && text.inline_icons) {
     for (const [l10nName, icon] of Object.entries(text.inline_icons)) {
       textNodes.push(
+        // The translation supplies alt; Fluent strips any set here.
+        // eslint-disable-next-line jsx-a11y-x/alt-text
         <img
           key={l10nName}
           data-l10n-name={l10nName}

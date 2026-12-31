@@ -1272,7 +1272,11 @@ const Localized = ({
   // wherever <img data-l10n-name="..."/> appears in the string.
   if (text.string_id && text.inline_icons) {
     for (const [l10nName, icon] of Object.entries(text.inline_icons)) {
-      textNodes.push(/*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("img", {
+      textNodes.push(
+      /*#__PURE__*/
+      // The translation supplies alt; Fluent strips any set here.
+      // eslint-disable-next-line jsx-a11y-x/alt-text
+      react__WEBPACK_IMPORTED_MODULE_0___default().createElement("img", {
         key: l10nName,
         "data-l10n-name": l10nName,
         className: "inline-icon",
@@ -5112,10 +5116,15 @@ const CTAParagraph = props => {
   }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("img", {
     className: "cta-paragraph-icon",
     src: content?.icon?.iconURL,
+    alt: "",
     style: _lib_multistage_utils_mjs__WEBPACK_IMPORTED_MODULE_2__.MultiStageUtils.getValidStyle(content?.icon, _MSLocalized__WEBPACK_IMPORTED_MODULE_1__.CONFIGURABLE_STYLES)
   })), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(_MSLocalized__WEBPACK_IMPORTED_MODULE_1__.Localized, {
     text: content.text
-  }, content.text.string_name && typeof handleAction === "function" ? /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
+  }, content.text.string_name && typeof handleAction === "function" ?
+  /*#__PURE__*/
+  // Only catches events bubbling from the link below.
+  // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions
+  react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
     "data-l10n-id": content.text.string_id,
     onClick: onClick,
     onKeyDown: event => {
@@ -7930,15 +7939,19 @@ const ContentToggle = ({
   if (!data.visible) {
     return null;
   }
-  return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("label", {
-    className: "content-toggle-label"
-  }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("input", {
-    type: "checkbox",
-    checked: toggled,
-    onChange: onChange
-  }), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(_MSLocalized__WEBPACK_IMPORTED_MODULE_1__.Localized, {
-    text: data.label
-  }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", null)));
+  return (
+    /*#__PURE__*/
+    // eslint-disable-next-line jsx-a11y-x/label-has-associated-control -- Text comes from the Localized child.
+    react__WEBPACK_IMPORTED_MODULE_0___default().createElement("label", {
+      className: "content-toggle-label"
+    }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("input", {
+      type: "checkbox",
+      checked: toggled,
+      onChange: onChange
+    }), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(_MSLocalized__WEBPACK_IMPORTED_MODULE_1__.Localized, {
+      text: data.label
+    }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", null)))
+  );
 };
 
 /***/ }),

@@ -214,6 +214,7 @@ export const MultiSelect = ({
     >
       {content.tiles.label ? (
         <Localized text={content.tiles.label}>
+          {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
           <h2 id="multi-stage-multi-select-label" />
         </Localized>
       ) : null}
@@ -266,6 +267,7 @@ export const MultiSelect = ({
               )}
               {label ? (
                 <Localized text={label}>
+                  {/* eslint-disable-next-line jsx-a11y-x/label-has-associated-control -- Filled by Localized. */}
                   <label id={`${id}-label`} htmlFor={id}></label>
                 </Localized>
               ) : null}
@@ -300,6 +302,7 @@ export const MultiSelect = ({
               : content.tiles.footer.unCheckAllLabel
           }
         >
+          {/* eslint-disable-next-line jsx-a11y-x/heading-has-content -- Filled by Localized. */}
           <h2 id="multi-stage-multi-select-footer-label" />
         </Localized>
       ) : null}

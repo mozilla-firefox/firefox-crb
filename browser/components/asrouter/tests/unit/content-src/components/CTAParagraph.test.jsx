@@ -41,6 +41,7 @@ describe("CTAParagraph component", () => {
     assert.ok(wrapper.exists());
     const infoIcon = wrapper.find(".cta-paragraph-icon");
     assert.ok(infoIcon.exists());
+    assert.strictEqual(infoIcon.prop("alt"), "");
   });
 
   it("should call handleAction method when button is link is clicked", () => {

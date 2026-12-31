@@ -1516,7 +1516,11 @@ const Localized = ({
   // wherever <img data-l10n-name="..."/> appears in the string.
   if (text.string_id && text.inline_icons) {
     for (const [l10nName, icon] of Object.entries(text.inline_icons)) {
-      textNodes.push(/*#__PURE__*/external_React_default().createElement("img", {
+      textNodes.push(
+      /*#__PURE__*/
+      // The translation supplies alt; Fluent strips any set here.
+      // eslint-disable-next-line jsx-a11y-x/alt-text
+      external_React_default().createElement("img", {
         key: l10nName,
         "data-l10n-name": l10nName,
         className: "inline-icon",
@@ -1946,10 +1950,15 @@ const CTAParagraph = props => {
   }, /*#__PURE__*/external_React_default().createElement("img", {
     className: "cta-paragraph-icon",
     src: content?.icon?.iconURL,
+    alt: "",
     style: MultiStageUtils.getValidStyle(content?.icon, CONFIGURABLE_STYLES)
   })), /*#__PURE__*/external_React_default().createElement(Localized, {
     text: content.text
-  }, content.text.string_name && typeof handleAction === "function" ? /*#__PURE__*/external_React_default().createElement("span", {
+  }, content.text.string_name && typeof handleAction === "function" ?
+  /*#__PURE__*/
+  // Only catches events bubbling from the link below.
+  // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions
+  external_React_default().createElement("span", {
     "data-l10n-id": content.text.string_id,
     onClick: onClick,
     onKeyDown: event => {
@@ -4078,15 +4087,19 @@ const ContentToggle = ({
   if (!data.visible) {
     return null;
   }
-  return /*#__PURE__*/external_React_default().createElement("label", {
-    className: "content-toggle-label"
-  }, /*#__PURE__*/external_React_default().createElement("input", {
-    type: "checkbox",
-    checked: toggled,
-    onChange: onChange
-  }), /*#__PURE__*/external_React_default().createElement(Localized, {
-    text: data.label
-  }, /*#__PURE__*/external_React_default().createElement("span", null)));
+  return (
+    /*#__PURE__*/
+    // eslint-disable-next-line jsx-a11y-x/label-has-associated-control -- Text comes from the Localized child.
+    external_React_default().createElement("label", {
+      className: "content-toggle-label"
+    }, /*#__PURE__*/external_React_default().createElement("input", {
+      type: "checkbox",
+      checked: toggled,
+      onChange: onChange
+    }), /*#__PURE__*/external_React_default().createElement(Localized, {
+      text: data.label
+    }, /*#__PURE__*/external_React_default().createElement("span", null)))
+  );
 };
 ;// ./content-src/components/TextBoxTile.jsx
 /* This Source Code Form is subject to the terms of the Mozilla Public
