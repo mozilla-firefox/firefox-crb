@@ -15798,6 +15798,8 @@ interface Event {
     composedPath(): EventTarget[];
     /** <!-- binding_to(idl, method, WEBIDL_Event_initEvent) --> */
     initEvent(type: string, bubbles?: boolean, cancelable?: boolean): void;
+    /** <!-- binding_to(idl, method, WEBIDL_Event_mozComposedPathIncludingClosedShadow) --> */
+    mozComposedPathIncludingClosedShadow(): EventTarget[];
     /** <!-- binding_to(idl, method, WEBIDL_Event_preventDefault) --> */
     preventDefault(): void;
     /** <!-- binding_to(idl, method, WEBIDL_Event_preventMultipleActions) --> */

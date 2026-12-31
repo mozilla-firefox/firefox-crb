@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#include "mozilla/EventDispatcher.h"
+#include "EventDispatcher.h"
 
 #include <fmt/format.h>
 
@@ -294,6 +294,11 @@ class EventTargetChainItem {
   }
 
   bool MayHaveListenerManager() { return mFlags.mMayHaveManager; }
+
+  bool IsNodeInNativeAnonymousSubtree() const {
+    nsINode* const node = nsINode::FromEventTargetOrNull(mTarget);
+    return node && node->IsInNativeAnonymousSubtree();
+  }
 
   EventTarget* CurrentTarget() const { return mTarget; }
 
@@ -1704,7 +1709,8 @@ struct CurrentTargetPathInfo {
 
 static CurrentTargetPathInfo TargetPathInfo(
     const nsTArray<EventTargetChainItem>& aEventPath,
-    const EventTarget& aCurrentTarget) {
+    const EventTarget& aCurrentTarget,
+    EventDispatcher::IncludingClosedShadow aIncludingClosedShadow) {
   int32_t currentTargetHiddenSubtreeLevel = 0;
   for (uint32_t index = aEventPath.Length(); index--;) {
     const EventTargetChainItem& item = aEventPath.ElementAt(index);
@@ -1712,7 +1718,9 @@ static CurrentTargetPathInfo TargetPathInfo(
       continue;
     }
 
-    if (item.IsRootOfClosedTree()) {
+    if (item.IsRootOfClosedTree() &&
+        (aIncludingClosedShadow == EventDispatcher::IncludingClosedShadow::No ||
+         item.IsNodeInNativeAnonymousSubtree())) {
       currentTargetHiddenSubtreeLevel++;
     }
 
@@ -1720,7 +1728,9 @@ static CurrentTargetPathInfo TargetPathInfo(
       return {index, currentTargetHiddenSubtreeLevel};
     }
 
-    if (item.IsSlotInClosedTree()) {
+    if (item.IsSlotInClosedTree() &&
+        (aIncludingClosedShadow == EventDispatcher::IncludingClosedShadow::No ||
+         item.IsNodeInNativeAnonymousSubtree())) {
       currentTargetHiddenSubtreeLevel--;
     }
   }
@@ -1729,8 +1739,9 @@ static CurrentTargetPathInfo TargetPathInfo(
 }
 
 // https://dom.spec.whatwg.org/#dom-event-composedpath
-void EventDispatcher::GetComposedPathFor(WidgetEvent* aEvent,
-                                         nsTArray<RefPtr<EventTarget>>& aPath) {
+void EventDispatcher::GetComposedPathFor(
+    const WidgetEvent* aEvent, nsTArray<RefPtr<EventTarget>>& aPath,
+    IncludingClosedShadow aIncludingClosedShadow) {
   MOZ_ASSERT(aPath.IsEmpty());
   nsTArray<EventTargetChainItem>* path = aEvent->mPath;
   if (!path || path->IsEmpty() || !aEvent->mCurrentTarget) {
@@ -1744,7 +1755,7 @@ void EventDispatcher::GetComposedPathFor(WidgetEvent* aEvent,
   }
 
   CurrentTargetPathInfo currentTargetInfo =
-      TargetPathInfo(*path, *currentTarget);
+      TargetPathInfo(*path, *currentTarget, aIncludingClosedShadow);
 
   {
     int32_t maxHiddenLevel = currentTargetInfo.mHiddenSubtreeLevel;
@@ -1755,7 +1766,10 @@ void EventDispatcher::GetComposedPathFor(WidgetEvent* aEvent,
         continue;
       }
 
-      if (item.IsRootOfClosedTree()) {
+      if (item.IsRootOfClosedTree() &&
+          (aIncludingClosedShadow ==
+               EventDispatcher::IncludingClosedShadow::No ||
+           item.IsNodeInNativeAnonymousSubtree())) {
         currentHiddenLevel++;
       }
 
@@ -1767,7 +1781,10 @@ void EventDispatcher::GetComposedPathFor(WidgetEvent* aEvent,
         break;
       }
 
-      if (item.IsSlotInClosedTree()) {
+      if (item.IsSlotInClosedTree() &&
+          (aIncludingClosedShadow ==
+               EventDispatcher::IncludingClosedShadow::No ||
+           item.IsNodeInNativeAnonymousSubtree())) {
         currentHiddenLevel--;
         maxHiddenLevel = std::min(maxHiddenLevel, currentHiddenLevel);
       }
@@ -1788,7 +1805,10 @@ void EventDispatcher::GetComposedPathFor(WidgetEvent* aEvent,
         continue;
       }
 
-      if (item.IsSlotInClosedTree()) {
+      if (item.IsSlotInClosedTree() &&
+          (aIncludingClosedShadow ==
+               EventDispatcher::IncludingClosedShadow::No ||
+           item.IsNodeInNativeAnonymousSubtree())) {
         currentHiddenLevel++;
       }
 
@@ -1800,7 +1820,10 @@ void EventDispatcher::GetComposedPathFor(WidgetEvent* aEvent,
         aPath.AppendElement(item.CurrentTarget()->GetTargetForDOMEvent());
       }
 
-      if (item.IsRootOfClosedTree()) {
+      if (item.IsRootOfClosedTree() &&
+          (aIncludingClosedShadow ==
+               EventDispatcher::IncludingClosedShadow::No ||
+           item.IsNodeInNativeAnonymousSubtree())) {
         currentHiddenLevel--;
         maxHiddenLevel = std::min(maxHiddenLevel, currentHiddenLevel);
       }

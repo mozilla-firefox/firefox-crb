@@ -3708,6 +3708,12 @@ bool Document::IsCallerChromeOrAddon(JSContext* aCx, JSObject* aObject) {
                        principal->GetIsAddonOrExpandedAddonPrincipal());
 }
 
+// static
+bool Document::IsCallerChromeOrAddonInMainThread(JSContext* aCx,
+                                                 JSObject* aObject) {
+  return NS_IsMainThread() ? IsCallerChromeOrAddon(aCx, aObject) : false;
+}
+
 static void CheckIsBadPolicy(nsILoadInfo::CrossOriginOpenerPolicy aPolicy,
                              BrowsingContext* aContext, nsIChannel* aChannel) {
 #if defined(NIGHTLY_BUILD)
