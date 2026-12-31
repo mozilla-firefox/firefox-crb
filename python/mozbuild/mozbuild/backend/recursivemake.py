@@ -20,13 +20,18 @@ from mozshellutil import quote as shell_quote
 
 from mozbuild import frontend
 from mozbuild.backend.common import (
+    AUTOMATION_TARGETS,
+    BUILD_STEP_TARGETS,
     add_preprocess_entry,
+    automation_goals,
+    build_targets,
     chrome_manifest_contents,
     configured_defines,
     objdir_preprocess_entries,
     pattern_link_dest,
     pattern_link_parts,
     record_chrome_manifest_entry,
+    target_names,
 )
 from mozbuild.frontend.context import (
     AbsolutePath,
@@ -1163,15 +1168,9 @@ class RecursiveMakeBackend(MakeBackend):
         if is_hybrid:
             binaries.add_dependencies(["faster"])
 
-        root_deps_mk.add_statement(".PHONY: install-tests install-test-files")
+        root_deps_mk.add_statement(".PHONY: install-tests")
         install_tests = root_deps_mk.create_rule(["install-tests"])
         install_tests.add_dependencies(["install-test-files"])
-        test_files = root_deps_mk.create_rule(["install-test-files"])
-        test_files.add_commands([
-            "$(call py_action,process_install_manifest test/files,"
-            "--track install__test_files.track _tests "
-            "_build_manifests/install/_test_files)"
-        ])
 
         if is_hybrid:
             root_deps_mk.add_statement(".PHONY: faster")
@@ -1225,6 +1224,70 @@ class RecursiveMakeBackend(MakeBackend):
             underscored = manifest.replace("/", "_")
             rule = root_deps_mk.create_rule([f"install-{underscored}"])
             rule.add_dependencies([f"install-{manifest}"])
+
+        substs = self.environment.substs
+        targets = build_targets(substs)
+        steps = [
+            step
+            for step in (*BUILD_STEP_TARGETS, *AUTOMATION_TARGETS)
+            if step in targets
+        ]
+        first = [name for name, target in targets.items() if target.first]
+        step_of = {}
+        for step in steps:
+            for name in target_names(targets, step):
+                step_of.setdefault(name, step)
+
+        def selected(names, goals="$(AUTOMATION_STEPS)"):
+            return f"$(filter {' '.join(names)},{goals})"
+
+        goals = "$(AUTOMATION_STEPS) $(MAKECMDGOALS)"
+
+        root_deps_mk.create_rule([".PHONY"]).add_dependencies([
+            *targets,
+            *(f"tier-start-{step}" for step in steps),
+        ])
+        root_deps_mk.create_rule(["automation"]).add_dependencies([
+            "default",
+            "$(AUTOMATION_STEPS)",
+        ])
+        for name, target in targets.items():
+            rule = root_deps_mk.create_rule([name])
+            rule.add_dependencies(target.after)
+            step = step_of.get(name)
+            if step and (target.reads or name == step):
+                rule.add_dependencies([f"tier-start-{step}"])
+            if target.follows and name not in steps:
+                rule.add_dependencies([selected(target.follows, goals)])
+            if first and not target.first:
+                rule.add_dependencies([selected(first, goals)])
+            if target.action:
+                module, *args = target.action
+                action = " ".join(
+                    filter(None, (module.rpartition(".")[2], target.label))
+                )
+                rule.add_commands([f"$(call py_action,{action},{' '.join(args)})"])
+            if name == step:
+                rule.add_commands([
+                    f"$(if {selected([name])},$(call BUILDSTATUS,TIER_FINISH {name}))"
+                ])
+        for step in steps:
+            rule = root_deps_mk.create_rule([f"tier-start-{step}"])
+            if not targets[step].first:
+                rule.add_dependencies(["default"])
+            rule.add_dependencies(s for s in targets[step].after if s in steps)
+            # A step only runs if the corresponding MOZ_AUTOMATION_* variable is
+            # enabled. This means, for example, if we enable MOZ_AUTOMATION_UPLOAD,
+            # then 'buildsymbols' will only run if MOZ_AUTOMATION_BUILD_SYMBOLS is
+            # also set.
+            if follows := targets[step].follows:
+                rule.add_dependencies([selected(follows, goals)])
+            # A step names itself before it starts, because not every build
+            # that runs it was started by a caller that listed the steps.
+            rule.add_commands([
+                f"$(if {selected([step])},$(call BUILDSTATUS,TIERS {step})"
+                f"$(call BUILDSTATUS,TIER_START {step}))"
+            ])
 
         root_mk.add_statement("include root-deps.mk")
 
@@ -1340,6 +1403,25 @@ class RecursiveMakeBackend(MakeBackend):
 
     def consume_finished(self):
         CommonBackend.consume_finished(self)
+
+        targets = build_targets(self.environment.substs)
+        if goals := automation_goals(self.environment.substs, targets):
+            # A build of `automation` alone runs the steps of the configuration.
+            # It builds `default` without naming `default` as a goal.
+            after_default = " ".join(
+                name for name, target in targets.items() if "default" in target.follows
+            )
+            self._backend_files[self.environment.topobjdir].write(
+                "ifneq (,$(filter automation,$(MAKECMDGOALS)))\n"
+                f"AUTOMATION_STEPS ?= {' '.join(goals)}\n"
+                + (f"{after_default}: default\n" if after_default else "")
+                + "endif\n"
+            )
+        if first := [name for name, target in targets.items() if target.first]:
+            self._backend_files[self.environment.topobjdir].write(
+                f"default all:: $(filter {' '.join(first)},"
+                "$(AUTOMATION_STEPS) $(MAKECMDGOALS))\n"
+            )
 
         self._write_directory_files()
 

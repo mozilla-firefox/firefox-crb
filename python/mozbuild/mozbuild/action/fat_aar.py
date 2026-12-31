@@ -8,6 +8,7 @@ compatibility, and ready inputs to an Android multi-architecture fat AAR build.
 """
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -321,12 +322,28 @@ compatibility, and ready inputs to an Android multi-architecture fat AAR build."
         action="store_true",
         help="Do not fail if Maven AARs are not compatible.",
     )
-    parser.add_argument("--distdir", required=True)
-    parser.add_argument("--verbose", "-v", action="store_true", default=False)
+    parser.add_argument(
+        "--distdir",
+        default=mozpath.join(buildconfig.topobjdir, "dist", "fat-aar"),
+        help="Directory to ready the inputs in. Defaults to dist/fat-aar.",
+    )
+    parser.add_argument(
+        "--verbose",
+        "-v",
+        action="store_true",
+        default=bool(os.environ.get("BUILD_VERBOSE_LOG")),
+        help="Print verbose output. Defaults to BUILD_VERBOSE_LOG.",
+    )
 
-    for arch in (*_ALL_ARCHS, *_ALL_DESKTOP_ARCHS):
-        command_line_flag = arch.replace("_", "-")
-        parser.add_argument(f"--{command_line_flag}", dest=arch)
+    for prefix, archs in (("", _ALL_ARCHS), ("DESKTOP_", _ALL_DESKTOP_ARCHS)):
+        for arch in archs:
+            variable = f"MOZ_ANDROID_FAT_AAR_{prefix}{arch.upper().replace('-', '_')}"
+            parser.add_argument(
+                f"--{arch.replace('_', '-')}",
+                dest=arch,
+                default=os.environ.get(variable) or None,
+                help=f"Maven zip of {arch}. Defaults to {variable}.",
+            )
 
     args = parser.parse_args(argv)
     args_dict = vars(args)
