@@ -1774,8 +1774,9 @@ void nsHttpTransaction::Close(nsresult reason) {
 
     if (reason ==
             psm::GetXPCOMFromNSSError(SSL_ERROR_DOWNGRADE_WITH_EARLY_DATA) ||
-        (!mReceivedData && ((mRequestHead && mRequestHead->IsSafeMethod()) ||
-                            !reallySentData || connReused)) ||
+        (!mReceivedData &&
+         ((mRequestHead && mRequestHead->IsSafeMethod()) || !reallySentData ||
+          (connReused && !mMayHaveBeenProcessed))) ||
         shouldRestartTransactionForHTTPSRR || restartForHttp3ProtocolError) {
       if (restartForHttp3ProtocolError) {
         DisableHttp3ForRestart();
@@ -2250,6 +2251,7 @@ nsresult nsHttpTransaction::Restart() {
 
   // Reset mDoNotRemoveAltSvc for the next try.
   mDoNotRemoveAltSvc = false;
+  mMayHaveBeenProcessed = false;
   mResumptionAttempted = false;
   mRestarted = true;
 
