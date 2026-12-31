@@ -662,6 +662,22 @@ def locale_repack_description(obj):
     )
 
 
+def symbols_handling(obj):
+    """What the build does with the debug symbols of a binary: "copy" its
+    ``.pdb`` to the install target of the binary, "dump" its crash reporter
+    symbols, or None."""
+    if not obj.dump_syms:
+        return None
+    substs = obj.config.substs
+    if substs.get("MOZ_COPY_PDBS"):
+        return "copy"
+    if substs.get("MOZ_CRASHREPORTER") or (
+        substs.get("JS_STANDALONE") and substs.get("DUMP_SYMS")
+    ):
+        return "dump"
+    return None
+
+
 def symbols_directory(obj):
     """The directory the crash reporter symbols of a binary are dumped into,
     relative to the object directory."""
