@@ -1519,7 +1519,7 @@ class TestRecursiveMakeBackend(BackendTester):
                 ".PHONY: install-test-files package-tests upload-package-tests "
                 "buildsymbols upload-buildsymbols "
                 "uploadsymbols package-generated-sources "
-                "upload-package-generated-sources check "
+                "upload-package-generated-sources check check-ipdl "
                 "package upload-package "
                 "upload "
                 "automation tier-start-package-tests tier-start-buildsymbols "
@@ -1546,6 +1546,7 @@ class TestRecursiveMakeBackend(BackendTester):
                 "upload-package-generated-sources:",
                 "check: tier-start-check",
                 tier("FINISH", "check"),
+                "check-ipdl:",
                 "package: tier-start-package",
                 tier("FINISH", "package"),
                 "upload-package:",
