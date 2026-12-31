@@ -6,6 +6,7 @@ import atexit
 import json
 import multiprocessing
 import os
+import signal
 import sys
 import threading
 import time
@@ -205,6 +206,8 @@ def _collect(pipe, poll_interval):
     This is the main function for the background process. It collects
     data then forwards it on a pipe until told to stop.
     """
+
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 
     processes = []
     process_sampling_interval = _process_sampling_interval(poll_interval)
