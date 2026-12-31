@@ -461,11 +461,11 @@ export default class IPProtectionContentElement extends MozLitElement {
     const label = this.state.hasUpgraded
       ? html`<span
           class="unlimited-bandwidth-label"
-          data-l10n-id="ipprotection-unlimited-bandwidth-upgraded"
+          data-l10n-id="ipprotection-unlimited-bandwidth-upgraded-1"
         ></span>`
       : html`<span
           class="unlimited-bandwidth-label"
-          data-l10n-id="ipprotection-unlimited-bandwidth-promo"
+          data-l10n-id="ipprotection-unlimited-bandwidth-promo-1"
           data-l10n-args=${JSON.stringify({
             endDate: PROMO_END_DATE.getTime(),
           })}

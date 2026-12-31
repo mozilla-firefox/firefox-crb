@@ -186,8 +186,28 @@ ipprotection-button-turn-vpn-on-1 = Turn on
 
 # Variables
 #   $endDate (date) - The date the promotion ends, formatted as month and day (e.g. "January 31")
-ipprotection-unlimited-bandwidth-promo = Unlimited bandwidth until { DATETIME($endDate, month: "long", day: "numeric") }
-ipprotection-unlimited-bandwidth-upgraded = Unlimited bandwidth
+ipprotection-unlimited-bandwidth-promo-1 = Unlimited data to keep hiding your location through { DATETIME($endDate, month: "long", day: "numeric") }
+ipprotection-unlimited-bandwidth-upgraded-1 = Unlimited data included with { -mozilla-vpn-brand-name }
+
+## Bandwidth usage element in panel
+
+# Variables
+#   $usageLeft (string) - The amount of data a user has left in a month (in GB)
+#   $maxUsage (number) - The maximum amount of data a user can use in a month (in GB)
+ipprotection-panel-bandwidth-usage =
+  .heading = { $usageLeft } GB of { $maxUsage } GB left this month
+  .message = Need more? Get unlimited data with { -mozilla-vpn-brand-name }.
+
+# Variables
+#   $usageLeft (string) - The amount of data a user has left in a month (in MB)
+#   $maxUsage (number) - The maximum amount of data a user can use in a month (in GB)
+ipprotection-panel-bandwidth-usage-mb =
+  .heading = { $usageLeft } MB of { $maxUsage } GB left this month
+  .message = Need more? Get unlimited data with { -mozilla-vpn-brand-name }.
+
+# Alt text for the warning icon shown when the user is close to their monthly VPN data limit
+ipprotection-panel-bandwidth-warning-icon =
+  .alt = Getting close to your VPN limit
 
 ## Location controls
 
