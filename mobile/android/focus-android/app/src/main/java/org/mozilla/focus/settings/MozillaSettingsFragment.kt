@@ -5,9 +5,9 @@
 package org.mozilla.focus.settings
 
 import androidx.compose.runtime.Composable
-import mozilla.components.browser.state.state.SessionState
+import androidx.compose.ui.platform.LocalContext
 import org.mozilla.focus.R
-import org.mozilla.focus.ext.requireComponents
+import org.mozilla.focus.ext.components
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
 import org.mozilla.focus.utils.SupportUtils
@@ -16,31 +16,22 @@ import org.mozilla.focus.utils.SupportUtils
 class MozillaSettingsFragment : BaseComposeFragment() {
     override val titleRes: Int = R.string.preference_category_mozilla
 
-    @Composable
-    override fun Content() {
-        MozillaSettingsScreen(
-            onAboutClick = { openSettingsPage(Screen.Settings.Page.About) },
-            onHelpClick = { openInNewTab(SupportUtils.HELP_URL) },
-            onPrivacyNoticeClick = { openInNewTab(SupportUtils.PRIVACY_NOTICE_URL) },
-            onTermsOfUseClick = { openInNewTab(SupportUtils.TERMS_OF_USE_URL) },
-            onLicensingInfoClick = { openInNewTab("about:license") },
-            onLibrariesWeUseClick = { openSettingsPage(Screen.Settings.Page.Licenses) },
-            onCrashReportsClick = { openSettingsPage(Screen.Settings.Page.CrashList) },
-        )
-    }
+    @Composable override fun Content() = MozillaSettingsPage()
+}
 
-    private fun openSettingsPage(page: Screen.Settings.Page) {
-        requireComponents.appStore.dispatch(AppAction.OpenSettings(page))
-    }
+/** Settings page with Mozilla-related links and information. */
+@Composable
+fun MozillaSettingsPage() {
+    val components = LocalContext.current.components
+    val openSettingsPage = { page: Screen.Settings.Page -> components.appStore.dispatch(AppAction.OpenSettings(page)) }
 
-    private fun openInNewTab(url: String) {
-        val tabId =
-            requireComponents.tabsUseCases.addTab(
-                url,
-                source = SessionState.Source.Internal.Menu,
-                selectTab = true,
-                private = true,
-            )
-        requireComponents.appStore.dispatch(AppAction.OpenTab(tabId))
-    }
+    MozillaSettingsScreen(
+        onAboutClick = { openSettingsPage(Screen.Settings.Page.About) },
+        onHelpClick = { components.openInPrivateTab(SupportUtils.HELP_URL) },
+        onPrivacyNoticeClick = { components.openInPrivateTab(SupportUtils.PRIVACY_NOTICE_URL) },
+        onTermsOfUseClick = { components.openInPrivateTab(SupportUtils.TERMS_OF_USE_URL) },
+        onLicensingInfoClick = { components.openInPrivateTab("about:license") },
+        onLibrariesWeUseClick = { openSettingsPage(Screen.Settings.Page.Licenses) },
+        onCrashReportsClick = { openSettingsPage(Screen.Settings.Page.CrashList) },
+    )
 }
