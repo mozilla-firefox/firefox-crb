@@ -10,7 +10,4 @@ config = {
         "LC_ALL": "C",
         "MOZ_OBJDIR": "%(abs_obj_dir)s",
     },
-    "upload_env": {
-        "UPLOAD_PATH": "/builds/worker/artifacts/",
-    },
 }
