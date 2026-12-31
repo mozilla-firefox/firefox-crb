@@ -41,6 +41,7 @@ const FELT_PRIVACY_REFRESH = RPMGetBoolPref(
   false
 );
 const EXPERT_BAD_CERT = getCSSClass() === "expertBadCert";
+const CAPTIVE_PORTAL = gIsCertError && isCaptive();
 const SEARCH_CTA_ENABLED = RPMGetBoolPref(
   "browser.netError.searchCTA.enabled",
   false
@@ -91,6 +92,7 @@ export class NetErrorCard extends MozLitElement {
     whatCanYouDo: "#whatCanYouDo",
     whyDangerous: "#fp-why-site-dangerous",
     tryAgainButton: "#tryAgainButton",
+    openPortalButton: "#openPortalLoginPageButton",
     prefResetButton: "#prefResetButton",
     tlsNotice: "#tlsVersionNotice",
     badStsCertExplanation: "#badStsCertExplanation",
@@ -264,8 +266,16 @@ export class NetErrorCard extends MozLitElement {
     };
     document.l10n.setAttributes(
       document.querySelector("title"),
-      titles[this.errorConfig.category] ?? "fp-certerror-page-title"
+      CAPTIVE_PORTAL
+        ? "neterror-captive-portal-page-title"
+        : (titles[this.errorConfig.category] ?? "fp-certerror-page-title")
     );
+
+    if (CAPTIVE_PORTAL) {
+      RPMAddMessageListener("AboutNetErrorCaptivePortalFreed", () => {
+        document.location.reload();
+      });
+    }
 
     // Record telemetry when the error page loads
     if (gIsCertError && !isCaptive()) {
@@ -297,6 +307,7 @@ export class NetErrorCard extends MozLitElement {
     );
     if (
       mitmPrimingEnabled &&
+      !CAPTIVE_PORTAL &&
       this.errorConfig.errorCode == "SEC_ERROR_UNKNOWN_ISSUER" &&
       // Only do this check for top-level failures.
       window.parent == window
@@ -391,6 +402,8 @@ export class NetErrorCard extends MozLitElement {
   async focusPrimaryButton() {
     if (this.shouldShowSearchCTA()) {
       await this.focusSearchCTAButton();
+    } else if (CAPTIVE_PORTAL) {
+      await this.focusOpenPortalButton();
     } else {
       await this.focusTryAgainButton();
     }
@@ -524,6 +537,17 @@ export class NetErrorCard extends MozLitElement {
 
     await this.tryAgainButton.updateComplete;
     this.tryAgainButton.focus();
+  }
+
+  async focusOpenPortalButton() {
+    await this.getUpdateComplete();
+
+    if (window.top != window) {
+      return;
+    }
+
+    await this.openPortalButton.updateComplete;
+    this.openPortalButton.focus();
   }
 
   async focusPrefResetButton() {
@@ -921,6 +945,15 @@ export class NetErrorCard extends MozLitElement {
     ></moz-button>`;
   }
 
+  openPortalButtonTemplate() {
+    return html`<moz-button
+      id="openPortalLoginPageButton"
+      type="primary"
+      data-l10n-id="neterror-open-portal-login-page-button"
+      @click=${this.handleOpenPortalClick}
+    ></moz-button>`;
+  }
+
   continueWithoutVPNButtonTemplate() {
     return html`<moz-button
       id="continueWithoutVPNButton"
@@ -1242,6 +1275,10 @@ export class NetErrorCard extends MozLitElement {
     RPMSendAsyncMessage("Browser:SSLErrorGoBack");
   }
 
+  handleOpenPortalClick() {
+    RPMSendAsyncMessage("Browser:OpenCaptivePortalPage");
+  }
+
   handleContinueWithoutVPNClick() {
     RPMSendAsyncMessage("IPP:ContinueWithoutVPN");
   }
@@ -1406,13 +1443,21 @@ export class NetErrorCard extends MozLitElement {
     if (this.shouldShowSearchCTA()) {
       return this.searchCTATemplate();
     }
-    if (this.showCustomNetErrorCard) {
+    if (this.showCustomNetErrorCard && !CAPTIVE_PORTAL) {
       return this.customNetErrorContainerTemplate();
     }
-    return html`<h1 id="error-title" data-l10n-id=${title}></h1>
-      ${this.introContentTemplate()}
+    return html`<h1
+        id="error-title"
+        data-l10n-id=${CAPTIVE_PORTAL ? "captivePortal-title" : title}
+      ></h1>
+      ${CAPTIVE_PORTAL
+        ? html`<p id="error-intro" data-l10n-id="neterror-captive-portal"></p>`
+        : this.introContentTemplate()}
       <moz-button-group
-        >${this.returnButtonTemplate()}${EXPERT_BAD_CERT
+        >${CAPTIVE_PORTAL
+          ? this.openPortalButtonTemplate()
+          : this.returnButtonTemplate()}${EXPERT_BAD_CERT ||
+        (CAPTIVE_PORTAL && !this.errorConfig.advanced)
           ? null
           : html`<moz-button
               id="advanced-button"
