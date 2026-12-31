@@ -177,7 +177,6 @@ if AUTOMATION and platform.system() == "Windows":
 OBJDIR = args.objdir or os.path.join(DIR.source, "obj-spider")
 OBJDIR = os.path.abspath(OBJDIR)
 OUTDIR = os.path.join(OBJDIR, "out")
-MAKE = env.get("MAKE", "make")
 PYTHON = sys.executable
 MACH = os.path.join(DIR.source, "mach")
 
@@ -296,8 +295,6 @@ env["LD_LIBRARY_PATH"] = ":".join(
 )
 
 os.environ["SOURCE"] = DIR.source
-if platform.system() == "Windows":
-    MAKE = env.get("MAKE", "mozmake")
 
 # Configure flags, based on word length and cross-compilation
 if word_bits == 32:
@@ -571,7 +568,7 @@ if use_minidump and not args.nobuild:
     ))
 
 if "checks" in test_suites:
-    results.append(("make check", run_test_command([MAKE, "check"])))
+    results.append(("check", run_test_command([PYTHON, MACH, "build", "check"])))
 
 if "jittest" in test_suites:
     auto_args = []
