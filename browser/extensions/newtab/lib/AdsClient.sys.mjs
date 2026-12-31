@@ -17,10 +17,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsEnvironment:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
+  MozAdsNimbusConfig:
+    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsRequestOptions:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsTelemetry:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   OhttpConfig:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustViaduct.sys.mjs",
   configureOhttpChannel:
@@ -152,6 +155,32 @@ export class _AdsClient {
   }
 
   /**
+   * The adsClientStartup flags of all enrollments, merged key by key. An
+   * experiment wins over a rollout. Values of the wrong type are dropped, since
+   * the bindings throw on them and the client would not be built.
+   *
+   * @returns {object} The fields of a MozAdsNimbusConfig.
+   */
+  get nimbusConfig() {
+    const enrollments =
+      lazy.NimbusFeatures.adsClientStartup?.getAllEnrollments() ?? [];
+    enrollments.sort((a, b) => b.meta.isRollout - a.meta.isRollout);
+
+    const merge = (variable, isValid) =>
+      new Map(
+        enrollments
+          .flatMap(({ value }) => Object.entries(value[variable] ?? {}))
+          .filter(([, flag]) => isValid(flag))
+      );
+
+    return {
+      booleanFlags: merge("booleanFlags", flag => typeof flag === "boolean"),
+      integerFlags: merge("integerFlags", Number.isSafeInteger),
+      stringFlags: merge("stringFlags", flag => typeof flag === "string"),
+    };
+  }
+
+  /**
    * Options for requestTileAds/requestSpocAds/requestSpocOrImageAds, with the OHTTP channel
    * configured from prefs, and flags from passed in prefValues.
    *
@@ -277,12 +306,24 @@ export class _AdsClient {
         return null;
       }
 
-      const builtAdsClient = lazy.MozAdsClientBuilder.init()
+      let builder = lazy.MozAdsClientBuilder.init()
         .environment(this.environment)
         .cacheConfig(this.cacheConfig)
         .telemetry(this.buildTelemetry())
-        .userAgent(lazy.userAgent)
-        .build();
+        .userAgent(lazy.userAgent);
+
+      /**
+       * @backward-compat { version 164 }
+       * MozAdsNimbusConfig is missing from the bindings of older versions. The
+       * check can be removed once 164 hits Release.
+       */
+      if (lazy.MozAdsNimbusConfig) {
+        builder = builder.nimbusConfig(
+          new lazy.MozAdsNimbusConfig(this.nimbusConfig)
+        );
+      }
+
+      const builtAdsClient = builder.build();
 
       // If we're not in the above corner case, then register a shutdown blocker to uninitialize.
       // Interrupt sooner prior to the `profile-before-change` phase to allow

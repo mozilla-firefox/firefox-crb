@@ -1779,6 +1779,26 @@ adsBackend:
       type: json
       description: JSON object of flag names and values to send to the ads backend
 
+adsClientStartup:
+  description: >-
+    Settings passed to the Mozilla Ads Client when it is created. See the
+    ads-client USAGE.md in application-services for the supported keys. The maps
+    of all enrollments are merged, so two live enrollments should not set the
+    same key.
+  owner: ads-client@mozilla.com
+  hasExposure: false
+  allowCoenrollment: true
+  variables:
+    booleanFlags:
+      type: json
+      description: JSON object of boolean settings, keyed by name.
+    integerFlags:
+      type: json
+      description: JSON object of integer settings, keyed by name.
+    stringFlags:
+      type: json
+      description: JSON object of string settings, keyed by name.
+
 newtabTrainhop:
   description: Experiment feature for the train-hopping newtab extension.
   owner: mconley@mozilla.com

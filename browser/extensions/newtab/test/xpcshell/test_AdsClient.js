@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { NimbusTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/NimbusTestUtils.sys.mjs"
+);
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   _AdsClient: "resource://newtab/lib/AdsClient.sys.mjs",
@@ -19,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const PREF_ENDPOINT = "browser.newtabpage.activity-stream.unifiedAds.endpoint";
 const PREF_UNIFIED_ADS_ADSCLIENT_ENABLED = "unifiedAds.adsClient.enabled";
 const PREF_BLOCKED_LIST = "unifiedAds.blockedAds";
+
+NimbusTestUtils.init(this);
 
 let gSandbox;
 add_setup(() => {
@@ -219,6 +225,56 @@ add_task(function test_getClient_setsUserAgent() {
   );
 
   userAgentSpy.restore();
+});
+
+add_task(async function test_nimbusConfig_mergesEnrollments() {
+  const { manager, cleanup } = await NimbusTestUtils.setupTest();
+  const enroll = (slug, value, isRollout = false) =>
+    manager.enroll(
+      NimbusTestUtils.factories.recipe.withFeatureConfig(
+        slug,
+        { featureId: "adsClientStartup", value },
+        { isRollout }
+      ),
+      "test"
+    );
+
+  await enroll("experiment-1", {
+    booleanFlags: { ohttp: true },
+    integerFlags: { cacheTtlSeconds: 900 },
+  });
+  await enroll("experiment-2", {
+    booleanFlags: { supportsRedirectAds: false },
+    stringFlags: { cacheMode: "networkFirst" },
+  });
+  await enroll("experiment-3", {
+    booleanFlags: { mistyped: "true" },
+    integerFlags: { cacheTtlSeconds: "60", mistyped: 1.5 },
+    stringFlags: { mistyped: 1 },
+  });
+  await enroll("rollout-1", { booleanFlags: { ohttp: false } }, true);
+
+  const { booleanFlags, integerFlags, stringFlags } = new lazy._AdsClient()
+    .nimbusConfig;
+  Assert.deepEqual(
+    Object.fromEntries(booleanFlags),
+    { ohttp: true, supportsRedirectAds: false },
+    "Enrollments are merged, and an experiment wins over a rollout"
+  );
+  Assert.deepEqual(
+    Object.fromEntries(integerFlags),
+    { cacheTtlSeconds: 900 },
+    "Values of the wrong type are dropped"
+  );
+  Assert.deepEqual(Object.fromEntries(stringFlags), {
+    cacheMode: "networkFirst",
+  });
+
+  await NimbusTestUtils.cleanupManager(
+    ["experiment-1", "experiment-2", "experiment-3", "rollout-1"],
+    { manager }
+  );
+  await cleanup();
 });
 
 add_task(async function test_getClient_opensCacheDatabase() {
