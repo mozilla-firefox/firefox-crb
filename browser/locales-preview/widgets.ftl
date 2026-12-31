@@ -101,3 +101,8 @@ custom-widgets-details-location =
 custom-widgets-details-location-homepage = On homepage
 custom-widgets-details-location-sidebar = In sidebar
 custom-widgets-details-delete = Delete widget
+# Variables:
+#   $name (String) - The widget's name.
+custom-widgets-menu-button =
+    .aria-label = More options for { $name }
+custom-widgets-menu-delete = Delete
