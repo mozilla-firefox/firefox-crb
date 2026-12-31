@@ -1603,6 +1603,7 @@ class TreeMetadataEmitter(LoggingMixin):
         # desired abstraction of the build definition away from makefiles.
         passthru = VariablePassthru(context)
         varlist = [
+            "COMPILE_SYNTAX_ONLY",
             "DUMP_SYMBOLS_FLAGS",
             "EXTRA_DSO_LDOPTS",
             "WIN32_EXE_LDFLAGS",
@@ -1633,6 +1634,9 @@ class TreeMetadataEmitter(LoggingMixin):
         for v in ["CXXFLAGS", "CFLAGS", "CMFLAGS", "CMMFLAGS"]:
             if v in context and context[v]:
                 computed_flags.resolve_flags("MOZBUILD_%s" % v, context[v])
+
+        if context.get("COMPILE_SYNTAX_ONLY"):
+            computed_flags.resolve_flags("SYNTAX_ONLY", ["-fsyntax-only"])
 
         # A directory can opt out with `NO_PGO`. Simple programs don't need a
         # profile and there is no logic to re-link them in the second pass,

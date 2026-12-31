@@ -726,6 +726,7 @@ class CompileFlags(TargetCompileFlags):
             ("MOZBUILD_CXXFLAGS", None, ("CXXFLAGS",)),
             ("MOZBUILD_CMFLAGS", None, ("CMFLAGS",)),
             ("MOZBUILD_CMMFLAGS", None, ("CMMFLAGS",)),
+            ("SYNTAX_ONLY", None, ("CFLAGS", "CXXFLAGS", "CMFLAGS", "CMMFLAGS")),
             (
                 "COVERAGE",
                 context.config.substs.get("COVERAGE_CFLAGS"),
@@ -3016,6 +3017,16 @@ VARIABLES = {
 
            Compiles with flags in the ``COMPILER_PLUGIN`` category of
            ``COMPILE_FLAGS`` or ``WASM_FLAGS`` are ordered after the library.
+        """,
+    ),
+    "COMPILE_SYNTAX_ONLY": (
+        bool,
+        bool,
+        """Whether to compile the sources of this directory with
+           ``-fsyntax-only``, which checks them without writing object files.
+
+           The build then writes placeholder object files, and checks the
+           sources again when they or the compiler plugin change.
         """,
     ),
     "EXTRA_DSO_LDOPTS": (
