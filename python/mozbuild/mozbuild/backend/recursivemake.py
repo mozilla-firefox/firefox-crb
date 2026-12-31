@@ -67,7 +67,6 @@ from ..frontend.data import (
     HostSimpleProgram,
     HostSources,
     InstallationTarget,
-    LegacyRunTests,
     Linkable,
     LocalInclude,
     LocalizedFiles,
@@ -253,7 +252,6 @@ def _write_directory_files(directories, substs, dry_run):
             _write_file_avoid_write(makefile, content, dry_run),
             stub,
             not stub and bool(re.search(r"(?:^|\s)tools.*::", content, re.M)),
-            not stub and bool(re.search(r"(?:^|\s)check.*::", content, re.M)),
         ))
     return results
 
@@ -555,7 +553,6 @@ class RecursiveMakeBackend(MakeBackend):
             "libs": set(),
             "misc": set(),
             "tools": set(),
-            "check": set(),
             "syms": set(),
         }
 
@@ -793,9 +790,6 @@ class RecursiveMakeBackend(MakeBackend):
             self._process_rust_tests(obj, backend_file)
             self._add_rust_build_order_deps(obj)
 
-        elif isinstance(obj, LegacyRunTests):
-            self._process_legacy_run_tests(obj, backend_file)
-
         elif isinstance(obj, Program):
             self._process_program(obj, backend_file)
             self._process_linked_libraries(obj, backend_file)
@@ -940,7 +934,7 @@ class RecursiveMakeBackend(MakeBackend):
                 current = None
             return current, all_subdirs, []
 
-        tiers = ["export", "libs", "misc", "tools", "check"]
+        tiers = ["export", "libs", "misc", "tools"]
 
         root_deps_mk = Makefile()
 
@@ -1228,7 +1222,7 @@ class RecursiveMakeBackend(MakeBackend):
             rule.add_dependencies([f"install-{manifest}"])
 
         substs = self.environment.substs
-        targets = build_targets(substs)
+        targets = build_targets(substs, self._check_tests_index())
         steps = [
             step
             for step in (*BUILD_STEP_TARGETS, *AUTOMATION_TARGETS)
@@ -1543,7 +1537,6 @@ class RecursiveMakeBackend(MakeBackend):
             makefile_result,
             stub,
             has_tools_target,
-            has_check_target,
         ) in zip(backend_files, results):
             makefile_in = mozpath.join(backend_file.srcdir, "Makefile.in")
             makefile = mozpath.join(objdir, "Makefile")
@@ -1584,11 +1577,6 @@ class RecursiveMakeBackend(MakeBackend):
             # can't be skipped and must run during the 'tools' tier.
             if objdir != topobjdir and has_tools_target:
                 self._no_skip["tools"].add(mozpath.relpath(objdir, topobjdir))
-
-            # Directories with a Makefile containing a check target
-            # can't be skipped and must run during the 'check' tier.
-            if has_check_target:
-                self._no_skip["check"].add(mozpath.relpath(objdir, topobjdir))
 
     def _pretty_path_parts(self, path, backend_file):
         assert isinstance(path, Path)
@@ -1903,59 +1891,11 @@ class RecursiveMakeBackend(MakeBackend):
         backend_file.write(f"{var} := {' '.join(deps)}\n")
 
     def _process_rust_tests(self, obj, backend_file):
-        if obj.config.substs.get("MOZ_RUST_TESTS"):
-            # If --enable-rust-tests has been set, run these as a part of
-            # make check.
-            self._no_skip["check"].add(backend_file.relobjdir)
-            backend_file.write("check:: force-cargo-test-run\n")
         build_target = self._build_target_for_obj(obj)
         self._compile_graph[build_target]
         self._process_non_default_target(obj, "force-cargo-test-run", backend_file)
         backend_file.write_once("CARGO_FILE := $(srcdir)/Cargo.toml\n")
         backend_file.write_once("RUST_TESTS := %s\n" % " ".join(obj.names))
-
-    def _process_legacy_run_tests(self, obj, backend_file):
-        self._no_skip["check"].add(backend_file.relobjdir)
-        rules = Makefile()
-        for i, test in enumerate(obj.tests):
-            backend_file.write(f"check:: force-run-test{i}\n")
-            program, *args = test["args"]
-            name = mozpath.basename(
-                next((a for a in test["args"] if not a.startswith("%")), program)
-            )
-            program = self._pretty_path(Path(obj._context, program), backend_file)
-            args = [
-                (
-                    arg
-                    if arg.startswith("-")
-                    else self._pretty_path(Path(obj._context, arg), backend_file)
-                )
-                for arg in args
-            ]
-            args = [shell_quote(arg) for arg in args]
-            rule = rules.create_rule([f"force-run-test{i}"])
-            depends = [program] + [
-                self._pretty_path(Path(obj._context, dep), backend_file)
-                for dep in test["depends"]
-            ]
-            rule.add_dependencies(depends)
-
-            commands = [f"$(call BUILDSTATUS,START_LegacyTest {name})"]
-            if description := test["description"]:
-                commands.append(f"@echo Running {description}")
-            if env := test["env"]:
-                envargs = " ".join(
-                    make_quote(shell_quote(f"{k}={v}")) for k, v in env.items()
-                )
-                command = f"env {envargs} "
-            else:
-                command = ""
-            command += f"{program} "
-            command += " ".join(args)
-            commands.append(command)
-            commands.append(f"$(call BUILDSTATUS,END_LegacyTest {name})")
-            rule.add_commands(commands)
-        rules.dump(backend_file)
 
     def _process_simple_program(self, obj, backend_file):
         backend_file.write(f"SIMPLE_PROGRAMS += {obj.program}\n")
