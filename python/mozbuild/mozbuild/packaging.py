@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import shlex
-from typing import Iterable, Mapping, Optional, Sequence
+from dataclasses import dataclass, field
+from typing import Iterable, Mapping, NamedTuple, Optional, Sequence
 
 import mozpack.path as mozpath
 from mozshellutil import quote as shell_quote
@@ -124,8 +126,11 @@ class PackagePaths:
         self.dist_dir = dist_dir
         self.pkg_output_dir = pkg_output_dir
         self.pkg_dir = pkg_dir or substs["MOZ_PKG_DIR_DEFAULT"]
+        self.staged = mozpath.join(dist_dir, self.pkg_dir)
         self.basename = basename
         self.package = mozpath.join(pkg_path, f"{basename}{substs['PKG_SUFFIX']}")
+        self.package_file = mozpath.join(dist_dir, self.package)
+        self.package_name_file = mozpath.join(dist_dir, "package_name.txt")
         self.installer_package = (
             mozpath.join(pkg_output_dir, f"{installer_basename}.exe")
             if substs.get("OS_TARGET") == "WINNT"
@@ -133,6 +138,9 @@ class PackagePaths:
         )
         self.installer_basename = installer_basename
         self.stub_installer_basename = f"{basename}.installer-stub"
+        self.stub_installer_package = mozpath.join(
+            pkg_output_dir, f"{self.stub_installer_basename}.exe"
+        )
         self.checksums_file = mozpath.join(pkg_output_dir, f"{basename}.checksums")
         self.langpack = (
             ("" if simple_name else substs.get("PKG_LANGPACK_PATH", ""))
@@ -144,6 +152,8 @@ class PackagePaths:
             )
             + ".xpi"
         )
+        self.langpack_file = mozpath.join(dist_dir, self.langpack)
+        self.langpack_stage = mozpath.join(dist_dir, "xpi-stage", f"locale-{ab_cd}")
         self.generated_source_file_package = f"{basename}.generated-files.tar.gz"
         self.rust_artifact_hashes_file = f"{basename}.rust-artifacts.txt"
         self.test_packages_file = mozpath.join(
@@ -339,6 +349,16 @@ def package_defines(*, substs: Mapping[str, str], ab_cd: str = "en-US") -> list[
     tokens += shlex.split(substs.get("ACDEFINES", "").replace("$$", "$"))
     tokens.append(f"-DAB_CD={ab_cd}")
     return [_bare_define(token) for token in tokens]
+
+
+def rewrite_sanitizer_dylib(substs: Mapping[str, str]) -> bool:
+    """Whether the staged application needs the paths of the sanitizer
+    libraries rewritten."""
+    return bool(
+        substs.get("MOZ_WIDGET_TOOLKIT") == "cocoa"
+        and substs.get("OS_ARCH") == "Darwin"
+        and any(substs.get(name) for name in ("MOZ_ASAN", "LIBFUZZER", "MOZ_UBSAN"))
+    )
 
 
 def _objdir(relative: str) -> RootedPath:
@@ -608,88 +628,297 @@ def generated_sources_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
     return actions
 
 
-def _optional_step(environ: Mapping[str, str], name: str, automation: bool) -> bool:
-    """An environment variable set to anything turns a step on, one set to
-    nothing turns it off, and one left unset follows automation."""
-    value = environ.get(name)
-    return bool(value) if value is not None else automation
+def locale_manifest_file(substs: Mapping[str, str]) -> str:
+    """The locale manifest the staging writes, relative to the object
+    directory."""
+    return f"{substs['MOZ_BUILD_APP']}/installer/locale-manifest.in"
 
 
-def package_options(
-    *,
-    substs: Mapping[str, str],
-    topobjdir: str,
-    environ: Mapping[str, str],
-    ab_cd: Optional[str] = None,
-    locales: Optional[Sequence[str]] = None,
-    mode: str = "package",
-) -> dict:
-    ab_cd = ab_cd or substs.get("MOZ_UI_LOCALE", "en-US")
-    if locales is None:
-        locales = environ.get("MOZ_CHROME_MULTILOCALE", "").split()
-    automation = bool(substs.get("MOZ_AUTOMATION"))
-    omni = substs.get("MOZ_PACKAGER_FORMAT") == "omni"
-    jarlog = substs.get(
-        "PGO_JARLOG_PATH", mozpath.join(topobjdir, "jarlog", f"{ab_cd}.log")
-    )
-    sanitizer = any(substs.get(name) for name in ("MOZ_ASAN", "LIBFUZZER", "MOZ_UBSAN"))
-    cocoa = substs.get("MOZ_WIDGET_TOOLKIT") == "cocoa"
+def installer_config_dir(substs: Mapping[str, str]) -> str:
+    """Where the Windows setup programs are built, relative to the object
+    directory."""
+    return f"{substs['MOZ_BUILD_APP']}/installer/windows/instgen"
 
-    return dict(
-        mode=mode,
-        ab_cd=ab_cd,
-        pkg_dir=environ.get("MOZ_PKG_DIR") or None,
-        simple_package_name=environ.get("MOZ_SIMPLE_PACKAGE_NAME") or None,
-        locales=locales,
-        locale_entries=substs.get("MOZ_CHROME_LOCALE_ENTRIES", []),
-        defines=package_defines(substs=substs, ab_cd=ab_cd),
-        manifest=substs.get("MOZ_PKG_MANIFEST"),
-        removals=substs.get("MOZ_PKG_REMOVALS"),
-        non_resources=(
-            shlex.split(substs.get("NON_OMNIJAR_FILES", "")) if omni else []
-        ),
-        no_pkg_files=list(
-            no_pkg_files(
-                has_manifest=bool(substs.get("MOZ_PKG_MANIFEST")),
-                dmd=bool(substs.get("MOZ_DMD")),
+
+class Installer(NamedTuple):
+    nsi: str
+    setupexe: str
+    tag: str
+    output: str
+    package: Optional[str]
+    package_name: Optional[str]
+
+
+def windows_installers(
+    substs: Mapping[str, str], paths: PackagePaths
+) -> list[Installer]:
+    """The Windows installers of the configuration."""
+    installers = [
+        Installer(
+            nsi="installer.nsi",
+            setupexe="setup.exe",
+            tag="app.tag",
+            output=paths.installer_package,
+            package=paths.package_file,
+            package_name=paths.pkg_dir,
+        )
+    ]
+    if substs.get("MOZ_STUB_INSTALLER"):
+        installers.append(
+            Installer(
+                nsi="stub.nsi",
+                setupexe="setup-stub.exe",
+                tag="stub.tag",
+                output=paths.stub_installer_package,
+                package=None,
+                package_name=None,
             )
+        )
+    return installers
+
+
+def package_actions(
+    substs: Mapping[str, str], ab_cd: Optional[str] = None
+) -> tuple[Action, ...]:
+    """The actions that package the application for ``ab_cd``, each after the
+    actions it reads."""
+    ab_cd = ab_cd or substs.get("MOZ_UI_LOCALE", "en-US")
+    paths = _configured_paths(substs, ab_cd)
+    locale = f"--ab-cd={ab_cd}"
+    out = paths.pkg_output_dir
+    staged = paths.staged
+    package = paths.package_file
+    apk = substs.get("MOZ_PKG_FORMAT") == "APK"
+    automation = substs.get("MOZ_AUTOMATION")
+    built = substs.get("MOZ_ARTIFACT_BUILDS") or substs.get("COMPILE_ENVIRONMENT")
+
+    def zip_archive(name, source, basename, pattern):
+        # The zip action takes the archive relative to the directory it reads.
+        output = mozpath.join(out, f"{basename}.zip")
+        return _target(
+            name,
+            "zip",
+            (
+                "--error-if-empty",
+                "-C",
+                source,
+                mozpath.relpath(output, source),
+                pattern,
+            ),
+            inputs=[source],
+            outputs=[output],
+            uploads=[output],
+        )
+
+    # A macOS build with a package manifest is staged from its application
+    # bundle.
+    bundle = substs.get("MOZ_PKG_MANIFEST") and substs.get("MOZ_MACBUNDLE_NAME")
+    actions = _target(
+        "stage-package",
+        "package_configured_stage",
+        (locale,),
+        inputs=[mozpath.join(paths.dist_dir, bundle) if bundle else "dist/bin"],
+        outputs=[f"{staged}/", locale_manifest_file(substs)],
+    )
+    # What only automation runs is not part of `package` in other builds.
+    if automation:
+        actions += _target("package-dupes", "package_dupes", (locale,), inputs=[staged])
+
+    headers = ["buildid.h"]
+    if substs.get("MOZ_INCLUDE_SOURCE_INFO"):
+        headers.append("source-repo.h")
+    actions += _target(
+        "package-sourcestamp",
+        "make_sourcestamp_file",
+        (
+            "--output",
+            paths.sourcestamp_file,
+            "--buildid-header",
+            "buildid.h",
+            *(("--source-repo-header", "source-repo.h") if len(headers) > 1 else ()),
         ),
-        minify=bool(substs.get("MOZ_PACKAGER_MINIFY")),
-        minify_js=bool(substs.get("MOZ_PACKAGER_MINIFY_JS")),
-        minify_pdfjs=bool(substs.get("MOZ_PACKAGER_MINIFY_PDFJS")),
-        jarlog=jarlog if os.path.exists(jarlog) else None,
-        compress=substs.get("JAR_COMPRESSION", "deflate"),
-        ignore_errors=not substs.get("MOZ_PKG_FATAL_WARNINGS"),
-        ignore_broken_symlinks=not automation,
-        find_dupes=_optional_step(environ, "RUN_FIND_DUPES", automation),
-        warn_dupes=bool(substs.get("MOZ_PKG_WARN_DUPES")),
-        allowed_dupes=substs.get("MOZ_PKG_ALLOWED_DUPES", []),
-        mozharness_zip=_optional_step(environ, "RUN_MOZHARNESS_ZIP", automation),
-        jsshell=bool(substs.get("MOZ_PACKAGE_JSSHELL")),
-        automation=automation,
-        artifact_build_symbols=substs.get("MOZ_ARTIFACT_BUILD_SYMBOLS"),
-        upload_dir=environ.get("UPLOAD_DIR"),
-        code_coverage=bool(substs.get("MOZ_CODE_COVERAGE")),
-        mozsearch=bool(substs.get("ENABLE_MOZSEARCH_PLUGIN")),
-        moz_fetches_dir=environ.get("MOZ_FETCHES_DIR"),
-        rewrite_sanitizer_dylib=(
-            cocoa and substs.get("OS_ARCH") == "Darwin" and sanitizer
-        ),
-        installer=substs.get("OS_ARCH") == "WINNT",
-        stub_installer=bool(substs.get("MOZ_STUB_INSTALLER")),
-        # Builds using the hybrid FasterMake/RecursiveMake backend will
-        # fail to produce a langpack. See bug 1255096.
-        langpack=bool(substs.get("MOZ_PKG_LANGPACK_LOCALES_DIR"))
-        and "FasterMake+RecursiveMake" not in substs.get("BUILD_BACKENDS", []),
-        destdir=environ.get("DESTDIR", ""),
-        installdir=environ.get("installdir"),
-        bindir=environ.get("bindir"),
-        source_repo_header=(
-            mozpath.join(topobjdir, "source-repo.h")
-            if substs.get("MOZ_INCLUDE_SOURCE_INFO")
-            else None
-        ),
-        package_extra_args=shlex.split(substs.get("MOZ_PACKAGE_EXTRA_ARGS", "")),
+        inputs=headers,
+        outputs=[paths.sourcestamp_file],
+        uploads=[paths.sourcestamp_file],
+    )
+    if substs.get("MOZ_CODE_COVERAGE") or substs.get("ENABLE_MOZSEARCH_PLUGIN"):
+        # The analysis archives are written from files all over the object
+        # directory, so only the staged application is declared.
+        actions += _target(
+            "package-analysis-archives",
+            "package_analysis_archives",
+            (locale,),
+            inputs=[staged],
+        )
+    actions += _target(
+        "package-archive",
+        "package_archive",
+        (locale,),
+        inputs=[staged],
+        outputs=[*(() if apk else (package,)), paths.package_name_file],
+        uploads=[] if apk else [package],
+    )
+    if substs.get("OS_ARCH") == "WINNT" and substs.get("MOZ_PKG_FORMAT") == "ZIP":
+        config_dir = installer_config_dir(substs)
+        installers = windows_installers(substs, paths)
+        installer_inputs = [
+            f"{mozpath.dirname(config_dir)}/nsis-stage.stamp",
+            "buildid.h",
+        ]
+        installer_outputs = [f"{config_dir}/{i.setupexe}" for i in installers]
+        # In automation, a later task makes the installers from the package.
+        if not automation:
+            installer_inputs.append(package)
+            installer_outputs += [i.output for i in installers]
+        actions += _target(
+            "package-installer",
+            "package_installer",
+            (locale,),
+            inputs=installer_inputs,
+            outputs=installer_outputs,
+            uploads=installer_outputs,
+        )
+    if automation:
+        info_files = [
+            paths.buildinfo_file,
+            paths.buildhub_json,
+            paths.buildid_info_txt_file,
+            paths.mozinfo_file,
+        ]
+        actions += _target(
+            "package-info",
+            "package_info",
+            (locale,),
+            inputs=[package, "mozinfo.json"],
+            outputs=info_files,
+            uploads=info_files,
+        )
+        mozharness = mozpath.join(out, paths.mozharness_package)
+        actions += _target(
+            "package-mozharness",
+            "test_archive",
+            ("mozharness", mozharness),
+            outputs=[mozharness],
+            uploads=[mozharness],
+        )
+    if substs.get("MOZ_PACKAGE_JSSHELL"):
+        actions += _target(
+            "package-jsshell",
+            "zip",
+            (
+                "-C",
+                "dist/bin",
+                "--strip",
+                mozpath.relpath(paths.jsshell, "dist/bin"),
+                "--files-from",
+                "jsshell-archive.list",
+            ),
+            inputs=["dist/bin", "jsshell-archive.list"],
+            outputs=[paths.jsshell],
+            uploads=[paths.jsshell],
+        )
+    if built:
+        actions += zip_archive(
+            "package-xpt",
+            (
+                "dist/xpt_artifacts"
+                if substs.get("MOZ_ARTIFACT_BUILDS")
+                else "config/makefiles/xpidl"
+            ),
+            paths.xpt_artifacts_archive_basename,
+            "*.xpt",
+        )
+    if (
+        built
+        and substs.get("MOZ_WIDGET_TOOLKIT") == "cocoa"
+        and substs.get("OS_ARCH") == "Darwin"
+    ):
+        actions += zip_archive(
+            "package-update-framework",
+            "dist/update_framework_artifacts",
+            paths.update_framework_artifacts_archive_basename,
+            "*.framework",
+        )
+    if substs.get("MOZ_APPSERVICES_IN_TREE") and substs.get(
+        "MOZ_LIBMEGAZORD_ARTIFACTS"
+    ):
+        libmegazord = mozpath.join(
+            out, f"{paths.libmegazord_artifacts_archive_basename}.zip"
+        )
+        actions += _target(
+            "package-libmegazord",
+            "package_libmegazord_artifacts",
+            ("--dist-bin", "dist/bin", libmegazord),
+            inputs=["dist/bin"],
+            outputs=[libmegazord],
+            uploads=[libmegazord],
+        )
+    # Builds using the hybrid FasterMake/RecursiveMake backend will
+    # fail to produce a langpack. See bug 1255096.
+    if substs.get(
+        "MOZ_PKG_LANGPACK_LOCALES_DIR"
+    ) and "FasterMake+RecursiveMake" not in substs.get("BUILD_BACKENDS", []):
+        actions += _target(
+            "package-langpack",
+            "package_configured_langpack",
+            (locale,),
+            inputs=["l10n-manifest.json"],
+            outputs=[paths.langpack_file, f"{paths.langpack_stage}/"],
+            uploads=[paths.langpack_file],
+        )
+    return actions
+
+
+@dataclass
+class PackageOptions:
+    """The configuration and environment of one packaging run, with the locale
+    being packaged and the paths every packaging step derives from them."""
+
+    substs: Mapping[str, str]
+    topsrcdir: str
+    topobjdir: str
+    environ: Mapping[str, str] = field(default_factory=dict)
+    ab_cd: Optional[str] = None
+    dist: str = field(init=False)
+    paths: PackagePaths = field(init=False)
+    staged: str = field(init=False)
+    android: bool = field(init=False)
+    automation: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.ab_cd = self.ab_cd or self.substs.get("MOZ_UI_LOCALE", "en-US")
+        self.dist = mozpath.join(self.topobjdir, "dist")
+        self.paths = PackagePaths(
+            substs=self.substs,
+            dist_dir=self.dist,
+            ab_cd=self.ab_cd,
+            pkg_dir=self.environ.get("MOZ_PKG_DIR"),
+            simple_name=self.environ.get("MOZ_SIMPLE_PACKAGE_NAME"),
+        )
+        self.staged = self.paths.staged
+        self.android = self.substs["MOZ_BUILD_APP"] == "mobile/android"
+        self.automation = bool(self.substs.get("MOZ_AUTOMATION"))
+
+
+def package_parser(description: str) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
+    parser.add_argument(
+        "--ab-cd", help="The locale being packaged. Defaults to MOZ_UI_LOCALE."
+    )
+    return parser
+
+
+def configured_package(ab_cd: Optional[str] = None) -> PackageOptions:
+    """The options the build configuration and the environment select for a
+    packaging step."""
+    import buildconfig
+
+    return PackageOptions(
+        substs=buildconfig.substs,
+        topsrcdir=buildconfig.topsrcdir,
+        topobjdir=buildconfig.topobjdir,
+        environ=os.environ,
+        ab_cd=ab_cd,
     )
 
 
