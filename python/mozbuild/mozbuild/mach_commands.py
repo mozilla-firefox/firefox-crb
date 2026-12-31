@@ -1912,9 +1912,7 @@ def install(command_context, **kwargs):
 
         ret = verify_ios_device(command_context, install=True, **kwargs) == 0
     elif command_context.substs.get("JS_STANDALONE"):
-        ret = command_context._run_make(
-            directory=".", target="install", ensure_exit_code=False
-        )
+        ret = _build_targets(command_context, "mozjs-install")
     else:
         from mozbuild.action.package_install import check_supported
 
