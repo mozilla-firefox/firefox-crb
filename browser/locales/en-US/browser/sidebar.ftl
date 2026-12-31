@@ -355,6 +355,24 @@ widget-studio-menu-share-feedback = Share Feedback
 # Opens the support page about custom widgets.
 widget-studio-menu-about = About Custom Widgets
 
+## “About” dialog showing information on a custom widget in the Custom Widgets
+## sidebar.
+
+custom-widgets-about-title = About this custom widget
+custom-widgets-about-description-label = How you described this widget
+# Followed, on a new line, by the widget’s creation date
+custom-widgets-about-created-label = Created
+# Variables:
+#   $date (number) - when the widget was created.
+custom-widgets-about-created-date = { DATETIME($date, month: "short", day: "numeric", year: "numeric") }
+# Followed, on a new line, by the widget’s last update date
+custom-widgets-about-updated-label = Updated
+# Variables:
+#   $date (number) - when the widget was last updated.
+custom-widgets-about-updated-date = { DATETIME($date, month: "short", day: "numeric", year: "numeric") }
+custom-widgets-about-ai-note = AI can make mistakes. Check that your widget works as expected.
+custom-widgets-about-close-button = Close
+
 ## Labels for the synced tabs panel
 
 # Context menu item that opens a copy of a tab group from another device in
