@@ -399,6 +399,7 @@ class FunctionFlags {
   FunctionFlags& setBaseScript() { return setFlags(BASESCRIPT); }
   FunctionFlags& clearBaseScript() { return clearFlags(BASESCRIPT); }
 
+  FunctionFlags& clearGuessedAtom() { return clearFlags(HAS_GUESSED_ATOM); }
   FunctionFlags& clearLazyAccessorName() {
     return clearFlags(LAZY_ACCESSOR_NAME);
   }
