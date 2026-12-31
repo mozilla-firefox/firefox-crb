@@ -111,6 +111,10 @@ export class WidgetComposer extends MozLitElement {
 
   #promptChangedSinceError = false;
 
+  #stateBeforeComposition = null;
+
+  #limitAnnouncement = 0;
+
   constructor() {
     super();
     this.value = "";
@@ -150,7 +154,7 @@ export class WidgetComposer extends MozLitElement {
     await document.l10n.translateElements([errorMessage]);
     let announcement = errorMessage.text;
     if (announcement) {
-      this.ariaNotify(announcement, { priority: "high" });
+      this.textareaEl.ariaNotify(announcement, { priority: "high" });
     }
   }
 
@@ -174,6 +178,7 @@ export class WidgetComposer extends MozLitElement {
   }
 
   #onInput(event) {
+    let before = this.#stateBeforeComposition ?? limitState(this.value);
     this.value = event.target.value;
     this.edited = true;
     this.#promptChangedSinceError = true;
@@ -184,6 +189,48 @@ export class WidgetComposer extends MozLitElement {
       );
     }
     this.#maybeShowTip();
+    if (event.isComposing) {
+      this.#stateBeforeComposition = before;
+    } else {
+      this.#stateBeforeComposition = null;
+      let after = limitState(this.value);
+      if (after != before && (after == "over" || before == "normal")) {
+        this.#announce(after);
+      }
+    }
+  }
+
+  /**
+   * Announces that the prompt is approaching or over the limit, or that it
+   * couldn't be sent because it is over. An announcement still being
+   * formatted is dropped if a newer one starts or the prompt has left that
+   * state by the time it is ready.
+   *
+   * @param {"approaching"|"over"} state - The limit state to announce.
+   * @param {boolean} [submitting] - Whether the user tried to send the prompt.
+   */
+  async #announce(state, submitting = false) {
+    let id = ++this.#limitAnnouncement;
+    let l10nId = "widget-composer-approaching-limit-announcement";
+    if (submitting) {
+      l10nId = "widget-composer-submit-blocked-announcement";
+    } else if (state == "over") {
+      l10nId = "widget-composer-prompt-too-long-announcement";
+    }
+    let text = await document.l10n.formatValue(l10nId, {
+      maxAllowedCharacters: MAX_PROMPT_LENGTH,
+    });
+    if (
+      text &&
+      id == this.#limitAnnouncement &&
+      this.isConnected &&
+      limitState(this.value) == state
+    ) {
+      this.textareaEl.ariaNotify(
+        text,
+        state == "over" ? { priority: "high" } : undefined
+      );
+    }
   }
 
   #maybeShowTip() {
@@ -230,13 +277,19 @@ export class WidgetComposer extends MozLitElement {
   #onKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      this.#submit();
+      if (!event.repeat) {
+        this.#submit();
+      }
     }
   }
 
   #submit() {
+    if (limitState(this.value) == "over") {
+      this.#announce("over", true);
+      return;
+    }
     let text = this.value.trim();
-    if (!text || this.submitDisabled || limitState(this.value) == "over") {
+    if (!text || this.submitDisabled) {
       return;
     }
     this.dispatchEvent(

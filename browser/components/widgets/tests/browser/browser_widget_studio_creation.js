@@ -654,7 +654,7 @@ add_task(async function test_composer_error() {
   await typePrompt(panel);
   let { reject, run } = await submitPrompt(panel);
   let ariaNotify = sinon.stub(
-    panel.documentGlobal.customElements.get("widget-composer").prototype,
+    panel.documentGlobal.Element.prototype,
     "ariaNotify"
   );
   reject(Object.assign(new Error("413 status code"), { status: 413 }));
@@ -756,7 +756,7 @@ add_task(async function test_composer_error_announced_outside_sidebar() {
   let { reject, run } = await submitPrompt(panel);
   gBrowser.selectedBrowser.focus();
   let ariaNotify = sinon.stub(
-    panel.documentGlobal.customElements.get("widget-composer").prototype,
+    panel.documentGlobal.Element.prototype,
     "ariaNotify"
   );
   reject(Object.assign(new Error("413 status code"), { status: 413 }));
@@ -766,6 +766,11 @@ add_task(async function test_composer_error_announced_outside_sidebar() {
     ariaNotify.lastCall.args[0],
     panel.composer.errorMessage.text,
     "Error announced"
+  );
+  is(
+    ariaNotify.lastCall.thisValue,
+    panel.composer.textareaEl,
+    "Announced from the text field"
   );
   ariaNotify.restore();
 

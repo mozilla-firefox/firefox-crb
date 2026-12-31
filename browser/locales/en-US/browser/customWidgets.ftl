@@ -102,6 +102,33 @@ widget-composer-character-limit =
      *[other] { NUMBER($totalCharacters, useGrouping: "false") }/{ NUMBER($maxAllowedCharacters, useGrouping: "false") } characters
   }
 
+# Read out by screen readers, without being shown, when the description comes
+# close to the character limit.
+# Variables:
+#   $maxAllowedCharacters (Number): the maximum number of characters allowed for the description.
+widget-composer-approaching-limit-announcement =
+  { $maxAllowedCharacters ->
+     *[other] You’re close to the { $maxAllowedCharacters }-character limit
+  }
+
+# Read out by screen readers, without being shown, when the description goes
+# over the character limit.
+# Variables:
+#   $maxAllowedCharacters (Number): the maximum number of characters allowed for the description.
+widget-composer-prompt-too-long-announcement =
+  { $maxAllowedCharacters ->
+     *[other] You’re over the { $maxAllowedCharacters }-character limit
+  }
+
+# Read out by screen readers, without being shown, when the user tries to send
+# a description that is over the character limit.
+# Variables:
+#   $maxAllowedCharacters (Number): the maximum number of characters allowed for the description.
+widget-composer-submit-blocked-announcement =
+  { $maxAllowedCharacters ->
+     *[other] Couldn’t submit. Shorten your description to { $maxAllowedCharacters } characters or fewer and try again.
+  }
+
 ## Tip shown once, above the text field for describing a widget, the first
 ## time someone types in it or picks an example. It can be dismissed. The
 ## heading is followed by two paragraphs.
