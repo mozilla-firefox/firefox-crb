@@ -52,7 +52,9 @@ from mozbuild.frontend.l10n_manifest import (
 from mozbuild.frontend.reader import SandboxValidationError
 from mozbuild.licenses import LicenseCollection, LicenseError
 from mozbuild.packaging import (
+    CHROME_STAGE_DIR,
     UPLOAD_DIR,
+    chrome_stage_prefix,
     generated_sources_actions,
     nsis_stage_stamp,
     package_actions,
@@ -494,10 +496,11 @@ class LocaleRepackDescription(NamedTuple):
     ``config`` is relative to the top source directory and every other path to
     the object directory. ``listing`` and the stamps mark the three steps that
     scan, merge and stage the locale. ``merge_tree`` holds the merged sources,
-    ``xpi_stage`` the staged locale and ``l10n_stage`` the repackaged
-    application. ``packaging`` names the packaging steps of this build, in
-    order. ``nsis_stamp`` is the staged installer the repackaged archive also
-    needs, or None.
+    ``xpi_stage`` the staged locale, ``l10n_stage`` the repackaged application
+    and ``chrome_stage`` the chrome of the locale alone, under
+    ``chrome_prefix``, for a multi locale build. ``packaging`` names the
+    packaging steps of this build, in order. ``nsis_stamp`` is the staged
+    installer the repackaged archive also needs, or None.
     """
 
     locale: str
@@ -508,6 +511,8 @@ class LocaleRepackDescription(NamedTuple):
     merge_tree: str
     xpi_stage: str
     l10n_stage: str
+    chrome_stage: str
+    chrome_prefix: str
     langpack_metadata: str
     langpack_includes: tuple
     packaging: tuple
@@ -533,6 +538,8 @@ def locale_repack_description(obj):
         merge_tree=merge_tree,
         xpi_stage=f"dist/xpi-stage/locale-{locale}",
         l10n_stage=f"dist/l10n-stage/{locale}",
+        chrome_stage=f"dist/{CHROME_STAGE_DIR}/locale-{locale}",
+        chrome_prefix=chrome_stage_prefix(substs),
         langpack_metadata=mozpath.join(
             merge_tree, obj.relsrcdir.replace("/locales", ""), "langpack-metadata.ftl"
         ),
