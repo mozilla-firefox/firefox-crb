@@ -38,9 +38,6 @@ task-defaults:
             - name: public/build/geckoview_example.aab
               path: /builds/worker/workspace/obj-build/gradle/build/mobile/android/geckoview_example/outputs/bundle/debug/geckoview_example-debug.aab
               type: file
-            - name: public/build
-              path: /builds/worker/artifacts/
-              type: directory
             - name: public/reports
               path: /builds/worker/workspace/obj-build/gradle/build/reports
               type: directory
