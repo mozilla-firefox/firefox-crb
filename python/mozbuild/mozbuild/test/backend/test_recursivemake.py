@@ -622,6 +622,36 @@ class TestRecursiveMakeBackend(BackendTester):
             ],
         )
 
+    def _link_flags(self, substs):
+        env = self._get_environment("sources", substs=substs)
+        env = self._consume("sources", RecursiveMakeBackend, env=env)
+        with open(mozpath.join(env.topobjdir, "config", "link-flags.mk")) as fh:
+            return fh.read().splitlines()
+
+    def test_link_flags(self):
+        self.assertEqual(
+            self._link_flags({}),
+            [
+                "HOST_PROGRAM_LINK_FLAGS = $(HOST_LDFLAGS)",
+                "HOST_SHARED_LIBRARY_LINK_FLAGS = $(HOST_LDFLAGS)",
+                "PROGRAM_LINK_FLAGS = $(WIN32_EXE_LDFLAGS) $(LDFLAGS)"
+                " $(PROGRAM_LDFLAGS) $(MOZ_PROGRAM_LDFLAGS)",
+                "SHARED_LIBRARY_LINK_FLAGS = $(DSO_LDOPTS) $(RELRHACK_LDFLAGS)"
+                " $(LDFLAGS) $(EXTRA_DSO_LDOPTS)",
+            ],
+        )
+
+    def test_link_flags_host_linker(self):
+        self.assertEqual(
+            self._link_flags({"HOST_CC_TYPE": "clang-cl", "HOST_OS_ARCH": "WINNT"})[:2],
+            [
+                "HOST_PROGRAM_LINK_FLAGS = $(WIN32_EXE_LDFLAGS)"
+                " $(HOST_LDFLAGS) $(HOST_LINKER_LIBPATHS)",
+                "HOST_SHARED_LIBRARY_LINK_FLAGS = $(HOST_LDFLAGS)"
+                " $(HOST_LINKER_LIBPATHS)",
+            ],
+        )
+
     def test_sources(self):
         """Ensure SOURCES, HOST_SOURCES and WASM_SOURCES are handled properly."""
         env = self._consume("sources", RecursiveMakeBackend)
