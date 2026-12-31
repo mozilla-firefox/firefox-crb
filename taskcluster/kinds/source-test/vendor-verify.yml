@@ -27,12 +27,18 @@ task-defaults:
         # A group re-vendors all of its libraries, some of which are slow, so this
         # needs more than the 20-minute task default.
         max-run-time: 2100
+        # verify-vendored-library.py exits with this when the only failures were
+        # upstream hosts being unavailable, which may not last
+        retry-exit-status: [253]
         env:
             MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE: system
     treeherder:
         kind: test
         tier: 1
     platform: lint/opt
+    # Each retry re-verifies every library in the group, and a host that is down
+    # for longer than a couple of attempts can wait for a retrigger
+    retries: 2
     run:
         using: run-task
         cwd: '{checkout}'
