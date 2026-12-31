@@ -4,7 +4,10 @@
 
 import { html, repeat } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
-import { GENERATED_WIDGET_TYPE } from "../aboutaddons-utils.mjs";
+import {
+  AddonManagerListenerHandler,
+  GENERATED_WIDGET_TYPE,
+} from "../aboutaddons-utils.mjs";
 
 const { AddonManager } = ChromeUtils.importESModule(
   "resource://gre/modules/AddonManager.sys.mjs"
@@ -34,6 +37,29 @@ class CustomWidgetsList extends MozLitElement {
 
   createRenderRoot() {
     return this;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    AddonManagerListenerHandler.addListener(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    AddonManagerListenerHandler.removeListener(this);
+  }
+
+  // Called for updates too, which replace the add-on with the same id.
+  onInstalled(addon) {
+    if (addon.type == GENERATED_WIDGET_TYPE) {
+      this.addons = [...this.addons.filter(a => a.id != addon.id), addon].sort(
+        compareWidgets
+      );
+    }
+  }
+
+  onUninstalled(addon) {
+    this.addons = this.addons.filter(a => a.id != addon.id);
   }
 
   /**
