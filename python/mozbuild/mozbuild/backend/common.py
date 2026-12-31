@@ -32,6 +32,7 @@ from mozbuild.frontend.data import (
     JsShellArchive,
     LegacyRunTests,
     LocalizedFiles,
+    LocalizedPreprocessedFiles,
     MacOSBundle,
     Program,
     RustTests,
@@ -668,6 +669,72 @@ def file_installs(obj, files):
                 yield "prebuilt", f, dest
             else:
                 yield "link", f, dest
+
+
+INSTALL_MANIFEST_BASES = ("dist/bin", "dist/xpi-stage", "_tests", "dist/include")
+
+
+def install_manifest_base(install_target, localized=False):
+    """The directory, relative to the object directory, whose install manifest
+    describes what is installed in ``install_target``."""
+    bases = ("dist/bin",) if localized else INSTALL_MANIFEST_BASES
+    if not (base := mozpath.basedir(install_target, bases)):
+        raise Exception(
+            f"Cannot install {'localized files ' if localized else ''}to "
+            f"{install_target}"
+        )
+    return base
+
+
+def add_file_installs(manifests, obj, files):
+    """Add a ``*_FILES`` declaration to the install manifest of its base, which
+    ``manifests`` holds by name. Returns the ``built`` and ``prebuilt`` entries
+    of ``file_installs``, which the backend has to produce or install."""
+    localized = isinstance(obj, LocalizedFiles)
+    base = install_manifest_base(obj.install_target, localized)
+    entries = []
+    for kind, source, dest in file_installs(obj, files):
+        # Looked up here, so that a declaration that installs nothing does not
+        # create its manifest.
+        manifest = manifests[base.replace("/", "_")]
+        manifest_dest = mozpath.relpath(dest, base)
+        if kind == "pattern":
+            manifest.add_pattern_link(*source, manifest_dest)
+        elif localized:
+            # The build installs the source locale from the source tree. The
+            # locale staging action stages any other locale.
+            if kind == "built":
+                entries.append((kind, source, dest))
+            manifest.add_link(source.full_path, mozpath.normpath(manifest_dest))
+        elif kind == "link":
+            manifest.add_link(source.full_path, manifest_dest)
+        else:
+            manifest.add_optional_exists(manifest_dest)
+            entries.append((kind, source, dest))
+    return entries
+
+
+def add_preprocessed_file_installs(manifests, obj, files, depdir, configured):
+    """Describe a ``*_PP_FILES`` declaration to the install manifest of its
+    base. ``manifests`` maps the name of each manifest to its
+    ``InstallManifest``."""
+    localized = isinstance(obj, LocalizedPreprocessedFiles)
+    base = install_manifest_base(obj.install_target, localized)
+    manifest = manifests[base.replace("/", "_")]
+    reltarget = mozpath.relpath(obj.install_target, base)
+    for path, walk_files in files.walk():
+        for f in walk_files:
+            add_preprocess_entry(
+                manifest,
+                f.full_path,
+                obj.install_target,
+                mozpath.join(reltarget, path),
+                FinalTargetPreprocessedFiles.get_obj_basename(f),
+                depdir,
+                obj.defines.defines if obj.defines else None,
+                configured,
+                localized,
+            )
 
 
 def generated_file_tracking_paths(first_output, depdir):
