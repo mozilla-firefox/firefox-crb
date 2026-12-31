@@ -19,7 +19,7 @@ from mozpack.copier import FileRegistry
 from mozpack.manifests import InstallManifest
 from mozunit import main
 
-from mozbuild.action_model import RootedPath, loads
+from mozbuild.action_model import Output, RootedPath, loads
 from mozbuild.backend import get_backend_class
 from mozbuild.backend.common import build_targets, symbols_directory
 from mozbuild.backend.recursivemake import (
@@ -1348,6 +1348,7 @@ class TestRecursiveMakeBackend(BackendTester):
             "stage-package",
             "symbols-full",
             "uploadsymbols-full",
+            "package-tests-archive-common",
             "generated-sources-archive",
             "artifact",
             "android-fat-aar-artifact",
@@ -1522,7 +1523,6 @@ class TestRecursiveMakeBackend(BackendTester):
                     "_build_manifests/install/_test_files",
                 ),
                 "package-tests: install-test-files tier-start-package-tests",
-                action("package_tests", "--ab-cd=en-US"),
                 tier("FINISH", "package-tests"),
                 "upload-package-tests:",
                 "buildsymbols: tier-start-buildsymbols",
@@ -1695,6 +1695,57 @@ class TestRecursiveMakeBackend(BackendTester):
             ],
             phony,
         )
+
+    def test_test_archive_targets(self):
+        env = self._get_environment(
+            "build-targets",
+            substs={
+                **self._PACKAGED,
+                **self._TESTS,
+                "TEST_PKGS_TARZST": ["common", "talos", "web-platform"],
+            },
+        )
+        self._consume("build-targets", RecursiveMakeBackend, env=env)
+        deps = {
+            rule.partition(":")[0]: rule.partition(": ")[2]
+            for rule in self._target_action_rules(env)
+            if not rule.startswith("\t")
+        }
+        start = "tier-start-package-tests"
+        stage = "package-tests-stage"
+        packages = "package-tests-manifest"
+        manifest = "package-tests-wpt-manifest"
+        common = "package-tests-archive-common"
+        talos = "package-tests-archive-talos"
+        wpt = "package-tests-archive-web-platform"
+        # The build writes the extension that the stage reads.
+        self.assertEqual(deps[stage], start)
+        self.assertEqual(deps[packages], "")
+        self.assertEqual(deps[manifest], "")
+        self.assertEqual(deps[common], f"{stage} {manifest} install-test-files {start}")
+        self.assertEqual(deps[talos], "")
+        self.assertEqual(deps[wpt], f"{manifest} install-test-files {start}")
+        self.assertEqual(
+            deps["package-tests"],
+            f"install-test-files {stage} {packages} {manifest} {common} {talos} "
+            f"{wpt} {start}",
+        )
+        self.assertEqual(
+            deps["upload-package-tests"],
+            f"upload-{packages} upload-{common} upload-{talos} upload-{wpt}",
+        )
+
+        with open(mozpath.join(env.topobjdir, f".actions/{stage}.json")) as fh:
+            spec = loads(fh.read())
+        self.assertEqual(
+            spec.outputs,
+            (
+                Output(
+                    RootedPath("topobjdir", "dist/test-stage/common"), directory=True
+                ),
+            ),
+        )
+        self.assertEqual(spec.input_discovery, "untracked")
 
     def test_ipdl_sources(self):
         """Test that PREPROCESSED_IPDL_SOURCES and IPDL_SOURCES are written to
