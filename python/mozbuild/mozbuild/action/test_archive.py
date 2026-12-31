@@ -924,18 +924,18 @@ def mochitest_perftest_entry():
 
 
 def jsreftest_entry():
-    """Return an archive entry with the TEST_FILES of js/src/tests/Makefile.in,
-    which its jsreftest-manifests target lists in the object directory."""
-    with open(
-        mozpath.join(
-            buildconfig.topobjdir, "js", "src", "tests", "jsreftest-test-files.list"
-        )
-    ) as fh:
-        test_files = fh.read().split()
+    """Return an archive entry with the `JSTESTS_FILES` of the package_tests
+    action."""
+    from mozbuild.action.package_tests import JSTESTS_FILES
+
+    tests = mozpath.join(buildconfig.topsrcdir, "js", "src", "tests")
     return {
         "source": buildconfig.topsrcdir,
         "base": "js/src/tests",
-        "patterns": [f + "**" if f.endswith("/") else f for f in test_files],
+        "patterns": [
+            f"{f}/**" if os.path.isdir(mozpath.join(tests, f)) else f
+            for f in JSTESTS_FILES
+        ],
         "ignore": ["**/jstests.list"],
         "dest": "jsreftest/tests/js/src/tests",
     }
