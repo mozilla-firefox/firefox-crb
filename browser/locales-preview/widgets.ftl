@@ -75,3 +75,6 @@ addon-category-generatedwidget = Custom widgets
 addon-category-generatedwidget-title =
     .title = Custom widgets
 generatedwidget-heading = Manage your custom widgets
+custom-widgets-empty-promo =
+    .message = Just describe it and { -brand-product-name } builds it. Try a recipe scaler, a plant tracker, or anything else you can put into words.
+custom-widgets-create-button = Create a widget
