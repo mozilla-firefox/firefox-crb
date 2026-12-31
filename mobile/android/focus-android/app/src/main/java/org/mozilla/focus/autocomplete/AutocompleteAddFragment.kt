@@ -4,88 +4,113 @@
 
 package org.mozilla.focus.autocomplete
 
-import android.os.Bundle
-import android.view.View
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import mozilla.components.browser.domains.CustomDomains
 import mozilla.components.browser.domains.Domain
 import mozilla.components.support.ktx.android.view.hideKeyboard
 import org.mozilla.focus.GleanMetrics.Autocomplete
 import org.mozilla.focus.R
-import org.mozilla.focus.ext.requireComponents
+import org.mozilla.focus.ext.components
 import org.mozilla.focus.settings.BaseComposeFragment
+import org.mozilla.focus.settings.ExcludeFromAutofill
+import org.mozilla.focus.settings.PageTopBarActions
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.utils.ViewUtils
 
 /**
  * Fragment showing settings UI to add custom autocomplete domains.
  *
- * @see AutocompleteAddScreen
+ * @see AutocompleteAddPage
  */
 class AutocompleteAddFragment : BaseComposeFragment() {
     override val titleRes: Int = R.string.preference_autocomplete_title_add
 
-    private var uiState by mutableStateOf(AutocompleteAddUiState(domain = ""))
+    @Composable override fun Content() = AutocompleteAddPage()
+}
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+/**
+ * Settings page to add custom autocomplete domains.
+ *
+ * @see AutocompleteAddScreen
+ */
+@Composable
+fun AutocompleteAddPage() {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val components = context.components
+    val createStateHolder = { domain: String ->
+        AutocompleteAddStateHolder(
+            initialDomain = domain,
+            loadDomains = { CustomDomains.load(context) },
+            addDomain = { CustomDomains.add(context.applicationContext, it) },
+            onDomainAdded = {
+                ViewUtils.showBrandedSnackbar(view, R.string.preference_autocomplete_add_confirmation, 0)
+                components.appStore.dispatch(AppAction.NavigateUp(components.store.state.selectedTabId))
+            },
+        )
+    }
+    val stateHolder =
+        rememberSaveable(
+            saver = Saver<AutocompleteAddStateHolder, String>(save = { it.state.domain }, restore = createStateHolder)
+        ) {
+            createStateHolder("")
+        }
 
-        savedInstanceState?.let { uiState = uiState.copy(domain = it.getString(DOMAIN_KEY).orEmpty()) }
+    ExcludeFromAutofill()
+    LifecycleResumeEffect(Unit) { onPauseOrDispose { view.hideKeyboard() } }
+    PageTopBarActions { AutocompleteAddActions(onSaveClick = stateHolder::saveDomain) }
+
+    AutocompleteAddScreen(
+        state = stateHolder.state,
+        onDomainChange = stateHolder::onDomainChange,
+        onSave = stateHolder::saveDomain,
+    )
+}
+
+/**
+ * Holds the state of the page adding a custom autocomplete domain and saves the new domain.
+ *
+ * @param initialDomain The domain entered when the page is shown.
+ * @param loadDomains Returns the custom domains already saved.
+ * @param addDomain Saves a new custom domain.
+ * @param onDomainAdded Invoked once a new custom domain is saved.
+ */
+class AutocompleteAddStateHolder(
+    initialDomain: String,
+    private val loadDomains: () -> List<String>,
+    private val addDomain: (String) -> Unit,
+    private val onDomainAdded: () -> Unit,
+) {
+    /** The current state of the page. */
+    var state by mutableStateOf(AutocompleteAddUiState(domain = initialDomain))
+        private set
+
+    /** Updates the entered domain and clears its error. */
+    fun onDomainChange(domain: String) {
+        state = state.copy(domain = domain, error = null)
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-
-        outState.putString(DOMAIN_KEY, uiState.domain)
-    }
-
-    override fun onPause() {
-        activity?.currentFocus?.hideKeyboard()
-        super.onPause()
-    }
-
-    @Composable
-    override fun Content() {
-        AutocompleteAddScreen(state = uiState, onDomainChange = ::onDomainChange, onSave = ::saveDomain)
-    }
-
-    @Composable
-    override fun RowScope.TopBarActions() {
-        AutocompleteAddActions(onSaveClick = ::saveDomain)
-    }
-
-    private fun onDomainChange(domain: String) {
-        uiState = uiState.copy(domain = domain, error = null)
-    }
-
-    private fun saveDomain() {
-        val domain = uiState.domain.trim()
-        val error = validateCustomDomain(domain, CustomDomains.load(requireContext()))
+    /** Saves the entered domain, or shows why it can't be saved. */
+    fun saveDomain() {
+        val domain = state.domain.trim()
+        val error = validateCustomDomain(domain, loadDomains())
         if (error != null) {
-            uiState = uiState.copy(error = error)
+            state = state.copy(error = error)
             return
         }
 
-        CustomDomains.add(requireContext().applicationContext, domain)
+        addDomain(domain)
         Autocomplete.domainAdded.add()
-
-        ViewUtils.showBrandedSnackbar(requireView(), R.string.preference_autocomplete_add_confirmation, 0)
-
-        requireComponents.appStore.dispatch(AppAction.NavigateUp(requireComponents.store.state.selectedTabId))
-    }
-
-    private companion object {
-        const val DOMAIN_KEY = "domain"
+        onDomainAdded()
     }
 }
 
