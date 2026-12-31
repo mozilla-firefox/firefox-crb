@@ -28,11 +28,29 @@ custom-widgets-list {
     background-color: var(--background-color-box);
     border: var(--box-border);
     border-radius: var(--box-border-radius);
+    cursor: pointer;
+    user-select: none;
+
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/no-has-selector */
+    &:has(> .custom-widget-name:focus-visible) {
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-outline-offset);
+    }
   }
 
   .custom-widget-name {
     overflow-wrap: anywhere;
     text-align: match-parent;
+
+    &:focus-visible,
+    .custom-widget-row:hover & {
+      color: var(--link-color);
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
   }
 
   .custom-widget-status {
