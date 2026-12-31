@@ -553,6 +553,12 @@ class Program(BaseProgram):
     KIND = "target"
 
     @property
+    def c_only_link(self):
+        """Whether the C compiler driver links a target program, and not the
+        C++ one."""
+        return not self.cxx_link and not self.config.substs.get("BIN_SUFFIX")
+
+    @property
     def pdb_link_flags(self):
         return self._pdb_link_flags(mozpath.dirname(self.output_path.full_path))
 
@@ -584,6 +590,8 @@ class SimpleProgram(BaseProgram):
 
     SUFFIX_VAR = "BIN_SUFFIX"
     KIND = "target"
+
+    c_only_link = Program.c_only_link
 
     def __init__(self, context, program, is_unit_test=False):
         super().__init__(context, program, is_unit_test)
