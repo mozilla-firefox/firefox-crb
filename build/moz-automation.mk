@@ -69,7 +69,7 @@ moz_automation_symbols += \
 endif
 MOZ_AUTOMATION_TIERS := $(foreach sym,$(moz_automation_symbols),$(if $(filter 1,$($(sym))),$(tier_$(sym))))
 
-# Steps that client.mk runs in parallel with the build, because they only need
+# Steps that `./mach build` runs in parallel with the build, because they only need
 # the source tree and the configured objdir.
 automation-parallel:
 
