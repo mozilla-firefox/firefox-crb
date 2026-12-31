@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import contextlib
+import functools
 import os
 import tempfile
 import unittest
@@ -64,6 +65,9 @@ class TestMakeBuild(unittest.TestCase):
 
         driver.run_process.side_effect = run_process
         driver._run_make.side_effect = run_make
+        driver._run_backend_build = functools.partial(
+            BuildDriver._run_backend_build, driver
+        )
         return driver
 
     def _run(
@@ -100,8 +104,11 @@ class TestMakeBuild(unittest.TestCase):
 
             kwargs["post_steps"] = post_steps
 
+        self.jobserver_makes = []
+
         @contextlib.contextmanager
-        def jobserver(jobs, make):
+        def jobserver(jobs, make=None):
+            self.jobserver_makes.append(make)
             yield makeflags
 
         with mock.patch.dict(os.environ, environ or {}, clear=True), mock.patch.object(
@@ -111,7 +118,10 @@ class TestMakeBuild(unittest.TestCase):
         ), mock.patch.object(
             building.subprocess, "Popen", **{"return_value.wait.return_value": 0}
         ):
-            status = BuildDriver._run_make_build(
+            run_build = BuildDriver._run_make_build
+            if "build" in kwargs:
+                run_build = BuildDriver._run_backend_build
+            status = run_build(
                 driver,
                 line_handler=self.calls.append,
                 append_env={"FOO": "1"},
@@ -124,6 +134,7 @@ class TestMakeBuild(unittest.TestCase):
         status, calls, _ = self._run()
         self.assertEqual(status, 0)
         self.assertEqual(calls, [("make",)])
+        self.assertEqual(self.jobserver_makes, ["make"])
 
     def test_make_build_post_steps(self):
         status, calls, full = self._run(
@@ -373,6 +384,62 @@ class TestMakeBuild(unittest.TestCase):
             ],
         )
 
+    def _backend(self, status):
+        def build(env):
+            self.calls.append(("backend", env))
+            return status
+
+        return build
+
+    def test_backend_build_automation(self):
+        status, calls, full = self._run(
+            make_extra=["MOZBUILD_MANAGE_SCCACHE_DAEMON=/sccache"],
+            environ={"MOZ_AUTOMATION": "1", "UPLOAD_PATH": self._tmp.name},
+            steps=("check", "package"),
+            substs={
+                "COMPILE_ENVIRONMENT": True,
+                "MOZ_UI_LOCALE": "de",
+                "PYTHON3": "python3",
+            },
+            post_status=0,
+            build=self._backend(0),
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                ("/sccache", "--stop-server"),
+                ("/sccache", "--start-server"),
+                ("backend",),
+                ("post-steps",),
+                ("/sccache", "--stop-server"),
+            ],
+        )
+        self.assertNotIn("MAKEFLAGS", full[2][-1])
+        self.assertEqual(self.jobserver_makes, [])
+
+    def test_backend_build_skips_post_steps(self):
+        # None is a backend without a build method, 2 is a failed build.
+        for backend_status in (None, 2):
+            with self.subTest(backend_status=backend_status):
+                self.calls = []
+                status, calls, _ = self._run(
+                    make_extra=["MOZBUILD_MANAGE_SCCACHE_DAEMON=/sccache"],
+                    environ={"MOZ_AUTOMATION": "1", "UPLOAD_PATH": self._tmp.name},
+                    post_status=0,
+                    build=self._backend(backend_status),
+                )
+                self.assertEqual(status, backend_status)
+                self.assertEqual(
+                    calls,
+                    [
+                        ("/sccache", "--stop-server"),
+                        ("/sccache", "--start-server"),
+                        ("backend",),
+                        ("/sccache", "--stop-server"),
+                    ],
+                )
+
     def test_make_build_failure_stops_sccache(self):
         status, calls, _ = self._run(
             make_extra=["MOZBUILD_MANAGE_SCCACHE_DAEMON=/sccache"],
@@ -497,6 +564,26 @@ class TestMakeBuild(unittest.TestCase):
                     "AUTOMATION_STEPS=android-stage-package "
                     "android-archive-geckoview package",
                 ),
+            ],
+        )
+
+    def test_backend_build_sccache_stats_automation(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("check",),
+            substs={
+                "COMPILE_ENVIRONMENT": True,
+                "PYTHON3": "python3",
+                "SCCACHE_VERBOSE_STATS": True,
+            },
+            build=self._backend(0),
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                ("backend",),
+                ("python3", "-m", "mozbuild.action.sccache_stats"),
             ],
         )
 
