@@ -185,6 +185,57 @@ def objdir_preprocess_entries(obj, depdir, configured):
 CPP_UNIT_TESTS_INSTALL_TARGET = "dist/cppunittests"
 
 
+class CompileDescription(NamedTuple):
+    """What compiles one kind of source, and with which flags.
+
+    ``compiler`` and ``depend_flags`` name config values. ``flag_sets`` names
+    the computed flag sets of the directory, in command line order. ``pgo``
+    tells whether the ``PGO_CFLAGS`` set of the directory follows them, unless
+    the source opts out, and ``color`` whether ``MOZ_COLOR_CFLAGS`` from the
+    environment does.
+    """
+
+    compiler: str
+    flag_sets: tuple
+    pgo: bool = False
+    depend_flags: Optional[str] = None
+    color: bool = False
+
+
+COMPILE_DESCRIPTIONS = {
+    ("host", ".c"): CompileDescription(
+        "HOST_CC", ("HOST_CFLAGS",), depend_flags="HOST_DEPEND_CFLAGS"
+    ),
+    ("host", ".cpp"): CompileDescription(
+        "HOST_CXX", ("HOST_CXXFLAGS",), depend_flags="HOST_DEPEND_CFLAGS"
+    ),
+    ("target", ".S"): CompileDescription("AS", ("SFLAGS",)),
+    ("target", ".c"): CompileDescription(
+        "CC", ("CFLAGS",), pgo=True, depend_flags="DEPEND_CFLAGS", color=True
+    ),
+    ("target", ".cpp"): CompileDescription(
+        "CXX", ("CXXFLAGS",), pgo=True, depend_flags="DEPEND_CFLAGS", color=True
+    ),
+    ("target", ".m"): CompileDescription(
+        "CC", ("CFLAGS", "CMFLAGS"), pgo=True, depend_flags="DEPEND_CFLAGS", color=True
+    ),
+    ("target", ".mm"): CompileDescription(
+        "CXX",
+        ("CXXFLAGS", "CMMFLAGS"),
+        pgo=True,
+        depend_flags="DEPEND_CFLAGS",
+        color=True,
+    ),
+    ("target", ".s"): CompileDescription("AS", ("ASFLAGS",)),
+    ("wasm", ".c"): CompileDescription(
+        "WASM_CC", ("WASM_CFLAGS",), depend_flags="DEPEND_CFLAGS", color=True
+    ),
+    ("wasm", ".cpp"): CompileDescription(
+        "WASM_CXX", ("WASM_CXXFLAGS",), depend_flags="DEPEND_CFLAGS", color=True
+    ),
+}
+
+
 class BuildTarget(NamedTuple):
     """A target that runs every time a build asks for it."""
 

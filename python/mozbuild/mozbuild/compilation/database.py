@@ -12,7 +12,7 @@ from collections import defaultdict
 import mozpack.path as mozpath
 from mozfile import json
 
-from mozbuild.backend.common import CommonBackend
+from mozbuild.backend.common import COMPILE_DESCRIPTIONS, CommonBackend
 from mozbuild.frontend.data import (
     ComputedFlags,
     DirectoryTraversal,
@@ -243,22 +243,6 @@ class CompileDBBackend(CommonBackend):
                 ".cpp",
             )
 
-    COMPILERS = {
-        ".c": "CC",
-        ".h": "CXX",
-        ".cpp": "CXX",
-        ".m": "CC",
-        ".mm": "CXX",
-    }
-
-    CFLAGS = {
-        ".c": "CFLAGS",
-        ".h": "CXXFLAGS",
-        ".cpp": "CXXFLAGS",
-        ".m": "CFLAGS",
-        ".mm": "CXXFLAGS",
-    }
-
     HEADER_LANGUAGES = {
         ".c": "c",
         ".h": "c++",
@@ -267,10 +251,18 @@ class CompileDBBackend(CommonBackend):
         ".mm": "objective-c++",
     }
 
-    def _get_compiler_args(self, cenv, canonical_suffix):
-        if canonical_suffix not in self.COMPILERS:
+    def _compile_description(self, canonical_suffix):
+        if canonical_suffix not in self.HEADER_LANGUAGES:
             return None
-        return cenv.substs[self.COMPILERS[canonical_suffix]]
+        return COMPILE_DESCRIPTIONS.get((
+            "target",
+            ".cpp" if canonical_suffix == ".h" else canonical_suffix,
+        ))
+
+    def _get_compiler_args(self, cenv, canonical_suffix):
+        if not (description := self._compile_description(canonical_suffix)):
+            return None
+        return cenv.substs[description.compiler]
 
     def _build_db_line(
         self, objdir, reldir, cenv, filename, canonical_suffix, unified=None
@@ -285,9 +277,8 @@ class CompileDBBackend(CommonBackend):
         )
         reldir = reldir or mozpath.relpath(objdir, cenv.topobjdir)
 
-        db.append("$(COMPUTED_%s)" % self.CFLAGS[canonical_suffix])
-        if canonical_suffix == ".m":
-            db.append("$(COMPUTED_CMFLAGS)")
-        elif canonical_suffix == ".mm":
-            db.append("$(COMPUTED_CMMFLAGS)")
+        db.extend(
+            f"$(COMPUTED_{flag_set})"
+            for flag_set in self._compile_description(canonical_suffix).flag_sets
+        )
         return db
