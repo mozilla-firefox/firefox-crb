@@ -38,15 +38,15 @@ archive of [Breakpad](/crash-reporting/index.md) symbol files:
 mach buildsymbols
 ```
 
-Treeherder uses an additional `uploadsymbols` target to upload
+Automation runs an additional `uploadsymbols` step to upload
 symbols to a socorro server. See
 {searchfox}`toolkit/crashreporter/tools/upload_symbols.py`
 for more information about the environment variables used by this
-target.
+step.
 
-## `make package`
+## `./mach package`
 
-If you use `make package` to package your build, symbols will be
+If you use `./mach package` to package your build, symbols will be
 stripped. If you want to keep the symbols in the patches, you need to
 add this to your mozconfig:
 

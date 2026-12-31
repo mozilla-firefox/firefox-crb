@@ -205,6 +205,8 @@ def build(  # noqa: PLR0913
     there are build actions not captured by either. If things don't appear to
     be rebuilding, perform a vanilla `mach build` to rebuild the world.
     """
+    from mozbuild.backend.common import build_targets
+    from mozbuild.base import BuildEnvironmentNotFoundException
     from mozbuild.controller.building import BuildDriver
 
     command_context.log_manager.enable_all_structured_loggers()
@@ -306,11 +308,17 @@ def build(  # noqa: PLR0913
                 ensure_l10n_central(command_context)
                 break
 
+        if doing_pgo and what:
+            try:
+                targets = build_targets(command_context.substs)
+            except BuildEnvironmentNotFoundException:
+                targets = {}
+            if not all(target in targets for target in what):
+                raise Exception(f"Cannot specify targets ({what}) in MOZ_PGO=1 builds")
+            doing_pgo = False
+            append_env = {**(append_env or {}), "MOZ_PROFILE_USE": "1"}
+
         if doing_pgo:
-            if what:
-                raise Exception(
-                    "Cannot specify targets (%s) in MOZ_PGO=1 builds" % what
-                )
             instr = command_context._spawn(BuildDriver)
             orig_topobjdir = instr._topobjdir
             instr._topobjdir = mozpath.join(instr._topobjdir, "instrumented")
@@ -342,11 +350,14 @@ def build(  # noqa: PLR0913
 
             # Packaging the instrumented build is required to get the jarlog
             # data.
-            status = instr._run_make(
-                directory=".",
-                target="package",
-                silent=not verbose,
-                ensure_exit_code=False,
+            status = instr.build(
+                command_context.metrics,
+                what=["package"],
+                jobs=jobs,
+                job_size=job_size,
+                verbose=verbose,
+                keep_going=keep_going,
+                mach_context=command_context._mach_context,
                 append_env=append_env,
             )
             if status != 0:
