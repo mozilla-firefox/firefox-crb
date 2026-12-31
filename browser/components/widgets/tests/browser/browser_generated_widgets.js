@@ -1424,6 +1424,309 @@ add_task(async function test_an_installed_widget_loads_on_new_tab() {
   BrowserTestUtils.removeTab(tab);
 });
 
+function waitForCardsLoaded(tab, ids) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [ids], async widgetIds => {
+    await ContentTaskUtils.waitForCondition(
+      () =>
+        widgetIds.every(id => {
+          let card = content.document.querySelector(
+            `moz-widget[widget-id="${id}"]`
+          );
+          return card && !card.hasAttribute("loading");
+        }),
+      "Waiting for the cards to finish loading"
+    );
+  });
+}
+
+async function openNewTabWithWidgetFrame(id) {
+  let { src } = WidgetManager.getWidgetByID(id);
+  let tab = await openNewTab();
+  let frame = await TestUtils.waitForCondition(
+    () =>
+      tab.linkedBrowser.browsingContext
+        .getAllBrowsingContextsInSubtree()
+        .find(context => context.currentWindowGlobal?.documentURI?.spec == src),
+    "Waiting for the widget frame"
+  );
+  await waitForCardsLoaded(tab, [id]);
+  return { tab, frame };
+}
+
+function waitForFrameFocus() {
+  return TestUtils.waitForCondition(
+    () =>
+      Glean.newtab.widgetsUserEvent
+        .testGetValue()
+        ?.find(event => event.extra.user_action == "frame_focus"),
+    "Waiting for frame_focus"
+  );
+}
+
+function frameFocusSizes() {
+  return (Glean.newtab.widgetsUserEvent.testGetValue() ?? [])
+    .filter(event => event.extra.user_action == "frame_focus")
+    .map(event => event.extra.widget_size);
+}
+
+// Lets a late duplicate row arrive before a test counts the rows.
+async function settle(tab) {
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {});
+  await TestUtils.waitForTick();
+  await TestUtils.waitForTick();
+}
+
+add_task(async function test_focusing_a_widget_frame_records_frame_focus() {
+  let id = await installGeneratedWidget({ name: "Focused" });
+  let widget = WidgetManager.getWidgetByID(id);
+  widget.enabled = true;
+
+  Services.fog.testResetFOG();
+  let { tab, frame } = await openNewTabWithWidgetFrame(id);
+  try {
+    await BrowserTestUtils.synthesizeMouseAtCenter("body", {}, frame);
+    let event = await waitForFrameFocus();
+    Assert.equal(event.extra.widget_name, "generated", "widget_name");
+    Assert.equal(event.extra.widget_source, "widget", "widget_source");
+    await settle(tab);
+    Assert.equal(frameFocusSizes().length, 1, "One row for a click");
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+
+  Services.fog.testResetFOG();
+  ({ tab } = await openNewTabWithWidgetFrame(id));
+  try {
+    // The card's menu button comes just before its frame in tab order.
+    await SpecialPowers.spawn(tab.linkedBrowser, [id], widgetId =>
+      content.document
+        .querySelector(`moz-widget[widget-id="${widgetId}"]`)
+        .shadowRoot.querySelector("#menu-button")
+        .focus()
+    );
+    EventUtils.synthesizeKey("KEY_Tab");
+    await TestUtils.waitForCondition(
+      () =>
+        SpecialPowers.spawn(
+          tab.linkedBrowser,
+          [id],
+          widgetId =>
+            !!content.document.activeElement?.matches(
+              `moz-widget[widget-id="${widgetId}"] > iframe`
+            )
+        ),
+      "Tab reaches the widget frame"
+    );
+    let event = await waitForFrameFocus();
+    Assert.equal(event.extra.widget_source, "widget", "Tabbing in records it");
+    await settle(tab);
+    Assert.equal(frameFocusSizes().length, 1, "One row for Tab");
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
+async function openNewTabWithTwoButtonWidgets(html = "<button>Press</button>") {
+  await uninstallGeneratedWidgets();
+  let a = await installGeneratedWidget({ name: "Widget A", html });
+  let b = await installGeneratedWidget({ name: "Widget B", html });
+  await TestUtils.waitForCondition(
+    () => widgetOrder().includes(a) && widgetOrder().includes(b),
+    "New widgets ordered"
+  );
+  let others = widgetOrder().filter(id => id != a && id != b);
+  Services.prefs.setStringPref(ORDER_PREF, [a, b, ...others].join(","));
+  let [widgetA, widgetB] = [a, b].map(id => WidgetManager.getWidgetByID(id));
+  widgetA.enabled = true;
+  widgetA.size = "medium";
+  widgetB.enabled = true;
+  widgetB.size = "large";
+
+  Services.fog.testResetFOG();
+  let tab = await openNewTab();
+  let [frameA, frameB] = await Promise.all(
+    [widgetA, widgetB].map(widget =>
+      TestUtils.waitForCondition(
+        () =>
+          tab.linkedBrowser.browsingContext
+            .getAllBrowsingContextsInSubtree()
+            .find(
+              context =>
+                context.currentWindowGlobal?.documentURI?.spec == widget.src
+            ),
+        `Waiting for the frame of ${widget.src}`
+      )
+    )
+  );
+  await waitForCardsLoaded(tab, [a, b]);
+  return { tab, ids: [a, b], frameA, frameB };
+}
+
+add_task(async function test_frame_focus_click_between_widgets() {
+  let { tab, frameA, frameB } = await openNewTabWithTwoButtonWidgets();
+  try {
+    await BrowserTestUtils.synthesizeMouseAtCenter("button", {}, frameA);
+    await TestUtils.waitForCondition(
+      () => frameFocusSizes().length,
+      "Waiting for the row of widget A"
+    );
+    await BrowserTestUtils.synthesizeMouseAtCenter("button", {}, frameB);
+    await TestUtils.waitForCondition(
+      () => frameFocusSizes().length >= 2,
+      "Waiting for the row of widget B"
+    );
+    await settle(tab);
+    Assert.deepEqual(
+      frameFocusSizes(),
+      ["medium", "large"],
+      "One row per widget, in the order they were focused"
+    );
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
+function newTabTabStop(tab, widgetId) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [widgetId], id => {
+    let element = content.document.activeElement;
+    let innermost = element;
+    while (innermost?.shadowRoot?.activeElement) {
+      innermost = innermost.shadowRoot.activeElement;
+    }
+    let target = innermost?.wrappedJSObject ?? null;
+    if (target === content.wrappedJSObject.lastTabStop) {
+      return null;
+    }
+    content.wrappedJSObject.lastTabStop = target;
+    if (element?.matches(`moz-widget[widget-id="${id}"] > iframe`)) {
+      return "frame B";
+    }
+    if (element?.matches(`moz-widget[widget-id="${id}"]`)) {
+      return "card B";
+    }
+    return element?.localName ?? "none";
+  });
+}
+
+add_task(async function test_frame_focus_tab_between_widgets() {
+  let { tab, ids, frameA } = await openNewTabWithTwoButtonWidgets();
+  let [idA, idB] = ids;
+  try {
+    await BrowserTestUtils.synthesizeMouseAtCenter("button", {}, frameA);
+    await TestUtils.waitForCondition(
+      () => frameFocusSizes().length,
+      "Waiting for the row of widget A"
+    );
+    await TestUtils.waitForCondition(
+      () =>
+        SpecialPowers.spawn(tab.linkedBrowser, [idA], widgetId =>
+          content.document.activeElement?.matches(
+            `moz-widget[widget-id="${widgetId}"] > iframe`
+          )
+        ),
+      "Waiting for the frame of widget A to be the New Tab's focus"
+    );
+    await newTabTabStop(tab, idB);
+    let route = [];
+    for (let i = 0; i < 15; i++) {
+      EventUtils.synthesizeKey("KEY_Tab");
+      let active;
+      try {
+        active = await TestUtils.waitForCondition(
+          () => newTabTabStop(tab, idB),
+          "Waiting for focus to move"
+        );
+      } catch {
+        active = "stalled";
+      }
+      route.push(active);
+      if (active == "stalled") {
+        break;
+      }
+      if (active == "frame B") {
+        break;
+      }
+    }
+    Assert.ok(
+      route.includes("card B"),
+      `Tab passes through the page: ${route}`
+    );
+    Assert.equal(route.at(-1), "frame B", "Tab reaches the frame of widget B");
+    await TestUtils.waitForCondition(
+      () => frameFocusSizes().length >= 2,
+      "Waiting for the row of widget B"
+    );
+    await settle(tab);
+    Assert.deepEqual(
+      frameFocusSizes(),
+      ["medium", "large"],
+      "One row per widget, in the order they were focused"
+    );
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
+add_task(async function test_frame_focus_blank_space() {
+  let { tab, frameA } = await openNewTabWithTwoButtonWidgets(
+    `<button>Press</button><div style="height: 80px"></div>`
+  );
+  try {
+    await BrowserTestUtils.synthesizeMouseAtCenter("div", {}, frameA);
+    await TestUtils.waitForCondition(
+      () => frameFocusSizes().length,
+      "Waiting for the row of widget A"
+    );
+    await settle(tab);
+    Assert.deepEqual(frameFocusSizes(), ["medium"], "One row for blank space");
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
+async function reloadFrame(tab, id, frame) {
+  let before = frame.currentWindowGlobal.innerWindowId;
+  await SpecialPowers.spawn(tab.linkedBrowser, [id], widgetId => {
+    let card = content.document.querySelector(
+      `moz-widget[widget-id="${widgetId}"]`
+    );
+    content.wrappedJSObject.readyAgain = false;
+    card.addEventListener(
+      "widget-ready",
+      () => (content.wrappedJSObject.readyAgain = true),
+      { once: true }
+    );
+  });
+  await SpecialPowers.spawn(frame, [], () => content.location.reload());
+  await TestUtils.waitForCondition(
+    () => frame.currentWindowGlobal?.innerWindowId != before,
+    "Waiting for the frame's new document"
+  );
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    ContentTaskUtils.waitForCondition(
+      () => content.wrappedJSObject.readyAgain,
+      "Waiting for the card to be ready again"
+    )
+  );
+}
+
+add_task(async function test_frame_focus_after_reload() {
+  let { tab, ids, frameA } = await openNewTabWithTwoButtonWidgets();
+  let [idA] = ids;
+  try {
+    await reloadFrame(tab, idA, frameA);
+    await BrowserTestUtils.synthesizeMouseAtCenter("button", {}, frameA);
+    await TestUtils.waitForCondition(
+      () => frameFocusSizes().length,
+      "Waiting for the row after a reload before any focus"
+    );
+    await settle(tab);
+    Assert.deepEqual(frameFocusSizes(), ["medium"], "One row after a reload");
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
 add_task(async function test_an_uninstalled_widget_leaves_new_tab() {
   let removed = await installGeneratedWidget({ name: "Removed" });
   let kept = await installGeneratedWidget({ name: "Kept" });

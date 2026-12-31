@@ -29,12 +29,14 @@ function cardElement({
   displaySize = size,
   props = {},
   about = null,
+  frameFocus = {},
   wrap = el => el,
 }) {
   const state = {
     ...INITIAL_STATE,
     Prefs: { ...INITIAL_STATE.Prefs, values: prefs },
     ExtensionWidgetAbout: about,
+    WidgetFrameFocus: frameFocus,
   };
   return wrap(
     <WrapWithProvider state={state}>
@@ -474,6 +476,152 @@ describe("<MozWidgetCard>", () => {
     expect(findUserEvent(dispatch, "learn_more").data).toMatchObject({
       widget_name: "extension_widget",
       widget_source: "context_menu",
+    });
+  });
+
+  describe("frame_focus", () => {
+    const originalCrypto = global.crypto;
+
+    beforeEach(() => {
+      let n = 0;
+      Object.defineProperty(global, "crypto", {
+        configurable: true,
+        value: { randomUUID: () => `key-${++n}` },
+      });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(global, "crypto", {
+        configurable: true,
+        value: originalCrypto,
+      });
+    });
+
+    function frameFocusEvents(dispatch) {
+      return dispatch.mock.calls.filter(
+        ([action]) =>
+          action.type === at.WIDGETS_USER_EVENT &&
+          action.data.user_action === "frame_focus"
+      );
+    }
+
+    function armActions(dispatch) {
+      return dispatch.mock.calls
+        .map(([action]) => action)
+        .filter(action => action.type === at.WIDGETS_FRAME_ARM);
+    }
+
+    function renderWithFrame(entry, size, frame = {}) {
+      const rendered = renderCard(entry, {}, undefined, size);
+      Object.defineProperty(rendered.card, "frame", {
+        configurable: true,
+        value: frame,
+      });
+      return { ...rendered, frame };
+    }
+
+    function ready(card) {
+      act(() => {
+        card.dispatchEvent(new CustomEvent("widget-ready"));
+      });
+    }
+
+    function focused(rerender, dispatch, frameFocus, size) {
+      rerender(cardElement({ dispatch, frameFocus, size }));
+    }
+
+    it("names the frame and arms it on ready, reusing the key", () => {
+      const { card, dispatch, frame } = renderWithFrame();
+      ready(card);
+      ready(card);
+
+      expect(frame.name).toBe("key-1");
+      const arms = armActions(dispatch);
+      expect(arms).toHaveLength(2);
+      expect(arms[0]).toMatchObject({
+        type: at.WIDGETS_FRAME_ARM,
+        data: { key: "key-1" },
+        meta: { to: "ActivityStream:Main", skipLocal: true },
+      });
+      expect(arms[1].data.key).toBe("key-1");
+    });
+
+    it("records once when its key is focused", () => {
+      const { card, dispatch, rerender } = renderWithFrame();
+      ready(card);
+      focused(rerender, dispatch, { "key-1": true });
+      focused(rerender, dispatch, { "key-1": true, "key-2": true });
+
+      const events = frameFocusEvents(dispatch);
+      expect(events).toHaveLength(1);
+      expect(events[0][0].data).toMatchObject({
+        widget_name: "extension_widget",
+        widget_source: "widget",
+      });
+    });
+
+    it("does not arm again on a ready after recording", () => {
+      const { card, dispatch, rerender } = renderWithFrame();
+      ready(card);
+      focused(rerender, dispatch, { "key-1": true });
+      ready(card);
+
+      expect(armActions(dispatch)).toHaveLength(1);
+      expect(frameFocusEvents(dispatch)).toHaveLength(1);
+    });
+
+    it("gives two cards of one entry their own keys", () => {
+      const a = renderWithFrame({}, "medium");
+      const b = renderWithFrame({}, "large");
+      ready(a.card);
+      ready(b.card);
+      expect(a.frame.name).toBe("key-1");
+      expect(b.frame.name).toBe("key-2");
+
+      focused(a.rerender, a.dispatch, { "key-1": true }, "medium");
+      focused(b.rerender, b.dispatch, { "key-1": true }, "large");
+      expect(frameFocusEvents(a.dispatch)).toHaveLength(1);
+      expect(frameFocusEvents(b.dispatch)).toHaveLength(0);
+
+      focused(
+        b.rerender,
+        b.dispatch,
+        { "key-1": true, "key-2": true },
+        "large"
+      );
+      expect(frameFocusEvents(b.dispatch)).toHaveLength(1);
+      expect(frameFocusEvents(b.dispatch)[0][0].data.widget_size).toBe("large");
+    });
+
+    it("ignores the key of an unmounted card after a remount", () => {
+      const first = renderWithFrame();
+      ready(first.card);
+      first.unmount();
+
+      const { card, dispatch, rerender } = renderWithFrame();
+      ready(card);
+      focused(rerender, dispatch, { "key-1": true });
+      expect(frameFocusEvents(dispatch)).toHaveLength(0);
+
+      focused(rerender, dispatch, { "key-1": true, "key-2": true });
+      expect(frameFocusEvents(dispatch)).toHaveLength(1);
+    });
+
+    it("does not arm a card without a frame", () => {
+      const { card, dispatch } = renderWithFrame({}, undefined, null);
+      ready(card);
+
+      expect(armActions(dispatch)).toHaveLength(0);
+    });
+
+    it("does not arm or name the frame of an entry without an extension", () => {
+      const { card, dispatch, frame } = renderWithFrame({
+        extensionID: undefined,
+      });
+      ready(card);
+
+      expect(armActions(dispatch)).toHaveLength(0);
+      expect(frame.name).toBeUndefined();
     });
   });
 

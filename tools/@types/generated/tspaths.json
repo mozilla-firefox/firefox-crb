@@ -6934,6 +6934,9 @@
       "resource://newtab/lib/Widgets/TravelFeed.sys.mjs": [
         "../../../browser/extensions/newtab/lib/Widgets/TravelFeed.sys.mjs"
       ],
+      "resource://newtab/lib/Widgets/WidgetFrameFocusFeed.sys.mjs": [
+        "../../../browser/extensions/newtab/lib/Widgets/WidgetFrameFocusFeed.sys.mjs"
+      ],
       "resource://newtab/lib/Widgets/WidgetsMerinoResult.sys.mjs": [
         "../../../browser/extensions/newtab/lib/Widgets/WidgetsMerinoResult.sys.mjs"
       ],

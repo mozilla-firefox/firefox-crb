@@ -67,6 +67,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   WallpaperFeed: "resource://newtab/lib/Wallpapers/WallpaperFeed.sys.mjs",
   WeatherFeed: "resource://newtab/lib/WeatherFeed.sys.mjs",
   WebNotificationsFeed: "resource://newtab/lib/WebNotificationsFeed.sys.mjs",
+  WidgetFrameFocusFeed:
+    "resource://newtab/lib/Widgets/WidgetFrameFocusFeed.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetter(
@@ -2902,6 +2904,12 @@ const FEEDS_DATA = [
     name: "extensionwidgetsfeed",
     factory: () => new lazy.ExtensionWidgetsFeed(),
     title: "Handles the extensions that provide widgets",
+    value: true,
+  },
+  {
+    name: "widgetframefocusfeed",
+    factory: () => new lazy.WidgetFrameFocusFeed(),
+    title: "Reports focus inside widget frames",
     value: true,
   },
 ];
