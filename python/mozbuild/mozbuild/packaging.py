@@ -202,6 +202,14 @@ def symbols_archive_name(paths: PackagePaths, archive: str) -> str:
     }[archive]
 
 
+def test_archive_name(basename: str, name: str) -> str:
+    return f"{basename}.{name}.tests.tar.zst"
+
+
+# Where the test packages are staged and the jsreftest manifests are generated.
+TEST_STAGE_DIR = "dist/test-stage"
+JSREFTEST_MANIFESTS_DIR = "js/src/tests/jsreftest-manifests"
+
 UPLOAD_DIR = "dist/upload"
 # The checksums of the files each target uploaded.
 UPLOAD_RECORDS = "upload-records"
@@ -450,6 +458,117 @@ def upload_symbols_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
     paths = _configured_paths(substs)
     archive = mozpath.join(paths.pkg_output_dir, symbols_archive_name(paths, "full"))
     return _target("uploadsymbols-full", "upload_symbols", (archive,), inputs=[archive])
+
+
+def test_archive_inputs(substs: Mapping[str, str], name: str) -> list[str]:
+    """What the test archive ``name`` reads in the object directory, as its
+    entries in ``archive_files`` name it. An entry with a wildcard stands for
+    the directory the wildcard is in."""
+    from mozbuild.test_archive_files import archive_files
+
+    inputs = {}
+    for entry in archive_files("topsrcdir", "topobjdir", substs)[name]:
+        if not mozpath.basedir(entry["source"], ["topobjdir"]):
+            continue
+        base = mozpath.join(
+            mozpath.relpath(entry["source"], "topobjdir"), entry.get("base", "")
+        )
+        patterns = [*entry.get("patterns", ())]
+        if "pattern" in entry:
+            patterns.append(entry["pattern"])
+        for pattern in patterns:
+            path = mozpath.join(base, pattern)
+            while "*" in path:
+                path = mozpath.dirname(path)
+            inputs[mozpath.normpath(path)] = None
+    if name == "common":
+        # The common archive also takes the generated harness files, which
+        # can be anywhere in `_tests`.
+        inputs["_tests"] = None
+    return [
+        path
+        for path in inputs
+        if not any(other != path and mozpath.basedir(path, [other]) for other in inputs)
+    ]
+
+
+def test_package_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
+    """The actions that stage the test packages and write the test archives."""
+    if not (substs.get("ENABLE_TESTS") and substs.get("MOZ_WIDGET_TOOLKIT")):
+        return ()
+    archives = substs.get("TEST_PKGS_TARZST", [])
+    paths = _configured_paths(substs)
+    stage = f"{TEST_STAGE_DIR}/"
+    jsreftest_manifests = JSREFTEST_MANIFESTS_DIR
+
+    actions = _target(
+        "package-tests-stage",
+        "package_tests_stage",
+        (f"{stage}common",),
+        inputs=["dist/xpi-stage/specialpowers@mozilla.org.xpi"],
+        outputs=[f"{stage}common/"],
+    )
+    if substs.get("COMPILE_ENVIRONMENT") and "cppunittest" in archives:
+        actions += _target(
+            "package-tests-stage-cppunittests",
+            "package_tests_stage_cppunittests",
+            (f"{stage}cppunittest",),
+            inputs=[
+                "dist/cppunittests",
+                f"dist/bin/jsapi-tests{substs.get('BIN_SUFFIX', '')}",
+            ],
+            outputs=[f"{stage}cppunittest/"],
+        )
+    if "gtest" in archives:
+        actions += _target(
+            "package-tests-stage-gtest",
+            "package_tests_stage_gtest",
+            (f"{stage}gtest",),
+            inputs=[
+                "_tests/gtest",
+                "dist/bin/dependentlibs.list",
+                "dist/bin/dependentlibs.list.gtest",
+                "dist/bin/gtest",
+                "mozinfo.json",
+            ],
+            outputs=[f"{stage}gtest/"],
+        )
+    actions += _target(
+        "package-tests-manifest",
+        "package_tests_manifest",
+        (paths.basename, paths.test_packages_file),
+        outputs=[paths.test_packages_file],
+        uploads=[paths.test_packages_file],
+    )
+    if "jsreftest" in archives:
+        actions += _target(
+            "package-tests-jsreftest-manifests",
+            "package_tests_jsreftest_manifests",
+            (jsreftest_manifests,),
+            outputs=[f"{jsreftest_manifests}/"],
+        )
+    if "web-platform" in archives:
+        actions += _target(
+            "package-tests-wpt-manifest",
+            "download_wpt_manifest",
+            outputs=[
+                "_tests/web-platform/meta/MANIFEST.json",
+                "_tests/web-platform/mozilla/meta/MANIFEST.json",
+            ],
+        )
+    for name in archives:
+        archive = mozpath.join(
+            paths.pkg_output_dir, test_archive_name(paths.basename, name)
+        )
+        actions += _target(
+            f"package-tests-archive-{name}",
+            "test_archive",
+            (name, archive),
+            inputs=test_archive_inputs(substs, name),
+            outputs=[archive],
+            uploads=[archive],
+        )
+    return actions
 
 
 def generated_sources_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
