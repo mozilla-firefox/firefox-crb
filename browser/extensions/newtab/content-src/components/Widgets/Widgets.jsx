@@ -54,6 +54,7 @@ import {
 } from "./WidgetsComponentRegistry.jsx";
 import { WidgetWrapper } from "./WidgetWrapper";
 import { MozWidgetCard } from "./MozWidgetCard";
+import { OPEN_ABOUT_OVERLAY_SELECTOR } from "./WidgetAboutOverlay";
 // @experiment(remove) { bug 2069496 }
 import { WidgetsRowAd } from "./WidgetsRowAd.jsx";
 import { ErrorBoundary } from "content-src/components/ErrorBoundary/ErrorBoundary";
@@ -357,7 +358,10 @@ function Widgets({ widgetIds, placement }) {
       const container = widgetsContainerRef.current;
       // Collapsing sends the container inert, which would drop the caret out
       // of whatever the user is using. Focus in the row is engagement anyway.
-      if (container?.contains(globalThis.document?.activeElement)) {
+      if (
+        container?.contains(globalThis.document?.activeElement) ||
+        globalThis.document?.querySelector(OPEN_ABOUT_OVERLAY_SELECTOR)
+      ) {
         return;
       }
       rowToggleFromHeightRef.current =
@@ -373,6 +377,14 @@ function Widgets({ widgetIds, placement }) {
     isPageVisible,
     widgetsContainerRef,
   ]);
+
+  // A collapsed row hides the card the About overlay is open over, so close the
+  // overlay.
+  useEffect(() => {
+    if (sectionCollapsed || !rowExpanded) {
+      globalThis.document?.querySelector(OPEN_ABOUT_OVERLAY_SELECTOR)?.close();
+    }
+  }, [sectionCollapsed, rowExpanded]);
 
   // Reset timer when it becomes disabled
   useEffect(() => {

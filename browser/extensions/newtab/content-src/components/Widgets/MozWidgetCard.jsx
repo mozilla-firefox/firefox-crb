@@ -20,7 +20,7 @@ import {
 import { WidgetMenuFooter } from "./WidgetMenuFooter";
 import { SizeSubmenu } from "./SizeSubmenu";
 import { WidgetError } from "./WidgetError";
-import { WidgetAboutDialog } from "./WidgetAboutDialog";
+import { WidgetAboutOverlay } from "./WidgetAboutOverlay";
 import { WidgetLoading } from "./WidgetLoading";
 import { useWidgetTelemetry } from "./useWidgetTelemetry";
 import { FRAMED_WIDGET_LOAD_TIMEOUT_MS } from "./useFramedWidgetMessages";
@@ -98,7 +98,12 @@ export function MozWidgetCard({
     setIsReady(false);
   }
 
-  if (aboutRequestId && !aboutDetails && about?.requestId === aboutRequestId) {
+  if (
+    aboutRequestId &&
+    !aboutDetails &&
+    about?.requestId === aboutRequestId &&
+    aboutRequestId === String(aboutRequestSeq)
+  ) {
     setAboutDetails(about);
   }
 
@@ -192,6 +197,27 @@ export function MozWidgetCard({
     };
   }, []);
 
+  const closeAbout = useCallback(() => {
+    setAboutRequestId(null);
+    setAboutDetails(null);
+  }, []);
+
+  // A narrower window can hide the card, which would strand the overlay.
+  const aboutOpen = !!aboutDetails;
+  useEffect(() => {
+    const card = widgetRef.current;
+    if (!aboutOpen || !card) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      if (!card.checkVisibility()) {
+        closeAbout();
+      }
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [aboutOpen, closeAbout]);
+
   const handleChangeSize = useCallback(
     newSize => {
       dispatch(setWidgetSize(entry, newSize));
@@ -238,6 +264,7 @@ export function MozWidgetCard({
         // Before 163, moz-widget ignores loading and has no loading slot or busy
         // state, so the frame shows while loading. Remove once 163 reaches Release.
         loading={loading}
+        about-open={aboutDetails ? "" : undefined}
         src={src}
         title={entry.name}
         data-l10n-id={entry.l10nId}
@@ -308,14 +335,11 @@ export function MozWidgetCard({
           an open modal and leave the page inert. */}
       {aboutDetails &&
         createPortal(
-          <WidgetAboutDialog
+          <WidgetAboutOverlay
             description={aboutDetails.description}
             installDate={aboutDetails.installDate}
             updateDate={aboutDetails.updateDate}
-            onClose={() => {
-              setAboutRequestId(null);
-              setAboutDetails(null);
-            }}
+            onClose={closeAbout}
           />,
           widgetRef.current?.closest(".container") ?? document.body
         )}
