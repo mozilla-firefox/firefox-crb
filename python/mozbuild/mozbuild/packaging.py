@@ -639,10 +639,10 @@ def locale_manifest_file(substs: Mapping[str, str]) -> str:
     return f"{substs['MOZ_BUILD_APP']}/installer/locale-manifest.in"
 
 
-def installer_config_dir(substs: Mapping[str, str]) -> str:
+def installer_config_dir(substs: Mapping[str, str], name: str = "instgen") -> str:
     """Where the Windows setup programs are built, relative to the object
     directory."""
-    return f"{substs['MOZ_BUILD_APP']}/installer/windows/instgen"
+    return f"{substs['MOZ_BUILD_APP']}/installer/windows/{name}"
 
 
 class Installer(NamedTuple):
