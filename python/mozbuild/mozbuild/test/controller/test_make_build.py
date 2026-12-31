@@ -231,6 +231,21 @@ class TestMakeBuild(unittest.TestCase):
             ],
         )
 
+    def test_make_build_dump_symbols(self):
+        for environ, steps, expected in (
+            ({"MOZ_AUTOMATION": "1"}, ("buildsymbols",), "1"),
+            ({"MOZ_AUTOMATION": "1"}, (), None),
+            ({}, ("buildsymbols",), None),
+        ):
+            self.calls = []
+            _, _, full = self._run(
+                environ=environ,
+                steps=steps,
+                substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+            )
+            make = next(call for call in full if not isinstance(call, str))
+            self.assertEqual(make[-1].get("MOZ_DUMP_SYMBOLS"), expected)
+
     def test_make_build_automation_package_tests(self):
         status, calls, _ = self._run(
             environ={"MOZ_AUTOMATION": "1"},
@@ -276,7 +291,7 @@ class TestMakeBuild(unittest.TestCase):
                     "--output-sync=line",
                     "default",
                     "automation",
-                    "AUTOMATION_STEPS=package upload",
+                    "AUTOMATION_STEPS=package upload upload-package",
                 ),
             ],
         )
