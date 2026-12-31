@@ -108,6 +108,14 @@ export function isBrowserNovaEnabled() {
 
 export const GENERATED_WIDGET_TYPE = "generatedwidget";
 
+export const CUSTOM_WIDGETS_PREFS = [
+  "extensions.widgets.generated.enabled",
+  "browser.widgets.generated.enabled",
+  "sidebar.revamp",
+  "browser.ai.control.generatedWidgets",
+  "browser.ai.control.default",
+];
+
 /**
  * @returns {boolean} Whether the generated widgets add-on provider is enabled.
  */
