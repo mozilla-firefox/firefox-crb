@@ -6560,6 +6560,7 @@ interface GleanImpl {
     migrateToRustBlocked: GleanEventWithExtras<{ dry_run?: string|boolean, reason?: string }>;
     savedCount: GleanQuantity;
     savedCvvCount: GleanQuantity;
+    savedLabelCount: GleanQuantity;
     storeError: GleanEventWithExtras<{ error_type?: string, has_cvv?: string|boolean, operation?: string }>;
   }
 

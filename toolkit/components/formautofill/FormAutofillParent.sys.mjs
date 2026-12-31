@@ -262,10 +262,13 @@ export let FormAutofillStatus = {
       return;
     }
     try {
-      const { total, withSecurityCode } =
+      const { total, withSecurityCode, withLabel } =
         await lazy.gFormAutofillStorage.creditCards.getSavedCounts();
       Glean.formautofillCreditcards.savedCount.set(total);
       Glean.formautofillCreditcards.savedCvvCount.set(withSecurityCode);
+      if (FormAutofill.isCreditCardLabelAvailable) {
+        Glean.formautofillCreditcards.savedLabelCount.set(withLabel);
+      }
     } catch (e) {
       lazy.log.error("Could not count the saved credit cards", e);
     }
