@@ -2925,10 +2925,29 @@ class RecursiveMakeBackend(MakeBackend):
         )
 
         backend_file = self._get_backend_file_for(webidls)
-        mk.dump(backend_file, removal_guard=False)
         for f in global_define_files:
-            backend_file.write(f"CPPSRCS += {f}\n")
-        backend_file.write("CPPSRCS += $(unified_binding_cpp_files)\n")
+            mk.add_statement(f"CPPSRCS += {f}")
+        mk.add_statement("CPPSRCS += $(unified_binding_cpp_files)")
+
+        mk.add_statement("EXPORT_TARGETS += webidl.stub")
+        self._no_skip["export"].add(backend_file.relobjdir)
+
+        # codegen.pp is created as a side-effect of the webidl action
+        mk.add_statement("-include codegen.pp")
+
+        # The .pp file lists the .webidl and .py files the code generation
+        # depends on. file-lists.json catches file additions.
+        wrapper = (
+            "$(CCACHE)" if self.environment.substs.get("MOZ_USING_BUILDCACHE") else ""
+        )
+        mk.create_rule(["webidl.stub"]).add_dependencies([
+            "file-lists.json",
+            "$(nonstatic_webidl_files)",
+        ]).add_commands([
+            f"$(call py_action,webidl $(relativesrcdir),$(srcdir),,{wrapper})",
+            "@$(TOUCH) $@",
+        ])
+        mk.dump(backend_file, removal_guard=False)
 
         if test_sources:
             test_backend_file = self._backend_files[mozpath.join(bindings_dir, "test")]
