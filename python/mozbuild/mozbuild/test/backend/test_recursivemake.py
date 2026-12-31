@@ -1521,7 +1521,7 @@ class TestRecursiveMakeBackend(BackendTester):
                 "uploadsymbols package-generated-sources "
                 "upload-package-generated-sources check check-ipdl "
                 "package upload-package "
-                "upload "
+                "upload package-compare "
                 "automation tier-start-package-tests tier-start-buildsymbols "
                 "tier-start-uploadsymbols tier-start-package "
                 "tier-start-package-generated-sources tier-start-upload "
@@ -1553,6 +1553,8 @@ class TestRecursiveMakeBackend(BackendTester):
                 "upload: tier-start-upload",
                 action("package_upload", "--ab-cd=en-US --upload-path=dist/upload"),
                 tier("FINISH", "upload"),
+                "package-compare:",
+                action("package_compare"),
                 "automation:",
                 *tier_start("package-tests"),
                 *tier_start("buildsymbols"),
