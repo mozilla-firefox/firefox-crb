@@ -24,12 +24,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.core.content.pm.PackageInfoCompat
-import mozilla.components.browser.state.state.SessionState
 import mozilla.components.support.utils.ext.packageManagerCompatHelper
 import org.mozilla.focus.BuildConfig
 import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.settings.BaseComposeFragment
+import org.mozilla.focus.settings.openInPrivateTab
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen.Settings.Page.About
 import org.mozilla.focus.ui.preferences.LearnMoreLink
@@ -47,64 +47,55 @@ class AboutFragment : BaseComposeFragment() {
 
     override val titleRes: Int = R.string.menu_about
 
-    @Composable
-    override fun Content() {
-        val context = LocalContext.current
-        val appName = stringResource(R.string.app_name)
-        val aboutContent = stringResource(R.string.about_content, appName, "")
-        val servicesAbbreviation = stringResource(R.string.services_abbreviation)
+    @Composable override fun Content() = AboutPage()
+}
 
-        val aboutHeader =
-            remember(servicesAbbreviation) {
-                val packageInfo = context.packageManagerCompatHelper.getPackageInfoCompat(context.packageName, 0)
+/** The [About] settings page, showing the app version, what the app does and a link to learn more. */
+@Composable
+fun AboutPage() {
+    val context = LocalContext.current
+    val appName = stringResource(R.string.app_name)
+    val aboutContent = stringResource(R.string.about_content, appName, "")
+    val servicesAbbreviation = stringResource(R.string.services_abbreviation)
 
-                getAboutHeader(
-                    versionName = packageInfo.versionName,
-                    versionCode = PackageInfoCompat.getLongVersionCode(packageInfo).toString(),
-                    servicesAbbreviation = servicesAbbreviation,
-                )
-            }
+    val aboutHeader =
+        remember(servicesAbbreviation) {
+            val packageInfo = context.packageManagerCompatHelper.getPackageInfoCompat(context.packageName, 0)
 
-        val content =
-            remember(aboutContent) {
-                aboutContent
-                    .replace("<li>", "\u2022 \u0009 ")
-                    .replace("</li>", "\n")
-                    .replace("<ul>", "\n \n")
-                    .replace("</ul>", "")
-                    .replace("<p>", "\n")
-                    .replace("</p>", "")
-                    .replaceAfter("<br/>", "")
-                    .replace("<br/>", "")
-            }
-
-        val openLearnMore = remember {
-            {
-                val tabId =
-                    context.components.tabsUseCases.addTab(
-                        url = manifestoURL,
-                        source = SessionState.Source.Internal.Menu,
-                        selectTab = true,
-                        private = true,
-                    )
-                context.components.appStore.dispatch(AppAction.OpenTab(tabId))
-                Unit
-            }
+            getAboutHeader(
+                versionName = packageInfo.versionName,
+                versionCode = PackageInfoCompat.getLongVersionCode(packageInfo).toString(),
+                servicesAbbreviation = servicesAbbreviation,
+            )
         }
 
-        val secretSettingsUnlocker = remember {
-            SecretSettingsUnlocker(context) {
-                context.components.appStore.dispatch(AppAction.SecretSettingsStateChange(true))
-            }
+    val content =
+        remember(aboutContent) {
+            aboutContent
+                .replace("<li>", "\u2022 \u0009 ")
+                .replace("</li>", "\n")
+                .replace("<ul>", "\n \n")
+                .replace("</ul>", "")
+                .replace("<p>", "\n")
+                .replace("</p>", "")
+                .replaceAfter("<br/>", "")
+                .replace("<br/>", "")
         }
 
-        AboutPageContent(
-            aboutVersion = aboutHeader,
-            content = content,
-            onLogoClick = secretSettingsUnlocker::increment,
-            openLearnMore = openLearnMore,
-        )
+    val openLearnMore = remember { { context.components.openInPrivateTab(manifestoURL) } }
+
+    val secretSettingsUnlocker = remember {
+        SecretSettingsUnlocker(context) {
+            context.components.appStore.dispatch(AppAction.SecretSettingsStateChange(true))
+        }
     }
+
+    AboutPageContent(
+        aboutVersion = aboutHeader,
+        content = content,
+        onLogoClick = secretSettingsUnlocker::increment,
+        openLearnMore = openLearnMore,
+    )
 }
 
 @Composable
