@@ -4,15 +4,19 @@
 
 package org.mozilla.focus.settings.privacy
 
+import android.content.Context
 import android.content.SharedPreferences
-import android.os.Bundle
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.preference.PreferenceManager
-import mozilla.components.browser.state.state.SessionState
 import mozilla.components.concept.engine.Engine
+import mozilla.components.concept.engine.Settings as EngineSettings
 import mozilla.components.lib.auth.canUseBiometricFeature
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.focus.GleanMetrics.PrivacySettings
@@ -22,98 +26,181 @@ import org.mozilla.focus.components.EngineProvider
 import org.mozilla.focus.engine.EngineSharedPreferencesListener
 import org.mozilla.focus.engine.EngineSharedPreferencesListener.ChangeSource
 import org.mozilla.focus.engine.EngineSharedPreferencesListener.TrackerChanged
-import org.mozilla.focus.ext.requireComponents
-import org.mozilla.focus.ext.settings
+import org.mozilla.focus.ext.components
 import org.mozilla.focus.nimbus.FocusNimbus
 import org.mozilla.focus.settings.BaseComposeFragment
+import org.mozilla.focus.settings.openInPrivateTab
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.state.Screen
+import org.mozilla.focus.utils.Settings
 import org.mozilla.focus.utils.SupportUtils
 
 /** Settings fragment for privacy and security options. */
-class PrivacySecuritySettingsFragment : BaseComposeFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
+class PrivacySecuritySettingsFragment : BaseComposeFragment() {
     override val titleRes: Int = R.string.preference_privacy_and_security_header
 
-    private val engineSharedPreferencesListener by lazy {
-        EngineSharedPreferencesListener(requireContext())
-    }
+    @Composable override fun Content() = PrivacySecuritySettingsPage()
+}
 
-    private var uiState by mutableStateOf<PrivacySecuritySettingsUiState?>(null)
-
-    private val preferences: SharedPreferences
-        get() = PreferenceManager.getDefaultSharedPreferences(requireContext())
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        uiState = readUiState(exceptionsEnabled = false)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        updateBiometricsAvailability()
-        updateStealthAvailability()
-        uiState = readUiState(exceptionsEnabled = false)
-
-        preferences.registerOnSharedPreferenceChangeListener(this)
-
-        requireComponents.trackingProtectionUseCases.fetchExceptions.invoke { exceptions ->
-            uiState = uiState?.copy(exceptionsEnabled = exceptions.isNotEmpty())
-        }
-    }
-
-    override fun onPause() {
-        preferences.unregisterOnSharedPreferenceChangeListener(this)
-        super.onPause()
-    }
-
-    @Composable
-    override fun Content() {
-        val state = uiState ?: return
-        PrivacySecuritySettingsScreen(
-            state = state,
-            onToolTipDismiss = ::onToolTipDismiss,
-            onSettingChange = ::onSettingChange,
-            onLearnMoreClick = ::onLearnMoreClick,
-            onCookieOptionSelected = ::onCookieOptionSelected,
-            onSitePermissionsClick = {
-                requireComponents.appStore.dispatch(AppAction.OpenSettings(page = Screen.Settings.Page.SitePermissions))
+/** Settings page for privacy and security options. */
+@Composable
+fun PrivacySecuritySettingsPage() {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val components = context.components
+    val stateHolder = remember {
+        PrivacySecuritySettingsStateHolder(
+            context = context,
+            settings = components.settings,
+            engineSettings = components.engine.settings,
+            engineSharedPreferencesListener = EngineSharedPreferencesListener(context),
+            fetchHasExceptions = { onResult ->
+                components.trackingProtectionUseCases.fetchExceptions.invoke { onResult(it.isNotEmpty()) }
             },
-            onExceptionsClick = {
-                TrackingProtectionExceptions.allowListOpened.record(NoExtras())
-                requireComponents.appStore.dispatch(
-                    AppAction.OpenSettings(page = Screen.Settings.Page.PrivacyExceptions)
-                )
+            setUsageReporting = { enabled ->
+                if (enabled) {
+                    components.usageReportingMetricsService.start()
+                } else {
+                    components.usageReportingMetricsService.stop()
+                }
             },
+            recreateActivity = { activity?.recreate() },
         )
     }
+    LifecycleResumeEffect(stateHolder) {
+        stateHolder.resume()
+        onPauseOrDispose { stateHolder.pause() }
+    }
 
-    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+    PrivacySecuritySettingsScreen(
+        state = stateHolder.state,
+        onToolTipDismiss = stateHolder::onToolTipDismiss,
+        onSettingChange = stateHolder::onSettingChange,
+        onLearnMoreClick = { setting -> learnMoreUrl(context, setting)?.let { components.openInPrivateTab(it) } },
+        onCookieOptionSelected = stateHolder::onCookieOptionSelected,
+        onSitePermissionsClick = {
+            components.appStore.dispatch(AppAction.OpenSettings(page = Screen.Settings.Page.SitePermissions))
+        },
+        onExceptionsClick = {
+            TrackingProtectionExceptions.allowListOpened.record(NoExtras())
+            components.appStore.dispatch(AppAction.OpenSettings(page = Screen.Settings.Page.PrivacyExceptions))
+        },
+    )
+}
+
+/**
+ * Holds the state of the privacy and security settings page and saves its changes.
+ *
+ * @param context The [Context] used to read the preferences and resources.
+ * @param settings The [Settings] read and saved by the page.
+ * @param engineSettings The engine settings that follow the HTTPS-Only mode.
+ * @param engineSharedPreferencesListener Applies the tracking protection, Safe Browsing, JavaScript and web fonts
+ *   changes to the engine.
+ * @param fetchHasExceptions Gives whether there are tracking protection exceptions to the callback.
+ * @param setUsageReporting Starts or stops the usage reporting.
+ * @param recreateActivity Recreates the activity, for it to apply the secure window flags.
+ * @param canUseBiometricFeature Returns whether the device can unlock with biometrics.
+ */
+class PrivacySecuritySettingsStateHolder(
+    private val context: Context,
+    private val settings: Settings,
+    private val engineSettings: EngineSettings,
+    private val engineSharedPreferencesListener: EngineSharedPreferencesListener,
+    private val fetchHasExceptions: (onResult: (Boolean) -> Unit) -> Unit,
+    private val setUsageReporting: (enabled: Boolean) -> Unit,
+    private val recreateActivity: () -> Unit,
+    private val canUseBiometricFeature: () -> Boolean = { context.canUseBiometricFeature() },
+) {
+    private val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+
+    // SharedPreferences keeps its listeners weakly, so this one is kept here.
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
+        onPreferenceChanged(sharedPreferences, key)
+    }
+
+    /** The current state of the page. */
+    var state by mutableStateOf(readState(exceptionsEnabled = false))
+        private set
+
+    /** Reads the state again and follows the preferences, while the page is resumed. */
+    fun resume() {
+        if (!canUseBiometricFeature()) {
+            settings.setUseBiometrics(false)
+        }
+        updateStealthAvailability()
+        state = readState(exceptionsEnabled = false)
+
+        preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
+
+        fetchHasExceptions { hasExceptions -> state = state.copy(exceptionsEnabled = hasExceptions) }
+    }
+
+    /** Stops following the preferences, when the page is paused. */
+    fun pause() {
+        preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+    }
+
+    /** Saves and applies the change of a switch. */
+    fun onSettingChange(setting: PrivacySecuritySetting, value: Boolean) =
+        when (setting) {
+            PrivacySecuritySetting.BLOCK_ADS ->
+                onTrackerChange(settings::setBlockAdTrackers, TrackerChanged.ADVERTISING, value)
+            PrivacySecuritySetting.BLOCK_ANALYTICS ->
+                onTrackerChange(settings::setBlockAnalyticTrackers, TrackerChanged.ANALYTICS, value)
+            PrivacySecuritySetting.BLOCK_SOCIAL ->
+                onTrackerChange(settings::setBlockSocialTrackers, TrackerChanged.SOCIAL, value)
+            PrivacySecuritySetting.BLOCK_OTHER ->
+                onTrackerChange(settings::setBlockOtherTrackers, TrackerChanged.CONTENT, value)
+            PrivacySecuritySetting.BLOCK_WEB_FONTS -> onBlockWebFontsChange(value)
+            PrivacySecuritySetting.BLOCK_JAVASCRIPT -> onBlockJavaScriptChange(value)
+            PrivacySecuritySetting.BIOMETRIC -> onBiometricChange(value)
+            PrivacySecuritySetting.SECURE_MODE -> onSecureModeChange(value)
+            PrivacySecuritySetting.SAFE_BROWSING -> onSafeBrowsingChange(value)
+            PrivacySecuritySetting.HTTPS_ONLY -> onHttpsOnlyChange(value)
+            PrivacySecuritySetting.DAILY_USAGE_PING -> onDailyUsagePingChange(value)
+        }
+
+    /** Saves and applies the selected cookie blocking option. */
+    fun onCookieOptionSelected(index: Int) {
+        val value = context.resources.getStringArray(R.array.cookies_options_entry_values)[index]
+        engineSharedPreferencesListener.updateTrackingProtectionPolicy(newCookieValue = value)
+        settings.shouldBlockCookiesValue = value
+        state = state.copy(cookieOptionIndex = index)
+    }
+
+    /** Hides the tooltip for good. */
+    fun onToolTipDismiss() {
+        settings.shouldShowPrivacySecuritySettingsToolTip = false
+        state = state.copy(showToolTip = false)
+    }
+
+    private fun onPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
         key?.let {
             recordTelemetry(it, sharedPreferences.all[key])
         }
         updateStealthAvailability()
-        uiState = readUiState(exceptionsEnabled = uiState?.exceptionsEnabled ?: false)
+        state = readState(exceptionsEnabled = state.exceptionsEnabled)
     }
 
     private fun recordTelemetry(key: String, newValue: Any?) {
         when (key) {
-            getString(R.string.pref_key_telemetry) ->
+            context.getString(R.string.pref_key_telemetry) ->
                 PrivacySettings.telemetrySettingChanged.record(
                     PrivacySettings.TelemetrySettingChangedExtra(newValue as? Boolean)
                 )
-            getString(R.string.pref_key_safe_browsing) ->
+            context.getString(R.string.pref_key_safe_browsing) ->
                 PrivacySettings.safeBrowsingSettingChanged.record(
                     PrivacySettings.SafeBrowsingSettingChangedExtra(newValue as? Boolean)
                 )
-            getString(R.string.pref_key_biometric) ->
+            context.getString(R.string.pref_key_biometric) ->
                 PrivacySettings.unlockSettingChanged.record(
                     PrivacySettings.UnlockSettingChangedExtra(newValue as? Boolean)
                 )
-            getString(R.string.pref_key_secure) ->
+            context.getString(R.string.pref_key_secure) ->
                 PrivacySettings.stealthSettingChanged.record(
                     PrivacySettings.StealthSettingChangedExtra(newValue as? Boolean)
                 )
-            getString(R.string.pref_key_performance_enable_cookies) ->
+            context.getString(R.string.pref_key_performance_enable_cookies) ->
                 PrivacySettings.blockCookiesChanged.record(
                     PrivacySettings.BlockCookiesChangedExtra(newValue as? String)
                 )
@@ -123,8 +210,7 @@ class PrivacySecuritySettingsFragment : BaseComposeFragment(), SharedPreferences
         }
     }
 
-    private fun readUiState(exceptionsEnabled: Boolean): PrivacySecuritySettingsUiState {
-        val settings = requireContext().settings
+    private fun readState(exceptionsEnabled: Boolean): PrivacySecuritySettingsUiState {
         val useBiometrics = settings.shouldUseBiometrics()
         return PrivacySecuritySettingsUiState(
             showToolTip =
@@ -137,12 +223,12 @@ class PrivacySecuritySettingsFragment : BaseComposeFragment(), SharedPreferences
             blockWebFonts = settings.shouldBlockWebFonts(),
             blockJavaScript = settings.shouldBlockJavaScript(),
             cookieOptionIndex =
-                resources
+                context.resources
                     .getStringArray(R.array.cookies_options_entry_values)
                     .indexOf(settings.shouldBlockCookiesValue)
                     .takeIf { it >= 0 } ?: EngineProvider.DEFAULT_COOKIE_OPTION_INDEX,
             exceptionsEnabled = exceptionsEnabled,
-            biometricEnabled = requireContext().canUseBiometricFeature(),
+            biometricEnabled = canUseBiometricFeature(),
             useBiometrics = useBiometrics,
             secureModeEnabled = !useBiometrics,
             secureMode = settings.shouldUseSecureMode(),
@@ -152,41 +238,15 @@ class PrivacySecuritySettingsFragment : BaseComposeFragment(), SharedPreferences
         )
     }
 
-    private fun updateBiometricsAvailability() {
-        if (!requireContext().canUseBiometricFeature()) {
-            requireComponents.settings.setUseBiometrics(false)
-        }
-    }
-
     private fun updateStealthAvailability() {
-        val settings = requireComponents.settings
         if (settings.shouldUseBiometrics()) {
             settings.setUseSecureMode(true)
         }
     }
 
-    private fun onSettingChange(setting: PrivacySecuritySetting, value: Boolean) =
-        when (setting) {
-            PrivacySecuritySetting.BLOCK_ADS ->
-                onTrackerChange(requireComponents.settings::setBlockAdTrackers, TrackerChanged.ADVERTISING, value)
-            PrivacySecuritySetting.BLOCK_ANALYTICS ->
-                onTrackerChange(requireComponents.settings::setBlockAnalyticTrackers, TrackerChanged.ANALYTICS, value)
-            PrivacySecuritySetting.BLOCK_SOCIAL ->
-                onTrackerChange(requireComponents.settings::setBlockSocialTrackers, TrackerChanged.SOCIAL, value)
-            PrivacySecuritySetting.BLOCK_OTHER ->
-                onTrackerChange(requireComponents.settings::setBlockOtherTrackers, TrackerChanged.CONTENT, value)
-            PrivacySecuritySetting.BLOCK_WEB_FONTS -> onBlockWebFontsChange(value)
-            PrivacySecuritySetting.BLOCK_JAVASCRIPT -> onBlockJavaScriptChange(value)
-            PrivacySecuritySetting.BIOMETRIC -> onBiometricChange(value)
-            PrivacySecuritySetting.SECURE_MODE -> onSecureModeChange(value)
-            PrivacySecuritySetting.SAFE_BROWSING -> onSafeBrowsingChange(value)
-            PrivacySecuritySetting.HTTPS_ONLY -> onHttpsOnlyChange(value)
-            PrivacySecuritySetting.DAILY_USAGE_PING -> onDailyUsagePingChange(value)
-        }
-
     private fun onTrackerChange(save: (Boolean) -> Unit, tracker: TrackerChanged, value: Boolean) {
         save(value)
-        uiState = readUiState(exceptionsEnabled = uiState?.exceptionsEnabled ?: false)
+        state = readState(exceptionsEnabled = state.exceptionsEnabled)
         engineSharedPreferencesListener.updateTrackingProtectionPolicy(
             ChangeSource.SETTINGS.source,
             tracker.tracker,
@@ -196,85 +256,57 @@ class PrivacySecuritySettingsFragment : BaseComposeFragment(), SharedPreferences
 
     private fun onBlockWebFontsChange(value: Boolean) {
         engineSharedPreferencesListener.updateWebFontsBlocking(value)
-        requireComponents.settings.setBlockWebFonts(value)
-        uiState = uiState?.copy(blockWebFonts = value)
+        settings.setBlockWebFonts(value)
+        state = state.copy(blockWebFonts = value)
     }
 
     private fun onBlockJavaScriptChange(value: Boolean) {
         engineSharedPreferencesListener.updateJavaScriptSetting(value)
-        requireComponents.settings.setBlockJavaScript(value)
-        uiState = uiState?.copy(blockJavaScript = value)
+        settings.setBlockJavaScript(value)
+        state = state.copy(blockJavaScript = value)
     }
 
     private fun onBiometricChange(value: Boolean) {
-        requireComponents.settings.setUseBiometrics(value)
-        uiState = uiState?.copy(useBiometrics = value)
+        settings.setUseBiometrics(value)
+        state = state.copy(useBiometrics = value)
         // We need to recreate the activity to apply the SECURE flags.
-        requireActivity().recreate()
+        recreateActivity()
     }
 
     private fun onSecureModeChange(value: Boolean) {
-        requireComponents.settings.setUseSecureMode(value)
-        uiState = uiState?.copy(secureMode = value)
+        settings.setUseSecureMode(value)
+        state = state.copy(secureMode = value)
         // We need to recreate the activity to apply the SECURE flags.
-        requireActivity().recreate()
+        recreateActivity()
     }
 
     private fun onSafeBrowsingChange(value: Boolean) {
         engineSharedPreferencesListener.updateSafeBrowsingPolicy(value)
-        requireComponents.settings.setUseSafeBrowsing(value)
-        uiState = uiState?.copy(safeBrowsing = value)
+        settings.setUseSafeBrowsing(value)
+        state = state.copy(safeBrowsing = value)
     }
 
     private fun onHttpsOnlyChange(value: Boolean) {
-        requireComponents.engine.settings.httpsOnlyMode =
-            if (value) Engine.HttpsOnlyMode.ENABLED else Engine.HttpsOnlyMode.DISABLED
-        requireComponents.settings.setHttpsOnlyModeEnabled(value)
-        uiState = uiState?.copy(httpsOnly = value)
+        engineSettings.httpsOnlyMode = if (value) Engine.HttpsOnlyMode.ENABLED else Engine.HttpsOnlyMode.DISABLED
+        settings.setHttpsOnlyModeEnabled(value)
+        state = state.copy(httpsOnly = value)
     }
 
     private fun onDailyUsagePingChange(value: Boolean) {
-        requireComponents.settings.isDailyUsagePingEnabled = value
-        uiState = uiState?.copy(dailyUsagePing = value)
-        if (value) {
-            requireComponents.usageReportingMetricsService.start()
-        } else {
-            requireComponents.usageReportingMetricsService.stop()
-        }
-    }
-
-    private fun onCookieOptionSelected(index: Int) {
-        val value = resources.getStringArray(R.array.cookies_options_entry_values)[index]
-        engineSharedPreferencesListener.updateTrackingProtectionPolicy(newCookieValue = value)
-        requireComponents.settings.shouldBlockCookiesValue = value
-        uiState = uiState?.copy(cookieOptionIndex = index)
-    }
-
-    private fun onToolTipDismiss() {
-        requireContext().settings.shouldShowPrivacySecuritySettingsToolTip = false
-        uiState = uiState?.copy(showToolTip = false)
-    }
-
-    private fun onLearnMoreClick(setting: PrivacySecuritySetting) {
-        val url =
-            when (setting) {
-                PrivacySecuritySetting.SAFE_BROWSING -> SupportUtils.getSafeBrowsingURL()
-                PrivacySecuritySetting.HTTPS_ONLY ->
-                    SupportUtils.getGenericSumoURLForTopic(SupportUtils.SumoTopic.HTTPS_ONLY)
-                PrivacySecuritySetting.DAILY_USAGE_PING ->
-                    SupportUtils.getSumoURLForTopic(
-                        SupportUtils.getAppVersion(requireContext()),
-                        SupportUtils.SumoTopic.USAGE_PING_SETTINGS,
-                    )
-                else -> return
-            }
-        val tabId =
-            requireComponents.tabsUseCases.addTab(
-                url,
-                source = SessionState.Source.Internal.Menu,
-                selectTab = true,
-                private = true,
-            )
-        requireComponents.appStore.dispatch(AppAction.OpenTab(tabId))
+        settings.isDailyUsagePingEnabled = value
+        state = state.copy(dailyUsagePing = value)
+        setUsageReporting(value)
     }
 }
+
+private fun learnMoreUrl(context: Context, setting: PrivacySecuritySetting): String? =
+    when (setting) {
+        PrivacySecuritySetting.SAFE_BROWSING -> SupportUtils.getSafeBrowsingURL()
+        PrivacySecuritySetting.HTTPS_ONLY -> SupportUtils.getGenericSumoURLForTopic(SupportUtils.SumoTopic.HTTPS_ONLY)
+        PrivacySecuritySetting.DAILY_USAGE_PING ->
+            SupportUtils.getSumoURLForTopic(
+                SupportUtils.getAppVersion(context),
+                SupportUtils.SumoTopic.USAGE_PING_SETTINGS,
+            )
+        else -> null
+    }
