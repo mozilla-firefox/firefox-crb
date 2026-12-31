@@ -24,6 +24,7 @@ class Zone;
 namespace js {
 
 class TaggedProto;
+class ShapeCachePtr;
 namespace wasm {
 class AnyRef;
 }  // namespace wasm
@@ -120,6 +121,7 @@ bool TraceEdgeInternal(JSTracer* trc, Value* thingp, const char* name);
 bool TraceEdgeInternal(JSTracer* trc, jsid* thingp, const char* name);
 bool TraceEdgeInternal(JSTracer* trc, TaggedProto* thingp, const char* name);
 bool TraceEdgeInternal(JSTracer* trc, wasm::AnyRef* thingp, const char* name);
+bool TraceEdgeInternal(JSTracer* trc, ShapeCachePtr* thingp, const char* name);
 
 template <typename T>
 void TraceRangeInternal(JSTracer* trc, size_t len, T* vec, const char* name);
