@@ -8,6 +8,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   GeneratedWidgetsProvider:
     "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs",
+  GeneratedWidgetsFeature:
+    "moz-src:///browser/components/widgets/GeneratedWidgetsFeature.sys.mjs",
   GENERATION_ERRORS:
     "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs",
   WidgetCreator: "moz-src:///browser/components/widgets/WidgetCreator.sys.mjs",
@@ -178,6 +180,11 @@ export class WidgetsController {
    */
   get widgetId() {
     return lazy.WidgetCreator.widgetId;
+  }
+
+  /** @type {boolean} Whether AI Controls block custom widgets. */
+  get blocked() {
+    return lazy.GeneratedWidgetsFeature.isBlocked;
   }
 
   /**
@@ -407,6 +414,9 @@ export class WidgetsController {
     Services.prefs.addObserver(ORDER_PREF, this.#update);
     Services.prefs.addObserver(EXPANDED_GROUPS_PREF, this.#requestUpdate);
     Services.prefs.addObserver(NEWTAB_ORDER_PREF, this.#requestUpdate);
+    for (let pref of lazy.GeneratedWidgetsFeature.controlPrefs) {
+      Services.prefs.addObserver(pref, this.#requestUpdate);
+    }
     this.#update();
     this.#prune().catch(console.error);
     let { pending } = lazy.WidgetCreator;
@@ -420,6 +430,9 @@ export class WidgetsController {
     Services.prefs.removeObserver(ORDER_PREF, this.#update);
     Services.prefs.removeObserver(EXPANDED_GROUPS_PREF, this.#requestUpdate);
     Services.prefs.removeObserver(NEWTAB_ORDER_PREF, this.#requestUpdate);
+    for (let pref of lazy.GeneratedWidgetsFeature.controlPrefs) {
+      Services.prefs.removeObserver(pref, this.#requestUpdate);
+    }
     this.#listeners?.abort();
     this.#listeners = null;
   }
