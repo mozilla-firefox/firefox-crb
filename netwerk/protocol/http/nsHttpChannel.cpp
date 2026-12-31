@@ -1504,6 +1504,9 @@ nsresult nsHttpChannel::Connect() {
     AddClassFlags(nsIClassOfService::Tail);
   }
 
+  PROFILER_MARKER("Connect", NETWORK, MarkerThreadId::MainThread(),
+                  ChannelMarker, mURI->GetSpecOrDefault(), mChannelId);
+
   if (WaitingForTailUnblock()) {
     MOZ_DIAGNOSTIC_ASSERT(!mOnTailUnblock);
     mOnTailUnblock = &nsHttpChannel::ConnectOnTailUnblock;
@@ -1519,6 +1522,8 @@ nsresult nsHttpChannel::ConnectOnTailUnblock() {
   LOG(("nsHttpChannel::ConnectOnTailUnblock [this=%p]\n", this));
   AUTO_PROFILER_FLOW_MARKER("nsHttpChannel::ConnectOnTailUnblock", NETWORK,
                             Flow::FromPointer(this));
+  PROFILER_MARKER("ConnectOnTailUnblock", NETWORK, MarkerThreadId::MainThread(),
+                  ChannelMarker, mURI->GetSpecOrDefault(), mChannelId);
 
   // Consider opening a TCP connection right away.
   SpeculativeConnect();
@@ -7979,6 +7984,10 @@ nsHttpChannel::AsyncOpen(nsIStreamListener* aListener) {
     MOZ_ASSERT(NS_SUCCEEDED(rv));
   }
 
+  // A tail blocked channel gets a second marker here once it's unblocked.
+  PROFILER_MARKER("AsyncOpen", NETWORK, MarkerThreadId::MainThread(),
+                  ChannelMarker, mURI->GetSpecOrDefault(), mChannelId);
+
   if (WaitingForTailUnblock()) {
     // This channel is marked as Tail and is part of a request context
     // that has positive number of non-tailed requestst, hence this channel
@@ -8171,6 +8180,8 @@ nsresult nsHttpChannel::BeginConnect() {
 
   AUTO_PROFILER_FLOW_MARKER("nsHttpChannel::BeginConnect", NETWORK,
                             Flow::FromPointer(this));
+  PROFILER_MARKER("BeginConnect", NETWORK, MarkerThreadId::MainThread(),
+                  ChannelMarker, mURI->GetSpecOrDefault(), mChannelId);
   nsresult rv;
 
   // It is the caller's responsibility to not call us late in shutdown.

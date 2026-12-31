@@ -10,6 +10,36 @@
 #include "nsICacheInfoChannel.h"
 #include "nsIClassOfService.h"
 
+namespace geckoprofiler::markers {
+
+struct ChannelMarker : public mozilla::BaseMarkerType<ChannelMarker> {
+  static constexpr const char* Name = "ChannelMarker";
+  static constexpr const char* Description =
+      "Timestamp capturing various phases of a network channel's lifespan.";
+  static constexpr bool ETWStoreName = true;
+  using MS = mozilla::MarkerSchema;
+  static constexpr MS::Location Locations[] = {
+      MS::Location::MarkerChart,
+      MS::Location::MarkerTable,
+  };
+  static constexpr MS::PayloadField PayloadFields[] = {
+      {"url", MS::InputType::CString, nullptr, MS::Format::Url},
+      // Bug 1618687 - Use channelId to segment "Waiting for Socket Thread".
+      {"channelId", MS::InputType::Uint64, nullptr, MS::Format::Integer},
+  };
+  static constexpr const char* TableLabel = "{marker.data.url}";
+  static void StreamJSONMarkerData(
+      mozilla::baseprofiler::SpliceableJSONWriter& aWriter,
+      const mozilla::ProfilerString8View& aURL, uint64_t aChannelId) {
+    if (aURL.Length() != 0) {
+      aWriter.StringProperty("url", aURL);
+    }
+    aWriter.IntProperty("channelId", static_cast<int64_t>(aChannelId));
+  }
+};
+
+}  // namespace geckoprofiler::markers
+
 namespace mozilla {
 namespace net {
 

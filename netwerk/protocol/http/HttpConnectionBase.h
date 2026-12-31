@@ -87,6 +87,9 @@ class HttpConnectionBase : public nsSupportsWeakReference {
   virtual nsAHttpTransaction* Transaction() = 0;
   nsHttpConnectionInfo* ConnectionInfo() { return mConnInfo; }
 
+  // Identifies this connection in profiler markers.
+  uint64_t ConnectionId() const { return mConnectionId; }
+
   // Re-point this connection at the wildcard proxy connection info when Happy
   // Eyeballs re-homes an outer proxy connection onto the wildcard proxy entry.
   void SetWildCardConnInfo(nsHttpConnectionInfo* aConnInfo) {
@@ -234,6 +237,8 @@ class HttpConnectionBase : public nsSupportsWeakReference {
   virtual void SetDontExclude() {}
 
  protected:
+  const uint64_t mConnectionId;
+
   // The capabailities associated with the most recent transaction
   uint32_t mTransactionCaps{0};
 

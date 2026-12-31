@@ -17,6 +17,7 @@
 
 #include "ConnectionEntry.h"
 #include "HttpConnectionBase.h"
+#include "mozilla/Atomics.h"
 #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
 #include "nsHttpHandler.h"
 #include "nsHttpTransaction.h"
@@ -33,7 +34,9 @@ namespace net {
 // nsHttpConnection <public>
 //-----------------------------------------------------------------------------
 
-HttpConnectionBase::HttpConnectionBase() {
+static Atomic<uint64_t, Relaxed> sNextConnectionId{1};
+
+HttpConnectionBase::HttpConnectionBase() : mConnectionId(sNextConnectionId++) {
   LOG(("Creating HttpConnectionBase @%p\n", this));
 }
 

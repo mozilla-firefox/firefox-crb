@@ -71,12 +71,14 @@ struct UrlMarker : public BaseMarkerType<UrlMarker> {
        MS::Format::Duration},
       // Bug 1618687 - Use channelId to segment "Waiting for Socket Thread".
       {"channelId", MS::InputType::Uint64, nullptr, MS::Format::Integer},
+      {"connectionId", MS::InputType::Uint64, "Connection ID",
+       MS::Format::Integer},
   };
   static constexpr const char* TableLabel = "{marker.data.url}";
   static void StreamJSONMarkerData(
       mozilla::baseprofiler::SpliceableJSONWriter& aWriter,
       const mozilla::ProfilerString8View& aURL, const TimeDuration& aDuration,
-      uint64_t aChannelId) {
+      uint64_t aChannelId, uint64_t aConnectionId) {
     if (aURL.Length() != 0) {
       aWriter.StringProperty("url", aURL);
     }
@@ -84,13 +86,18 @@ struct UrlMarker : public BaseMarkerType<UrlMarker> {
       aWriter.DoubleProperty("duration", aDuration.ToMilliseconds());
     }
     aWriter.IntProperty("channelId", static_cast<int64_t>(aChannelId));
+    if (aConnectionId != 0) {
+      aWriter.IntProperty("connectionId", static_cast<int64_t>(aConnectionId));
+    }
   }
 
   // TODO: Remove once bug 2071910 is fixed.
   static void TranslateMarkerInputToSchema(
       void* aContext, const mozilla::ProfilerString8View& aURL,
-      const TimeDuration& aDuration, uint64_t aChannelId) {
-    ETW::OutputMarkerSchema(aContext, UrlMarker{}, aURL, aDuration, aChannelId);
+      const TimeDuration& aDuration, uint64_t aChannelId,
+      uint64_t aConnectionId) {
+    ETW::OutputMarkerSchema(aContext, UrlMarker{}, aURL, aDuration, aChannelId,
+                            aConnectionId);
   }
 };
 
@@ -559,7 +566,7 @@ nsresult nsHttpConnectionMgr::SpeculativeConnect(
   nsAutoCString url(ci->EndToEndSSL() ? "https://"_ns : "http://"_ns);
   url += ci->GetOrigin();
   PROFILER_MARKER("SpeculativeConnect", NETWORK, {}, UrlMarker, url,
-                  TimeDuration::Zero(), 0);
+                  TimeDuration::Zero(), 0, 0);
 
   RefPtr<SpeculativeConnectArgs> args = new SpeculativeConnectArgs();
 
@@ -2055,7 +2062,8 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
       "DispatchTransaction", NETWORK,
       MarkerOptions(MarkerThreadId::MainThread(),
                     MarkerTiming::Interval(trans->GetPendingTime(), now)),
-      UrlMarker, trans->GetUrl(), elapsed, trans->ChannelId());
+      UrlMarker, trans->GetUrl(), elapsed, trans->ChannelId(),
+      conn->ConnectionId());
 
   nsAutoCString httpVersionkey("h1"_ns);
   if (conn->UsingSpdy() || conn->UsingHttp3()) {
@@ -2150,7 +2158,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
 
   PROFILER_MARKER("ProcessNewTransaction", NETWORK,
                   MarkerThreadId::MainThread(), UrlMarker, trans->GetUrl(),
-                  TimeDuration::Zero(), trans->ChannelId());
+                  TimeDuration::Zero(), trans->ChannelId(), 0);
 
   nsresult rv = NS_OK;
   nsHttpConnectionInfo* ci = trans->ConnectionInfo();
