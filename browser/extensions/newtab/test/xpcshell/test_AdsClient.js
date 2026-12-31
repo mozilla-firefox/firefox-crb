@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { NimbusTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/NimbusTestUtils.sys.mjs"
+);
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   _AdsClient: "resource://newtab/lib/AdsClient.sys.mjs",
@@ -19,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const PREF_ENDPOINT = "browser.newtabpage.activity-stream.unifiedAds.endpoint";
 const PREF_UNIFIED_ADS_ADSCLIENT_ENABLED = "unifiedAds.adsClient.enabled";
 const PREF_BLOCKED_LIST = "unifiedAds.blockedAds";
+
+NimbusTestUtils.init(this);
 
 let gSandbox;
 add_setup(() => {
@@ -143,48 +149,134 @@ add_task(function test_getBlocks() {
   );
 });
 
-add_task(function test_requestOptions_relevance() {
-  const RELEVANCE = { t1: 0.3, t2: 0.1 };
-  const PREF_OHTTP_ENABLED =
-    "browser.newtabpage.activity-stream.unifiedAds.ohttp.enabled";
-  const PREF_OHTTP_RELAY_URL =
-    "browser.newtabpage.activity-stream.discoverystream.ohttp.relayURL";
-  const PREF_OHTTP_CONFIG_URL =
-    "browser.newtabpage.activity-stream.discoverystream.ohttp.configURL";
+const PREF_OHTTP_ENABLED =
+  "browser.newtabpage.activity-stream.unifiedAds.ohttp.enabled";
+const PREF_OHTTP_RELAY_URL =
+  "browser.newtabpage.activity-stream.discoverystream.ohttp.relayURL";
+const PREF_OHTTP_CONFIG_URL =
+  "browser.newtabpage.activity-stream.discoverystream.ohttp.configURL";
 
-  Services.prefs.setBoolPref(PREF_OHTTP_ENABLED, false);
-  let options = lazy.AdsClient.requestOptions({}, [], RELEVANCE);
-  Assert.ok(!options.ohttp, "The request does not use OHTTP");
-  Assert.equal(
-    options.relevance.size,
-    0,
-    "Relevance scores are not sent without OHTTP"
-  );
-
-  Services.prefs.setBoolPref(PREF_OHTTP_ENABLED, true);
+function setOhttpPrefs(enabled) {
+  Services.prefs.setBoolPref(PREF_OHTTP_ENABLED, enabled);
   Services.prefs.setStringPref(PREF_OHTTP_RELAY_URL, "https://relay.url/");
   Services.prefs.setStringPref(
     PREF_OHTTP_CONFIG_URL,
     "https://gateway.url/ohttp-configs"
   );
-  options = lazy.AdsClient.requestOptions({}, [], RELEVANCE);
-  Assert.ok(options.ohttp, "The request uses OHTTP");
+}
+
+function clearOhttpPrefs() {
+  Services.prefs.clearUserPref(PREF_OHTTP_ENABLED);
+  Services.prefs.clearUserPref(PREF_OHTTP_RELAY_URL);
+  Services.prefs.clearUserPref(PREF_OHTTP_CONFIG_URL);
+}
+
+add_task(function test_ohttp_isADefaultRequestOption() {
+  const requestOptionsSpy = gSandbox.spy(
+    lazy.MozAdsClientBuilder.prototype,
+    "requestOptions"
+  );
+
+  for (const enabled of [false, true]) {
+    setOhttpPrefs(enabled);
+    requestOptionsSpy.resetHistory();
+
+    const adsClient = new lazy._AdsClient();
+    Assert.ok(adsClient.getClient(), "getClient built a MozAdsClient");
+    Assert.ok(requestOptionsSpy.calledOnce, "Default request options are set");
+    Assert.strictEqual(
+      requestOptionsSpy.firstCall.args[0].ohttp,
+      enabled,
+      `OHTTP defaults to ${enabled}`
+    );
+    Assert.strictEqual(
+      adsClient.requestOptions({}).ohttp,
+      null,
+      "Ad requests use the default"
+    );
+    Assert.strictEqual(
+      adsClient.callbackOptions(),
+      null,
+      "Callbacks use the default"
+    );
+  }
+
+  Services.prefs.setStringPref(PREF_OHTTP_RELAY_URL, "");
+  requestOptionsSpy.resetHistory();
+  new lazy._AdsClient().getClient();
+  Assert.strictEqual(
+    requestOptionsSpy.firstCall.args[0].ohttp,
+    false,
+    "OHTTP is off when its channel cannot be configured"
+  );
+
+  requestOptionsSpy.restore();
+  clearOhttpPrefs();
+});
+
+// Bindings older than 164 have no default request options.
+add_task(function test_ohttp_isSetPerRequestOnOlderVersions() {
+  const { prototype } = lazy.MozAdsClientBuilder;
+  const descriptor = Object.getOwnPropertyDescriptor(
+    prototype,
+    "requestOptions"
+  );
+  const interfacePrototype = Object.getPrototypeOf(prototype);
+  const interfaceDescriptor = Object.getOwnPropertyDescriptor(
+    interfacePrototype,
+    "requestOptions"
+  );
+  delete prototype.requestOptions;
+  delete interfacePrototype.requestOptions;
+
+  try {
+    for (const enabled of [false, true]) {
+      setOhttpPrefs(enabled);
+      const adsClient = new lazy._AdsClient();
+      Assert.ok(adsClient.getClient(), "getClient built a MozAdsClient");
+      Assert.strictEqual(adsClient.requestOptions({}).ohttp, enabled);
+      Assert.strictEqual(adsClient.callbackOptions().ohttp, enabled);
+    }
+  } finally {
+    Object.defineProperty(prototype, "requestOptions", descriptor);
+    if (interfaceDescriptor) {
+      Object.defineProperty(
+        interfacePrototype,
+        "requestOptions",
+        interfaceDescriptor
+      );
+    }
+    clearOhttpPrefs();
+  }
+});
+
+add_task(function test_requestOptions_relevance() {
+  const RELEVANCE = { t1: 0.3, t2: 0.1 };
+
+  setOhttpPrefs(false);
+  let adsClient = new lazy._AdsClient();
+  adsClient.getClient();
+  Assert.equal(
+    adsClient.requestOptions({}, [], RELEVANCE).relevance.size,
+    0,
+    "Relevance scores are not sent without OHTTP"
+  );
+
+  setOhttpPrefs(true);
+  adsClient = new lazy._AdsClient();
+  adsClient.getClient();
   Assert.deepEqual(
-    Object.fromEntries(options.relevance),
+    Object.fromEntries(adsClient.requestOptions({}, [], RELEVANCE).relevance),
     RELEVANCE,
     "Relevance scores are sent over OHTTP"
   );
-
-  options = lazy.AdsClient.requestOptions({}, []);
   Assert.equal(
-    options.relevance.size,
+    adsClient.requestOptions({}, []).relevance.size,
     0,
     "Relevance is empty when no scores are passed"
   );
 
-  Services.prefs.clearUserPref(PREF_OHTTP_ENABLED);
-  Services.prefs.clearUserPref(PREF_OHTTP_RELAY_URL);
-  Services.prefs.clearUserPref(PREF_OHTTP_CONFIG_URL);
+  clearOhttpPrefs();
 });
 
 add_task(function test_getClient_singleton() {
@@ -219,6 +311,101 @@ add_task(function test_getClient_setsUserAgent() {
   );
 
   userAgentSpy.restore();
+});
+
+function assertNimbusConfig(expected, message) {
+  const { booleanFlags, integerFlags, stringFlags } = new lazy._AdsClient()
+    .nimbusConfig;
+  Assert.deepEqual(
+    {
+      booleanFlags: Object.fromEntries(booleanFlags),
+      integerFlags: Object.fromEntries(integerFlags),
+      stringFlags: Object.fromEntries(stringFlags),
+    },
+    expected,
+    message
+  );
+}
+
+add_task(async function test_nimbusConfig_mergesEnrollments() {
+  const { manager, cleanup } = await NimbusTestUtils.setupTest();
+  const enroll = (slug, value, isRollout = false) =>
+    manager.enroll(
+      NimbusTestUtils.factories.recipe.withFeatureConfig(
+        slug,
+        { featureId: "adsClientStartup", value },
+        { isRollout }
+      ),
+      "test"
+    );
+
+  assertNimbusConfig(
+    { booleanFlags: {}, integerFlags: {}, stringFlags: {} },
+    "The config is empty without enrollments"
+  );
+
+  await enroll("experiment-1", {
+    booleanFlags: { ohttp: true },
+    integerFlags: { cacheTtlSeconds: 900 },
+  });
+  await enroll("experiment-2", {
+    booleanFlags: { supportsRedirectAds: false },
+    stringFlags: { cacheMode: "networkFirst" },
+  });
+  await enroll(
+    "rollout-1",
+    {
+      booleanFlags: { ohttp: false },
+      integerFlags: { cacheMaxSizeMib: 20 },
+    },
+    true
+  );
+
+  assertNimbusConfig(
+    {
+      booleanFlags: { ohttp: true, supportsRedirectAds: false },
+      integerFlags: { cacheMaxSizeMib: 20, cacheTtlSeconds: 900 },
+      stringFlags: { cacheMode: "networkFirst" },
+    },
+    "Enrollments are merged, and an experiment wins over a rollout"
+  );
+  Assert.ok(
+    new lazy._AdsClient().getClient(),
+    "getClient builds with the merged config"
+  );
+
+  await NimbusTestUtils.cleanupManager(
+    ["experiment-1", "experiment-2", "rollout-1"],
+    { manager }
+  );
+  await cleanup();
+});
+
+add_task(async function test_nimbusConfig_dropsMistypedValues() {
+  const { manager, cleanup } = await NimbusTestUtils.setupTest();
+  await manager.enroll(
+    NimbusTestUtils.factories.recipe.withFeatureConfig("experiment-1", {
+      featureId: "adsClientStartup",
+      value: {
+        booleanFlags: { ohttp: "true", supportsRedirectAds: true },
+        integerFlags: { cacheTtlSeconds: 1.5, cacheMaxSizeMib: "20" },
+        stringFlags: { cacheMode: 1 },
+      },
+    }),
+    "test"
+  );
+
+  assertNimbusConfig(
+    {
+      booleanFlags: { supportsRedirectAds: true },
+      integerFlags: {},
+      stringFlags: {},
+    },
+    "Only values of the right type are kept"
+  );
+
+  await NimbusTestUtils.cleanupManager(["experiment-1"], { manager });
+  await cleanup();
 });
 
 add_task(async function test_getClient_opensCacheDatabase() {

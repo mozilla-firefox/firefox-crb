@@ -17,10 +17,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsEnvironment:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
+  MozAdsNimbusConfig:
+    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsRequestOptions:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsTelemetry:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   OhttpConfig:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustViaduct.sys.mjs",
   configureOhttpChannel:
@@ -73,6 +76,9 @@ ChromeUtils.defineLazyGetter(lazy, "logConsole", function () {
  */
 export class _AdsClient {
   #client;
+
+  // Whether the client sends requests over OHTTP. Resolved when it is built.
+  #ohttp = false;
 
   // Flag that gets set by `uninit` function, marking Whether or not the module has shut down.
   // This is for testing use, and if necessary, future usage in `uninit()` logic.
@@ -152,8 +158,41 @@ export class _AdsClient {
   }
 
   /**
-   * Options for requestTileAds/requestSpocAds/requestSpocOrImageAds, with the OHTTP channel
-   * configured from prefs, and flags from passed in prefValues.
+   * The flags of every adsClientStartup enrollment, merged key by key. An
+   * experiment wins over a rollout. Values of the wrong type are dropped, since
+   * the bindings throw on them and the client would not be built.
+   *
+   * @returns {{
+   *   booleanFlags: Map<string, boolean>,
+   *   integerFlags: Map<string, number>,
+   *   stringFlags: Map<string, string>,
+   * }}
+   */
+  get nimbusConfig() {
+    const enrollments =
+      lazy.NimbusFeatures.adsClientStartup?.getAllEnrollments() ?? [];
+    const values = [
+      ...enrollments.filter(({ meta }) => meta.isRollout),
+      ...enrollments.filter(({ meta }) => !meta.isRollout),
+    ].map(({ value }) => value);
+
+    const merge = (variable, isValid) =>
+      new Map(
+        values
+          .flatMap(value => Object.entries(value[variable] ?? {}))
+          .filter(([, flag]) => isValid(flag))
+      );
+
+    return {
+      booleanFlags: merge("booleanFlags", flag => typeof flag === "boolean"),
+      integerFlags: merge("integerFlags", Number.isSafeInteger),
+      stringFlags: merge("stringFlags", flag => typeof flag === "string"),
+    };
+  }
+
+  /**
+   * Options for requestTileAds/requestSpocAds/requestSpocOrImageAds, with flags
+   * from passed in prefValues. OHTTP is left to the client's default.
    *
    * @param {object} prefValues The New Tab store's Prefs.values.
    * @param {string | Array<string>} additionalBlocks Additional value(s) to add to blocks.
@@ -162,38 +201,47 @@ export class _AdsClient {
    * @returns {MozAdsRequestOptions}
    */
   requestOptions(prefValues, additionalBlocks = [], relevance = {}) {
-    const ohttp = this.#configureOhttp();
     return new lazy.MozAdsRequestOptions({
       blocks: this.getBlocks(prefValues, additionalBlocks),
       flags: new Map(Object.entries(prefValues?.adsBackendConfig || {})),
-      ohttp,
-      relevance: new Map(ohttp ? Object.entries(relevance) : []),
+      relevance: new Map(this.#ohttp ? Object.entries(relevance) : []),
+      ...(this.#supportsDefaultRequestOptions ? {} : { ohttp: this.#ohttp }),
     });
   }
 
   /**
-   * Options for recordClick/recordImpression/reportAd, with the OHTTP channel
-   * configured from prefs.
+   * Options for recordClick/recordImpression/reportAd.
    *
-   * @returns {MozAdsCallbackOptions}
+   * @returns {?MozAdsCallbackOptions} null to use the client's OHTTP default.
    */
   callbackOptions() {
-    return new lazy.MozAdsCallbackOptions({
-      ohttp: this.#configureOhttp(),
-    });
+    if (this.#supportsDefaultRequestOptions) {
+      return null;
+    }
+    return new lazy.MozAdsCallbackOptions({ ohttp: this.#ohttp });
   }
 
   /**
-   * Configure the viaduct OHTTP channel the ads-client sends over.
-   *
-   * @returns {boolean} Whether OHTTP is configured and should be requested.
+   * @backward-compat { version 164 }
+   * The builder has no default request options on older versions, so OHTTP is
+   * set on every request instead. Can be removed, along with callbackOptions,
+   * once 164 hits Release.
    */
-  #configureOhttp() {
-    const enabled = Services.prefs.getBoolPref(PREF_OHTTP_ENABLED, false);
+  get #supportsDefaultRequestOptions() {
+    return "requestOptions" in lazy.MozAdsClientBuilder.prototype;
+  }
+
+  /**
+   * Configure the viaduct OHTTP channel the ads-client sends over. This does not
+   * depend on the OHTTP pref, since Nimbus can turn OHTTP on by itself.
+   *
+   * @returns {boolean} Whether the channel is configured.
+   */
+  #configureOhttpChannel() {
     const relayUrl = Services.prefs.getStringPref(PREF_OHTTP_RELAY_URL, "");
     const configUrl = Services.prefs.getStringPref(PREF_OHTTP_CONFIG_URL, "");
 
-    if (!enabled || !relayUrl || !configUrl) {
+    if (!relayUrl || !configUrl) {
       return false;
     }
 
@@ -277,12 +325,37 @@ export class _AdsClient {
         return null;
       }
 
-      const builtAdsClient = lazy.MozAdsClientBuilder.init()
+      const ohttp =
+        this.#configureOhttpChannel() &&
+        Services.prefs.getBoolPref(PREF_OHTTP_ENABLED, false);
+      this.#ohttp = ohttp;
+
+      let builder = lazy.MozAdsClientBuilder.init()
         .environment(this.environment)
         .cacheConfig(this.cacheConfig)
         .telemetry(this.buildTelemetry())
-        .userAgent(lazy.userAgent)
-        .build();
+        .userAgent(lazy.userAgent);
+
+      if (this.#supportsDefaultRequestOptions) {
+        builder = builder.requestOptions(
+          new lazy.MozAdsRequestOptions({ ohttp })
+        );
+      }
+
+      /**
+       * @backward-compat { version 164 }
+       * MozAdsNimbusConfig is missing from the bindings of older versions. The
+       * check can be removed once 164 hits Release.
+       */
+      if (lazy.MozAdsNimbusConfig) {
+        const { nimbusConfig } = this;
+        builder = builder.nimbusConfig(
+          new lazy.MozAdsNimbusConfig(nimbusConfig)
+        );
+        this.#ohttp = nimbusConfig.booleanFlags.get("ohttp") ?? ohttp;
+      }
+
+      const builtAdsClient = builder.build();
 
       // If we're not in the above corner case, then register a shutdown blocker to uninitialize.
       // Interrupt sooner prior to the `profile-before-change` phase to allow
