@@ -1673,7 +1673,13 @@ class BuildDriver(MozbuildObject):
                 def run_post_steps(env):
                     if not post_steps:
                         return 0
-                    return self._run_build_steps(post_steps, substs, output, env)
+                    return self._run_build_steps_with_jobserver(
+                        post_steps,
+                        substs,
+                        output,
+                        env,
+                        self.resolve_num_jobs(jobs, job_size),
+                    )
 
                 if pre_steps:
                     status = self._run_build_steps(
@@ -2250,6 +2256,13 @@ class BuildDriver(MozbuildObject):
             to_write = "\n".join([line.rstrip() for line in to_write.splitlines()])
             fh.write(to_write)
 
+    def _run_build_steps_with_jobserver(self, steps, substs, output, append_env, jobs):
+        if "MAKEFLAGS" in append_env:
+            return self._run_build_steps(steps, substs, output, append_env)
+        with jobserver(jobs, substs["GMAKE"]) as makeflags:
+            env = {**append_env, "MAKEFLAGS": makeflags}
+            return self._run_build_steps(steps, substs, output, env)
+
     def _run_build_steps(self, steps, substs, output, append_env):
         output.on_stdout_line(f"BUILDSTATUS TIERS {' '.join(steps)}")
         for step in steps:
@@ -2383,10 +2396,8 @@ class BuildDriver(MozbuildObject):
                 tiers = f"BUILDSTATUS TIERS {' '.join(steps)}"
                 targets = build_targets(self.substs)
                 stats = targets.get("sccache-stats")
-                # `check` is a tier of its own, which make runs after the
-                # other steps.
                 goals = [
-                    *(s for s in steps if s != "check"),
+                    *steps,
                     *upload_goals(steps, targets),
                     *(("sccache-stats",) if stats else ()),
                 ]
@@ -2413,8 +2424,6 @@ class BuildDriver(MozbuildObject):
                 if not status and steps and not together:
                     line_handler(tiers)
                     status = run_make(*automation_goals)
-                if not status and "check" in steps:
-                    status = run_make("check", "--keep-going")
             finally:
                 if sccache:
                     # Terminate sccache server. This prints sccache stats.
