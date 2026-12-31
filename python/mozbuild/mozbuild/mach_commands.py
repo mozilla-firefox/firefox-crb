@@ -407,6 +407,8 @@ def _run_cargo_command(  # noqa: PLR0913
         verbose=invocation.verbose or verbose,
         json_output=message_format_json,
         cargo_extra_flags=extra_flags or invocation.cargo_extra_flags,
+        # A `MAKEFLAGS` exported in the shell does not limit `./mach cargo`.
+        single_job=False,
     )
 
     # Every target edge uses the LTO capable Rust flags, unless the caller
