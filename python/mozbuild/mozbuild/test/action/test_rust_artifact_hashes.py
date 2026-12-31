@@ -13,15 +13,6 @@ import mozunit
 
 from mozbuild.action import rust_artifact_hashes
 
-SUBSTS = {
-    "MOZ_PKG_APPNAME": "firefox",
-    "MOZ_PKG_VERSION": "156.0a1",
-    "MOZ_PKG_PLATFORM": "linux-x86_64",
-    "PKG_SUFFIX": ".tar.xz",
-    "MOZ_PKG_DIR_DEFAULT": "firefox",
-    "JSSHELL_NAME": "jsshell-linux-x86_64.zip",
-}
-
 
 class TestRustArtifactHashes(unittest.TestCase):
     def setUp(self):
@@ -62,15 +53,11 @@ class TestRustArtifactHashes(unittest.TestCase):
         self._write(target / "libignored.a", b"ignored")
 
         (self.objdir / "dist").mkdir()
-        output = (
-            self.objdir
-            / "dist"
-            / "firefox-156.0a1.en-US.linux-x86_64.rust-artifacts.txt"
-        )
+        output = self.objdir / "dist" / "target.rust-artifacts.txt"
         with mock.patch.object(
             rust_artifact_hashes.buildconfig, "topobjdir", str(self.objdir)
-        ), mock.patch.object(rust_artifact_hashes.buildconfig, "substs", SUBSTS):
-            rust_artifact_hashes.main([])
+        ):
+            rust_artifact_hashes.main([str(output)])
 
         self.assertEqual(
             output.read_text().splitlines(),
