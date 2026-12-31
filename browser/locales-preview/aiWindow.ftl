@@ -133,6 +133,34 @@ aitab-page-delete-dialog-cancel =
 aitab-page-delete-dialog-confirm =
     .label = Delete
 
+# Button that lets the user change the generated page.
+aitab-page-edit =
+    .label = Edit page
+
+# The same button without a visible label, shown when the window is narrow.
+aitab-page-edit-compact =
+    .aria-label = Edit page
+    .title = Edit page
+
+# Button that stops editing the generated page and discards the changes.
+aitab-page-edit-cancel =
+    .label = Cancel
+
+# Button that keeps the changes made to the generated page.
+aitab-page-edit-save =
+    .label = Save
+
+# Replaces the save label while changes the user asked the assistant to make
+# to the generated page wait to be applied.
+# Variables:
+#   $count (Number) - How many changes wait to be applied.
+aitab-page-edit-apply =
+    .label =
+        { $count ->
+            [one] Apply { $count } change
+           *[other] Apply { $count } changes
+        }
+
 # Credit at the bottom of a generated page.
 aitab-page-footer-brand = { -smart-window-brand-name }
 
