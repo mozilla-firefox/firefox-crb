@@ -39,3 +39,11 @@ void vargs_good(va_list args) {
   nothundred = 99;
   vsnprintf(x, nothundred, "foo", args);
 }
+
+// The flag 1 enters an included file, as in preprocessed source.
+# 1 "/gecko-clang-plugin-missing-source/harfbuzz/includer.cpp"
+# 1 "relative-line-marker.h" 1
+void relative_ignored_path() {
+  char x[100];
+  snprintf(x, sizeof(x), "bar");
+}
