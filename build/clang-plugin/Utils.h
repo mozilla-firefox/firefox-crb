@@ -15,14 +15,27 @@
 #define compare_lower compare_insensitive
 #endif
 
-inline StringRef getFilename(const SourceManager &SM, SourceLocation Loc) {
+inline SmallString<1024> getFilename(const SourceManager &SM,
+                                     SourceLocation Loc) {
   // We use the presumed location to handle #line directives and such, so the
   // plugin is friendly to icecc / sccache users.
-  auto PL = SM.getPresumedLoc(Loc);
-  if (PL.isValid()) {
-    return StringRef(PL.getFilename());
+  PresumedLoc PL = SM.getPresumedLoc(Loc);
+  if (!PL.isValid()) {
+    return SM.getFilename(Loc);
   }
-  return SM.getFilename(Loc);
+  StringRef OriginalFileName = PL.getFilename();
+  SmallString<1024> FileName;
+  // Clang names files relative to the current directory, but a code generator
+  // may write a bare filename in a line marker, relative to the generated
+  // file. Resolve such a name against the directory of its includer.
+  if (sys::path::parent_path(OriginalFileName).empty()) {
+    PresumedLoc Includer = SM.getPresumedLoc(PL.getIncludeLoc());
+    if (Includer.isValid()) {
+      FileName = sys::path::parent_path(Includer.getFilename());
+    }
+  }
+  sys::path::append(FileName, OriginalFileName);
+  return FileName;
 }
 
 template <class T>
@@ -369,21 +382,7 @@ inline bool isPlacementNew(const CXXNewExpr *Expression) {
 extern StringMap<bool> InThirdPartyPathCache;
 
 inline bool inThirdPartyPath(SourceLocation Loc, const SourceManager &SM) {
-  StringRef OriginalFileName = getFilename(SM, Loc);
-  // Clang names files relative to the current directory, but a code generator
-  // may write a bare filename in a line marker, relative to the generated
-  // file. Resolve such a name against the directory of its includer.
-  SmallString<1024> FileName;
-  if (sys::path::parent_path(OriginalFileName).empty()) {
-    PresumedLoc PL = SM.getPresumedLoc(Loc);
-    if (PL.isValid()) {
-      PresumedLoc Includer = SM.getPresumedLoc(PL.getIncludeLoc());
-      if (Includer.isValid()) {
-        FileName = sys::path::parent_path(Includer.getFilename());
-      }
-    }
-  }
-  sys::path::append(FileName, OriginalFileName);
+  SmallString<1024> FileName = getFilename(SM, Loc);
 
   auto Entry = InThirdPartyPathCache.try_emplace(FileName);
   bool &InThirdParty = Entry.first->second;

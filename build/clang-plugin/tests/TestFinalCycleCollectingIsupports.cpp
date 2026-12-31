@@ -43,3 +43,10 @@ struct ManualOverride final : Base {
   virtual void AddRef() override;
   virtual void Release() override;
 };
+
+// Should error: a bare filename is resolved against the directory of its
+// includer. The flag 1 enters an included file, as in preprocessed source.
+# 1 "relative-line-marker.h" 1
+struct RelativeBadFinal final : Base { // expected-error {{final class 'RelativeBadFinal' uses NS_DECL_CYCLE_COLLECTING_ISUPPORTS; use NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL instead}}
+  NS_DECL_CYCLE_COLLECTING_ISUPPORTS // expected-note {{replace NS_DECL_CYCLE_COLLECTING_ISUPPORTS with NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL}}
+};
