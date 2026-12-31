@@ -2022,13 +2022,26 @@ class RecursiveMakeBackend(MakeBackend):
         ])
         mk.create_rule([f"merge-{locale}"]).add_dependencies([merge])
         mk.create_rule([f"l10n-{locale}"]).add_dependencies([stage])
+        chrome_stage = self._dist_path(repack.chrome_stage)
+        chrome_prefix = repack.chrome_prefix
+        # The stamp is named after the prefix, so a changed prefix stages again.
+        stamp_name = re.sub(r"[^\w.]", "_", chrome_prefix)
+        chrome_stamp = f"{chrome_stage}/{stamp_name}.stamp"
         # Tailored target to just add the chrome processing for multi-locale builds
-        mk.create_rule([f"chrome-{locale}"]).add_dependencies([merge]).add_commands([
+        mk.create_rule([chrome_stamp]).add_dependencies([
+            merge,
+            "$(DEPTH)/l10n-manifest.json",
+        ]).add_commands([
             f"$(call py_action,l10n_stage {locale},--locale={locale} "
             "--manifest=$(DEPTH)/l10n-manifest.json "
-            f"--merge-tree={locale_merge} --dest=$(DIST)/bin "
-            "--topsrcdir=$(topsrcdir) --topobjdir=$(DEPTH) --mode=chrome)",
+            f"--merge-tree={locale_merge} "
+            f"--dest={shell_quote(f'{chrome_stage}/{chrome_prefix}')} "
+            "--topsrcdir=$(topsrcdir) --topobjdir=$(DEPTH) --mode=chrome "
+            f"--dep-file={deps}/{locale}.chrome.stamp.pp "
+            f"--dep-target={chrome_stamp})",
+            "@$(TOUCH) $@",
         ])
+        mk.create_rule([f"chrome-{locale}"]).add_dependencies([chrome_stamp])
         if steps:
             self._add_locale_installer_rules(mk, repack, steps, locale_merge)
         mk.create_rule([".PHONY"]).add_dependencies([
@@ -2038,7 +2051,10 @@ class RecursiveMakeBackend(MakeBackend):
             f"chrome-{locale}",
             *installers,
         ])
-        mk.add_statement(f"EXTRA_MDDEPEND_FILES += {merge_dep} {stage_dep}")
+        mk.add_statement(
+            f"EXTRA_MDDEPEND_FILES += {merge_dep} {stage_dep} "
+            f"{deps}/{locale}.chrome.stamp.pp"
+        )
         mk.dump(backend_file, removal_guard=False)
 
     def _dist_path(self, path, dist="$(DIST)"):
