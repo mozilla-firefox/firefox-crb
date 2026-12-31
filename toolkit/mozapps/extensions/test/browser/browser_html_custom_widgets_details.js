@@ -5,6 +5,10 @@
 
 loadTestSubscript("head_custom_widgets.js");
 
+const { sinon } = ChromeUtils.importESModule(
+  "resource://testing-common/Sinon.sys.mjs"
+);
+
 const UNBROKEN_PROMPT = "x".repeat(2000);
 
 let provider;
@@ -112,8 +116,68 @@ add_task(async function test_detail_content() {
     "No Location row without a registered widget"
   );
 
+  registerWidget(addon, true);
+  await details.updateComplete;
+  is(
+    getItemValue(details, "custom-widgets-details-location")?.dataset.l10nId,
+    "custom-widgets-details-location-homepage",
+    "The Location row shows the homepage"
+  );
+
   await closeView(win);
+  unregisterWidget(addon);
   removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_location_live() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Mover" }]);
+  const widget = registerWidget(addon, true);
+  const { win, details } = await openDetails(addon);
+
+  widget.enabled = false;
+  await details.updateComplete;
+  is(
+    getItemValue(details, "custom-widgets-details-location")?.dataset.l10nId,
+    "custom-widgets-details-location-sidebar",
+    "The Location row follows the widget to the sidebar"
+  );
+
+  await closeView(win);
+  unregisterWidget(addon);
+  removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_other_widgets_ignored() {
+  await pushCustomWidgetsPrefs();
+  const [shown, other] = createWidgets(provider, [
+    { name: "Shown" },
+    { name: "Other" },
+  ]);
+  const { win, details } = await openDetails(shown);
+  const spy = sinon.spy(details, "requestUpdate");
+
+  registerWidget(other, true);
+  is(spy.callCount, 0, "A change to another widget requests no update");
+  registerWidget(shown, true);
+  ok(spy.called, "A change to the shown widget requests an update");
+  spy.restore();
+
+  AddonManagerPrivate.callAddonListeners("onInstalled", other);
+  is(details.addon, shown, "Installing another widget keeps the add-on");
+
+  provider.removeAddon(other);
+  is(details.listLoaded, undefined, "Removing another widget loads no view");
+  is(
+    win.gViewController.currentViewId,
+    detailViewId(shown),
+    "The detail page is still open"
+  );
+
+  await closeView(win);
+  unregisterWidget(shown);
+  unregisterWidget(other);
+  removeWidgets(provider, [shown]);
 });
 
 add_task(async function test_show_more() {
@@ -173,6 +237,17 @@ add_task(async function test_show_more() {
   await details.updateComplete;
   ok(!isCollapsed(details), "The prompt remains expanded after a frame");
 
+  const replacement = new MockAddon(long.id, long.name, "generatedwidget");
+  replacement.description = "Short update";
+  replacement.installDate = long.installDate;
+  replacement.updateDate = new Date();
+  AddonManagerPrivate.callAddonListeners("onInstalled", replacement);
+  await details.updateComplete;
+  await promiseFrames(win);
+  await details.updateComplete;
+  is(getToggle(details), null, "An update to a short prompt drops the button");
+  ok(!isCollapsed(details), "An update to a short prompt drops the clamp");
+
   const loaded = waitForViewLoad(win);
   win.gViewController.loadView(`detail/${short.id}`);
   await loaded;
@@ -188,6 +263,15 @@ add_task(async function test_show_more() {
 
 add_task(async function test_falls_back() {
   const cases = [
+    {
+      description: "Removing the widget returns to the list",
+      async act(win, details, addon) {
+        await addon.uninstall();
+        ok(details.listLoaded, "Removing the widget loads a view");
+        await details.listLoaded;
+      },
+      expectedView: () => LIST_VIEW_ID,
+    },
     {
       description: "Turning Labs off shows the default view",
       async act(win) {
@@ -211,4 +295,55 @@ add_task(async function test_falls_back() {
     await closeView(win);
     removeWidgets(provider, [addon]);
   }
+});
+
+add_task(async function test_removed_while_leaving() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Left behind" }]);
+  const { win, details } = await openDetails(addon);
+
+  const loaded = waitForViewLoad(win);
+  win.gViewController.loadView("list/extension");
+  await addon.uninstall();
+  await loaded;
+
+  is(details.listLoaded, undefined, "Removing the widget loads no view");
+  is(
+    win.gViewController.currentViewId,
+    "addons://list/extension",
+    "The extension list the user opened is the current view"
+  );
+
+  await closeView(win);
+  removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_update_while_open() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [
+    { name: "Updated", description: "Old prompt" },
+  ]);
+  const { win, details } = await openDetails(addon);
+
+  const replacement = new MockAddon(addon.id, addon.name, "generatedwidget");
+  replacement.description = "New prompt";
+  replacement.installDate = addon.installDate;
+  replacement.updateDate = new Date();
+  AddonManagerPrivate.callAddonListeners("onInstalled", replacement);
+  await details.updateComplete;
+
+  is(
+    win.gViewController.currentViewId,
+    detailViewId(addon),
+    "The detail page is still open"
+  );
+  is(details.addon, replacement, "The page shows the updated add-on");
+  is(
+    details.querySelector(".addon-detail-description").textContent.trim(),
+    "New prompt",
+    "The new prompt is shown"
+  );
+
+  await closeView(win);
+  removeWidgets(provider, [addon]);
 });

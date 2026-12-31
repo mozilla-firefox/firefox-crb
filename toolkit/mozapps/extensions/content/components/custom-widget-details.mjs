@@ -9,10 +9,17 @@ import {
 } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import {
+  AddonManagerListenerHandler,
   GENERATED_WIDGET_TYPE,
   isTallerThanCollapsedDescription,
 } from "../aboutaddons-utils.mjs";
+import { gViewController } from "../view-controller.mjs";
 import { getWidgetLocation } from "./custom-widgets-list.mjs";
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  WidgetManager: "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs",
+});
 
 const LOCATION_L10N_IDS = {
   homepage: "custom-widgets-details-location-homepage",
@@ -26,13 +33,64 @@ class CustomWidgetDetails extends MozLitElement {
     promptCollapsed: { state: true },
   };
 
+  /**
+   * Resolves once the list has loaded after this widget was removed.
+   *
+   * @type {Promise<void>|undefined}
+   */
+  listLoaded;
+
+  #viewId;
+
   createRenderRoot() {
     return this;
   }
 
   connectedCallback() {
     super.connectedCallback();
+    this.#viewId = gViewController.currentViewId;
     document.querySelector("categories-box").selectType(GENERATED_WIDGET_TYPE);
+    AddonManagerListenerHandler.addListener(this);
+    lazy.WidgetManager.on("change", this.#onWidgetChange);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    AddonManagerListenerHandler.removeListener(this);
+    lazy.WidgetManager.off("change", this.#onWidgetChange);
+  }
+
+  /**
+   * @param {string} eventName
+   * @param {string} widgetId The widget's id in WidgetManager, which is also
+   *   the add-on id.
+   */
+  #onWidgetChange = (eventName, widgetId) => {
+    if (widgetId == this.addon.id) {
+      this.requestUpdate();
+    }
+  };
+
+  // Called for updates too, which replace the add-on with the same id.
+  onInstalled(addon) {
+    if (addon.id == this.addon.id) {
+      this.addon = addon;
+    }
+  }
+
+  onUninstalled(addon) {
+    if (
+      addon.id == this.addon.id &&
+      gViewController.currentViewId == this.#viewId
+    ) {
+      this.listLoaded = gViewController.loadView("list/generatedwidget");
+    }
+  }
+
+  willUpdate(changed) {
+    if (changed.has("addon")) {
+      this.promptCollapsed = undefined;
+    }
   }
 
   updated(changed) {
