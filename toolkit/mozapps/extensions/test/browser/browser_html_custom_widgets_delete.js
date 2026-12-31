@@ -8,6 +8,9 @@ loadTestSubscript("head_custom_widgets.js");
 const { WidgetCreator } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetCreator.sys.mjs"
 );
+const { WidgetsController } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/widgets/WidgetsController.sys.mjs"
+);
 const { AddonTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/AddonTestUtils.sys.mjs"
 );
@@ -402,7 +405,7 @@ async function openMenu(win, addon, keyboard) {
  *
  * @param {Window} win
  * @param {MockAddon} addon
- * @param {boolean} keyboard Chooses with Enter.
+ * @param {boolean} keyboard Chooses with the arrow keys and Enter.
  * @returns {Promise<Window>} The dialog window.
  */
 async function chooseDelete(win, addon, keyboard) {
@@ -410,6 +413,7 @@ async function chooseDelete(win, addon, keyboard) {
     isSubDialog: true,
   });
   if (keyboard) {
+    EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
     is(
       win.document.activeElement,
       getMenuItem(win, addon, "delete"),
@@ -490,8 +494,14 @@ add_task(async function test_menu_keyboard() {
 
   is(
     win.document.activeElement,
+    getMenuItem(win, addon, "manage"),
+    "Manage is focused first"
+  );
+  EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
+  is(
+    win.document.activeElement,
     getMenuItem(win, addon, "delete"),
-    "Delete is focused first"
+    "ArrowDown moves to Delete"
   );
   const hidden = BrowserTestUtils.waitForEvent(panel, "hidden");
   EventUtils.synthesizeKey("KEY_Escape", {}, win);
@@ -504,6 +514,116 @@ add_task(async function test_menu_keyboard() {
 
   await closeView(win);
   removeWidgets(provider, [addon]);
+});
+
+add_task(async function test_manage_shows_widget() {
+  await pushCustomWidgetsPrefs();
+  const addons = createWidgets(provider, [
+    { name: "Digit", id: "0d1e2f3a-4b5c@generated-widget.mozilla.org" },
+    { name: "Letter", id: "a1b2c3d4-e5f6@generated-widget.mozilla.org" },
+  ]);
+  const show = sinon.stub(WidgetsController, "showWidget").resolves(true);
+  try {
+    for (const addon of addons) {
+      const { win } = await openList();
+      try {
+        const panel = await openMenu(win, addon, false);
+        ok(
+          panel.closest(`[data-addon-id="${addon.id}"]`),
+          `${addon.name}: its own context menu opens`
+        );
+
+        show.resetHistory();
+        const hidden = BrowserTestUtils.waitForEvent(panel, "hidden");
+        EventUtils.synthesizeMouseAtCenter(
+          getMenuItem(win, addon, "manage"),
+          {},
+          win
+        );
+        await hidden;
+        is(show.callCount, 1, `${addon.name}: Manage shows the widget once`);
+        is(
+          win.gViewController.currentViewId,
+          LIST_VIEW_ID,
+          `${addon.name}: Manage stays on the list`
+        );
+        Assert.deepEqual(
+          show.firstCall?.args,
+          [window, addon.id],
+          `${addon.name}: Manage shows that widget in the Custom Widgets sidebar of this window`
+        );
+      } finally {
+        await closeView(win);
+      }
+    }
+  } finally {
+    show.restore();
+    removeWidgets(provider, addons);
+  }
+});
+
+add_task(async function test_manage_after_menu_hides() {
+  await pushCustomWidgetsPrefs();
+  const [addon] = createWidgets(provider, [{ name: "Later" }]);
+  const show = sinon.stub(WidgetsController, "showWidget");
+  try {
+    for (const keyboard of [true, false]) {
+      const description = keyboard ? "Keyboard" : "Pointer";
+      info(description);
+      const { win } = await openList();
+      try {
+        const panel = await openMenu(win, addon, keyboard);
+        ok(panel.open, `${description}: the context menu is open`);
+
+        show.resetHistory();
+        const { promise, resolve } = Promise.withResolvers();
+        show.callsFake(() => {
+          resolve({
+            open: panel.open,
+            focused: win.document.activeElement,
+          });
+          return Promise.resolve(true);
+        });
+        const manage = getMenuItem(win, addon, "manage");
+        if (keyboard) {
+          is(
+            win.document.activeElement,
+            manage,
+            `${description}: Manage is focused`
+          );
+          EventUtils.synthesizeKey("KEY_Enter", {}, win);
+        } else {
+          EventUtils.synthesizeMouseAtCenter(manage, {}, win);
+        }
+        const { open, focused } = await promise;
+
+        ok(!open, `${description}: the context menu is closed before Manage`);
+        if (keyboard) {
+          is(
+            focused,
+            getMenuButton(win, addon),
+            `${description}: the context menu button has focus back before Manage`
+          );
+        }
+        is(show.callCount, 1, `${description}: Manage shows the widget once`);
+        Assert.deepEqual(
+          show.firstCall.args,
+          [window, addon.id],
+          `${description}: Manage shows that widget in this window`
+        );
+        is(
+          win.gViewController.currentViewId,
+          LIST_VIEW_ID,
+          `${description}: Manage stays on the list`
+        );
+      } finally {
+        await closeView(win);
+      }
+    }
+  } finally {
+    show.restore();
+    removeWidgets(provider, [addon]);
+  }
 });
 
 add_task(async function test_delete_from_menu_focus() {

@@ -350,6 +350,18 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   async handleSidebarFocusedEvent() {
+    let widgetId = lazy.WidgetsController.takeWidgetToShow(this.topWindow);
+    if (widgetId) {
+      this.#focusWhenStatusKnown = false;
+      await this.updateComplete;
+      let widget = this.#shownWidgets.find(({ id }) => id == widgetId);
+      if (widget) {
+        await this.#openGroup(widget.enabled ? "homepage" : "sidebar");
+        if (await this.#focusWidget(widgetId)) {
+          return;
+        }
+      }
+    }
     if (this.authentication.isStatusPending) {
       this.#focusWhenStatusKnown = true;
       return;
