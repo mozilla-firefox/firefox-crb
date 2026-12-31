@@ -535,6 +535,7 @@ mozbuild:
             - 'python/mozbuild/**'
             - 'python/mozterm/**'
             - 'python/mozversioncontrol/**'
+            - 'taskcluster/scripts/misc/verify-vendored-library.py'
             - 'testing/mozbase/**'
             - 'testing/xpcshell/xpcshellcommandline.py'
 
