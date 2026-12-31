@@ -82,7 +82,7 @@ from ..frontend.data import (
     WasmSources,
     XPIDLModule,
 )
-from ..makeutil import Makefile
+from ..makeutil import Makefile, Rule
 from ..rust_commands import CARGO_CONFIG
 from ..util import FileAvoidWrite, cpu_count, ensureParentDir, pairwise
 from .base import make_preprocessor
@@ -298,6 +298,11 @@ class BackendMakeFile:
     def write_once(self, buf):
         if "\n" + buf not in self._content.getvalue():
             self.write(buf)
+
+    def write_rule_once(self, rule):
+        content = StringIO()
+        rule.dump(content)
+        self.write_once(content.getvalue())
 
     # For compatibility with makeutil.Makefile
     def add_statement(self, stmt):
@@ -708,9 +713,6 @@ class RecursiveMakeBackend(MakeBackend):
                 elif isinstance(v, bool):
                     if v:
                         backend_file.write("%s := 1\n" % k)
-                elif isinstance(v, Path):
-                    path = self._pretty_path(Path(obj._context, v), backend_file)
-                    backend_file.write("%s := %s\n" % (k, path))
                 else:
                     backend_file.write("%s := %s\n" % (k, v))
 
@@ -1652,6 +1654,7 @@ class RecursiveMakeBackend(MakeBackend):
         )
         self._add_link_flags(program, "LDFLAGS", obj.pdb_link_flags, backend_file)
         self._add_dump_syms_target(obj, program, backend_file)
+        self._add_resource(obj, program, backend_file)
 
     def _add_link_flags(self, target, var, flags, backend_file):
         if flags:
@@ -1682,6 +1685,45 @@ class RecursiveMakeBackend(MakeBackend):
                 " $(DUMP_SYMBOLS_FLAGS))\n"
             )
 
+    def _add_resource(self, obj, target, backend_file):
+        if not (resource := obj.resource):
+            return
+        if target:
+            backend_file.write(f"{target}: {resource.res}\n")
+        if resource.rc:
+            rc = self._pretty_path(resource.rc, backend_file)
+        else:
+            rc = f"{resource.res.removesuffix('.res')}.rc"
+            include = (
+                self._pretty_path(resource.rc_include, backend_file)
+                if resource.rc_include
+                else ""
+            )
+            backend_file.write_rule_once(
+                Rule([rc])
+                .add_dependencies(
+                    filter(None, (include, "$(topsrcdir)/config/create_rc.py"))
+                )
+                .add_commands([
+                    "$(call BUILDSTATUS,START_Rc $@)",
+                    f"$(PYTHON3) $(topsrcdir)/config/create_rc.py '{resource.binary}'"
+                    f" --include '{include}' --dep-file '$(MDDEPDIR)/$@.d'",
+                    "$(call BUILDSTATUS,END_Rc $@)",
+                ])
+            )
+            backend_file.write_once(f"-include $(MDDEPDIR)/{rc}.d\n")
+        backend_file.write_rule_once(
+            Rule([resource.res])
+            .add_dependencies([rc, "$(topsrcdir)/config/create_res.py"])
+            .add_commands([
+                "$(REPORT_BUILD)",
+                "$(call BUILDSTATUS,START_Res $@)",
+                "$(PYTHON3) $(topsrcdir)/config/create_res.py $(DEFINES) $(INCLUDES)"
+                " -o $@ $<",
+                "$(call BUILDSTATUS,END_Res $@)",
+            ])
+        )
+
     def _process_host_program(self, program, backend_file):
         target = self._pretty_path(program.output_path, backend_file)
         backend_file.write(f"HOST_PROGRAM = {target}\n")
@@ -1711,6 +1753,7 @@ class RecursiveMakeBackend(MakeBackend):
         self._process_rust_program_base(
             obj, backend_file, "RUST_PROGRAMS", "RUST_CARGO_PROGRAMS"
         )
+        self._add_resource(obj, None, backend_file)
 
     def _process_host_rust_program(self, obj, backend_file):
         self._process_rust_program_base(
@@ -1811,6 +1854,7 @@ class RecursiveMakeBackend(MakeBackend):
         )
         self._add_link_flags(obj.program, "LDFLAGS", obj.pdb_link_flags, backend_file)
         self._add_dump_syms_target(obj, obj.program, backend_file)
+        self._add_resource(obj, obj.program, backend_file)
 
     def _process_host_simple_program(self, obj, backend_file):
         backend_file.write(f"HOST_SIMPLE_PROGRAMS += {obj.program}\n")
@@ -1947,6 +1991,7 @@ class RecursiveMakeBackend(MakeBackend):
             shared_lib, "LDFLAGS", libdef.lto_object_path_flags, backend_file
         )
         self._add_dump_syms_target(libdef, shared_lib, backend_file)
+        self._add_resource(libdef, shared_lib, backend_file)
         if libdef.dso_link_flags:
             backend_file.write(
                 f"EXTRA_DSO_LDOPTS += {' '.join(libdef.dso_link_flags)}\n"
