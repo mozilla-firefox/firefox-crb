@@ -191,6 +191,11 @@ class TestRunCargoCommand(unittest.TestCase):
         _, seen = self._run(jobs=3)
         self.assertEqual(seen["jobs"], 3)
 
+    def test_makeflags_do_not_limit_jobs(self):
+        _, seen = self._run(environ={"MAKEFLAGS": "-j16"})
+        self.assertFalse(seen["invocation"].single_job)
+        self.assertFalse(seen["env_invocation"].single_job)
+
     def test_failure_propagates(self):
         rc, _ = self._run(returncode=17)
         self.assertEqual(rc, 17)
