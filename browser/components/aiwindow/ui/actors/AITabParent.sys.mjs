@@ -34,11 +34,13 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
  * Page data sent to the viewer, including hydrated content, a localized date,
- * and whether its page type allows the page to be revised.
+ * whether its page type allows the page to be revised, and whether edit mode
+ * is offered for it.
  *
  * @typedef {AITabRow & HydratedAITabData & {
  *   createdAtLabel: string,
- *   editable: boolean
+ *   editable: boolean,
+ *   canEdit: boolean
  * }} AITabData
  */
 
@@ -59,6 +61,7 @@ const lazy = XPCOMUtils.declareLazy({
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   captureThumbnail:
     "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
+  editModeEnabled: { pref: "browser.smartwindow.aitab.editMode.enabled" },
   getImageUrls:
     "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
@@ -112,6 +115,21 @@ export function formatCreatedAt(createdAt, now = Date.now()) {
   return lazy.fluentStrings.formatValueSync("aitab-created-on", {
     date: created.getTime(),
   });
+}
+
+/**
+ * What the viewer is told about a stored page besides its content.
+ *
+ * @param {AITabRow} row
+ * @returns {{createdAtLabel: string, editable: boolean, canEdit: boolean}}
+ */
+function getPresentationDetails({ createdAt, pageType }) {
+  const editable = isAITabPageEditable(pageType);
+  return {
+    createdAtLabel: formatCreatedAt(createdAt),
+    editable,
+    canEdit: editable && lazy.editModeEnabled,
+  };
 }
 
 /**
@@ -332,8 +350,7 @@ export class AITabParent extends JSWindowActorParent {
     const page = {
       ...pageData,
       ...a2ui.toUI(),
-      createdAtLabel: formatCreatedAt(pageData.createdAt),
-      editable: isAITabPageEditable(pageData.pageType),
+      ...getPresentationDetails(pageData),
     };
     const imageUrls = lazy.AITab.getSourceImageUrls(
       lazy.getImageUrls(page),
@@ -430,21 +447,22 @@ export class AITabParent extends JSWindowActorParent {
    * Presentation details of a AITab document, whose content the document
    * reads from its own origin.
    *
-   * @returns {Promise<{createdAtLabel: string, editable: boolean}>}
+   * @returns {Promise<{
+   *   createdAtLabel: string,
+   *   editable: boolean,
+   *   canEdit: boolean
+   * }>}
    */
   async #handleGetPageInfo() {
     const pageDataResults = await this.#getPageData();
     const pageData = pageDataResults?.pageData;
     if (!pageData) {
-      return { createdAtLabel: "", editable: false };
+      return { createdAtLabel: "", editable: false, canEdit: false };
     }
 
     this.#storeFavicon(pageDataResults.url).catch(console.error);
     this.#pageUuid = pageData.uuid;
-    return {
-      createdAtLabel: formatCreatedAt(pageData.createdAt),
-      editable: isAITabPageEditable(pageData.pageType),
-    };
+    return getPresentationDetails(pageData);
   }
 
   /**
