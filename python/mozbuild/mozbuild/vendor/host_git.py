@@ -4,21 +4,32 @@
 
 import os
 import subprocess
+import sys
 import tempfile
 
-from mozbuild.vendor.host_base import BaseHost
+import mozfile
+
+from mozbuild.vendor.host_base import GIT_CLONE_TIMEOUT, BaseHost, run_git_with_retries
 
 
 class GitHost(BaseHost):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.workdir = tempfile.TemporaryDirectory(suffix="." + self.repo_url.netloc)
-        subprocess.check_call([
-            "git",
-            "clone",
-            self.repo_url.geturl(),
-            self.workdir.name,
-        ])
+
+        def empty_workdir():
+            for name in os.listdir(self.workdir.name):
+                mozfile.remove(os.path.join(self.workdir.name, name))
+
+        args = ["git", "clone"]
+        if sys.stderr.isatty():
+            # git only shows its progress on a terminal, and its error output is a pipe
+            args.append("--progress")
+        run_git_with_retries(
+            args + [self.repo_url.geturl(), self.workdir.name],
+            before_retry=empty_workdir,
+            timeout=GIT_CLONE_TIMEOUT,
+        )
 
     def upstream_commit(self, revision):
         sha = subprocess.check_output(
