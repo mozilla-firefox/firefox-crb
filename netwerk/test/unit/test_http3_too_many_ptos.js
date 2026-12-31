@@ -133,11 +133,20 @@ add_task(async function test_blackholed_h3_safe_transaction_is_retried() {
     "Blackhole request uses the warm-up connection"
   );
 
+  let networkErrors = () =>
+    Glean.netwerk.http3IdleConnectionReuseOutcome.network_error.testGetValue()
+      ?.count ?? 0;
+  let initialNetworkErrors = networkErrors();
   let getRequest = await openChan();
   Assert.equal(
     getRequest.status,
     Cr.NS_OK,
     "Blackholed GET request is retried"
+  );
+  Assert.equal(
+    networkErrors(),
+    initialNetworkErrors + 1,
+    "Idle reuse of the blackholed connection is a network_error"
   );
   Assert.equal(getRequest.httpVersion, "h3", "Retry still uses HTTP/3");
   Assert.notEqual(

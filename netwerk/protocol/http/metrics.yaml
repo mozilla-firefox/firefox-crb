@@ -69,22 +69,35 @@ netwerk:
       - not_used
     expires: never
 
-  http3_time_to_reuse_idle_connection:
+  http3_idle_connection_reuse_outcome:
     type: labeled_timing_distribution
     time_unit: millisecond
     description: >
-      The time to reuse an idle connection in HTTP3 (ms); keyed by the transaction reusing an idle connection has succeeded or failed
+      How long an HTTP/3 connection was idle before it was reused,
+      labeled by the outcome of the first request after the idle
+      period.
+      "succeeded": the request completed.
+      "server_rejected": the server reset the request, or answered with a
+      status to retry it elsewhere.
+      "server_closed": the server closed the connection without an error
+      code, answered with 408, or sent a stateless reset.
+      "network_error": the connection hit an timeout, too many PTOs,
+      or the socket failed.
+      "local_cancel": Firefox aborted the request or closed the connection.
+      "other": other outcomes, e.g. application or protocol errors.
     bugs:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=1655566
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=1906360
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2037081
     data_reviews:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=1655566
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2037081
     notification_emails:
       - necko@mozilla.com
     labels:
       - succeeded
-      - failed
+      - server_rejected
+      - server_closed
+      - network_error
+      - local_cancel
+      - other
     expires: never
 
   happy_eyeballs_dns_resolution_time:

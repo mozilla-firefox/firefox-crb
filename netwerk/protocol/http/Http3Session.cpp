@@ -2409,6 +2409,17 @@ void Http3Session::Close(nsresult aReason) {
   }
 }
 
+using IdleReuseOutcome = glean::netwerk::Http3IdleConnectionReuseOutcomeLabel;
+
+static void RecordIdleConnectionReuseOutcome(IdleReuseOutcome aOutcome,
+                                             const TimeStamp& aIdleStart,
+                                             const TimeStamp& aIdleEnd) {
+  if (aIdleStart) {
+    glean::netwerk::http3_idle_connection_reuse_outcome.EnumGet(aOutcome)
+        .AccumulateRawDuration(aIdleEnd - aIdleStart);
+  }
+}
+
 void Http3Session::CloseInternal(bool aCallNeqoClose) {
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
 
@@ -2433,6 +2444,21 @@ void Http3Session::CloseInternal(bool aCallNeqoClose) {
   if (mState == ZERORTT) {
     ZeroRttTelemetry(aCallNeqoClose ? ZeroRttOutcome::USED_CONN_CLOSED_BY_NECKO
                                     : ZeroRttOutcome::USED_CONN_ERROR);
+  }
+
+  if (mFirstStreamIdReuseIdleConnection) {
+    IdleReuseOutcome outcome = IdleReuseOutcome::eOther;
+    if (NS_FAILED(mSocketError) || mError == NS_ERROR_NET_TIMEOUT ||
+        (mUdpConn &&
+         mUdpConn->CloseReason() == ConnectionCloseReason::IDLE_TIMEOUT)) {
+      outcome = IdleReuseOutcome::eNetworkError;
+    } else if (mError == NS_ERROR_NET_RESET) {
+      outcome = IdleReuseOutcome::eServerClosed;
+    } else if (mError == NS_BINDING_ABORTED || mError == NS_ERROR_ABORT) {
+      outcome = IdleReuseOutcome::eLocalCancel;
+    }
+    RecordIdleConnectionReuseOutcome(outcome, mConnectionIdleStart,
+                                     mConnectionIdleEnd);
   }
 
   mState = CLOSING;
@@ -2613,13 +2639,22 @@ void Http3Session::RemoveStreamId(Http3StreamBase* aStream,
     MOZ_ASSERT(mConnectionIdleStart);
     MOZ_ASSERT(mConnectionIdleEnd);
 
-#ifndef ANDROID
-    if (mConnectionIdleStart && aResult.isSome()) {
-      mozilla::glean::netwerk::http3_time_to_reuse_idle_connection
-          .Get(NS_SUCCEEDED(*aResult) ? "succeeded"_ns : "failed"_ns)
-          .AccumulateRawDuration(mConnectionIdleEnd - mConnectionIdleStart);
+    // Without a result, the stream was a tunnel that was abandoned.
+    if (aResult.isSome()) {
+      IdleReuseOutcome outcome = IdleReuseOutcome::eOther;
+      if (*aResult == NS_BINDING_ABORTED || *aResult == NS_ERROR_ABORT) {
+        outcome = IdleReuseOutcome::eLocalCancel;
+      } else if (NS_SUCCEEDED(*aResult)) {
+        outcome = IdleReuseOutcome::eSucceeded;
+      } else if (*aResult == NS_ERROR_NET_RESET ||
+                 *aResult == NS_ERROR_NET_INTERRUPT ||
+                 *aResult == NS_ERROR_NET_PARTIAL_TRANSFER ||
+                 *aResult == NS_BINDING_RETARGETED) {
+        outcome = IdleReuseOutcome::eServerRejected;
+      }
+      RecordIdleConnectionReuseOutcome(outcome, mConnectionIdleStart,
+                                       mConnectionIdleEnd);
     }
-#endif
 
     mConnectionIdleStart = TimeStamp();
     mConnectionIdleEnd = TimeStamp();
