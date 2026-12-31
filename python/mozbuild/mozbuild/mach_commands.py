@@ -1727,22 +1727,42 @@ def _assemble_staged_macos_bundles(command_context):
     return 0
 
 
-def _package_application(
-    command_context, mode="package", ab_cd=None, locales=None, **overrides
-):
-    from mozbuild.action.package_application import package_application
-    from mozbuild.packaging import package_options
-
-    options = package_options(
-        substs=command_context.substs,
-        topobjdir=command_context.topobjdir,
-        environ=os.environ,
-        mode=mode,
-        ab_cd=ab_cd,
-        locales=locales,
+def _build_targets(command_context, *targets, **kwargs):
+    return command_context._mach_context.commands.dispatch(
+        "build", command_context._mach_context, what=list(targets), **kwargs
     )
-    options.update(overrides)
-    return package_application(**options)
+
+
+def _package_locale(command_context, ab_cd, append_env):
+    """Run the actions that package the application for ``ab_cd``, each after
+    the actions it reads, without building anything first."""
+    from mozbuild.packaging import package_actions
+
+    substs = command_context.substs
+    for action in package_actions(substs, ab_cd):
+        # Only the configured locale is uploaded from here.
+        if action.category == "upload":
+            continue
+        (step,) = action.steps
+        if status := _run_action(
+            command_context, step.module, [arg.text for arg in step.args], append_env
+        ):
+            return status
+    return 0
+
+
+def _run_action(command_context, module, arguments, append_env):
+    """Run a build action in the top object directory, outside the build."""
+    substs = command_context.substs
+    return command_context.run_process(
+        [substs["PYTHON3"], "-m", module, *arguments],
+        cwd=command_context.topobjdir,
+        append_env=build_environment(
+            command_context.mozconfig["make_extra"], substs, append_env
+        ),
+        pass_thru=True,
+        ensure_exit_code=False,
+    )
 
 
 def _package_upload(**kwargs):
@@ -1764,9 +1784,7 @@ def _package_upload(**kwargs):
 )
 def package(command_context, verbose=False):
     """Package the built product for distribution."""
-    if verbose:
-        os.environ["BUILD_VERBOSE_LOG"] = "1"
-    ret = _package_application(command_context)
+    ret = _build_targets(command_context, "package", verbose=verbose)
     if ret == 0:
         command_context.notify("Packaging complete")
         _print_package_name(command_context)
@@ -1898,7 +1916,9 @@ def install(command_context, **kwargs):
             directory=".", target="install", ensure_exit_code=False
         )
     else:
-        ret = _package_application(command_context, mode="install")
+        from mozbuild.action.package_install import check_supported
+
+        ret = check_supported() or _build_targets(command_context, "install")
 
     if ret == 0:
         command_context.notify("Install complete")
@@ -2690,7 +2710,7 @@ def _run_desktop(  # noqa: PLR0912, PLR0913, PLR0915
             binpath = app or command_context.get_binary_path("app")
     except BinaryNotFoundException as e:
         if packaged:
-            ret = _package_application(command_context, mode="stage")
+            ret = _build_targets(command_context, "stage-package")
 
             if ret == 0:
                 try:
@@ -2931,9 +2951,7 @@ def _run_desktop(  # noqa: PLR0912, PLR0913, PLR0915
 )
 def buildsymbols(command_context):
     """Produce a package of debug symbols suitable for use with Breakpad."""
-    return command_context._run_make(
-        directory=".", target="buildsymbols", ensure_exit_code=False
-    )
+    return _build_targets(command_context, "buildsymbols")
 
 
 @Command(
@@ -3872,10 +3890,12 @@ def repackage_snap(  # noqa: PLR0913
     else:
         # Deploy the current build for packaging, into the directory
         # where snapcraft will expect it
-        ret = _package_application(
+        # `stage-package` declares the configured directory, so run its action.
+        ret = _run_action(
             command_context,
-            mode="stage",
-            pkg_dir="snap/source/usr/lib/firefox",
+            "mozbuild.action.package_configured_stage",
+            (),
+            {"MOZ_PKG_DIR": "snap/source/usr/lib/firefox"},
         )
         if ret:
             return ret
@@ -4154,18 +4174,8 @@ def package_l10n(command_context, locales, verbose=False, package_tests=False):
         "Invoking multi-locale `mach package`",
     )
     android = command_context.substs["MOZ_BUILD_APP"] == "mobile/android"
-
-    environ = dict(os.environ)
-    os.environ.update(append_env)
-    try:
-        ret = _package_application(
-            command_context,
-            locales=locales,
-            ab_cd="multi" if android else None,
-        )
-    finally:
-        os.environ.clear()
-        os.environ.update(environ)
+    # Building `package` would first put the chrome manifests back without the locales.
+    ret = _package_locale(command_context, "multi" if android else None, append_env)
     if ret:
         return ret
 
