@@ -17,6 +17,8 @@ with mock.patch.object(
 ):
     from mozbuild.action import test_archive
 
+from mozbuild.test_archive_files import archive_files
+
 FILES = {
     "mochitest/runtests.py": "",
     "mochitest/tests/SimpleTest/SimpleTest.js": "",
@@ -40,6 +42,18 @@ FILES = {
     "mochitest/browser/toolkit/shared/c.js": "",
     "mochitest/browser/other/browser_unrelated.js": "",
 }
+
+
+class TestArchiveFiles(unittest.TestCase):
+    def test_repeated_call_winnt(self):
+        substs = {
+            "BIN_SUFFIX": ".exe",
+            "DLL_PREFIX": "",
+            "DLL_SUFFIX": ".dll",
+            "OS_ARCH": "WINNT",
+        }
+        first = archive_files("/src", "/obj", substs)
+        self.assertEqual(archive_files("/src", "/obj", substs), first)
 
 
 class TestMochitestPerftestArchive(unittest.TestCase):
