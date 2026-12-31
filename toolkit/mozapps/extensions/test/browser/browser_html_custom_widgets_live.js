@@ -71,6 +71,15 @@ add_task(async function test_update_replaces_by_id() {
   is(list.querySelectorAll(".custom-widget-row").length, 2, "No row is added");
   ok(list.addons.includes(replacement), "The list holds the new wrapper");
   ok(!list.addons.includes(a), "The list no longer holds the old wrapper");
+  is(
+    JSON.parse(
+      getRow(list, a)
+        .querySelector(".custom-widget-status")
+        .getAttribute("data-l10n-args")
+    ).date,
+    updateDate.getTime(),
+    "The row shows the update date of the new wrapper"
+  );
 
   await closeView(win);
   removeWidgets(provider, [a, b]);
