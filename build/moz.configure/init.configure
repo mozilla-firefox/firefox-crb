@@ -429,6 +429,48 @@ def artifact_builds(value):
 
 set_config("MOZ_ARTIFACT_BUILDS", artifact_builds)
 
+
+@template
+def automation_setting(name, help):
+    option(env=name, nargs="?", help=help)
+
+    @depends(name)
+    def enabled(value):
+        # NAME=1 has no values. Any other setting, such as NAME=0, has one.
+        if value and not len(value):
+            return True
+
+    set_config(name, enabled)
+
+
+automation_setting(
+    "MOZ_AUTOMATION_PACKAGE_TESTS", "Package the tests in automated builds"
+)
+automation_setting(
+    "MOZ_AUTOMATION_BUILD_SYMBOLS", "Archive the symbols in automated builds"
+)
+automation_setting(
+    "MOZ_AUTOMATION_UPLOAD_SYMBOLS", "Upload the symbols in automated builds"
+)
+automation_setting(
+    "MOZ_AUTOMATION_PACKAGE", "Package the application in automated builds"
+)
+automation_setting(
+    "MOZ_AUTOMATION_PACKAGE_GENERATED_SOURCES",
+    "Archive the generated sources in automated builds",
+)
+automation_setting(
+    "MOZ_AUTOMATION_UPLOAD", "Upload the build artifacts in automated builds"
+)
+automation_setting("MOZ_AUTOMATION_CHECK", "Run the `check` tests in automated builds")
+automation_setting("USE_ARTIFACT", "Build from the artifacts of another build")
+automation_setting(
+    "MOZ_ENABLE_FULL_SYMBOLS", "Archive and upload the full crash reporter symbols"
+)
+automation_setting(
+    "MOZ_RUST_ARTIFACT_HASHES", "List the hashes of the Rust intermediate artifacts"
+)
+
 # Host and target systems
 # ==============================================================
 option("--host", nargs=1, help="Define the system type performing the build")
