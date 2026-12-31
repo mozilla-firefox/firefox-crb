@@ -8,36 +8,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import mozilla.components.compose.settings.accessibility.AccessibilitySettingChanged
 import mozilla.components.compose.settings.accessibility.AccessibilitySettings
 import mozilla.components.concept.engine.Settings as EngineSettings
 import mozilla.components.feature.session.SessionUseCases
 import org.mozilla.focus.R
-import org.mozilla.focus.ext.requireComponents
+import org.mozilla.focus.ext.components
 import org.mozilla.focus.utils.Settings
 
-/** Settings screen that changes the font size of websites. */
+/** Settings fragment that changes the font size of websites. */
 class AccessibilityFragment : BaseComposeFragment() {
     override val titleRes: Int = R.string.preference_category_accessibility
 
-    @Composable
-    override fun Content() {
-        val components = requireComponents
-        val storage = remember {
-            SettingStorageDelegate(
-                focusPreferences = components.settings,
-                engineSettings = components.engine.settings,
-                sessionUseCases = components.sessionUseCases,
-            )
-        }
-
-        AccessibilitySettings(
-            engineSettings = components.engine.settings,
-            initialFontSizeFactor = components.settings.fontSizeFactor,
-            settingChanged = storage,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    @Composable override fun Content() = AccessibilityPage()
 
     /**
      * Saves the accessibility changes in Focus [Settings] and reloads the current page.
@@ -71,4 +55,24 @@ class AccessibilityFragment : BaseComposeFragment() {
             sessionUseCases.reload()
         }
     }
+}
+
+/** Settings page that changes the font size of websites. */
+@Composable
+fun AccessibilityPage() {
+    val components = LocalContext.current.components
+    val storage = remember {
+        AccessibilityFragment.SettingStorageDelegate(
+            focusPreferences = components.settings,
+            engineSettings = components.engine.settings,
+            sessionUseCases = components.sessionUseCases,
+        )
+    }
+
+    AccessibilitySettings(
+        engineSettings = components.engine.settings,
+        initialFontSizeFactor = components.settings.fontSizeFactor,
+        settingChanged = storage,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
