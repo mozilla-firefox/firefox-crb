@@ -18,6 +18,7 @@ from taskgraph.util.schema import Schema
 
 from gecko_taskgraph.transforms.job import configure_taskdesc_for_run, run_job_using
 from gecko_taskgraph.transforms.job.common import (
+    add_artifacts,
     docker_worker_add_artifacts,
     generic_worker_add_artifacts,
     get_expiration,
@@ -115,6 +116,25 @@ mozharness_defaults = {
 }
 
 
+# The object directory of a build, in the directory mozharness works in.
+OBJDIR = "obj-build"
+
+
+def _uploads_into_objdir(run):
+    """Whether the job runs the build script, which uploads into the object
+    directory of the build. `unify.sh` merges two builds and runs none."""
+    return run["script"].endswith("fx_desktop_build.py") and not run.get(
+        "job-script", ""
+    ).endswith("unify.sh")
+
+
+def _add_objdir_artifacts(config, job, taskdesc, work_dir):
+    """Publish the directory that the build uploads into."""
+    path = f"{work_dir}/{OBJDIR}/dist/upload"
+    taskdesc["worker"].setdefault("env", {})["UPLOAD_DIR"] = path
+    add_artifacts(config, job, taskdesc, path)
+
+
 @run_job_using(
     "docker-worker",
     "mozharness",
@@ -149,7 +169,10 @@ def mozharness_on_docker_worker_setup(config, job, taskdesc):
         "expires-after": get_expiration(config, "medium"),
     })
     worker["taskcluster-proxy"] = run.pop("taskcluster-proxy", None)
-    docker_worker_add_artifacts(config, job, taskdesc)
+    if _uploads_into_objdir(run):
+        _add_objdir_artifacts(config, job, taskdesc, f"{run['workdir']}/workspace")
+    else:
+        docker_worker_add_artifacts(config, job, taskdesc)
 
     env = worker.setdefault("env", {})
     env.update({
@@ -175,7 +198,7 @@ def mozharness_on_docker_worker_setup(config, job, taskdesc):
         env["MH_CUSTOM_BUILD_VARIANT_CFG"] = run.pop("custom-build-variant-cfg")
 
     extra_config = run.pop("extra-config", {})
-    extra_config["objdir"] = "obj-build"
+    extra_config["objdir"] = OBJDIR
     env["EXTRA_MOZHARNESS_CONFIG"] = json.dumps(extra_config, sort_keys=True)
 
     if "job-script" in run:
@@ -243,7 +266,13 @@ def mozharness_on_generic_worker(config, job, taskdesc):
     })
 
     if not worker.get("skip-artifacts", False):
-        generic_worker_add_artifacts(config, job, taskdesc)
+        if _uploads_into_objdir(run):
+            # The directory mozharness works in, which is `workspace` where the
+            # command below passes it and `build` otherwise.
+            work_dir = "workspace" if worker["os"] == "windows" else "build"
+            _add_objdir_artifacts(config, job, taskdesc, work_dir)
+        else:
+            generic_worker_add_artifacts(config, job, taskdesc)
 
     env = worker.setdefault("env", {})
     env.update({
@@ -253,7 +282,7 @@ def mozharness_on_generic_worker(config, job, taskdesc):
         env.update({"MOZ_SIMPLE_PACKAGE_NAME": "target"})
 
     extra_config = run.pop("extra-config", {})
-    extra_config["objdir"] = "obj-build"
+    extra_config["objdir"] = OBJDIR
     env["EXTRA_MOZHARNESS_CONFIG"] = json.dumps(extra_config, sort_keys=True)
 
     if not job["attributes"]["build_platform"].startswith(("win", "macosx")):
