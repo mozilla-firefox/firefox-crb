@@ -45,6 +45,8 @@ browser.jar:
   content/browser/aiwindow/components/ai-window.css                 (components/ai-window/ai-window.css)
   content/browser/aiwindow/components/ai-window.mjs                 (components/ai-window/ai-window.mjs)
   content/browser/aiwindow/components/aitab-base.css                (components/aitab-page/aitab-base.css)
+  content/browser/aiwindow/components/aitab-block-menu.css          (components/aitab-page/aitab-block-menu/aitab-block-menu.css)
+  content/browser/aiwindow/components/aitab-block-menu.mjs          (components/aitab-page/aitab-block-menu/aitab-block-menu.mjs)
   content/browser/aiwindow/components/aitab-error.css               (components/aitab-page/aitab-error/aitab-error.css)
   content/browser/aiwindow/components/aitab-error.mjs               (components/aitab-page/aitab-error/aitab-error.mjs)
   content/browser/aiwindow/components/aitab-footer.css              (components/aitab-page/aitab-footer/aitab-footer.css)
