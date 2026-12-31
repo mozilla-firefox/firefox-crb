@@ -161,6 +161,7 @@ class _StepTestCase(unittest.TestCase):
         environ=None,
         ab_cd=None,
         configure=None,
+        chrome_staged=(),
         files=(),
     ):
         """Run ``step`` in a new object directory, which ``@TMP@`` in the
@@ -168,6 +169,8 @@ class _StepTestCase(unittest.TestCase):
         tmp = mozpath.normsep(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
         os.makedirs(os.path.join(tmp, "dist"))
+        for staged in chrome_staged:
+            os.makedirs(os.path.join(tmp, "dist", "chrome-stage", staged))
         _write_files(tmp, files)
         package = PackageOptions(
             substs=substs,
@@ -230,7 +233,8 @@ class TestStageOptions(_StageTestCase):
             {
                 "locale_manifest_path": f"{tmp}/browser/installer/locale-manifest.in",
                 "base_path": "@RESPATH@",
-                "multilocale_txt": f"{tmp}/dist/bin/res/multilocale.txt",
+                "extra_sources": [],
+                "contents": None,
                 "locales": [],
                 "locale_entries": [],
                 "source": f"{tmp}/dist",
@@ -281,7 +285,8 @@ class TestStageOptions(_StageTestCase):
                 "locale_manifest_path": f"{tmp}/browser/installer/locale-manifest.in",
                 "base_path": "@RESPATH@",
                 "locales": [],
-                "multilocale_txt": f"{tmp}/dist/bin/res/multilocale.txt",
+                "extra_sources": [],
+                "contents": None,
                 "locale_entries": ["@RESPATH@/browser/chrome/"],
                 "source": f"{tmp}/dist",
                 "destination": f"{tmp}/dist/custom",
@@ -339,20 +344,56 @@ class TestStageOptions(_StageTestCase):
         self.assertFalse(kwargs["ignore_errors"])
 
     def test_locale_inputs_respath(self):
-        kwargs, tmp = self._stage_kwargs(environ={"MOZ_CHROME_MULTILOCALE": "de en-US"})
+        kwargs, tmp = self._stage_kwargs(
+            environ={"MOZ_CHROME_MULTILOCALE": "de en-US"},
+            chrome_staged=["locale-de/bin", "locale-fr/bin"],
+        )
 
         self.assertEqual(kwargs["locales"], ["de", "en-US"])
         self.assertEqual(
-            kwargs["multilocale_txt"], f"{tmp}/dist/bin/res/multilocale.txt"
+            kwargs["extra_sources"], [f"{tmp}/dist/chrome-stage/locale-de"]
+        )
+        self.assertEqual(kwargs["contents"], {"bin/res/multilocale.txt": b"de,en-US\n"})
+
+    def test_locale_inputs_manifest_macos(self):
+        kwargs, _ = self._stage_kwargs(
+            substs={**_MAC_SUBSTS, "MOZ_PKG_MANIFEST": "package-manifest.in"},
+            environ={"MOZ_CHROME_MULTILOCALE": "de"},
+            chrome_staged=["locale-de/Nightly.app/Contents/Resources"],
+        )
+
+        self.assertEqual(
+            kwargs["contents"],
+            {"Nightly.app/Contents/Resources/res/multilocale.txt": b"de,en-US\n"},
+        )
+
+    def test_locale_inputs_en_us(self):
+        kwargs, _ = self._stage_kwargs(environ={"MOZ_CHROME_MULTILOCALE": "en-US"})
+
+        self.assertEqual(kwargs["extra_sources"], [])
+        self.assertIsNone(kwargs["contents"])
+
+    def test_locale_not_staged(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, calls, tmp = self._run(
+                environ={"MOZ_CHROME_MULTILOCALE": "de"},
+                chrome_staged=["locale-de/bin.staging"],
+            )
+
+        self.assertEqual(rc, 1)
+        self.assertEqual(calls["stage"].call_count, 0)
+        self.assertEqual(
+            err.getvalue(),
+            f"No chrome files are staged for locale de in "
+            f"{tmp}/dist/chrome-stage/locale-de. Run `./mach build chrome-de` "
+            "first.\n",
         )
 
     def test_locale_inputs_binpath_android(self):
         kwargs, tmp = self._stage_kwargs(substs=_ANDROID_SUBSTS)
 
         self.assertEqual(kwargs["base_path"], "@BINPATH@")
-        self.assertEqual(
-            kwargs["multilocale_txt"], f"{tmp}/dist/assets/res/multilocale.txt"
-        )
         self.assertEqual(
             kwargs["locale_manifest_path"],
             f"{tmp}/mobile/android/installer/locale-manifest.in",
@@ -438,9 +479,6 @@ class TestStage(unittest.TestCase):
             package_configured_stage, "package_stage", return_value=status
         ) as staged:
             rc = package_configured_stage._stage(
-                multilocale_txt=os.path.join(
-                    tmp, "dist", "bin", "res", "multilocale.txt"
-                ),
                 locale_manifest_path=os.path.join(tmp, "locale-manifest.in"),
                 base_path="@RESPATH@",
                 source=os.path.join(tmp, "dist"),
@@ -456,9 +494,6 @@ class TestStage(unittest.TestCase):
             )
 
             self.assertEqual(rc, 0)
-            multilocale = os.path.join(tmp, "dist", "bin", "res", "multilocale.txt")
-            with open(multilocale, encoding="utf-8") as f:
-                self.assertEqual(f.read(), "de,fr,en-US\n")
             with open(os.path.join(tmp, "locale-manifest.in"), encoding="utf-8") as f:
                 self.assertEqual(
                     f.read(),
