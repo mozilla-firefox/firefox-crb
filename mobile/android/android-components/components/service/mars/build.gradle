@@ -13,7 +13,7 @@ android {
 }
 
 dependencies {
-    implementation ComponentsDependencies.mozilla_appservices_ads_client
+    api ComponentsDependencies.mozilla_appservices_ads_client
 
     implementation project(':components:concept-fetch')
     implementation project(':components:feature-top-sites')

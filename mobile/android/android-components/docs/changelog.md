@@ -10,6 +10,8 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: Removed `LibrariesListFragment`. Host `LibrariesList` in a fragment of the app instead, and pass it the top-level `LicenseData` that replaces `LibrariesListFragment.LicenseData`. [Bug 2102570](https://bugzilla.mozilla.org/show_bug.cgi?id=2102570)
 * **lib-crash**
   * 🆕 Added `CrashReporter.crashListItems()`, a `Flow` of the stored crashes with their reports (newest first) as `CrashListItem`s, and the `CrashList` composables that show them, with links to share a crash and to open its reports. If a stored crash is too big to be read, `crashListItems()` deletes all stored crashes and emits an empty list. `CrashList` doesn't apply a theme: it takes its colors from `MaterialTheme.colorScheme` and its text styles and spacing from `AcornTheme`. lib-crash now depends on Jetpack Compose and `compose-base`. [Bug 2001157](https://bugzilla.mozilla.org/show_bug.cgi?id=2001157)
+* **service-mars**
+  * `MozAdsClientProvider.initialize` takes an optional `nimbusConfig`, to drive the settings of the ads client from Nimbus. [Bug 2112911](https://bugzilla.mozilla.org/show_bug.cgi?id=2112911)
 * **browser-domains**
   * The domain autocomplete providers now skip saved custom URLs that can't be parsed into a domain, such as `https://` or `www.`, instead of throwing an `IllegalStateException`. [Bug 2108890](https://bugzilla.mozilla.org/show_bug.cgi?id=2108890)
 * **support-ktx**
