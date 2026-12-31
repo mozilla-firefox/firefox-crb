@@ -3324,6 +3324,24 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
     // Recreate styles , and queue up change hints (which also handle lazy frame
     // construction).
     nsTArray<RefPtr<Element>> anchorsToSuppress;
+    auto suppressAnchors = [&] {
+      for (Element* element : anchorsToSuppress) {
+        nsIFrame* frame = element->GetPrimaryFrame();
+        if (!frame) {
+          continue;
+        }
+        // The containing block of an abspos can be outside of the scroll
+        // container it's in, so look for the container from the placeholder.
+        if (frame->HasAnyStateBits(NS_FRAME_OUT_OF_FLOW) &&
+            frame->StyleDisplay()->mPosition ==
+                StylePositionProperty::Absolute) {
+          frame = frame->GetPlaceholderFrame();
+        }
+        if (auto* container = ScrollAnchorContainer::FindFor(frame)) {
+          container->SuppressAdjustments();
+        }
+      }
+    };
 
     // Unfortunately, the frame constructor and ProcessPostTraversal can
     // generate new change hints while processing existing ones. We redirect
@@ -3344,13 +3362,7 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
       // We want to suppress adjustments the current (before-change) scroll
       // anchor container now, and save a reference to the content node so that
       // we can suppress them in the after-change scroll anchor .
-      for (Element* element : anchorsToSuppress) {
-        if (nsIFrame* frame = element->GetPrimaryFrame()) {
-          if (auto* container = ScrollAnchorContainer::FindFor(frame)) {
-            container->SuppressAdjustments();
-          }
-        }
-      }
+      suppressAnchors();
     }
 
     doc->ClearServoRestyleRoot();
@@ -3378,13 +3390,7 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
 
     // Suppress adjustments in the after-change scroll anchors if needed, now
     // that we're done reframing everything.
-    for (Element* element : anchorsToSuppress) {
-      if (nsIFrame* frame = element->GetPrimaryFrame()) {
-        if (auto* container = ScrollAnchorContainer::FindFor(frame)) {
-          container->SuppressAdjustments();
-        }
-      }
-    }
+    suppressAnchors();
 
     if (anyStyleChanged) {
       // Maybe no styles changed when:

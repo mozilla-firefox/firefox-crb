@@ -413,13 +413,14 @@ void ScrollAnchorContainer::SuppressAdjustments() {
   mSuppressAnchorAdjustment = true;
 
   // Forward to our parent if appropriate, that is, if we don't maintain an
-  // anchor, and we can't maintain one.
+  // anchor, we can't maintain one, and our contents are in the anchor chain of
+  // an ancestor.
   //
-  // Note that we need to check !CanMaintainAnchor(), instead of just whether
-  // our frame is in the anchor chain of our ancestor as InvalidateAnchor()
-  // does, given some suppression triggers apply even for nodes that are not in
-  // the anchor chain.
-  if (!mAnchorNode && !CanMaintainAnchor()) {
+  // The spec doesn't have the last condition, but this matches Blink: a change
+  // inside a scroll container that isn't an ancestor of the anchor doesn't
+  // suppress adjustments outside of it.
+  if (!mAnchorNode && !CanMaintainAnchor() &&
+      Frame()->mScrolledFrame->IsInScrollAnchorChain()) {
     if (ScrollAnchorContainer* container = FindFor(Frame())) {
       ANCHOR_LOG(" > Forwarding to parent anchor\n");
       container->SuppressAdjustments();

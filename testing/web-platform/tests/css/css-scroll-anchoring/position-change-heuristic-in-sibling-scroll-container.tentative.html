@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<title>Position changes in a scroll container that doesn't contain the anchor don't suppress adjustments outside of it</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<link rel="author" title="Randell Jesup" href="mailto:rjesup@mozilla.com">
+<link rel="author" title="Mozilla" href="https://mozilla.org">
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=2112557">
+<link rel="help" href="https://drafts.csswg.org/css-scroll-anchoring/#suppression-triggers">
+<style>
+#space {
+  height: 4000px;
+}
+#item {
+  height: 50px;
+  width: 100%;
+}
+#content {
+  background-color: #D3D3D3;
+  height: 400px;
+}
+.scroller {
+  overflow: scroll;
+  position: relative;
+  width: 600px;
+  height: 600px;
+}
+</style>
+<div id="maybeScroller">
+  <div id="space">
+    <div id="sibling">
+      <div id="item"></div>
+      <div id="before"></div>
+    </div>
+    <div id="content"></div>
+  </div>
+</div>
+<script>
+const maybeScroller = document.getElementById("maybeScroller");
+const sibling = document.getElementById("sibling");
+const item = document.getElementById("item");
+const before = document.getElementById("before");
+const content = document.getElementById("content");
+
+function runCase(scroller, oldPos, newPos) {
+  item.style.position = oldPos;
+  before.style.height = "100px";
+  scroller.scrollTop = 0;
+  scroller.scrollTop = 200;
+  const oldTop = content.getBoundingClientRect().top;
+
+  item.style.position = newPos;
+  before.style.height = "125px";
+
+  assert_equals(content.getBoundingClientRect().top, oldTop,
+                `#content shouldn't move (${oldPos} to ${newPos})`);
+  assert_not_equals(scroller.scrollTop, 200,
+                    `Should have adjusted (${oldPos} to ${newPos})`);
+}
+
+for (const overflow of ["hidden", "auto"]) {
+  // The containing block of #item is outside of #sibling if it's static.
+  for (const position of ["relative", "static"]) {
+    for (const inDocument of [true, false]) {
+      test(() => {
+        sibling.style.overflow = overflow;
+        sibling.style.position = position;
+        maybeScroller.className = inDocument ? "" : "scroller";
+        const scroller = inDocument ? document.scrollingElement : maybeScroller;
+
+        runCase(scroller, "absolute", "relative");
+        runCase(scroller, "relative", "absolute");
+        runCase(scroller, "static", "absolute");
+        runCase(scroller, "absolute", "static");
+      }, `Position changes in a sibling with overflow: ${overflow} and position: ${position}, in ${inDocument ? "document scroller" : "scrollable <div>"}`);
+    }
+  }
+}
+</script>
