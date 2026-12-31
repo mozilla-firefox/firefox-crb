@@ -176,16 +176,18 @@ class TestPackageUpload(unittest.TestCase):
         )
 
     def test_simple_package_name(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            _package(tmp, "target.zip")
-            with _patched(_SUBSTS, tmp) as calls:
-                package_upload.package_upload(
-                    upload_path="/upload", simple_package_name="target"
-                )
+        for kwargs, environ in (
+            ({"simple_package_name": "target"}, {}),
+            ({}, {"MOZ_SIMPLE_PACKAGE_NAME": "target"}),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                _package(tmp, "target.zip")
+                with _patched(_SUBSTS, tmp, environ) as calls:
+                    package_upload.package_upload(upload_path="/upload", **kwargs)
 
-        self.assertTrue(
-            calls["checksums"].call_args.args[1].endswith("dist/target.checksums")
-        )
+            self.assertTrue(
+                calls["checksums"].call_args.args[1].endswith("dist/target.checksums")
+            )
 
     def test_digests(self):
         with tempfile.TemporaryDirectory() as tmp:
