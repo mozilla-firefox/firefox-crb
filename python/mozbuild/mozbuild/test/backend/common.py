@@ -295,6 +295,33 @@ CONFIGS = defaultdict(
                 "HOST_BIN_SUFFIX": ".exe",
             },
         },
+        "rust-program-use-libs": {
+            "defines": {},
+            "substs": {
+                "COMPILE_ENVIRONMENT": "1",
+                "OS_ARCH": "WINNT",
+                "OS_TARGET": "WINNT",
+                "DLL_SUFFIX": ".dll",
+                "IMPORT_LIB_SUFFIX": "lib",
+                "LIB_SUFFIX": "lib",
+                "RUST_TARGET": "i686-pc-windows-msvc",
+                "BIN_SUFFIX": ".exe",
+            },
+        },
+        "rust-host-program-use-libs": {
+            "defines": {},
+            "substs": {
+                "COMPILE_ENVIRONMENT": "1",
+                "OS_ARCH": "WINNT",
+                "OS_TARGET": "WINNT",
+                "LIB_PREFIX": "",
+                "LIB_SUFFIX": "lib",
+                "RUST_TARGET": "i686-pc-windows-msvc",
+                "RUST_HOST_TARGET": "i686-pc-windows-msvc",
+                "BIN_SUFFIX": ".exe",
+                "HOST_BIN_SUFFIX": ".exe",
+            },
+        },
         "test-support-binaries-tracked": {
             "defines": {},
             "substs": {
