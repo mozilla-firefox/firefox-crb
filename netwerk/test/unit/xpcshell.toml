@@ -1598,6 +1598,8 @@ run-if = [
 
 ["test_post.js"]
 
+["test_post_no_resend_on_new_connection.js"]
+
 ["test_prio_header_override_forbid.js"]
 
 ["test_priority_incremental.js"]
