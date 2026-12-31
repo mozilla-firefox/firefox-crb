@@ -215,6 +215,24 @@ class TestEmitterBasic(unittest.TestCase):
         self.assertEqual(wanted, variables)
         self.maxDiff = maxDiff
 
+    def test_dump_symbols_flags_gtest(self):
+        reader = self.reader("dump-symbols-flags-gtest")
+        objs = self.read_topsrcdir(reader)
+
+        gtest_flags = ["--count-ctors", "--symbols-dir=crashreporter-symbols-gtest"]
+        self.assertEqual(
+            {
+                o.relsrcdir: o.variables["DUMP_SYMBOLS_FLAGS"]
+                for o in objs
+                if isinstance(o, VariablePassthru)
+            },
+            {
+                "final-target": gtest_flags,
+                "dist-subdir": gtest_flags,
+                "other": ["--count-ctors"],
+            },
+        )
+
     def test_winconsole(self):
         substs = {
             "TARGET_OS": "WINNT",
