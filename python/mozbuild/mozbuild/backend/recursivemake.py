@@ -1232,6 +1232,10 @@ class RecursiveMakeBackend(MakeBackend):
 
         substs = self.environment.substs
         targets = build_targets(substs, self._check_tests_index())
+        # `mozjs-install` is the `install` of a standalone SpiderMonkey build.
+        mozjs_install = targets.pop("mozjs-install")
+        if substs.get("JS_STANDALONE"):
+            targets["install"] = mozjs_install
         steps = [
             step
             for step in (*BUILD_STEP_TARGETS, *AUTOMATION_TARGETS)
