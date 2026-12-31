@@ -343,6 +343,11 @@ def build_targets(substs, check_tests=None):
         )
         for i, test in enumerate(tests)
     }
+    ipdl = tuple(
+        f"check-test-{i}"
+        for i, test in enumerate(tests)
+        if test.get("cwd", "").endswith("/ipc/ipdl/test/ipdl")
+    )
     check.update({
         f"check-rust-{i}": BuildTarget(
             ("mozbuild.action.run_cargo", "--spec", spec),
@@ -422,6 +427,7 @@ def build_targets(substs, check_tests=None):
         ),
         **uploads("package-generated-sources"),
         **check,
+        "check-ipdl": BuildTarget(after=ipdl),
         "package": BuildTarget(after=step_targets("package")),
         **uploads("package"),
         "upload": BuildTarget(
