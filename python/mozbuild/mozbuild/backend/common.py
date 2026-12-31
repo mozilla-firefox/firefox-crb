@@ -54,6 +54,7 @@ from mozbuild.licenses import LicenseCollection, LicenseError
 from mozbuild.packaging import (
     UPLOAD_DIR,
     generated_sources_actions,
+    nsis_stage_stamp,
     package_actions,
     symbols_archive_actions,
     test_package_actions,
@@ -495,7 +496,8 @@ class LocaleRepackDescription(NamedTuple):
     scan, merge and stage the locale. ``merge_tree`` holds the merged sources,
     ``xpi_stage`` the staged locale and ``l10n_stage`` the repackaged
     application. ``packaging`` names the packaging steps of this build, in
-    order.
+    order. ``nsis_stamp`` is the staged installer the repackaged archive also
+    needs, or None.
     """
 
     locale: str
@@ -509,6 +511,7 @@ class LocaleRepackDescription(NamedTuple):
     langpack_metadata: str
     langpack_includes: tuple
     packaging: tuple
+    nsis_stamp: Optional[str]
 
 
 def locale_repack_description(obj):
@@ -539,6 +542,7 @@ def locale_repack_description(obj):
             *substs.get("MOZ_PKG_LANGPACK_SUBDIRS", []),
         ),
         packaging=packaging,
+        nsis_stamp=nsis_stage_stamp(substs) if substs.get("MAKENSISU") else None,
     )
 
 
