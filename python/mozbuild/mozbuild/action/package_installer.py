@@ -26,17 +26,18 @@ from mozbuild.packaging import (
 from mozbuild.repackaging.installer import repackage_installer
 
 
-def _windows_installer(
+def windows_installer(
     *,
     substs: Mapping[str, str],
     topsrcdir: str,
     topobjdir: str,
     paths: PackagePaths,
     automation: bool,
+    config_dir: str = "instgen",
 ) -> int:
     app = substs["MOZ_BUILD_APP"]
     installer_srcdir = mozpath.join(topsrcdir, app, "installer", "windows")
-    config_dir = Path(topobjdir) / installer_config_dir(substs)
+    config_path = Path(topobjdir) / installer_config_dir(substs, config_dir)
 
     makensis = substs["MAKENSISU"]
     makensis_flags = shlex.split(substs.get("MAKENSISU_FLAGS", ""))
@@ -44,12 +45,12 @@ def _windows_installer(
     installers = windows_installers(substs, paths)
     for installer in installers:
         if rc := nsis_build.nsis_build(
-            config_dir=config_dir,
+            config_dir=config_path,
             nsi=installer.nsi,
             makensis=makensis,
             makensis_flags=makensis_flags,
             buildid_header=buildid_header,
-            output=str(config_dir / installer.setupexe),
+            output=str(config_path / installer.setupexe),
         ):
             return rc
 
@@ -63,7 +64,7 @@ def _windows_installer(
         repackage_installer(
             topsrcdir=topsrcdir,
             tag=mozpath.join(installer_srcdir, installer.tag),
-            setupexe=str(config_dir / installer.setupexe),
+            setupexe=str(config_path / installer.setupexe),
             package=installer.package,
             output=installer.output,
             package_name=installer.package_name,
@@ -74,7 +75,7 @@ def _windows_installer(
 
 
 def package_installer(package: PackageOptions) -> int:
-    return _windows_installer(
+    return windows_installer(
         substs=package.substs,
         topsrcdir=package.topsrcdir,
         topobjdir=package.topobjdir,
