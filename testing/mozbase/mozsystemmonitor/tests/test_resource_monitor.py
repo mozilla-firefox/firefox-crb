@@ -4,6 +4,8 @@
 
 import json
 import os
+import signal
+import sys
 import tempfile
 import time
 import unittest
@@ -70,6 +72,20 @@ class TestResourceMonitor(unittest.TestCase):
             self.wait_for_measurements(monitor)
             self.assertTrue(list(monitor.range_usage()))
             self.assertIsInstance(monitor.aggregate_cpu_percent(per_cpu=False), float)
+        finally:
+            monitor.stop()
+
+    @unittest.skipIf(
+        sys.platform == "win32", "SIGINT cannot be sent to one process on Windows"
+    )
+    def test_collector_survives_sigint(self):
+        monitor = SystemResourceMonitor(poll_interval=0.05)
+        monitor.start()
+        try:
+            self.wait_for_measurements(monitor)
+            os.kill(monitor._process.pid, signal.SIGINT)
+            monitor._process.join(1)
+            self.assertTrue(monitor._process.is_alive())
         finally:
             monitor.stop()
 
