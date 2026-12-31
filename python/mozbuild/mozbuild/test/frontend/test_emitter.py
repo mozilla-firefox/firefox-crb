@@ -25,6 +25,7 @@ from mozbuild.frontend.data import (
     HostProgram,
     HostRustLibrary,
     HostRustProgram,
+    HostSimpleProgram,
     HostSources,
     IPDLCollection,
     LocaleRepack,
@@ -2384,6 +2385,12 @@ class TestEmitterBasic(unittest.TestCase):
         self.assertIsInstance(host_ldflags, ComputedFlags)
         self.assertIsInstance(prog, HostRustProgram)
         self.assertEqual(prog.name, "some")
+        self.assertEqual(prog.install_target, "dist/host/bin")
+
+    def test_host_simple_programs(self):
+        objs = self.read_topsrcdir(self.reader("host-simple-programs"))
+        [prog] = [o for o in objs if isinstance(o, HostSimpleProgram)]
+        self.assertEqual(prog.install_target, "dist/host/bin")
 
     def test_host_rust_libraries(self):
         """Test HOST_RUST_LIBRARIES emission."""
