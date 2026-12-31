@@ -2201,6 +2201,7 @@ class TestRecursiveMakeBackend(BackendTester):
             f"{var} := {spec}",
             "$(topsrcdir)/python/mozbuild/mozbuild/rust_commands.py",
             "$(topsrcdir)/python/mozbuild/mozbuild/action/run_cargo.py",
+            "$(topsrcdir)/Cargo.lock",
             config,
             *inputs,
         ))
