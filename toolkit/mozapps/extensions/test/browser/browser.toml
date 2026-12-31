@@ -15,6 +15,7 @@ support-files = [
   "discovery/api_response_empty.json",
   "discovery/small-1x1.png",
   "head.js",
+  "head_custom_widgets.js",
   "redirect.sjs",
   "browser_updatessl.json",
   "browser_updatessl.json^headers^",
@@ -75,6 +76,8 @@ skip-if = [
 https_first_disabled = true
 
 ["browser_html_a11y_no_horizontal_overflow.js"]
+
+["browser_html_custom_widgets_category.js"]
 
 ["browser_html_detail_permissions.js"]
 
