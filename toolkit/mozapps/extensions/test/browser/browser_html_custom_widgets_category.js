@@ -128,6 +128,55 @@ add_task(async function test_gate_two_cases() {
   }
 });
 
+add_task(async function test_follows_prefs_while_open() {
+  await pushCustomWidgetsPrefs({ provider: false, labs: false });
+  const win = await loadInitialView("extension");
+  const categoriesBox = getCategoriesBox(win);
+
+  is(getCustomWidgetsCategory(win), null, "The button isn't rendered");
+
+  await pushCustomWidgetsPrefs({ labs: false });
+  await categoriesBox.updateComplete;
+  const button = getCustomWidgetsCategory(win);
+  ok(button, "The button is rendered once the provider pref is on");
+  ok(button.hidden, "The button is hidden while Labs is off");
+  ok(getFTLLink(win), "The widgets FTL is inserted with the provider pref");
+
+  await pushCustomWidgetsPrefs();
+  await categoriesBox.updateComplete;
+  ok(!button.hidden, "The button is shown once Labs is on");
+
+  await pushCustomWidgetsPrefs({ labs: false });
+  await categoriesBox.updateComplete;
+  ok(button.hidden, "The button is hidden once Labs is off again");
+
+  const controlCases = [
+    {
+      description: "Custom widgets control set to blocked",
+      prefs: { control: "blocked" },
+    },
+    {
+      description: "Default control set to blocked",
+      prefs: { defaultControl: "blocked" },
+    },
+  ];
+  for (const { description, prefs } of controlCases) {
+    await pushCustomWidgetsPrefs();
+    await categoriesBox.updateComplete;
+    ok(!button.hidden, `${description}: the button is shown before`);
+
+    await pushCustomWidgetsPrefs(prefs);
+    await categoriesBox.updateComplete;
+    ok(button.hidden, `${description}: the button is hidden`);
+  }
+
+  await pushCustomWidgetsPrefs();
+  await categoriesBox.updateComplete;
+  ok(!button.hidden, "The button is shown again once both controls allow it");
+
+  await closeView(win);
+});
+
 add_task(async function test_install_while_blocked_keeps_button_hidden() {
   await pushCustomWidgetsPrefs({ control: "blocked" });
   const win = await loadInitialView("extension");
@@ -206,6 +255,30 @@ add_task(async function test_selected_category_highlighted() {
   await closeView(win);
 });
 
+add_task(async function test_other_categories_keep_state() {
+  await pushCustomWidgetsPrefs();
+  const win = await loadInitialView("extension");
+  const categoriesBox = getCategoriesBox(win);
+  await win.gViewController.loadView("addons://updates/recent");
+  const recentUpdates = AboutAddonsTestUtils.getCategoryButton(
+    win,
+    "recent-updates"
+  );
+  ok(!recentUpdates.hidden, "Recent Updates is shown");
+
+  await pushCustomWidgetsPrefs({ labs: false });
+  await categoriesBox.updateComplete;
+  ok(getCustomWidgetsCategory(win).hidden, "Custom widgets is hidden");
+  ok(!recentUpdates.hidden, "Recent Updates is still shown with Labs off");
+
+  await pushCustomWidgetsPrefs();
+  await categoriesBox.updateComplete;
+  ok(!getCustomWidgetsCategory(win).hidden, "Custom widgets is shown");
+  ok(!recentUpdates.hidden, "Recent Updates is still shown with Labs on");
+
+  await closeView(win);
+});
+
 add_task(async function test_rows_sorted_and_isolated() {
   await pushCustomWidgetsPrefs();
   const idA =
@@ -246,6 +319,25 @@ add_task(async function test_rows_sorted_and_isolated() {
   removeWidgets(provider, addons);
 });
 
+add_task(async function test_restored_history_entry_falls_back() {
+  await pushCustomWidgetsPrefs();
+  const win = await loadInitialView("generatedwidget");
+  await win.gViewController.loadView("list/extension");
+
+  await pushCustomWidgetsPrefs({ labs: false });
+  const loaded = waitForViewLoad(win);
+  win.history.back();
+  await loaded;
+
+  is(
+    win.gViewController.currentViewId,
+    win.gViewController.defaultViewId,
+    "Going back to the Custom widgets list falls back to the default view"
+  );
+
+  await closeView(win);
+});
+
 add_task(async function test_restored_route_without_provider_sets_no_heading() {
   await pushCustomWidgetsPrefs({ provider: false, labs: false });
   const headingIds = [];
@@ -278,5 +370,166 @@ add_task(async function test_restored_route_without_provider_sets_no_heading() {
     "The page lands on the default view"
   );
 
+  await closeView(win);
+});
+
+add_task(async function test_direct_detail_route_falls_back() {
+  const addons = createWidgets(provider, [{ name: "Detail widget" }]);
+  const cases = [
+    { description: "All gates on", prefs: {} },
+    { description: "Provider on, Labs off", prefs: { labs: false } },
+  ];
+
+  for (const { description, prefs } of cases) {
+    info(description);
+    await pushCustomWidgetsPrefs(prefs);
+    const win = await loadInitialView(`addons://detail/${addons[0].id}`);
+
+    is(
+      win.gViewController.currentViewId,
+      win.gViewController.defaultViewId,
+      `${description}: the widget detail route falls back to the default view`
+    );
+
+    await closeView(win);
+  }
+
+  removeWidgets(provider, addons);
+});
+
+add_task(async function test_fallback_when_turned_off_while_open() {
+  const cases = [
+    {
+      description: "List open, focus on the Custom widgets button",
+      initialView: "generatedwidget",
+      focus: win => getCustomWidgetsCategory(win).buttonEl.focus(),
+      expectViewLoad: true,
+      check: win =>
+        is(
+          win.document.activeElement.closest("moz-page-nav-button")?.view,
+          "extension",
+          "Focus moves to the Extensions button"
+        ),
+    },
+    {
+      description: "List open, focus in the search box",
+      initialView: "generatedwidget",
+      focus: win => win.document.querySelector("search-addons").input.focus(),
+      expectViewLoad: true,
+      check: win =>
+        is(
+          win.document.activeElement,
+          win.document.querySelector("search-addons").input,
+          "The search box keeps focus"
+        ),
+    },
+    {
+      description: "List open, focus moved to the search box during the reset",
+      initialView: "generatedwidget",
+      focus: win => {
+        getCustomWidgetsCategory(win).buttonEl.focus();
+        win.document.addEventListener(
+          "view-selected",
+          () => win.document.querySelector("search-addons").input.focus(),
+          { once: true }
+        );
+      },
+      expectViewLoad: true,
+      check: win =>
+        is(
+          win.document.activeElement,
+          win.document.querySelector("search-addons").input,
+          "The search box keeps the focus the user moved there"
+        ),
+    },
+    {
+      description: "Extension list open, focus on the Custom widgets button",
+      initialView: "extension",
+      focus: win => getCustomWidgetsCategory(win).buttonEl.focus(),
+      expectViewLoad: false,
+      check: win =>
+        is(
+          win.document.activeElement.closest("moz-page-nav-button")?.view,
+          "extension",
+          "Focus moves to the Extensions button"
+        ),
+    },
+  ];
+
+  for (const {
+    description,
+    initialView,
+    focus,
+    expectViewLoad,
+    check,
+  } of cases) {
+    info(description);
+    await pushCustomWidgetsPrefs();
+    const win = await loadInitialView(initialView);
+    focus(win);
+
+    const loaded = expectViewLoad ? waitForViewLoad(win) : null;
+    await pushCustomWidgetsPrefs({ labs: false });
+    await loaded;
+    // Allow the pref observer to restore focus after the view loads.
+    await TestUtils.waitForTick();
+
+    is(
+      win.gViewController.currentViewId,
+      win.gViewController.defaultViewId,
+      `${description}: the default view is shown`
+    );
+    check(win);
+
+    await closeView(win);
+  }
+});
+
+function holdWidgetsLookup() {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const { getAddonsByTypes } = provider;
+  provider.getAddonsByTypes = async function (types) {
+    if (types?.includes("generatedwidget")) {
+      entered.resolve();
+      await release.promise;
+    }
+    return getAddonsByTypes.call(this, types);
+  };
+  return {
+    entered: entered.promise,
+    release() {
+      provider.getAddonsByTypes = getAddonsByTypes;
+      release.resolve();
+    },
+  };
+}
+
+add_task(async function test_labs_off_during_lookup_falls_back() {
+  await pushCustomWidgetsPrefs();
+  const win = await loadInitialView("extension");
+  const lookup = holdWidgetsLookup();
+  const staleLoad = win.gViewController.loadView("list/generatedwidget");
+  await lookup.entered;
+  const loaded = waitForViewLoad(win);
+  await pushCustomWidgetsPrefs({ labs: false });
+  is(
+    win.gViewController.currentViewId,
+    win.gViewController.defaultViewId,
+    "Turning Labs off switches to the default view before the lookup ends"
+  );
+  await loaded;
+  lookup.release();
+  await staleLoad;
+
+  is(
+    win.gViewController.currentViewId,
+    win.gViewController.defaultViewId,
+    "The default view is shown"
+  );
+  ok(
+    !getMain(win).querySelector("custom-widgets-list"),
+    "No Custom widgets list is shown"
+  );
   await closeView(win);
 });
