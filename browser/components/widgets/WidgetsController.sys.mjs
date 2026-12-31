@@ -142,6 +142,9 @@ export class WidgetsController {
   /** @type {CreationFailure} */
   static lastFailure = new CreationFailure();
 
+  /** @type {WeakMap<Window, string>} */
+  static #widgetsToShow = new WeakMap();
+
   /**
    * Asks the user to confirm deleting a generated widget. Once they confirm,
    * cancels a pending edit of that widget, which would otherwise keep
@@ -158,6 +161,39 @@ export class WidgetsController {
       lazy.WidgetCreator.cancel();
     }
     return params.accepted;
+  }
+
+  /**
+   * Opens the Custom Widgets sidebar in a window and focuses a widget there.
+   *
+   * @param {Window} win - The browser window to open the sidebar in.
+   * @param {string} widgetId - The widget to focus.
+   * @returns {Promise<boolean>} Whether the sidebar opened.
+   */
+  static async showWidget(win, widgetId) {
+    await win.SidebarController.promiseInitialized;
+    WidgetsController.#widgetsToShow.set(win, widgetId);
+    // A refused show() fires no SidebarFocused event, so clear the request
+    // here.
+    try {
+      return await win.SidebarController.show(WIDGETS_VIEW);
+    } finally {
+      WidgetsController.#widgetsToShow.delete(win);
+    }
+  }
+
+  /**
+   * Returns and clears the request showWidget() left for the sidebar of a
+   * window.
+   *
+   * @param {Window} win - The browser window the sidebar is in.
+   * @returns {?string} The id of the widget to focus, or null when there is
+   *   no request.
+   */
+  static takeWidgetToShow(win) {
+    let widgetId = WidgetsController.#widgetsToShow.get(win) ?? null;
+    WidgetsController.#widgetsToShow.delete(win);
+    return widgetId;
   }
 
   /**

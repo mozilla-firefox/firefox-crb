@@ -1901,6 +1901,16 @@ var BrowserAddonUI = {
     return { remove: result === 0, report: checkboxState.value };
   },
 
+  /**
+   * Opens the Custom Widgets sidebar on a custom widget in this window.
+   *
+   * @param {string} widgetId
+   * @returns {Promise<boolean>} Whether the Custom Widgets sidebar opened.
+   */
+  showCustomWidget(widgetId) {
+    return lazy.WidgetsController.showWidget(window, widgetId);
+  },
+
   async reportAddon(addonId, _reportEntryPoint) {
     let addon = addonId && (await AddonManager.getAddonByID(addonId));
     if (!addon) {

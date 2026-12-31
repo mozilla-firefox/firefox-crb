@@ -157,7 +157,16 @@ class CustomWidgetsList extends MozLitElement {
 
   async #onMenuClick(e, addon) {
     const action = e.target.getAttribute("action");
-    if (action == "delete") {
+    if (action == "manage") {
+      // The menu refocuses its button as it hides, so open the sidebar
+      // after that.
+      e.currentTarget.addEventListener(
+        "hidden",
+        () =>
+          window.windowRoot.window.BrowserAddonUI.showCustomWidget(addon.id),
+        { once: true }
+      );
+    } else if (action == "delete") {
       const button = e.currentTarget
         .closest(".custom-widget-row")
         .querySelector(".custom-widget-menu-button");
@@ -252,6 +261,10 @@ class CustomWidgetsList extends MozLitElement {
               data-l10n-args=${JSON.stringify({ name: addon.name })}
             ></moz-button>
             <panel-list id=${menuId} @click=${e => this.#onMenuClick(e, addon)}>
+              <panel-item
+                action="manage"
+                data-l10n-id="manage-addon-button"
+              ></panel-item>
               <panel-item
                 action="delete"
                 data-l10n-id="custom-widgets-menu-delete"
