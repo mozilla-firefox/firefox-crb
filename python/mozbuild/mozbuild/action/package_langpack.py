@@ -11,15 +11,18 @@ Invoked in make via $(call py_action,package_langpack,...).
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
+import buildconfig
 from mozpack.copier import Jarrer
 from mozpack.errors import errors
 from mozpack.files import FileFinder, GeneratedFile
 from mozpack.path import match
 
 from mozbuild.action import langpack_manifest
+from mozbuild.packaging import configured_package_paths
 
 EXCLUDES = ("**/*.manifest", "**/*.js", "**/*.ini")
 
@@ -76,9 +79,17 @@ def main(argv: list[str]) -> int:
         required=True,
         help="Path to the langpack-metadata.ftl file",
     )
-    parser.add_argument("--output", required=True, help="Output .xpi path")
     parser.add_argument(
-        "--eid", required=True, help="MOZ_LANGPACK_EID for the resulting WebExtension"
+        "--output",
+        help="Output .xpi path. Defaults to the configured langpack name in the "
+        "dist directory, with PKG_LANGPACK_PATH and PKG_LANGPACK_BASENAME from "
+        "the environment taking precedence.",
+    )
+    parser.add_argument(
+        "--eid",
+        help="MOZ_LANGPACK_EID for the resulting WebExtension. Defaults to "
+        "MOZ_LANGPACK_EID from the environment, then "
+        "langpack-<locale>@MOZ_LANGPACK_EID_HOST.",
     )
     parser.add_argument("--app-version", required=True, help="MOZ_APP_VERSION")
     parser.add_argument("--max-app-ver", required=True, help="MOZ_APP_MAXVERSION")
@@ -93,12 +104,23 @@ def main(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    substs = buildconfig.substs
+    environ = os.environ
+    paths = configured_package_paths(
+        substs=substs,
+        topobjdir=buildconfig.topobjdir,
+        ab_cd=args.locale,
+        environ=environ,
+    )
+
     return package_langpack(
         locale=args.locale,
         xpi_stage=args.xpi_stage,
         metadata=args.metadata,
-        output=args.output,
-        eid=args.eid,
+        output=args.output or paths.langpack_file,
+        eid=args.eid
+        or environ.get("MOZ_LANGPACK_EID")
+        or f"langpack-{args.locale}@{substs['MOZ_LANGPACK_EID_HOST']}",
         app_version=args.app_version,
         max_app_ver=args.max_app_ver,
         app_name=args.app_name,
