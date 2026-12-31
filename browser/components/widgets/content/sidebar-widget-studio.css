@@ -88,6 +88,19 @@
   outline-offset: var(--focus-outline-offset);
 }
 
+::slotted(moz-widget[about-open])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background-color: var(--background-color-overlay);
+
+  @media (forced-colors) {
+    display: none;
+  }
+}
+
 ::slotted(.card-actions) {
   display: flex;
   align-items: center;
