@@ -17,6 +17,11 @@ const { UIState } = ChromeUtils.importESModule(
 );
 
 const WIDGETS_VIEW = "viewWidgetsSidebar";
+const BADGE_PREF = "sidebar.notification.badge.widgets";
+
+function clearBadgePref() {
+  Services.prefs.clearUserPref(BADGE_PREF);
+}
 
 registerCleanupFunction(() => {
   Services.prefs.clearUserPref("browser.widgets.studio.expandedGroups");

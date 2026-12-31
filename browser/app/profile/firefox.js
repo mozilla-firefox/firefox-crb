@@ -2435,6 +2435,7 @@ pref("sidebar.openTabsPanel.sortOption", "tabStripOrder");
 pref("sidebar.openTabsPanel.hoverPreview.enabled", true);
 
 pref("sidebar.notification.badge.aichat", false);
+pref("sidebar.notification.badge.widgets", false);
 
 // Adds the contextual password manager to the launcher for existing sidebar
 // users, as long as browser.contextual-password-manager.enabled is true.
