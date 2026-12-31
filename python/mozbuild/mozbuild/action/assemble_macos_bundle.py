@@ -53,7 +53,14 @@ def main(argv):
         _rsync(strings, os.path.join(lproj, "InfoPlist.strings"))
 
     if stage := spec.get("stage"):
-        _rsync(stage + "/", resources + "/", "--exclude-from", spec["macos_files"])
+        _rsync(
+            stage + "/",
+            resources + "/",
+            "--exclude",
+            "*.dSYM",
+            "--exclude-from",
+            spec["macos_files"],
+        )
         _rsync(
             stage + "/",
             macos + "/",
