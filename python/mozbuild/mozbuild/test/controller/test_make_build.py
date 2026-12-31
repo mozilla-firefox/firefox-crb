@@ -11,6 +11,11 @@ from unittest import mock
 import mozpack.path as mozpath
 import mozunit
 
+from mozbuild.backend.common import (
+    AUTOMATION_SETTINGS,
+    automation_steps,
+)
+from mozbuild.configure.constants import Kernel
 from mozbuild.controller import building
 from mozbuild.controller.building import BuildDriver
 
@@ -23,12 +28,27 @@ class TestMakeBuild(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def _driver(self, make_extra, make_status, mozconfig_path=None, process_status=0):
+    def _driver(
+        self,
+        make_extra,
+        make_status,
+        substs,
+        make_lines=(),
+        mozconfig_path=None,
+        process_status=0,
+    ):
         statuses = iter(make_status)
+
+        def run_make(target, **kwargs):
+            self.calls.append(("make", *target, kwargs["append_env"]))
+            for line in make_lines:
+                kwargs["line_handler"](line)
+            return next(statuses)
+
         driver = mock.Mock(
             topsrcdir="/src",
             topobjdir=self._tmp.name,
-            substs={"GMAKE": "make"},
+            substs={"GMAKE": "make", **substs},
             mozconfig={
                 "make_extra": make_extra,
                 "make_flags": None,
@@ -37,13 +57,13 @@ class TestMakeBuild(unittest.TestCase):
         )
         driver.resolve_config_guess.return_value = "x86_64-pc-linux-gnu"
         driver.resolve_num_jobs.return_value = 4
-        driver.run_process.side_effect = lambda args, **kwargs: (
-            self.calls.append(("sccache", *args[1:], kwargs["append_env"]))
-            or process_status
-        )
-        driver._run_make.side_effect = lambda target, **kwargs: (
-            self.calls.append(("make", *target, kwargs["append_env"])) or next(statuses)
-        )
+
+        def run_process(args, **kwargs):
+            self.calls.append((*args, kwargs["append_env"]))
+            return process_status
+
+        driver.run_process.side_effect = run_process
+        driver._run_make.side_effect = run_make
         return driver
 
     def _run(
@@ -54,15 +74,24 @@ class TestMakeBuild(unittest.TestCase):
         makeflags="-j4",
         mozconfig_path=None,
         process_status=0,
+        substs=None,
         post_status=None,
+        steps=(),
+        make_lines=(),
+        **kwargs,
     ):
+        substs = {
+            **(substs or {}),
+            **{AUTOMATION_SETTINGS[step]: True for step in steps},
+        }
         driver = self.driver = self._driver(
             list(make_extra),
             make_status,
+            substs,
+            make_lines,
             mozconfig_path=mozconfig_path,
             process_status=process_status,
         )
-        kwargs = {}
         if post_status is not None:
 
             def post_steps(env):
@@ -77,11 +106,19 @@ class TestMakeBuild(unittest.TestCase):
 
         with mock.patch.dict(os.environ, environ or {}, clear=True), mock.patch.object(
             building, "jobserver", jobserver
-        ), mock.patch.object(building, "make_version", return_value=(4, 4)):
+        ), mock.patch.object(
+            building, "make_version", return_value=(4, 4)
+        ), mock.patch.object(
+            building.subprocess, "Popen", **{"return_value.wait.return_value": 0}
+        ):
             status = BuildDriver._run_make_build(
-                driver, append_env={"FOO": "1"}, **kwargs
+                driver,
+                line_handler=self.calls.append,
+                append_env={"FOO": "1"},
+                **kwargs,
             )
-        return status, [call[:-1] for call in self.calls], self.calls
+        calls = [call if isinstance(call, str) else call[:-1] for call in self.calls]
+        return status, calls, self.calls
 
     def test_make_build(self):
         status, calls, _ = self._run()
@@ -90,7 +127,8 @@ class TestMakeBuild(unittest.TestCase):
 
     def test_make_build_post_steps(self):
         status, calls, full = self._run(
-            environ={"MOZ_AUTOMATION": "1"},
+            environ={"MOZ_AUTOMATION": "1", "UPLOAD_PATH": self._tmp.name},
+            substs={"SCCACHE_VERBOSE_STATS": True, "PYTHON3": "python3"},
             makeflags="-j4 --jobserver-auth=3,4",
             post_status=0,
         )
@@ -98,9 +136,9 @@ class TestMakeBuild(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                ("make", "--output-sync=line", "default", "automation-parallel"),
+                ("make", "--output-sync=line"),
                 ("post-steps",),
-                ("make", "--output-sync=line", "automation/build"),
+                ("python3", "-m", "mozbuild.action.sccache_stats"),
             ],
         )
         self.assertEqual(full[1][-1]["MAKEFLAGS"], "-j4 --jobserver-auth=3,4")
@@ -110,13 +148,7 @@ class TestMakeBuild(unittest.TestCase):
             environ={"MOZ_AUTOMATION": "1"}, make_status=(0,), post_status=3
         )
         self.assertEqual(status, 3)
-        self.assertEqual(
-            calls,
-            [
-                ("make", "--output-sync=line", "default", "automation-parallel"),
-                ("post-steps",),
-            ],
-        )
+        self.assertEqual(calls, [("make", "--output-sync=line"), ("post-steps",)])
 
     def test_make_build_found_mozconfig(self):
         mozconfig = os.path.join(self._tmp.name, "mozconfig")
@@ -135,11 +167,10 @@ class TestMakeBuild(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                ("sccache", "--stop-server"),
-                ("sccache", "--start-server"),
-                ("make", "--output-sync=line", "default", "automation-parallel"),
-                ("make", "--output-sync=line", "automation/build"),
-                ("sccache", "--stop-server"),
+                ("/sccache", "--stop-server"),
+                ("/sccache", "--start-server"),
+                ("make", "--output-sync=line"),
+                ("/sccache", "--stop-server"),
             ],
         )
         start_env = full[1][-1]
@@ -155,6 +186,179 @@ class TestMakeBuild(unittest.TestCase):
             [True, True, True],
         )
 
+    def test_make_build_automation_step_actions(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("buildsymbols", "uploadsymbols"),
+            substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS buildsymbols uploadsymbols",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=buildsymbols uploadsymbols",
+                ),
+            ],
+        )
+        self.driver.run_process.assert_not_called()
+
+    def test_make_build_automation_post_steps(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("package",),
+            substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+            post_status=0,
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                ("make", "--output-sync=line"),
+                ("post-steps",),
+                "BUILDSTATUS TIERS package",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "automation",
+                    "AUTOMATION_STEPS=package",
+                ),
+            ],
+        )
+
+    def test_make_build_automation_package_tests(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("package-tests",),
+            substs={
+                **COMPILED,
+                "PYTHON3": "python3",
+                "MOZ_UI_LOCALE": "de",
+            },
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS package-tests",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=package-tests",
+                ),
+            ],
+        )
+
+    def test_make_build_automation_package_actions(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("package", "upload"),
+            substs={
+                "COMPILE_ENVIRONMENT": True,
+                "PYTHON3": "python3",
+                "MOZ_UI_LOCALE": "de",
+            },
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS package upload",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=package upload",
+                ),
+            ],
+        )
+
+    def test_make_build_automation_check(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("check",),
+            substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS check",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=",
+                ),
+                ("make", "--output-sync=line", "check", "--keep-going"),
+            ],
+        )
+
+    def test_make_build_automation_post_steps_failure(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("check",),
+            substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+            post_status=2,
+        )
+        self.assertEqual(status, 2)
+        self.assertEqual(calls, [("make", "--output-sync=line"), ("post-steps",)])
+
+    def test_make_build_automation_failure(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("package",),
+            substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+            make_status=(2,),
+        )
+        self.assertEqual(status, 2)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS package",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=package",
+                ),
+            ],
+        )
+
+    def test_make_build_automation_post_steps_make_failure(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("package",),
+            substs={"COMPILE_ENVIRONMENT": True, "PYTHON3": "python3"},
+            make_status=(0, 2),
+            post_status=0,
+        )
+        self.assertEqual(status, 2)
+        self.assertEqual(
+            calls,
+            [
+                ("make", "--output-sync=line"),
+                ("post-steps",),
+                "BUILDSTATUS TIERS package",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "automation",
+                    "AUTOMATION_STEPS=package",
+                ),
+            ],
+        )
+
     def test_make_build_failure_stops_sccache(self):
         status, calls, _ = self._run(
             make_extra=["MOZBUILD_MANAGE_SCCACHE_DAEMON=/sccache"],
@@ -165,12 +369,130 @@ class TestMakeBuild(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                ("sccache", "--stop-server"),
-                ("sccache", "--start-server"),
-                ("make", "--output-sync=line", "default", "automation-parallel"),
-                ("sccache", "--stop-server"),
+                ("/sccache", "--stop-server"),
+                ("/sccache", "--start-server"),
+                ("make", "--output-sync=line"),
+                ("/sccache", "--stop-server"),
             ],
         )
+
+    def test_make_build_sccache_stats(self):
+        status, calls, _ = self._run(
+            make_extra=["MOZBUILD_MANAGE_SCCACHE_DAEMON=/sccache"],
+            environ={"MOZ_AUTOMATION": "1", "UPLOAD_PATH": self._tmp.name},
+            substs={"SCCACHE_VERBOSE_STATS": True, "PYTHON3": "python3"},
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                ("/sccache", "--stop-server"),
+                ("/sccache", "--start-server"),
+                ("make", "--output-sync=line"),
+                ("python3", "-m", "mozbuild.action.sccache_stats"),
+                ("/sccache", "--stop-server"),
+            ],
+        )
+
+    def test_make_build_sccache_stats_automation(self):
+        for post_status, expected in (
+            (
+                None,
+                [
+                    "BUILDSTATUS TIERS package",
+                    (
+                        "make",
+                        "--output-sync=line",
+                        "default",
+                        "automation",
+                        "AUTOMATION_STEPS=package sccache-stats",
+                    ),
+                ],
+            ),
+            (
+                0,
+                [
+                    ("make", "--output-sync=line"),
+                    ("post-steps",),
+                    "BUILDSTATUS TIERS package",
+                    (
+                        "make",
+                        "--output-sync=line",
+                        "automation",
+                        "AUTOMATION_STEPS=package sccache-stats",
+                    ),
+                ],
+            ),
+        ):
+            self.calls = []
+            status, calls, _ = self._run(
+                environ={"MOZ_AUTOMATION": "1"},
+                steps=("package",),
+                substs={
+                    "COMPILE_ENVIRONMENT": True,
+                    "PYTHON3": "python3",
+                    "SCCACHE_VERBOSE_STATS": True,
+                },
+                post_status=post_status,
+            )
+            self.assertEqual(status, 0)
+            self.assertEqual(calls, expected)
+            self.driver.run_process.assert_not_called()
+
+    def test_make_build_build_steps(self):
+        status, calls, _ = self._run(
+            build_steps=["android-stage-package", "android-archive-geckoview"]
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS android-stage-package android-archive-geckoview",
+                (
+                    "make",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=android-stage-package android-archive-geckoview",
+                ),
+            ],
+        )
+        self.driver.run_process.assert_not_called()
+
+    def test_make_build_build_steps_automation(self):
+        status, calls, _ = self._run(
+            environ={"MOZ_AUTOMATION": "1"},
+            steps=("package",),
+            substs={
+                "COMPILE_ENVIRONMENT": True,
+                "MOZ_BUILD_APP": "mobile/android",
+                "PYTHON3": "python3",
+            },
+            build_steps=["android-stage-package", "android-archive-geckoview"],
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            calls,
+            [
+                "BUILDSTATUS TIERS android-stage-package android-archive-geckoview "
+                "package",
+                (
+                    "make",
+                    "--output-sync=line",
+                    "default",
+                    "automation",
+                    "AUTOMATION_STEPS=android-stage-package "
+                    "android-archive-geckoview package",
+                ),
+            ],
+        )
+
+    def test_make_build_sccache_stats_failure(self):
+        status, calls, _ = self._run(
+            make_status=(2,),
+            substs={"SCCACHE_VERBOSE_STATS": True, "PYTHON3": "python3"},
+        )
+        self.assertEqual(status, 2)
+        self.assertEqual(calls, [("make",)])
 
     def test_make_build_sccache_without_upload_path(self):
         status, calls, _ = self._run(
@@ -187,7 +509,7 @@ class TestMakeBuild(unittest.TestCase):
         )
         self.assertEqual(status, 1)
         self.assertEqual(
-            calls, [("sccache", "--stop-server"), ("sccache", "--start-server")]
+            calls, [("/sccache", "--stop-server"), ("/sccache", "--start-server")]
         )
 
 
@@ -210,6 +532,115 @@ class TestManagedSccache(unittest.TestCase):
                 building.managed_sccache(["MOZBUILD_MANAGE_SCCACHE_DAEMON=/sccache"]),
                 "/sccache",
             )
+
+
+ALL_STEPS = dict.fromkeys(AUTOMATION_SETTINGS.values(), True)
+
+COMPILED = {
+    "COMPILE_ENVIRONMENT": True,
+    "ENABLE_TESTS": True,
+    "MOZ_WIDGET_TOOLKIT": "gtk",
+}
+
+
+STEPS = [
+    "package-tests",
+    "buildsymbols",
+    "uploadsymbols",
+    "package",
+    "package-generated-sources",
+    "upload",
+    "check",
+]
+
+
+class TestSelectAutomationSteps(unittest.TestCase):
+    def test_select_automation_steps(self):
+        self.assertEqual(automation_steps({**COMPILED, **ALL_STEPS}), STEPS)
+
+    def test_select_automation_steps_disabled_variable(self):
+        self.assertEqual(
+            automation_steps({**COMPILED, "MOZ_AUTOMATION_UPLOAD": True}),
+            ["upload"],
+        )
+
+    def test_select_automation_steps_without_tests(self):
+        self.assertEqual(
+            automation_steps({
+                "COMPILE_ENVIRONMENT": True,
+                "MOZ_WIDGET_TOOLKIT": "gtk",
+                **ALL_STEPS,
+            }),
+            STEPS[1:],
+        )
+
+    def test_select_automation_steps_without_widget_toolkit(self):
+        self.assertEqual(
+            automation_steps({
+                "COMPILE_ENVIRONMENT": True,
+                "ENABLE_TESTS": True,
+                **ALL_STEPS,
+            }),
+            STEPS[1:],
+        )
+
+    def test_select_automation_steps_no_compile_environment(self):
+        self.assertEqual(
+            automation_steps({
+                "ENABLE_TESTS": True,
+                "MOZ_WIDGET_TOOLKIT": "gtk",
+                **ALL_STEPS,
+            }),
+            ["package-tests", "upload"],
+        )
+
+    def test_select_automation_steps_artifact_build(self):
+        self.assertEqual(
+            automation_steps({
+                "MOZ_ARTIFACT_BUILDS": True,
+                "ENABLE_TESTS": True,
+                "MOZ_WIDGET_TOOLKIT": "gtk",
+                **ALL_STEPS,
+                "USE_ARTIFACT": True,
+            }),
+            STEPS[:-1],
+        )
+
+    def test_select_automation_steps_profile_generate(self):
+        self.assertEqual(
+            automation_steps({**COMPILED, "MOZ_PROFILE_GENERATE": True, **ALL_STEPS}),
+            STEPS[:-1],
+        )
+
+    def test_select_automation_steps_cross_compile(self):
+        cross = {**COMPILED, "CROSS_COMPILE": True, "HOST_OS_ARCH": Kernel("Linux")}
+        self.assertEqual(
+            automation_steps({
+                **cross,
+                "OS_TARGET": "Android",
+                "TARGET_CPU": "x86_64",
+                **ALL_STEPS,
+            }),
+            STEPS[:-1],
+        )
+        self.assertEqual(
+            automation_steps({
+                **cross,
+                "OS_TARGET": "Linux",
+                "TARGET_CPU": "aarch64",
+                **ALL_STEPS,
+            }),
+            STEPS[:-1],
+        )
+        self.assertEqual(
+            automation_steps({
+                **cross,
+                "OS_TARGET": "Linux",
+                "TARGET_CPU": "x86",
+                **ALL_STEPS,
+            }),
+            STEPS,
+        )
 
 
 if __name__ == "__main__":
