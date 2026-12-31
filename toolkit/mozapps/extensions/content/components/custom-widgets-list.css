@@ -1,0 +1,18 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+custom-widgets-list {
+  .custom-widgets-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-small);
+    list-style: none;
+    margin-block: var(--space-xlarge) 0;
+    padding: 0;
+  }
+
+  .custom-widget-name {
+    overflow-wrap: anywhere;
+  }
+}
