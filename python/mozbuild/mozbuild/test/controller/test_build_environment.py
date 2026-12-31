@@ -57,6 +57,13 @@ class TestBuildEnvironment(unittest.TestCase):
             },
         )
 
+    def test_build_environment_verbose(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(
+                build_environment(None, {}, {}, verbose=True),
+                {"BUILD_VERBOSE_LOG": "1"},
+            )
+
     def test_build_environment_crash_diagnostics(self):
         environ = {"MOZ_AUTOMATION": "1", "UPLOAD_PATH": "/upload"}
         with mock.patch.dict(os.environ, environ, clear=True):
