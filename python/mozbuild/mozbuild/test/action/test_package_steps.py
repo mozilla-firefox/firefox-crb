@@ -328,6 +328,16 @@ class TestStageOptions(_StageTestCase):
 
         self.assertIsNone(kwargs["jarlog"])
 
+    def test_stage_fatal_warnings_environment(self):
+        substs = {**_SUBSTS, "MOZ_PKG_FATAL_WARNINGS": "1"}
+        kwargs, _ = self._stage_kwargs(
+            substs=substs, environ={"MOZ_PKG_FATAL_WARNINGS": "0"}
+        )
+        self.assertTrue(kwargs["ignore_errors"])
+
+        kwargs, _ = self._stage_kwargs(environ={"MOZ_PKG_FATAL_WARNINGS": "1"})
+        self.assertFalse(kwargs["ignore_errors"])
+
     def test_locale_inputs_respath(self):
         kwargs, tmp = self._stage_kwargs(environ={"MOZ_CHROME_MULTILOCALE": "de en-US"})
 
