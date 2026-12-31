@@ -137,7 +137,10 @@ def package_configured_stage(package: PackageOptions) -> int:
         minify=bool(substs.get("MOZ_PACKAGER_MINIFY")),
         minify_js=bool(substs.get("MOZ_PACKAGER_MINIFY_JS")),
         minify_pdfjs=bool(substs.get("MOZ_PACKAGER_MINIFY_PDFJS")),
-        ignore_errors=not substs.get("MOZ_PKG_FATAL_WARNINGS"),
+        ignore_errors=environ.get(
+            "MOZ_PKG_FATAL_WARNINGS", substs.get("MOZ_PKG_FATAL_WARNINGS")
+        )
+        in (None, "", "0"),
         ignore_broken_symlinks=not package.automation,
     ):
         return rc

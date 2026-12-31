@@ -451,6 +451,7 @@ def build_targets(substs, check_tests=None):
         "install": BuildTarget(
             ("mozbuild.action.package_install",), after=("stage-package",)
         ),
+        "package-compare": BuildTarget(("mozbuild.action.package_compare",)),
         "automation": BuildTarget(),
     }
     # Only a configuration that stages an application can install it.
