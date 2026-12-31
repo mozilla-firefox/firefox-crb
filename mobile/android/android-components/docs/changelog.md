@@ -73,6 +73,7 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: `AuthFlowError` is now a sealed interface. Both error types accept a `services: Set<FxaService>` that defaults to empty. [Bug 2085000](https://bugzilla.mozilla.org/show_bug.cgi?id=2085000)
 * **service-firefox-accounts**
   * 🆕 Added `FxaAccountManager.connectSync` and `FxaAccountManager.disconnectSync` to connect and disconnect sync on this device. [Bug 2094119](https://bugzilla.mozilla.org/show_bug.cgi?id=2094119)
+  * 🆕 Added `FxaAccountManager.isLoggedOut`, which returns whether the user is logged out. [Bug 2111763](https://bugzilla.mozilla.org/show_bug.cgi?id=2111763)
 * **compose-draggable**
   * 🆕 Added `detectDragAfterLongPress`, which consumes every event of the dragged pointer after a long press so scrollable containers cannot take over the gesture when the finger is held still on Compose 1.13. [Bug 2101144](https://bugzilla.mozilla.org/show_bug.cgi?id=2101144)
   * Draggable lists now keep their drag when the finger is held still on Compose 1.13. [Bug 2101144](https://bugzilla.mozilla.org/show_bug.cgi?id=2101144)

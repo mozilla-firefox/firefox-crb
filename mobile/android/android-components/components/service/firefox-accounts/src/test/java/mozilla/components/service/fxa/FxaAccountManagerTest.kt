@@ -1050,6 +1050,60 @@ class FxaAccountManagerTest {
         verifyNoMoreInteractions(fxaManager.syncStatusObserverRegistry)
     }
 
+    @Test
+    fun `GIVEN no account WHEN calling isLoggedOut THEN it returns true`() = runTest {
+        val fxaManager = createFxaManager(this.coroutineContext, emptySet())
+
+        fxaManager.startIn(FxaState.Disconnected)
+
+        assertTrue(fxaManager.isLoggedOut())
+    }
+
+    @Test
+    fun `GIVEN a connected account WHEN calling isLoggedOut THEN it returns false`() = runTest {
+        val fxaManager = createFxaManager(this.coroutineContext, emptySet())
+
+        fxaManager.startIn(FxaState.Connected)
+
+        assertFalse(fxaManager.isLoggedOut())
+    }
+
+    @Test
+    fun `GIVEN auth issues WHEN calling isLoggedOut THEN it returns false`() = runTest {
+        val fxaManager = createFxaManager(this.coroutineContext, emptySet())
+
+        fxaManager.startIn(FxaState.AuthIssues)
+
+        assertFalse(fxaManager.isLoggedOut())
+    }
+
+    @Test
+    fun `GIVEN no account WHEN authenticating THEN isLoggedOut returns true`() = runTest {
+        val fxaManager = createFxaManager(this.coroutineContext, emptySet())
+
+        fxaManager.beginAuthenticationFrom(FxaState.Disconnected)
+
+        assertTrue(fxaManager.isLoggedOut())
+    }
+
+    @Test
+    fun `GIVEN a connected account WHEN authenticating THEN isLoggedOut returns false`() = runTest {
+        val fxaManager = createFxaManager(this.coroutineContext, emptySet())
+
+        fxaManager.beginAuthenticationFrom(FxaState.Connected)
+
+        assertFalse(fxaManager.isLoggedOut())
+    }
+
+    @Test
+    fun `GIVEN auth issues WHEN authenticating THEN isLoggedOut returns false`() = runTest {
+        val fxaManager = createFxaManager(this.coroutineContext, emptySet())
+
+        fxaManager.beginAuthenticationFrom(FxaState.AuthIssues)
+
+        assertFalse(fxaManager.isLoggedOut())
+    }
+
     private fun createFxaManager(
         coroutineContext: CoroutineContext,
         capabilities: Set<DeviceCapability>,
@@ -1091,5 +1145,17 @@ class FxaAccountManagerTest {
         )
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
         finishAuthentication(FxaAuthData(authType, "test-code", "test-auth-state"))
+    }
+
+    private suspend fun TestableFxaAccountManager.startIn(state: FxaState) {
+        whenever(testableStorageWrapper.account.processEvent(any())).thenReturn(state)
+        start()
+    }
+
+    private suspend fun TestableFxaAccountManager.beginAuthenticationFrom(initialState: FxaState) {
+        startIn(initialState)
+        whenever(testableStorageWrapper.account.processEvent(any()))
+            .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", initialState))
+        beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
     }
 }

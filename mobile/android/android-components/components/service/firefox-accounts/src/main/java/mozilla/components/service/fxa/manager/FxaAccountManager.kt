@@ -335,6 +335,11 @@ open class FxaAccountManager(
         }
     }
 
+    /** Whether the user is logged out. */
+    fun isLoggedOut(): Boolean = state.let {
+        it == FxaState.Disconnected || (it is FxaState.Authenticating && it.initialState == FxaState.Disconnected)
+    }
+
     /** Get the [OAuthAccount] instance if it's connected. */
     fun connectedAccount(): OAuthAccount? = state.let {
         when (it) {
