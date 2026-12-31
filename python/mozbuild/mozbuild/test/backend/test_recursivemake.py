@@ -1435,8 +1435,8 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertNotIn("MOZ_UNIFIED_BUILD", single)
         self.assertIn('#include "c.cpp"', single)
 
-    def test_webidl_build_writes_cppsrcs(self):
-        env = self._get_environment("stub0")
+    def _handle_webidl_build(self, **substs):
+        env = self._get_environment("stub0", substs=substs)
         backend = RecursiveMakeBackend(env)
 
         bindings_dir = mozpath.join(env.topobjdir, "dom", "bindings")
@@ -1468,13 +1468,22 @@ class TestRecursiveMakeBackend(BackendTester):
             global_define_files=global_define_files,
             test_sources=["TestBarBinding.cpp", "TestFooBinding.cpp"],
         )
+        return (
+            env,
+            backend,
+            backend._backend_files[bindings_dir].content(),
+            backend._backend_files[test_dir].content(),
+        )
 
-        self.assertFalse(os.path.exists(mozpath.join(bindings_dir, "webidlsrcs.mk")))
+    def test_webidl_build_writes_cppsrcs(self):
+        env, backend, contents, test_contents = self._handle_webidl_build()
 
-        backend_file = backend._backend_files[bindings_dir]
-        self.assertEqual(
-            backend_file.content().splitlines()[2:],
-            [
+        self.assertFalse(
+            os.path.exists(mozpath.join(env.topobjdir, "dom/bindings/webidlsrcs.mk"))
+        )
+        self.assertIn("dom/bindings", backend._no_skip["export"])
+        self.assertIn(
+            "\n".join([
                 "nonstatic_webidl_files := GeneratedFooBinding.cpp",
                 f"Node.webidl: {env.topsrcdir}/dom/webidl/Node.webidl backend.mk "
                 "Makefile $(DEPTH)/config/autoconf.mk $(topsrcdir)/config/config.mk",
@@ -1493,12 +1502,23 @@ class TestRecursiveMakeBackend(BackendTester):
                 "$(all_absolute_unified_files): $(CURDIR)/%: %",
                 "CPPSRCS += RegisterBindings.cpp",
                 "CPPSRCS += $(unified_binding_cpp_files)",
-            ],
+                "EXPORT_TARGETS += webidl.stub",
+                "-include codegen.pp",
+                "webidl.stub: file-lists.json $(nonstatic_webidl_files)",
+                "\t$(call py_action,webidl $(relativesrcdir),$(srcdir),,)",
+                "\t@$(TOUCH) $@\n",
+            ]),
+            contents,
         )
-
-        test_backend_mk_contents = backend._backend_files[test_dir].content()
         for source in ("TestBarBinding.cpp", "TestFooBinding.cpp"):
-            self.assertIn(f"CPPSRCS += ../{source}", test_backend_mk_contents)
+            self.assertIn(f"CPPSRCS += ../{source}", test_contents)
+
+    def test_webidl_build_buildcache(self):
+        _, _, contents, _ = self._handle_webidl_build(MOZ_USING_BUILDCACHE="1")
+        self.assertIn(
+            "\t$(call py_action,webidl $(relativesrcdir),$(srcdir),,$(CCACHE))\n",
+            contents,
+        )
 
     def test_test_support_files_tracked(self):
         env = self._consume("test-support-binaries-tracked", RecursiveMakeBackend)
