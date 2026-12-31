@@ -373,22 +373,27 @@ add_task(async function test_restored_route_without_provider_sets_no_heading() {
   await closeView(win);
 });
 
-add_task(async function test_direct_detail_route_falls_back() {
+add_task(async function test_direct_detail_route() {
   const addons = createWidgets(provider, [{ name: "Detail widget" }]);
+  const detailViewId = `addons://detail/${addons[0].id}`;
   const cases = [
-    { description: "All gates on", prefs: {} },
-    { description: "Provider on, Labs off", prefs: { labs: false } },
+    { description: "All gates on", prefs: {}, opens: true },
+    {
+      description: "Provider on, Labs off",
+      prefs: { labs: false },
+      opens: false,
+    },
   ];
 
-  for (const { description, prefs } of cases) {
+  for (const { description, prefs, opens } of cases) {
     info(description);
     await pushCustomWidgetsPrefs(prefs);
-    const win = await loadInitialView(`addons://detail/${addons[0].id}`);
+    const win = await loadInitialView(detailViewId);
 
     is(
       win.gViewController.currentViewId,
-      win.gViewController.defaultViewId,
-      `${description}: the widget detail route falls back to the default view`
+      opens ? detailViewId : win.gViewController.defaultViewId,
+      `${description}: the widget detail route ${opens ? "opens" : "falls back to the default view"}`
     );
 
     await closeView(win);
@@ -483,6 +488,38 @@ add_task(async function test_fallback_when_turned_off_while_open() {
 
     await closeView(win);
   }
+});
+
+add_task(async function test_back_button_focus_on_fallback() {
+  await pushCustomWidgetsPrefs();
+  const addons = createWidgets(provider, [{ name: "Detail widget" }]);
+  const win = await loadInitialView("generatedwidget");
+  await win.gViewController.loadView(`detail/${addons[0].id}`);
+  const backButton = win.document.querySelector(
+    "addon-page-header .back-button"
+  );
+  backButton.focus();
+  is(win.document.activeElement, backButton, "The Back button has focus");
+
+  const loaded = waitForViewLoad(win);
+  await pushCustomWidgetsPrefs({ labs: false });
+  await loaded;
+  // Allow the pref observer to restore focus after the view loads.
+  await TestUtils.waitForTick();
+
+  is(
+    win.gViewController.currentViewId,
+    win.gViewController.defaultViewId,
+    "The default view is shown"
+  );
+  is(
+    win.document.activeElement.closest("moz-page-nav-button")?.view,
+    "extension",
+    "Focus moves to the Extensions button"
+  );
+
+  await closeView(win);
+  removeWidgets(provider, addons);
 });
 
 function holdWidgetsLookup() {
