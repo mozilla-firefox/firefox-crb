@@ -1,4 +1,5 @@
 #include "gtest/gtest.h"
+#include "nsHttp.h"
 #include "nsHttpHeaderArray.h"
 #include "nsHttpRequestHead.h"
 #include "nsIHttpHeaderVisitor.h"
@@ -120,4 +121,36 @@ TEST(TestHeaders, DuplicateHSTS)
   rv = headers.GetHeader(mozilla::net::nsHttp::Strict_Transport_Security, h);
   ASSERT_EQ(rv, NS_OK);
   ASSERT_EQ(h.get(), "max-age=360");
+}
+
+TEST(TestHeaders, GetDecodeAndSplit)
+{
+  struct {
+    nsLiteralCString mInput;
+    nsTArray<nsCString> mExpected;
+  } tests[] = {
+      {""_ns, {""_ns}},
+      {"*"_ns, {"*"_ns}},
+      {"a,b"_ns, {"a"_ns, "b"_ns}},
+      {" \ta\t , * "_ns, {"a"_ns, "*"_ns}},
+      {"a b"_ns, {"a b"_ns}},
+      {"a,,b"_ns, {"a"_ns, ""_ns, "b"_ns}},
+      {"a,"_ns, {"a"_ns, ""_ns}},
+      {",a"_ns, {""_ns, "a"_ns}},
+      // Commas inside a quoted string don't separate values.
+      {"\"x,*,y\""_ns, {"\"x,*,y\""_ns}},
+      {"\"x,y\", *"_ns, {"\"x,y\""_ns, "*"_ns}},
+      // A quoted string continues the value it appears in.
+      {"a\"x,y\"b,*"_ns, {"a\"x,y\"b"_ns, "*"_ns}},
+      // An escaped quote doesn't end the quoted string.
+      {"\"a\\\",*\",b"_ns, {"\"a\\\",*\""_ns, "b"_ns}},
+      // An unterminated quoted string runs to the end of the input.
+      {"\"a,*"_ns, {"\"a,*"_ns}},
+      {"a,\"b\\"_ns, {"a"_ns, "\"b\\"_ns}},
+  };
+
+  for (const auto& test : tests) {
+    EXPECT_EQ(nsHttp::GetDecodeAndSplit(test.mInput), test.mExpected)
+        << "input: " << test.mInput.get();
+  }
 }
