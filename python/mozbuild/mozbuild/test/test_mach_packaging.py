@@ -424,6 +424,47 @@ class TestMultiLocaleCommand(unittest.TestCase):
             self.assertEqual(seen, ["1"])
             self.assertNotIn("GRADLE_INVOKED_WITHIN_MACH_BUILD", os.environ)
 
+    def test_package_tests(self):
+        context = _context(
+            self._substs(PYTHON3="python3"),
+            mozconfig={"make_extra": ["export UPLOAD_PATH=/upload"]},
+        )
+        with self._prerequisites():
+            with _routed():
+                rc = mach_commands.package_l10n(
+                    context, locales=["de"], package_tests=True
+                )
+
+        self.assertEqual(rc, 0)
+        context.run_process.assert_called_once_with(
+            ["python3", "-m", "mozbuild.action.package_tests", "--ab-cd=multi"],
+            cwd="/obj",
+            append_env={"UPLOAD_PATH": "/upload"},
+            pass_thru=True,
+            ensure_exit_code=True,
+        )
+
+    def test_upload(self):
+        context = _context(
+            self._substs(),
+            mozconfig={
+                "make_extra": [
+                    "export UPLOAD_PATH=/up",
+                    "export MOZ_SIMPLE_PACKAGE_NAME=target",
+                ]
+            },
+        )
+        with mock.patch.object(
+            mach_commands, "_package_upload", return_value=0
+        ) as upload:
+            rc = mach_commands.package_l10n_upload(context)
+
+        self.assertEqual(rc, 0)
+        upload.assert_called_once_with(
+            upload_path="/up", ab_cd="multi", simple_package_name="target"
+        )
+        context._run_make.assert_not_called()
+
 
 if __name__ == "__main__":
     mozunit.main()
