@@ -110,8 +110,12 @@ class PackagePaths:
         pkg_dir: Optional[str] = None,
         pkg_path: str = "",
         simple_name: Optional[str] = None,
+        langpack_dir: Optional[str] = None,
+        langpack_name: Optional[str] = None,
     ):
         simple_name = simple_name or substs.get("MOZ_SIMPLE_PACKAGE_NAME")
+        if langpack_dir is None:
+            langpack_dir = "" if simple_name else substs.get("PKG_LANGPACK_PATH", "")
         basename = package_basename(
             appname=substs["MOZ_PKG_APPNAME"],
             version=substs["MOZ_PKG_VERSION"],
@@ -142,16 +146,13 @@ class PackagePaths:
             pkg_output_dir, f"{self.stub_installer_basename}.exe"
         )
         self.checksums_file = mozpath.join(pkg_output_dir, f"{basename}.checksums")
-        self.langpack = (
-            ("" if simple_name else substs.get("PKG_LANGPACK_PATH", ""))
-            + langpack_basename(
-                appname=substs["MOZ_PKG_APPNAME"],
-                version=substs["MOZ_PKG_VERSION"],
-                ab_cd=ab_cd,
-                simple_name=simple_name,
-            )
-            + ".xpi"
+        langpack_name = langpack_name or langpack_basename(
+            appname=substs["MOZ_PKG_APPNAME"],
+            version=substs["MOZ_PKG_VERSION"],
+            ab_cd=ab_cd,
+            simple_name=simple_name,
         )
+        self.langpack = mozpath.join(langpack_dir, f"{langpack_name}.xpi")
         self.langpack_file = mozpath.join(dist_dir, self.langpack)
         self.langpack_stage = mozpath.join(dist_dir, "xpi-stage", f"locale-{ab_cd}")
         self.generated_source_file_package = f"{basename}.generated-files.tar.gz"
@@ -192,14 +193,18 @@ def configured_package_paths(
     *,
     substs: Mapping[str, str],
     topobjdir: str,
+    ab_cd: Optional[str] = None,
     environ: Optional[Mapping[str, str]] = None,
 ) -> PackagePaths:
     environ = environ or {}
     return PackagePaths(
         substs=substs,
         dist_dir=mozpath.join(topobjdir, "dist"),
-        ab_cd=substs.get("MOZ_UI_LOCALE", "en-US"),
+        ab_cd=ab_cd or substs.get("MOZ_UI_LOCALE", "en-US"),
+        pkg_dir=environ.get("MOZ_PKG_DIR") or None,
         simple_name=environ.get("MOZ_SIMPLE_PACKAGE_NAME") or None,
+        langpack_dir=environ.get("PKG_LANGPACK_PATH"),
+        langpack_name=environ.get("PKG_LANGPACK_BASENAME"),
     )
 
 
@@ -888,12 +893,11 @@ class PackageOptions:
     def __post_init__(self) -> None:
         self.ab_cd = self.ab_cd or self.substs.get("MOZ_UI_LOCALE", "en-US")
         self.dist = mozpath.join(self.topobjdir, "dist")
-        self.paths = PackagePaths(
+        self.paths = configured_package_paths(
             substs=self.substs,
-            dist_dir=self.dist,
+            topobjdir=self.topobjdir,
             ab_cd=self.ab_cd,
-            pkg_dir=self.environ.get("MOZ_PKG_DIR"),
-            simple_name=self.environ.get("MOZ_SIMPLE_PACKAGE_NAME"),
+            environ=self.environ,
         )
         self.staged = self.paths.staged
         self.android = self.substs["MOZ_BUILD_APP"] == "mobile/android"
