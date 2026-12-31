@@ -91,36 +91,31 @@ enum class ChunkKind : uint8_t {
 // heap memory. This structure is locatable from any GC pointer by aligning to
 // the chunk size.
 class ChunkBase {
+  void init(JSRuntime* runtime, ChunkKind kind, StoreBuffer* storeBuffer = nullptr,
+            uint8_t chunkIndex = UINT8_MAX);
+
  protected:
   // Initialize a tenured heap chunk.
   explicit ChunkBase(JSRuntime* rt) {
     MOZ_ASSERT((uintptr_t(this) & ChunkMask) == 0);
     initBaseForArenaChunk(rt);
   }
-
   void initBaseForArenaChunk(JSRuntime* rt) {
-    runtime = rt;
-    storeBuffer = nullptr;
-    kind = ChunkKind::TenuredArenas;
-    nurseryChunkIndex = UINT8_MAX;
+    init(rt, ChunkKind::TenuredArenas);
   }
 
   // Initialize a nursery chunk.
-  ChunkBase(JSRuntime* rt, StoreBuffer* sb, ChunkKind kind, uint8_t chunkIndex)
-      : storeBuffer(sb),
-        runtime(rt),
-        kind(kind),
-        nurseryChunkIndex(chunkIndex) {
+  ChunkBase(JSRuntime* rt, StoreBuffer* sb, ChunkKind kind, uint8_t chunkIndex) {
+    init(rt, kind, sb, chunkIndex);
     MOZ_ASSERT(isNurseryChunk());
-    MOZ_ASSERT((uintptr_t(this) & ChunkMask) == 0);
     MOZ_ASSERT(storeBuffer);
   }
 
-  ChunkBase(JSRuntime* rt, ChunkKind kind)
-      : storeBuffer(nullptr),
-        runtime(rt),
-        kind(kind),
-        nurseryChunkIndex(UINT8_MAX) {}
+  // Initialize other non-nursery chunk kinds.
+  ChunkBase(JSRuntime* rt, ChunkKind kind) {
+    init(rt, kind);
+    MOZ_ASSERT(!isNurseryChunk());
+  }
 
  public:
   ChunkKind getKind() const {

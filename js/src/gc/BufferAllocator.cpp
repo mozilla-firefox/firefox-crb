@@ -1071,8 +1071,7 @@ JSTracer::TraceBufferResult BufferAllocator::MarkBuffer(JSTracer* trc,
     return result;
   }
 
-  if (!IsLargeAlloc(buffer) &&
-      js::gc::detail::GetGCAddressChunkBase(buffer)->isNurseryChunk()) {
+  if (!IsLargeAlloc(buffer) && IsInsideNurseryForTracing(buffer)) {
     // JSObject slots and elements can be allocated in the nursery and this is
     // handled separately.
     return result;

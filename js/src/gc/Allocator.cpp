@@ -730,3 +730,21 @@ void ArenaChunkBase::initAsCommitted() {
   info.numArenasFree = ArenasPerChunk;
   info.numArenasFreeCommitted = ArenasPerChunk;
 }
+
+void ChunkBase::init(JSRuntime* runtime, ChunkKind kind,
+                     StoreBuffer* storeBuffer, uint8_t chunkIndex) {
+  MOZ_ASSERT((uintptr_t(this) & ChunkMask) == 0);
+
+#ifdef JS_GC_CONCURRENT_MARKING
+  // Initialize the store buffer field with atomic writes so concurrent marking
+  // can observe it. This is equivalent to using a GCData field, but that is not
+  // available in the public header.
+  __atomic_store_n(&this->storeBuffer, storeBuffer, __ATOMIC_RELAXED);
+#else
+  this->storeBuffer = storeBuffer;
+#endif
+
+  this->runtime = runtime;
+  this->kind = kind;
+  this->nurseryChunkIndex = chunkIndex;
+}

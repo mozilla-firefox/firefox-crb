@@ -341,7 +341,7 @@ template <typename T>
 static inline bool ShouldMark(MarkColor color, T* thing) {
   // We may encounter nursery things during normal marking since we don't
   // collect the nursery at the start of every GC slice.
-  if (!thing->isTenured()) {
+  if (!thing->isTenuredForTracing()) {
     return false;
   }
 
@@ -1307,7 +1307,7 @@ bool MarkingTracerT<opts>::markAndTraverseSymbol(JSObject* source,
 template <uint32_t opts>
 template <typename T>
 bool MarkingTracerT<opts>::mark(T* thing) {
-  if (!thing->isTenured()) {
+  if (!thing->isTenuredForTracing()) {
     return false;
   }
 
@@ -3418,7 +3418,7 @@ template <typename T>
 bool UnmarkGrayTracer<opts>::onChild(T* thing) {
   // Cells in the nursery cannot be gray, and nor can certain kinds of tenured
   // cells. These must necessarily point only to black edges.
-  if (!TraceKindCanBeGray<T>::value || !thing->isTenured()) {
+  if (!TraceKindCanBeGray<T>::value || !thing->isTenuredForTracing()) {
 #ifdef DEBUG
     MOZ_ASSERT(!thing->isMarkedGray());
     AssertNonGrayTracer nongray(this->runtime());

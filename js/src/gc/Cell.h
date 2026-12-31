@@ -73,6 +73,21 @@ inline MarkColor AsMarkColor(CellColor color) {
 inline CellColor AsCellColor(MarkColor color) { return CellColor(color); }
 extern const char* CellColorName(CellColor color);
 
+// Like IsInsideNursery but uses an atomic load in concurrent marking
+// builds. This takes a |void*| pointer as it's also used to check the chunk
+// kind for buffers.
+MOZ_ALWAYS_INLINE bool IsInsideNurseryForTracing(const void* ptr) {
+  MOZ_ASSERT(ptr);
+  ChunkBase* chunk = detail::GetGCAddressChunkBase(ptr);
+#ifdef JS_GC_CONCURRENT_MARKING
+  StoreBuffer* sb = __atomic_load_n(&chunk->storeBuffer, __ATOMIC_RELAXED);
+#else
+  StoreBuffer* sb = chunk->storeBuffer;
+#endif
+  return bool(sb);
+}
+
+
 // Cell header word. Stores GC flags and derived class data.
 //
 // Loads of GC flags + all stores are marked as (relaxed) atomic operations,
@@ -181,6 +196,7 @@ class Cell {
   uintptr_t flags() const { return header_.flags(); }
 
   MOZ_ALWAYS_INLINE bool isTenured() const { return !IsInsideNursery(this); }
+  MOZ_ALWAYS_INLINE bool isTenuredForTracing() const { return !IsInsideNurseryForTracing(this); }
   MOZ_ALWAYS_INLINE const TenuredCell& asTenured() const;
   MOZ_ALWAYS_INLINE TenuredCell& asTenured();
 
