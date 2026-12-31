@@ -10,6 +10,7 @@ import {
   hasPermission,
   isAddonOptionsUIAllowed,
   isAllowedInPrivateBrowsing,
+  isTallerThanCollapsedDescription,
   nl2br,
 } from "../aboutaddons-utils.mjs";
 import { gViewController } from "../view-controller.mjs";
@@ -434,13 +435,7 @@ export class AddonDetails extends AboutAddonsHTMLElement {
     this.descriptionCollapsed = false;
 
     requestAnimationFrame(() => {
-      const remSize = parseFloat(
-        getComputedStyle(document.documentElement).fontSize
-      );
-      const { height } = this.descriptionContents.getBoundingClientRect();
-
-      // collapse description if there are too many lines,i.e. height > (20 rem)
-      if (height > 20 * remSize) {
+      if (isTallerThanCollapsedDescription(this.descriptionContents)) {
         this.toggleDescription();
       }
     });

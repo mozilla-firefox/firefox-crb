@@ -170,10 +170,13 @@ gViewController.defineView("detail", async param => {
     return null;
   }
 
-  // No custom widgets detail page yet, and the generic card's Remove would
-  // skip the widget delete dialog.
   if (addon.type === GENERATED_WIDGET_TYPE) {
-    return null;
+    if (!isCustomWidgetsEnabled()) {
+      return null;
+    }
+    let details = document.createElement("custom-widget-details");
+    details.addon = addon;
+    return details;
   }
 
   if (addon.type === "mlmodel") {
