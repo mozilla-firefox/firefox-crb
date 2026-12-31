@@ -18,17 +18,20 @@ class AboutLibrariesFragment : BaseComposeFragment() {
     override val titleText: String
         get() = getString(R.string.open_source_licenses_title, getString(R.string.app_name))
 
-    @Composable
-    override fun Content() {
-        LibrariesList(
-            licenseData =
-                LicenseData(
-                    licenses = R.raw.third_party_licenses,
-                    metadata = R.raw.third_party_license_metadata,
-                ),
-            modifier = Modifier.testTag(AboutLibrariesTestTags.LIST).semantics { testTagsAsResourceId = true },
-        )
-    }
+    @Composable override fun Content() = AboutLibrariesPage()
+}
+
+/** Settings page listing the software licenses used within the app, showing a license's content when clicked. */
+@Composable
+fun AboutLibrariesPage() {
+    LibrariesList(
+        licenseData =
+            LicenseData(
+                licenses = R.raw.third_party_licenses,
+                metadata = R.raw.third_party_license_metadata,
+            ),
+        modifier = Modifier.testTag(AboutLibrariesTestTags.LIST).semantics { testTagsAsResourceId = true },
+    )
 }
 
 internal object AboutLibrariesTestTags {
