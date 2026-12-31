@@ -1367,6 +1367,114 @@ add_task(async function test_modification_is_answered_by_the_model() {
   }
 });
 
+add_task(async function test_modification_keeps_the_open_page_in_edit_mode() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.aitab.editMode.enabled", true]],
+  });
+  const mockEngine = new lazy.MockEngineManager();
+  const { url, cleanup: stopServing } = servePage();
+  let pageTab;
+  try {
+    const conversation = await lazy.newChatConversation();
+    const created = generatePage(mockEngine, conversation, { url_list: [url] });
+    await mockEngine.respondTo({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+      response: JSON.stringify(GENERATED_SURFACE),
+    });
+    const { body: createdResult } = await created;
+
+    const viewerURL = lazy.AITab.buildViewerURL(createdResult.page.slug);
+    pageTab = await BrowserTestUtils.openNewForegroundTab(gBrowser, viewerURL);
+    const browser = pageTab.linkedBrowser;
+    const reloadSpy = sinon.spy(browser, "reload");
+    const staged = { type: "title", title: "My own title" };
+    await SpecialPowers.spawn(browser, [staged], async change => {
+      await content.customElements.whenDefined("aitab-page");
+      const page = content.document.querySelector("aitab-page");
+      await ContentTaskUtils.waitForCondition(
+        () => page.getAttribute("status") == "ready",
+        "The page is shown"
+      );
+      await page.wrappedJSObject.updateComplete;
+      const header = page.shadowRoot.querySelector("aitab-header");
+      await header.wrappedJSObject.updateComplete;
+      const button = header.shadowRoot.querySelector(
+        ".aitab-action-edit-labelled"
+      );
+      await button.wrappedJSObject.updateComplete;
+      EventUtils.synthesizeMouseAtCenter(button, {}, content);
+      await ContentTaskUtils.waitForCondition(
+        () => page.getAttribute("status") == "editing",
+        "The page is in edit mode"
+      );
+      page.wrappedJSObject.stageChange(Cu.cloneInto(change, content));
+    });
+
+    const shorterLead = "Budget Central Hostel is cheap.";
+    conversation.addUserMessage("Make it shorter");
+    conversation.addAssistantMessage("text", "");
+    const turn = lazy.Chat.fetchWithHistory({
+      conversation,
+      browsingContext: browser.browsingContext,
+    });
+    await mockEngine.respondToWithToolCall({
+      toolName: lazy.GeneratePageTool.name,
+      toolParams: {
+        modify_slug: createdResult.page.slug,
+        modify_instructions: "Make it shorter",
+      },
+    });
+    await mockEngine.respondTo({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+      response: JSON.stringify({
+        ...GENERATED_SURFACE,
+        components: GENERATED_SURFACE.components.map(component =>
+          component.id == "lead"
+            ? { ...component, lead: shorterLead }
+            : component
+        ),
+      }),
+    });
+    const { respond } = await mockEngine.captureRequest({
+      purpose: lazy.PURPOSES.CHAT,
+    });
+    respond("I made the page shorter.");
+    await turn;
+
+    Assert.ok(
+      reloadSpy.notCalled,
+      "a page in edit mode is not reloaded, which would drop its edits"
+    );
+    const shown = await SpecialPowers.spawn(browser, [], async () => {
+      const page = content.document.querySelector("aitab-page").wrappedJSObject;
+      return {
+        status: page.status,
+        stagedChanges: JSON.parse(JSON.stringify(page.stagedChanges)),
+        leads: page.page.children.map(child => child.lead).filter(Boolean),
+      };
+    });
+    Assert.equal(shown.status, "editing", "the page is still in edit mode");
+    Assert.deepEqual(
+      shown.stagedChanges,
+      [staged],
+      "the title that was staged is kept"
+    );
+    Assert.deepEqual(
+      shown.leads,
+      [shorterLead],
+      "the page shows the modified version"
+    );
+  } finally {
+    if (pageTab) {
+      BrowserTestUtils.removeTab(pageTab);
+    }
+    await mockEngine.cleanupMocks();
+    await lazy.AITabStore.destroyDatabase();
+    await stopServing();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 /**
  * Ids of every stored aitab conversation, so a test can tell which row a
  * generation just created.
