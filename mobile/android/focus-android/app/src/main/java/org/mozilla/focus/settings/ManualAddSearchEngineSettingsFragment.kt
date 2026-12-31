@@ -211,7 +211,6 @@ fun ManualAddSearchEnginePage() {
  * @param hideKeyboard Hides the keyboard once the search string starts being checked.
  * @param onSearchEngineAdded Invoked once the new search engine is saved.
  */
-@Suppress("LongParameterList")
 class ManualAddSearchEngineStateHolder(
     initialEngineName: String,
     initialSearchQuery: String,
