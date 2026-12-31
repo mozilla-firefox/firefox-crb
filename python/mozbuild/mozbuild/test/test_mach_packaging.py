@@ -12,6 +12,8 @@ from unittest import mock
 import mozpack.path as mozpath
 import mozunit
 
+from mozbuild.packaging import package_actions
+
 _CATEGORIES = ("build", "post-build", "misc", "testing", "devenv", "build-dev")
 
 
@@ -29,17 +31,14 @@ def _load_mach_commands():
 
 mach_commands = _load_mach_commands()
 
-from mozbuild.action import package_application as package_application_action  # noqa
-
 _INVOCATION_ENV = (
-    "RUN_FIND_DUPES",
-    "RUN_MOZHARNESS_ZIP",
     "UPLOAD_DIR",
     "MOZ_FETCHES_DIR",
     "MOZ_CHROME_MULTILOCALE",
     "DESTDIR",
     "MOZ_PKG_DIR",
     "MOZ_SIMPLE_PACKAGE_NAME",
+    "MOZ_AUTOMATION",
 )
 
 
@@ -100,76 +99,109 @@ def _routed():
     with contextlib.ExitStack() as es:
         es.enter_context(_environ())
         yield {
-            "application": es.enter_context(
-                mock.patch.object(mach_commands, "_package_application", return_value=0)
+            "build": es.enter_context(
+                mock.patch.object(mach_commands, "_build_targets", return_value=0)
+            ),
+            "locale": es.enter_context(
+                mock.patch.object(mach_commands, "_package_locale", return_value=0)
             ),
         }
 
 
-class TestPackageApplicationOptions(unittest.TestCase):
-    def _options(self, substs=None, environ=None, **overrides):
-        seen = {}
+class TestBuildTargets(unittest.TestCase):
+    def test_build_targets(self):
+        context = _context()
+        dispatch = context._mach_context.commands.dispatch
+        dispatch.return_value = 3
 
-        def capture(**kwargs):
-            seen.update(kwargs)
-            return 0
+        rc = mach_commands._build_targets(
+            context, "package", "upload", append_env={"A": "1"}, verbose=True
+        )
 
-        with _environ(environ):
-            with mock.patch.object(
-                package_application_action, "package_application", side_effect=capture
-            ):
-                rc = mach_commands._package_application(_context(substs), **overrides)
-        return rc, seen
+        self.assertEqual(rc, 3)
+        dispatch.assert_called_once_with(
+            "build",
+            context._mach_context,
+            what=["package", "upload"],
+            append_env={"A": "1"},
+            verbose=True,
+        )
 
-    def test_options(self):
-        rc, options = self._options()
+    def test_build_targets_defaults(self):
+        context = _context()
+
+        mach_commands._build_targets(context, "install")
+
+        context._mach_context.commands.dispatch.assert_called_once_with(
+            "build", context._mach_context, what=["install"]
+        )
+
+
+class TestPackageLocale(unittest.TestCase):
+    def _package_locale(self, status):
+        context = _context({**_SUBSTS, "PYTHON3": "python3"})
+        context.run_process.return_value = status
+        with _environ():
+            rc = mach_commands._package_locale(
+                context, "multi", {"MOZ_CHROME_MULTILOCALE": "de"}
+            )
+        return rc, context.run_process.call_args_list
+
+    def test_package_locale(self):
+        rc, calls = self._package_locale(0)
 
         self.assertEqual(rc, 0)
-        self.assertEqual(options["mode"], "package")
+        commands = [call.args[0] for call in calls]
         self.assertEqual(
-            options["manifest"], "/src/browser/installer/package-manifest.in"
+            commands,
+            [
+                [
+                    "python3",
+                    "-m",
+                    *(step.module for step in action.steps),
+                    *(arg.text for step in action.steps for arg in step.args),
+                ]
+                for action in package_actions(_SUBSTS, "multi")
+                if action.category != "upload"
+            ],
         )
-
-    def test_overrides(self):
-        _, options = self._options(mode="stage", pkg_dir="snap/source")
-
-        self.assertEqual(options["mode"], "stage")
-        self.assertEqual(options["pkg_dir"], "snap/source")
-
-    def test_pkg_dir_override(self):
-        _, options = self._options(
-            environ={"MOZ_PKG_DIR": "custom"}, pkg_dir="snap/source"
+        self.assertIn(
+            [
+                "python3",
+                "-m",
+                "mozbuild.action.package_configured_stage",
+                "--ab-cd=multi",
+            ],
+            commands,
         )
-        self.assertEqual(options["pkg_dir"], "snap/source")
+        for call in calls:
+            append_env = call.kwargs.pop("append_env")
+            self.assertEqual(append_env["MOZ_CHROME_MULTILOCALE"], "de")
+            self.assertEqual(
+                call.kwargs,
+                {"cwd": "/obj", "pass_thru": True, "ensure_exit_code": False},
+            )
+
+    def test_package_locale_failure(self):
+        rc, calls = self._package_locale(2)
+
+        self.assertEqual((rc, len(calls)), (2, 1))
 
 
 class TestPackageCommand(unittest.TestCase):
-    def test_package_application(self):
-        context = _context()
-        with _routed() as calls:
-            with mock.patch.object(mach_commands, "_print_package_name"):
-                rc = mach_commands.package(context)
+    def test_package(self):
+        for verbose in (False, True):
+            context = _context()
+            with _routed() as calls:
+                with mock.patch.object(mach_commands, "_print_package_name"):
+                    rc = mach_commands.package(context, verbose=verbose)
 
-        self.assertEqual(rc, 0)
-        self.assertEqual(context._run_make.call_count, 0)
-        self.assertEqual(calls["application"].call_args.args[0], context)
-
-    def _verbose_log(self, verbose):
-        seen = []
-        with _routed() as calls:
-            os.environ.pop("BUILD_VERBOSE_LOG", None)
-            calls["application"].side_effect = lambda *a, **kw: (
-                seen.append(os.environ.get("BUILD_VERBOSE_LOG")) or 0
+            self.assertEqual(rc, 0)
+            self.assertEqual(context._run_make.call_count, 0)
+            self.assertEqual(
+                calls["build"].call_args,
+                mock.call(context, "package", verbose=verbose),
             )
-            with mock.patch.object(mach_commands, "_print_package_name"):
-                mach_commands.package(_context(), verbose=verbose)
-        return seen
-
-    def test_verbose(self):
-        self.assertEqual(self._verbose_log(True), ["1"])
-
-    def test_not_verbose(self):
-        self.assertEqual(self._verbose_log(False), [None])
 
 
 class TestInstallCommand(unittest.TestCase):
@@ -184,15 +216,23 @@ class TestInstallCommand(unittest.TestCase):
                 ):
                     yield
 
-    def test_package_application(self):
-        context = _context()
-        with self._desktop():
-            with _routed() as calls:
-                rc = mach_commands.install(context)
+    def test_install(self):
+        # The platform check comes first, and nothing is built when it fails.
+        for unsupported, targets in ((0, ["install"]), (1, [])):
+            context = _context()
+            with self._desktop(), _routed() as calls:
+                with mock.patch(
+                    "mozbuild.action.package_install.check_supported",
+                    return_value=unsupported,
+                ):
+                    rc = mach_commands.install(context)
 
-        self.assertEqual(rc, 0)
-        self.assertEqual(context._run_make.call_count, 0)
-        self.assertEqual(calls["application"].call_args.kwargs["mode"], "install")
+            self.assertEqual(rc, unsupported)
+            self.assertEqual(context._run_make.call_count, 0)
+            self.assertEqual(
+                calls["build"].call_args_list,
+                [mock.call(context, target) for target in targets],
+            )
 
     def test_js_standalone(self):
         context = _context({**_SUBSTS, "JS_STANDALONE": "1"})
@@ -202,28 +242,8 @@ class TestInstallCommand(unittest.TestCase):
                 rc = mach_commands.install(context)
 
         self.assertEqual(rc, 0)
-        self.assertEqual(calls["application"].call_count, 0)
+        self.assertEqual(calls["build"].call_count, 0)
         self.assertEqual(context._run_make.call_args.kwargs["target"], "install")
-
-    def test_destdir(self):
-        seen = {}
-
-        def capture(**kwargs):
-            seen.update(kwargs)
-            return 0
-
-        with self._desktop():
-            with _environ({"DESTDIR": "/tmp/stage"}):
-                with mock.patch.object(
-                    package_application_action,
-                    "package_application",
-                    side_effect=capture,
-                ):
-                    rc = mach_commands.install(_context())
-
-        self.assertEqual(rc, 0)
-        self.assertEqual(seen["mode"], "install")
-        self.assertEqual(seen["destdir"], "/tmp/stage")
 
 
 class TestSingleLocaleUpload(unittest.TestCase):
@@ -288,22 +308,39 @@ class TestSingleLocaleUpload(unittest.TestCase):
 
 
 class TestSnapRepackage(unittest.TestCase):
-    def _run(self, staging_result):
+    def test_stage_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
-            context = _context(bindir=tmp)
+            context = _context({**_SUBSTS, "PYTHON3": "python3"}, bindir=tmp)
+            context.run_process.return_value = 3
             with mock.patch.object(
                 mach_commands.conditions, "is_firefox", return_value=True
             ):
                 with _routed() as calls:
-                    calls["application"].return_value = staging_result
                     rc = mach_commands.repackage_snap(context, snapcraft="snapcraft")
-        return rc, calls
-
-    def test_stage_failure(self):
-        rc, calls = self._run(3)
 
         self.assertEqual(rc, 3)
-        self.assertEqual(calls["application"].call_args.kwargs["mode"], "stage")
+        # The staged tree is not the declared one, so no target is built.
+        calls["build"].assert_not_called()
+        stage = context.run_process.call_args
+        self.assertEqual(
+            stage.args,
+            (["python3", "-m", "mozbuild.action.package_configured_stage"],),
+        )
+        self.assertEqual(
+            stage.kwargs["append_env"]["MOZ_PKG_DIR"], "snap/source/usr/lib/firefox"
+        )
+        self.assertEqual(stage.kwargs["cwd"], "/obj")
+
+
+class TestBuildSymbols(unittest.TestCase):
+    def test_buildsymbols(self):
+        context = _context()
+        context._mach_context.commands.dispatch.return_value = 2
+
+        self.assertEqual(mach_commands.buildsymbols(context), 2)
+        context._mach_context.commands.dispatch.assert_called_once_with(
+            "build", context._mach_context, what=["buildsymbols"]
+        )
 
 
 class TestAssembleStagedMacOSBundles(unittest.TestCase):
@@ -362,17 +399,35 @@ class TestMultiLocaleCommand(unittest.TestCase):
             **overrides,
         }
 
-    def test_locales(self):
-        context = _context(self._substs())
+    def _locales(self, locales, **substs):
+        context = _context(self._substs(**substs))
         with self._prerequisites():
             with _routed() as calls:
-                rc = mach_commands.package_l10n(context, locales=["de", "fr"])
-
+                rc = mach_commands.package_l10n(context, locales=locales)
+                self.assertNotIn("MOZ_CHROME_MULTILOCALE", os.environ)
         self.assertEqual(rc, 0)
-        kwargs = calls["application"].call_args.kwargs
-        self.assertEqual(kwargs["locales"], ["de", "fr"])
-        self.assertIsNone(kwargs["ab_cd"])
-        self.assemble.assert_not_called()
+        return calls["build"].call_args_list, calls["locale"].call_args_list, context
+
+    def _append_env(self, locales):
+        return {
+            "GRADLE_INVOKED_WITHIN_MACH_BUILD": "1",
+            "MOZ_CHROME_MULTILOCALE": locales,
+        }
+
+    def test_locales(self):
+        # The locales are sorted, en-US is not listed, and nothing is built.
+        for locales, substs, ab_cd, listed in (
+            (["fr", "de"], {}, None, "de fr"),
+            (["en-US", "de"], {}, None, "de"),
+            (["de"], {"MOZ_BUILD_APP": "mobile/android"}, "multi", "de"),
+        ):
+            build, actions, context = self._locales(locales, **substs)
+
+            self.assertEqual(build, [])
+            self.assertEqual(
+                actions, [mock.call(context, ab_cd, self._append_env(listed))]
+            )
+            self.assemble.assert_not_called()
 
     def test_macos(self):
         context = _context(self._substs(MOZ_WIDGET_TOOLKIT="cocoa"))
@@ -382,7 +437,7 @@ class TestMultiLocaleCommand(unittest.TestCase):
 
         self.assertEqual(rc, 0)
         self.assemble.assert_called_once_with(context)
-        calls["application"].assert_called_once()
+        calls["locale"].assert_called_once()
 
     def test_macos_assembly_failure(self):
         context = _context(self._substs(MOZ_WIDGET_TOOLKIT="cocoa"))
@@ -392,37 +447,7 @@ class TestMultiLocaleCommand(unittest.TestCase):
                 rc = mach_commands.package_l10n(context, locales=["de"])
 
         self.assertEqual(rc, 2)
-        calls["application"].assert_not_called()
-
-    def test_android(self):
-        context = _context(self._substs(MOZ_BUILD_APP="mobile/android"))
-        with self._prerequisites():
-            with _routed() as calls:
-                mach_commands.package_l10n(context, locales=["de"])
-
-        self.assertEqual(calls["application"].call_args.kwargs["ab_cd"], "multi")
-        self.assemble.assert_not_called()
-
-    def test_en_us(self):
-        context = _context(self._substs())
-        with self._prerequisites():
-            with _routed() as calls:
-                mach_commands.package_l10n(context, locales=["en-US", "de"])
-
-        self.assertEqual(calls["application"].call_args.kwargs["locales"], ["de"])
-
-    def test_gradle_environment(self):
-        context = _context(self._substs(MOZ_BUILD_APP="mobile/android"))
-        seen = []
-        with self._prerequisites(), _environ():
-            with _routed() as calls:
-                calls["application"].side_effect = lambda *a, **kw: (
-                    seen.append(os.environ.get("GRADLE_INVOKED_WITHIN_MACH_BUILD")) or 0
-                )
-                mach_commands.package_l10n(context, locales=["de"])
-
-            self.assertEqual(seen, ["1"])
-            self.assertNotIn("GRADLE_INVOKED_WITHIN_MACH_BUILD", os.environ)
+        calls["locale"].assert_not_called()
 
     def test_package_tests(self):
         context = _context(
