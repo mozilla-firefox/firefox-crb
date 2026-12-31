@@ -129,3 +129,72 @@ add_task(async function test_page_cannot_move_or_resize_mini_window() {
   await BrowserTestUtils.closeWindow(originWin);
   await waitForNoMiniWindowsOpen();
 });
+
+add_task(
+  async function test_page_cannot_move_or_resize_after_popping_unloaded_tab() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.sessionstore.restore_on_demand", true]],
+    });
+    let originWin = await BrowserTestUtils.openNewBrowserWindow();
+    let restored = BrowserTestUtils.waitForEvent(
+      originWin,
+      "SSWindowStateReady"
+    );
+    SessionStore.setWindowState(
+      originWin,
+      {
+        windows: [
+          {
+            tabs: [
+              {
+                entries: [
+                  {
+                    url: "https://example.com/",
+                    triggeringPrincipal_base64:
+                      E10SUtils.SERIALIZED_SYSTEMPRINCIPAL,
+                  },
+                ],
+              },
+              {
+                entries: [
+                  {
+                    url: MOVE_RESIZE_URL,
+                    triggeringPrincipal_base64:
+                      E10SUtils.SERIALIZED_SYSTEMPRINCIPAL,
+                  },
+                ],
+              },
+            ],
+            selected: 1,
+          },
+        ],
+      },
+      true
+    );
+    await restored;
+    let tab = originWin.gBrowser.tabs[1];
+    Assert.ok(!tab.linkedPanel, "The tab hasn't been loaded yet");
+
+    let miniWin = await popWholeTabForTest(tab);
+    let browser = miniWin.gBrowser.selectedBrowser;
+    await TestUtils.waitForCondition(
+      () =>
+        browser.currentURI.spec == MOVE_RESIZE_URL &&
+        !browser.webProgress?.isLoadingDocument,
+      "The tab loads in the mini window"
+    );
+    Assert.ok(
+      browser.browsingContext.isMiniWindow,
+      "Browsing context is flagged as a mini window"
+    );
+    await assertMoveResizeRefused(
+      miniWin,
+      browser,
+      "Page can't move or resize the mini window"
+    );
+
+    await closeAllMiniWindows();
+    await BrowserTestUtils.closeWindow(originWin);
+    await SpecialPowers.popPrefEnv();
+  }
+);

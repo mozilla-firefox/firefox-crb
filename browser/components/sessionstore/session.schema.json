@@ -428,6 +428,35 @@
         "canonicalUrl": {
           "type": "string"
         },
+        "miniWindow": {
+          "$comment": "Introduced Firefox 164, Bug 2105933",
+          "description": "The mini window the tab was in when it was saved",
+          "type": "object",
+          "properties": {
+            "cropped": {
+              "description": "Whether it framed a cropped region of its page, in which case it's restored as a tab",
+              "type": "boolean"
+            },
+            "width": {
+              "description": "Outer width in CSS pixels",
+              "type": "number"
+            },
+            "height": {
+              "description": "Outer height in CSS pixels",
+              "type": "number"
+            },
+            "screenX": {
+              "description": "Left edge in desktop pixels",
+              "type": "number"
+            },
+            "screenY": {
+              "description": "Top edge in desktop pixels",
+              "type": "number"
+            }
+          },
+          "required": ["cropped", "width", "height", "screenX", "screenY"],
+          "unevaluatedProperties": false
+        },
         "splitViewId": {
           "$comment": "Introduced Firefox 149, bug 1995818",
           "type": "integer"

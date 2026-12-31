@@ -15,6 +15,8 @@ ChromeUtils.defineLazyGetter(lazy, "logConsole", () =>
 
 ChromeUtils.defineESModuleGetters(lazy, {
   MiniWindow: "moz-src:///browser/components/miniwindow/MiniWindow.sys.mjs",
+  MiniWindowState:
+    "moz-src:///browser/components/miniwindow/MiniWindow.sys.mjs",
 });
 
 /**
@@ -35,16 +37,6 @@ class MiniWindowManagerClass {
    * @type {WeakMap<Window, Set<object>>}
    */
   #originWinToMinis = new WeakMap();
-
-  /**
-   * Origin windows with lifecycle hooks installed, mapped to the controller
-   * that removes them.
-   *
-   * @type {WeakMap<Window, AbortController>}
-   */
-  #originWinHooks = new WeakMap();
-
-  #observing = false;
 
   get _enabled() {
     return Services.prefs.getBoolPref("browser.mini-window.enabled", false);
@@ -73,10 +65,12 @@ class MiniWindowManagerClass {
    *
    * @param {MozTabbrowserTab} tab - the tab to move.
    * @param {string} entryPoint - where the pop was initiated.
+   * @param {object} [geometry] - the outer size and position to open at, when
+   *   restoring a session; see MiniWindow.
    * @returns {Promise<object|null>} the MiniWindow, or null.
    */
-  async popTab(tab, entryPoint) {
-    return this.#pop(tab, null, entryPoint);
+  async popTab(tab, entryPoint, geometry = null) {
+    return this.#pop(tab, null, entryPoint, geometry);
   }
 
   /**
@@ -171,9 +165,10 @@ class MiniWindowManagerClass {
    * @param {object|null} cropInfo - the region to frame (see MiniWindow),
    *   or null for a full-tab mini window.
    * @param {string} entryPoint - where the pop was initiated.
+   * @param {object|null} [geometry] - see popTab.
    * @returns {Promise<object|null>} the MiniWindow, or null.
    */
-  async #pop(tab, cropInfo, entryPoint) {
+  async #pop(tab, cropInfo, entryPoint, geometry = null) {
     let browser = tab.linkedBrowser;
     this._log.debug("pop: We're about to pop a mini window out: ", {
       url: browser.currentURI?.spec,
@@ -188,7 +183,13 @@ class MiniWindowManagerClass {
     let wasLastTab = originWin.gBrowser.tabs.length === 1;
 
     // Instantiate the per-window controller
-    let miniwindow = new lazy.MiniWindow(this, originWin, tab, cropInfo);
+    let miniwindow = new lazy.MiniWindow(
+      this,
+      originWin,
+      tab,
+      cropInfo,
+      geometry
+    );
     this.#register(miniwindow);
     let move = await miniwindow.move();
 
@@ -209,22 +210,15 @@ class MiniWindowManagerClass {
   }
 
   /**
-   * Track `miniwindow` and hook its origin window. Must be called before the
-   * mini window starts opening.
+   * Track `miniwindow`. Must be called before the mini window starts opening.
    *
    * @param {object} miniwindow
    */
   #register(miniwindow) {
-    this.#ensureObservers();
     let { originWin } = miniwindow;
 
-    // Register before the multi-tick open so the SSWindowClosing/quit
-    // teardown below already knows about this popup if the origin window
-    // starts closing while the popup is still opening.
-    //
-    // We want to move originWin's popped tabs home before SessionStore
-    // collects it, whether it closes on its own or as part of quitting. Setup
-    // the event listeners to move them back.
+    // Register before the multi-tick open so closing the origin window
+    // already finds this popup while it is still opening.
     this._miniwindows.add(miniwindow);
     let minisForOriginWin = this.#originWinToMinis.get(originWin);
     if (!minisForOriginWin) {
@@ -232,9 +226,6 @@ class MiniWindowManagerClass {
       this.#originWinToMinis.set(originWin, minisForOriginWin);
     }
     minisForOriginWin.add(miniwindow);
-    if (!this.#originWinHooks.has(originWin)) {
-      this.#hookOriginWin(originWin);
-    }
   }
 
   /**
@@ -261,70 +252,8 @@ class MiniWindowManagerClass {
     minisForOriginWin.delete(miniwindow);
     if (!minisForOriginWin.size) {
       this.#originWinToMinis.delete(miniwindow.originWin);
-      this.#unhookOriginWin(miniwindow.originWin);
     }
     this._log.debug("_unregister", { remaining: this._miniwindows.size });
-  }
-
-  /** Register the shutdown observer. */
-  #ensureObservers() {
-    if (this.#observing) {
-      return;
-    }
-    this.#observing = true;
-    Services.obs.addObserver(this, "quit-application-granted");
-  }
-
-  observe(_subject, topic) {
-    if (topic === "quit-application-granted") {
-      this._log.debug(
-        "observe: quit-application-granted, returning tabs home",
-        {
-          count: this._miniwindows.size,
-        }
-      );
-      // Preserve the popped tabs by putting them back in their origin window.
-      for (let mini of [...this._miniwindows]) {
-        mini.returnToOriginWin(false, "origin_window_closed");
-      }
-    }
-  }
-
-  /**
-   * Install the per-origin-window lifecycle hooks. Every listener added here
-   * must pass the controller's signal so #unhookOriginWin can drop them all.
-   *
-   * @param {Window} originWin
-   */
-  #hookOriginWin(originWin) {
-    let abortController = new AbortController();
-    originWin.addEventListener(
-      "SSWindowClosing",
-      () => this.#putBackMinisForOriginWins(originWin),
-      { signal: abortController.signal }
-    );
-    this.#originWinHooks.set(originWin, abortController);
-  }
-
-  /**
-   * Undo #hookOriginWin. No-op while the origin window still has mini windows -
-   * they depend on the SSWindowClosing teardown, so removing it early would
-   * leak them if the window closed.
-   *
-   * @param {Window} originWin
-   */
-  #unhookOriginWin(originWin) {
-    if (this.#originWinToMinis.get(originWin)?.size) {
-      return;
-    }
-
-    let abortController = this.#originWinHooks.get(originWin);
-    if (!abortController) {
-      return;
-    }
-
-    this.#originWinHooks.delete(originWin);
-    abortController.abort();
   }
 
   /**
@@ -367,13 +296,34 @@ class MiniWindowManagerClass {
     return true;
   }
 
-  #putBackMinisForOriginWins(originWin) {
+  /**
+   * Close the mini windows popped out of `originWin` along with their tabs,
+   * once SessionStore has saved them with the closing `originWin`.
+   *
+   * @param {Window} originWin
+   */
+  discardForOriginWin(originWin) {
     let minis = this.#minisForOriginWin(originWin);
-    this._log.debug("#putBackMinisForOriginWins", { count: minis.length });
-
-    for (let miniWin of minis) {
-      miniWin.returnToOriginWin(false, "origin_window_closed");
+    this._log.debug("discardForOriginWin", { count: minis.length });
+    for (let mini of minis) {
+      mini.discard("origin_window_closed");
     }
+  }
+
+  /**
+   * The mini windows SessionStore saves with `originWin`, in the order they
+   * were opened: those FRAMED or ACTIVE. An OPENING one may not hold its tab
+   * yet, and a CLOSING one is throwing its tab away.
+   *
+   * @param {Window} originWin
+   * @returns {object[]}
+   */
+  miniWindowsForOriginWin(originWin) {
+    return this.#minisForOriginWin(originWin).filter(
+      mini =>
+        mini.state === lazy.MiniWindowState.FRAMED ||
+        mini.state === lazy.MiniWindowState.ACTIVE
+    );
   }
 
   /**

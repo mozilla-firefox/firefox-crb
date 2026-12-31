@@ -66,7 +66,8 @@ const TOOLBAR_HIDE_DELAY_FIRST_OPEN_MS = 2500;
  * One always-on-top popup hosting either a live moved tab or a URL opened
  * straight into it. A moved tab keeps its browsing context across the move,
  * so the page is never reloaded. Either way, teardown adopts the tab into the
- * origin window rather than discarding it.
+ * origin window rather than discarding it, unless SessionStore has already
+ * saved it because the origin window is closing or Firefox is quitting.
  */
 export class MiniWindow {
   /**
@@ -91,6 +92,14 @@ export class MiniWindow {
    * @type {boolean}
    */
   #cropped;
+
+  /**
+   * The outer size and position to open at, from a saved session, or null to
+   * size and place the window for its crop.
+   *
+   * @type {{outerWidth: number, outerHeight: number, screenX: number, screenY: number}|null}
+   */
+  #geometry;
 
   /**
    * Session-history listener that returns the tab home when it navigates away
@@ -191,11 +200,20 @@ export class MiniWindow {
    *   px. Carries left/top/width/height plus the viewport size and fullZoom it
    *   was captured against; see MiniWindowUtils. Null makes a full-tab mini
    *   window.
+   * @param {object|null} [geometry] - The outer size and position to open at,
+   *   from a saved session; see #geometry.
    */
-  constructor(manager, originWin, sourceTab = null, cropInfo = null) {
+  constructor(
+    manager,
+    originWin,
+    sourceTab = null,
+    cropInfo = null,
+    geometry = null
+  ) {
     this.manager = manager;
     this.originWin = originWin;
     this.#sourceTab = sourceTab;
+    this.#geometry = geometry;
     this.#cropped = !!cropInfo;
     let browser =
       sourceTab?.linkedBrowser ?? originWin.gBrowser.selectedBrowser;
@@ -229,6 +247,15 @@ export class MiniWindow {
    */
   get state() {
     return this._state;
+  }
+
+  /**
+   * Where the tab was in originWin's tab strip.
+   *
+   * @returns {number}
+   */
+  get originTabIndex() {
+    return this.#originTabIndex;
   }
 
   /**
@@ -279,6 +306,9 @@ export class MiniWindow {
    * @returns {object}
    */
   #windowFeatures() {
+    if (this.#geometry) {
+      return { alwaysontop: 1, lockaspectratio: 0, ...this.#geometry };
+    }
     let rect = lazy.MiniWindowUtils.computeWindowRect(
       this.originWin,
       this._cropInfo
@@ -394,7 +424,14 @@ export class MiniWindow {
     this._state = MiniWindowState.FRAMED;
     lazy.logConsole.debug("#activate: state -> FRAMED");
 
-    this.#avoidOtherWindows();
+    // move() flags a loaded tab before popping it, so that its page can't move
+    // the popup while it starts up. An unloaded tab has no browsing context to
+    // flag until now, and open() has no tab to flag until now.
+    this.#setIsMiniWindow(this.tab, true);
+    // A window restored from a session goes back where the user left it.
+    if (!this.#geometry) {
+      this.#avoidOtherWindows();
+    }
 
     this.#abortController = new AbortController();
     this.#wireNavBarButtons();
@@ -961,6 +998,15 @@ export class MiniWindow {
    * closing, we send it back home (originWin).
    */
   #onUnload() {
+    // This unload is on quit - we can safely discard the mini.
+    if (Services.startup.shuttingDown) {
+      lazy.logConsole.debug("#onUnload: discarding the mini on quit");
+      this.discard("origin_window_closed");
+      return;
+    }
+
+    // This unload is triggered by something other than a quit (like an auto navigation)
+    // send the tab back to the origin window.
     if (
       this._state !== MiniWindowState.RESTORING &&
       this._state !== MiniWindowState.CLOSING &&
@@ -1012,6 +1058,25 @@ export class MiniWindow {
       })
       .catch(e => lazy.logConsole.error("close: flush/adopt failed", e))
       .finally(() => this.uninit());
+  }
+
+  /**
+   * Close the popup along with its tab.
+   *
+   * @param {string} method - how this was reached; see metrics.yaml.
+   */
+  discard(method) {
+    lazy.logConsole.debug("discard", { state: this._state, method });
+    if (
+      this._state === MiniWindowState.RESTORING ||
+      this._state === MiniWindowState.CLOSING ||
+      this._state === MiniWindowState.CLOSED
+    ) {
+      return;
+    }
+    this._state = MiniWindowState.CLOSING;
+    this.#closeMethod ??= method;
+    this.uninit();
   }
 
   /**

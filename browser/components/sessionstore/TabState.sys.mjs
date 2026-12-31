@@ -31,6 +31,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   Tab group the tab belongs to.
  * @property {number} [splitViewId]
  *   Split view the tab belongs to.
+ * @property {{cropped: boolean, width: number, height: number, screenX: number, screenY: number}} [miniWindow]
+ *   The mini window the tab was in when it was saved: its outer size in CSS
+ *   pixels and position in desktop pixels. A cropped one is restored as a tab.
  * @property {string} [canonicalUrl]
  *   Canonical URL of the tab's document, subject to the privacy level.
  * @property {object} [searchMode]

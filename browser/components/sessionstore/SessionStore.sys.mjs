@@ -42,8 +42,8 @@
  * @property {boolean} [isTaskbarTab]
  *   Whether the window is a taskbar tab.
  * @property {boolean} [isMiniWindow]
- *   Whether the window is a mini window. Mini windows are ephemeral, so they
- *   aren't written to the session file or kept as closed windows.
+ *   Whether the window is a mini window. Mini windows aren't saved themselves:
+ *   their tabs are, in their origin window's `tabs`.
  * @property {boolean} [isAIWindow]
  *   Whether the window is an AI window.
  * @property {string} [title]
@@ -89,6 +89,17 @@
  *   Whether the closed window is to be reopened when the session is restored.
  * @property {boolean} [_maybeDontRestoreTabs]
  *   Whether the window's tabs are to be left out when the session is restored.
+ */
+
+/**
+ * @typedef {object} MiniWindowTab
+ *   The tab of an open mini window, collected to be saved with its origin window.
+ * @property {MozBrowser} browser
+ *   The tab's browser.
+ * @property {TabStateData} tabData
+ *   State of the tab.
+ * @property {number} tabIndex
+ *   Where the tab was in its origin window's tab strip when it was popped.
  */
 
 /**
@@ -341,6 +352,8 @@ const lazy = XPCOMUtils.declareLazy({
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
   JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  MiniWindowManager:
+    "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs",
   PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
   sessionStoreLogger:
     "moz-src:///browser/components/sessionstore/SessionLogger.sys.mjs",
@@ -2318,6 +2331,10 @@ class _SessionStore {
         this.#restoreWithoutRestart = true;
       }
 
+      // The window's mini windows close with it, so save their tabs with it.
+      let miniTabs = this.#collectMiniWindowTabs(aWindow);
+      this.#insertMiniWindowTabs(winData, miniTabs);
+
       // clear this window from the list, since it has definitely been closed.
       delete this.#windows[this.#windowIds.get(aWindow)];
 
@@ -2345,7 +2362,7 @@ class _SessionStore {
         this.#maybeSaveClosedWindow(winData, isLastWindow);
       }
 
-      completionPromise = lazy.TabStateFlusher.flushWindow(aWindow).then(() => {
+      completionPromise = this.#flushWindow(aWindow).then(() => {
         // At this point, aWindow is closed! You should probably not try to
         // access any DOM elements from aWindow within this callback unless
         // you're holding on to them in the closure.
@@ -2358,6 +2375,11 @@ class _SessionStore {
             lazy.TabState.copyFromCache(browser.permanentKey, tabData);
             this.#tabClosingByWindowMap.delete(browser.permanentKey);
           }
+        }
+        // Not in #tabClosingByWindowMap, as the mini windows' own #onClose uses
+        // the same keys there.
+        for (let { browser, tabData } of miniTabs) {
+          lazy.TabState.copyFromCache(browser.permanentKey, tabData);
         }
 
         // Save non-{private, taskbar tabs, mini} windows if they have at
@@ -2392,6 +2414,8 @@ class _SessionStore {
     } else {
       this.#cleanUpWindow(aWindow, winData, browsers);
     }
+
+    lazy.MiniWindowManager.discardForOriginWin(aWindow);
 
     for (let i = 0; i < tabbrowser.tabs.length; i++) {
       this.#onTabRemove(aWindow, tabbrowser.tabs[i], true);
@@ -2624,7 +2648,7 @@ class _SessionStore {
     // Collect an initial snapshot of window data before we do the flush.
     let index = 0;
     for (let window of this.#orderedBrowserWindows) {
-      this.#collectWindowData(window);
+      this.#collectFinalWindowData(window);
       this.#windows[this.#windowIds.get(window)].zIndex = ++index;
     }
     this.#log.debug(
@@ -2714,7 +2738,7 @@ class _SessionStore {
     // the user can't start changing any window state while we're waiting
     // for the flushes to finish.
     for (let window of this.#browserWindows) {
-      windowPromises.set(window, lazy.TabStateFlusher.flushWindow(window));
+      windowPromises.set(window, this.#flushWindow(window));
 
       // We have to wait for these messages to come up from
       // each window and each browser. In the meantime, hide
@@ -2734,7 +2758,7 @@ class _SessionStore {
       // We may have already stopped tracking this window in #onClose, which is
       // fine as we would've collected window data there as well.
       if (this.#windowIds.get(win) && this.#windows[this.#windowIds.get(win)]) {
-        this.#collectWindowData(win);
+        this.#collectFinalWindowData(win);
       }
 
       progress.current++;
@@ -5848,6 +5872,8 @@ class _SessionStore {
     var activeWindow = this.#getTopWindow();
 
     let timerId = Glean.sessionRestore.collectAllWindowsData.start();
+    /** @type {Map<WindowID, BrowserWindow>} */
+    let liveWindows = new Map();
     if (lazy.RunState.isRunning) {
       // update the data for all windows with activities since the last save operation.
       let index = 0;
@@ -5863,6 +5889,7 @@ class _SessionStore {
           this.#updateWindowFeatures(window);
         }
         this.#windows[this.#windowIds.get(window)].zIndex = ++index;
+        liveWindows.set(this.#windowIds.get(window), window);
       }
       DirtyWindows.clear();
     }
@@ -5886,7 +5913,9 @@ class _SessionStore {
         // window data is still in #statesToRestore, or the window isn't saved
         continue;
       }
-      total.push(this.#windows[ix]);
+      total.push(
+        this.#withMiniWindowTabs(this.#windows[ix], liveWindows.get(ix))
+      );
       ids.push(ix);
       if (!this.#windows[ix].isPopup) {
         nonPopupCount++;
@@ -5984,11 +6013,13 @@ class _SessionStore {
       return this.#statesToRestore[WINDOW_RESTORE_IDS.get(aWindow)];
     }
 
+    let winData = this.#windows[this.#windowIds.get(aWindow)];
     if (lazy.RunState.isRunning) {
       this.#collectWindowData(aWindow);
+      winData = this.#withMiniWindowTabs(winData, aWindow);
     }
 
-    return { windows: [this.#windows[this.#windowIds.get(aWindow)]] };
+    return { windows: [winData] };
   }
 
   /**
@@ -6079,7 +6110,150 @@ class _SessionStore {
     return tabMap;
   }
 
+  /**
+   * Collects a window's data for the last time before quitting. Its tab strip
+   * no longer has to match its entry in this.#windows, so its mini windows'
+   * tabs go straight in.
+   *
+   * @param {BrowserWindow} aWindow
+   */
+  #collectFinalWindowData(aWindow) {
+    this.#collectWindowData(aWindow);
+    this.#insertMiniWindowTabs(
+      this.#windows[this.#windowIds.get(aWindow)],
+      this.#collectMiniWindowTabs(aWindow)
+    );
+  }
+
+  /**
+   * Collects the tabs of the mini windows popped out of a window, in the order
+   * they were popped.
+   *
+   * @param {BrowserWindow} aWindow
+   *        The origin window.
+   * @returns {MiniWindowTab[]}
+   */
+  #collectMiniWindowTabs(aWindow) {
+    return lazy.MiniWindowManager.miniWindowsForOriginWin(aWindow).map(mini => {
+      let dimension = attr =>
+        /** @type {number} */ (this.#getWindowDimension(mini.miniWin, attr));
+      let tabData = lazy.TabState.collect(
+        mini.tab,
+        TAB_CUSTOM_VALUES.get(mini.tab)
+      );
+      tabData.miniWindow = {
+        cropped: mini.isCropped,
+        width: dimension("width"),
+        height: dimension("height"),
+        screenX: dimension("screenX"),
+        screenY: dimension("screenY"),
+      };
+      return {
+        browser: mini.browser,
+        tabData,
+        tabIndex: mini.originTabIndex,
+      };
+    });
+  }
+
+  /**
+   * Puts the tabs of a window's mini windows into its saved tabs, where they
+   * were when they were popped.
+   *
+   * @param {WindowStateData} winData
+   *        Modified in place. Must not be the entry in this.#windows of a window
+   *        that stays open, as that has to match the window's tab strip.
+   * @param {MiniWindowTab[]} miniTabs
+   */
+  #insertMiniWindowTabs(winData, miniTabs) {
+    let pinnedCount = winData.tabs.filter(tabData => tabData.pinned).length;
+    // Undo the pops newest first, so each index means what it did when its
+    // tab was popped.
+    for (let { tabData, tabIndex } of miniTabs.toReversed()) {
+      // Don't overlap with any pinned tabs
+      let index = Math.min(
+        Math.max(tabIndex, pinnedCount),
+        winData.tabs.length
+      );
+
+      winData.tabs.splice(index, 0, tabData);
+      if (winData.selected > index) {
+        winData.selected++;
+      }
+    }
+  }
+
+  /**
+   * @param {WindowStateData} winData
+   *        The entry in this.#windows of an open window.
+   * @param {BrowserWindow} [aWindow]
+   *        That window, unless it can't have any mini windows to add.
+   * @returns {WindowStateData}
+   *          winData if the window has no mini windows, or else a copy with
+   *          their tabs in it.
+   */
+  #withMiniWindowTabs(winData, aWindow) {
+    let miniTabs = aWindow ? this.#collectMiniWindowTabs(aWindow) : [];
+    if (!miniTabs.length) {
+      return winData;
+    }
+    let copy = { ...winData, tabs: [...winData.tabs] };
+    this.#insertMiniWindowTabs(copy, miniTabs);
+    return copy;
+  }
+
+  /**
+   * @param {BrowserWindow} aWindow
+   * @returns {Promise<any>}
+   *          Resolved once the tabs of the window and of its mini windows have
+   *          been flushed.
+   */
+  #flushWindow(aWindow) {
+    return Promise.all([
+      lazy.TabStateFlusher.flushWindow(aWindow),
+      ...lazy.MiniWindowManager.miniWindowsForOriginWin(aWindow).map(mini =>
+        lazy.TabStateFlusher.flush(mini.browser)
+      ),
+    ]);
+  }
+
   /* ........ Restoring Functionality .............. */
+
+  /**
+   * Pops restored tabs that were saved from a full-tab mini window back out, at
+   * their saved size and position. The others stay as tabs, as do all of them if
+   * mini windows are disabled.
+   *
+   * @param {MozTabbrowserTab[]} aTabs
+   * @param {TabStateData[]} aTabData
+   *        The state each of aTabs was restored from.
+   */
+  async #restoreMiniWindows(aTabs, aTabData) {
+    for (let [i, { miniWindow }] of aTabData.entries()) {
+      if (!miniWindow || miniWindow.cropped) {
+        continue;
+      }
+      let { width, height, screenX, screenY } = miniWindow;
+      let mini = await lazy.MiniWindowManager.popTab(
+        aTabs[i],
+        "session_restore",
+        { outerWidth: width, outerHeight: height, screenX, screenY }
+      );
+      if (mini?.miniWin && !mini.miniWin.closed) {
+        // The window features take CSS pixels, so settle the saved desktop
+        // pixel position and keep the window on screen like other windows.
+        this.#restoreDimensions(
+          mini.miniWin,
+          width,
+          height,
+          screenX,
+          screenY,
+          "normal",
+          "normal"
+        );
+      }
+    }
+  }
 
   /**
    * Open windows with data
@@ -6429,6 +6603,9 @@ class _SessionStore {
     // Restore tabs, if any.
     if (winData.tabs.length) {
       this.#restoreTabs(aWindow, tabs, winData.tabs, selectTab);
+      this.#restoreMiniWindows(tabs, winData.tabs).catch(e =>
+        this.#log.error("Failed to restore mini windows", e)
+      );
     }
 
     // set smoothScroll back to the original value

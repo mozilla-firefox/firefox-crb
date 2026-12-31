@@ -23,9 +23,8 @@ add_task(async function test_origin_window_close_tears_down_popup() {
     "Popup is bound to the second window"
   );
 
-  // Closing the origin window routes through the manager's SSWindowClosing
-  // handler (returnToOriginWin), which tears the popup down rather than
-  // leaking a chromeless always-on-top window.
+  // Closing the origin window has SessionStore save the popup with it and
+  // then tear it down, rather than leak a chromeless always-on-top window.
   let popupClosed = BrowserTestUtils.domWindowClosed(miniWin);
   await BrowserTestUtils.closeWindow(originWin);
   await popupClosed;

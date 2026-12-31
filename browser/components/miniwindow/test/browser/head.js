@@ -84,6 +84,16 @@ function assertNoMiniWindowsOpen() {
 }
 
 /**
+ * Exactly `count` mini windows are registered.
+ *
+ * @param {number} count
+ * @param {string} [msg]
+ */
+function assertMiniWindowCount(count, msg = `${count} mini windows are open`) {
+  Assert.equal(MiniWindowManager._miniwindows.size, count, msg);
+}
+
+/**
  * Wait until every mini window has fully torn down, then assert none remain.
  * window.closed flips as soon as close() runs, but the window mediator drops
  * the window a tick later, so a test that closes several popups and asserts

@@ -85,6 +85,12 @@ skip-if = [
   "tsan", # Bug 2088258 - front-end coverage only
 ]
 
+["test_restore_mini_windows.py"]
+skip-if = [
+  "asan", # Bug 2088258 - front-end coverage only
+  "tsan", # Bug 2088258 - front-end coverage only
+]
+
 ["test_restore_saved_tab_groups.py"]
 
 ["test_restore_sidebar.py"]
