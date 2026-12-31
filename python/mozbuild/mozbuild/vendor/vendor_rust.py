@@ -337,6 +337,8 @@ Please commit or stash these changes before vendoring, or re-run with `--ignore-
             "qlog",
         ],
         "BSD-3-Clause": [
+            "alloc-no-stdlib",
+            "alloc-stdlib",
             "jxl",
             "jxl_macros",
             "jxl_simd",
