@@ -43,3 +43,36 @@ add_task(async function test_scheme_of_redirect_target_is_reported() {
     );
   });
 });
+
+add_task(async function test_error_page_text_names_the_protocol() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["security.certerrors.felt-privacy-v1", true]],
+  });
+
+  for (const url of [REDIRECT_URL, "hackbotunknownprotocol://example.org/"]) {
+    await BrowserTestUtils.withNewTab("about:blank", async browser => {
+      const errorPageLoaded = BrowserTestUtils.waitForErrorPage(browser);
+      BrowserTestUtils.startLoadingURIString(browser, url);
+      await errorPageLoaded;
+
+      await SpecialPowers.spawn(browser, [url], async loadedURL => {
+        const card = await ContentTaskUtils.waitForCondition(
+          () =>
+            content.document.querySelector("net-error-card")?.wrappedJSObject,
+          "Waiting for the error card"
+        );
+        await card.getUpdateComplete();
+        await ContentTaskUtils.waitForCondition(
+          () => card.errorIntro?.textContent.includes("hackbotunknownprotocol"),
+          `The error page for ${loadedURL} names the protocol`
+        );
+        Assert.ok(
+          !card.errorIntro.textContent.includes("example."),
+          "The error page doesn't blame the server"
+        );
+      });
+    });
+  }
+
+  await SpecialPowers.popPrefEnv();
+});
