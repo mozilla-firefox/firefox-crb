@@ -76,8 +76,19 @@ class TestAssembleMacOSBundle(unittest.TestCase):
 
         # Staging splits dist/bin between Resources and MacOS, then deep-copies
         # the entries that must not stay symlinks.
-        self.assertTrue(
-            any("--exclude-from" in c and c[-1].endswith("Resources/") for c in calls)
+        resources = os.path.join(self.tmpdir, "Firefox.app", "Contents", "Resources")
+        self.assertIn(
+            [
+                "rsync",
+                "-a",
+                "--exclude",
+                "*.dSYM",
+                "--exclude-from",
+                macos_files,
+                stage + "/",
+                resources + "/",
+            ],
+            calls,
         )
         self.assertTrue(any("--include-from" in c and "-L" not in c for c in calls))
         self.assertTrue(any("--include-from" in c and "-L" in c for c in calls))
@@ -172,6 +183,7 @@ class TestAssembleMacOSBundle(unittest.TestCase):
         self._write("bin/XUL", "xul")
         self._write("bin/libfoo.dylib", "dylib")
         self._write("bin/omni.ja", "omni")
+        self._write("bin/XUL.dSYM/Contents/Info.plist", "dsym")
         macos_files = self._write("MacOS-files.txt", "XUL\n")
         macos_copy = self._write("MacOS-files-copy.in", "*.dylib\n")
         bundle = os.path.join(self.tmpdir, "Firefox.app")
@@ -195,6 +207,8 @@ class TestAssembleMacOSBundle(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(macos, "libfoo.dylib")))
         self.assertFalse(os.path.exists(os.path.join(resources, "XUL")))
         self.assertFalse(os.path.exists(os.path.join(macos, "omni.ja")))
+        self.assertFalse(os.path.exists(os.path.join(resources, "XUL.dSYM")))
+        self.assertFalse(os.path.exists(os.path.join(macos, "XUL.dSYM")))
         self.assertTrue(
             os.path.exists(os.path.join(copy_dest, "Contents", "MacOS", "XUL"))
         )
