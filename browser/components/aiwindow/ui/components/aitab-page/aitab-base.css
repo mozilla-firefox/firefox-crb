@@ -41,9 +41,17 @@
 }
 
 :root {
+  /* The gap around the header of edit mode, which floats over the page. */
+  --aitab-header-floating-inset: 8px;
+
   @media (prefers-color-scheme: dark) and (not (forced-colors)) {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background-color: var(--color-violet-desaturated-90, #1b0533);
+  }
+
+  @media (width > 820px), (height >= 600px) {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    scroll-padding-block-start: calc(var(--aitab-header-floating-block-size) + var(--aitab-header-floating-inset));
   }
 }
 
