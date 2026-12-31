@@ -196,6 +196,14 @@ object HomeSelectors : SelectorContainer {
             description = "Add shortcut button",
         )
 
+    val ADD_SHORTCUT_BUTTON_WITH_TITLE =
+        Selector(
+            strategy = SelectorStrategy.COMPOSE_BY_TAG_AND_TEXT,
+            value = "top_sites_list.add_shortcut_item.add_shortcut_title",
+            secondaryValue = "Add shortcut",
+            description = "Add shortcut button with its title",
+        )
+
     val ADD_TO_HOMEPAGE_BOTTOM_SHEET_TITLE =
         Selector(
             strategy = SelectorStrategy.COMPOSE_BY_TEXT,

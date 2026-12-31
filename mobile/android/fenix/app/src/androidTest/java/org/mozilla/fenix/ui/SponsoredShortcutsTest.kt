@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule as AndroidCompo
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.mozilla.fenix.customannotations.Converted
 import org.mozilla.fenix.customannotations.SmokeTest
 import org.mozilla.fenix.helpers.AppAndSystemHelper.isDefaultPinnedShortcutsOnHomepage
 import org.mozilla.fenix.helpers.Constants.RETRY_COUNT
@@ -68,6 +69,11 @@ class SponsoredShortcutsTest {
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/1729331
     // Expected for en-us defaults
+    @Converted(
+        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.SponsoredShortcutsTest#verifySponsoredShortcutsListTest"],
+        bug = 2112739,
+        since = "2026-12",
+    )
     @SmokeTest
     @Test
     fun verifySponsoredShortcutsListTest() {
