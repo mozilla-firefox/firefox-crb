@@ -9,31 +9,26 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.utils.ext.getParcelableCompat
-import org.mozilla.focus.ext.requireComponents
+import org.mozilla.focus.ext.components
 import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.settings.permissions.SitePermissionOption
 import org.mozilla.focus.state.AppAction
 
 /**
- * A fragment that displays a list of options for a specific site permission (e.g., Camera, Location). It allows the
- * user to select an option, such as "Ask every time", "Allowed", or "Blocked".
+ * A fragment that displays a list of options for a specific site permission (e.g., Camera, Location).
  *
- * This fragment receives a [SitePermission] object via its arguments, which defines the permission to be configured. It
- * uses a `SitePermissionOptionsScreenStore` to manage its state and an interactor to handle user actions.
+ * This fragment receives a [SitePermission] object via its arguments, which defines the permission to be configured.
  *
- * For permissions that require a corresponding Android system permission (like Camera or Location), this fragment also
- * manages the logic to check for the system-level permission and guides the user to the app's settings if it's denied.
+ * @see SitePermissionOptionsPage
  */
 class SitePermissionOptionsFragment : BaseComposeFragment() {
-
-    private lateinit var sitePermissionOptionsScreenStore: SitePermissionOptionsScreenStore
-    private lateinit var defaultSitePermissionOptionsScreenInteractor: DefaultSitePermissionOptionsScreenInteractor
-    private lateinit var hardwarePermissionCheckFeature: HardwarePermissionCheckFeature
-    private lateinit var sitePermissionOptionsStorage: SitePermissionOptionsStorage
 
     private val sitePermission: SitePermission
         get() =
@@ -58,10 +53,30 @@ class SitePermissionOptionsFragment : BaseComposeFragment() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        sitePermissionOptionsStorage = SitePermissionOptionsStorage(context = requireContext())
-        sitePermissionOptionsScreenStore =
+    override val titleRes: Int?
+        get() = sitePermission.labelRes
+
+    @Composable override fun Content() = SitePermissionOptionsPage(sitePermission)
+}
+
+/**
+ * Settings page that displays a list of options for a specific site permission (e.g., Camera, Location). It allows the
+ * user to select an option, such as "Ask every time", "Allowed", or "Blocked".
+ *
+ * It uses a `SitePermissionOptionsScreenStore` to manage its state and an interactor to handle user actions.
+ *
+ * For permissions that require a corresponding Android system permission (like Camera or Location), this page also
+ * checks for the system-level permission and guides the user to the app's settings if it's denied.
+ *
+ * @param sitePermission The [SitePermission] whose options are shown.
+ */
+@Composable
+fun SitePermissionOptionsPage(sitePermission: SitePermission) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val sitePermissionOptionsStorage = remember { SitePermissionOptionsStorage(context = context) }
+    val sitePermissionOptionsScreenStore =
+        remember(sitePermission) {
             SitePermissionOptionsScreenStore(
                 SitePermissionOptionsScreenState(),
                 listOf(
@@ -71,88 +86,80 @@ class SitePermissionOptionsFragment : BaseComposeFragment() {
                     )
                 ),
             )
-        defaultSitePermissionOptionsScreenInteractor =
+        }
+    val interactor =
+        remember(sitePermissionOptionsScreenStore) {
             DefaultSitePermissionOptionsScreenInteractor(
                 sitePermissionOptionsScreenStore = sitePermissionOptionsScreenStore
             )
-        hardwarePermissionCheckFeature =
+        }
+    val hardwarePermissionCheckFeature =
+        remember(sitePermissionOptionsScreenStore) {
             HardwarePermissionCheckFeature(
                 storage = sitePermissionOptionsStorage,
                 store = sitePermissionOptionsScreenStore,
                 sitePermission = sitePermission,
             )
-        lifecycle.addObserver(hardwarePermissionCheckFeature)
+        }
+    DisposableEffect(lifecycleOwner, hardwarePermissionCheckFeature) {
+        lifecycleOwner.lifecycle.addObserver(hardwarePermissionCheckFeature)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(hardwarePermissionCheckFeature) }
     }
 
-    override val titleRes: Int?
-        get() = sitePermission.labelRes
-
-    @Composable
-    override fun Content() {
-        val sitePermissionOptionsList =
-            sitePermissionOptionsScreenStore
-                .observeAsComposableState { state ->
-                    state.sitePermissionOptionList
-                }
-                .value
-        val sitePermissionOptionSelected =
-            sitePermissionOptionsScreenStore
-                .observeAsComposableState { state ->
-                    state.selectedSitePermissionOption
-                }
-                .value
-        val isAndroidPermissionGranted =
-            sitePermissionOptionsScreenStore
-                .observeAsComposableState { state ->
-                    state.isAndroidPermissionGranted
-                }
-                .value
-        if (sitePermissionOptionSelected != null) {
-            CreateOptionsPermissionList(
-                sitePermissionOptionSelected,
-                sitePermissionOptionsList,
-                isAndroidPermissionGranted,
-            )
-        }
-    }
-
-    @Composable
-    private fun CreateOptionsPermissionList(
-        sitePermissionOptionSelected: SitePermissionOption,
-        sitePermissionOptionsList: List<SitePermissionOption>,
-        isAndroidPermissionGranted: Boolean,
-    ) {
-        val state = remember {
-            mutableIntStateOf(sitePermissionOptionSelected.prefKeyId)
-        }
-        val optionsListItems = ArrayList<SitePermissionOptionListItem>()
-        sitePermissionOptionsList.forEach { sitePermissionOption ->
-            val sitePermissionOptionListItem =
-                SitePermissionOptionListItem(
-                    sitePermissionOption = sitePermissionOption,
-                    onClick = {
-                        state.intValue = sitePermissionOption.prefKeyId
-                        defaultSitePermissionOptionsScreenInteractor.handleSitePermissionOptionSelected(
-                            sitePermissionOption
-                        )
-                        requireComponents.appStore.dispatch(AppAction.SitePermissionOptionChange(true))
-                    },
-                )
-            optionsListItems.add(sitePermissionOptionListItem)
-        }
-        OptionsPermissionList(
-            optionsListItems = optionsListItems,
-            state = state,
-            goToPhoneSettings = { openSettings() },
+    val sitePermissionOptionsList =
+        sitePermissionOptionsScreenStore.observeAsComposableState { state -> state.sitePermissionOptionList }.value
+    val sitePermissionOptionSelected =
+        sitePermissionOptionsScreenStore.observeAsComposableState { state -> state.selectedSitePermissionOption }.value
+    val isAndroidPermissionGranted =
+        sitePermissionOptionsScreenStore.observeAsComposableState { state -> state.isAndroidPermissionGranted }.value
+    if (sitePermissionOptionSelected != null) {
+        CreateOptionsPermissionList(
+            sitePermissionOptionSelected = sitePermissionOptionSelected,
+            sitePermissionOptionsList = sitePermissionOptionsList,
+            isAndroidPermissionGranted = isAndroidPermissionGranted,
             permissionLabel = sitePermissionOptionsScreenStore.state.sitePermissionLabel,
-            componentPermissionBlockedByAndroidVisibility = !isAndroidPermissionGranted,
+            onOptionSelected = { sitePermissionOption ->
+                interactor.handleSitePermissionOptionSelected(sitePermissionOption)
+                context.components.appStore.dispatch(AppAction.SitePermissionOptionChange(true))
+            },
+            goToPhoneSettings = {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                intent.data = Uri.fromParts("package", context.packageName, null)
+                context.startActivity(intent)
+            },
         )
     }
+}
 
-    private fun openSettings() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-        val uri = Uri.fromParts("package", requireContext().packageName, null)
-        intent.data = uri
-        startActivity(intent)
+@Composable
+private fun CreateOptionsPermissionList(
+    sitePermissionOptionSelected: SitePermissionOption,
+    sitePermissionOptionsList: List<SitePermissionOption>,
+    isAndroidPermissionGranted: Boolean,
+    permissionLabel: String,
+    onOptionSelected: (SitePermissionOption) -> Unit,
+    goToPhoneSettings: () -> Unit,
+) {
+    val state = remember(sitePermissionOptionSelected.prefKeyId) {
+        mutableIntStateOf(sitePermissionOptionSelected.prefKeyId)
     }
+    val optionsListItems = ArrayList<SitePermissionOptionListItem>()
+    sitePermissionOptionsList.forEach { sitePermissionOption ->
+        val sitePermissionOptionListItem =
+            SitePermissionOptionListItem(
+                sitePermissionOption = sitePermissionOption,
+                onClick = {
+                    state.intValue = sitePermissionOption.prefKeyId
+                    onOptionSelected(sitePermissionOption)
+                },
+            )
+        optionsListItems.add(sitePermissionOptionListItem)
+    }
+    OptionsPermissionList(
+        optionsListItems = optionsListItems,
+        state = state,
+        goToPhoneSettings = goToPhoneSettings,
+        permissionLabel = permissionLabel,
+        componentPermissionBlockedByAndroidVisibility = !isAndroidPermissionGranted,
+    )
 }
