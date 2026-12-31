@@ -19,8 +19,9 @@ from mozpack.copier import FileRegistry
 from mozpack.manifests import InstallManifest
 from mozunit import main
 
+from mozbuild.action_model import RootedPath, loads
 from mozbuild.backend import get_backend_class
-from mozbuild.backend.common import build_targets
+from mozbuild.backend.common import build_targets, symbols_directory
 from mozbuild.backend.recursivemake import (
     RecursiveMakeBackend,
     RecursiveMakeTraversal,
@@ -1285,7 +1286,6 @@ class TestRecursiveMakeBackend(BackendTester):
     _PACKAGED = {
         "COMPILE_ENVIRONMENT": "1",
         "MOZ_BUILD_APP": "browser",
-        "MOZ_PKG_BASENAME": "target",
         "MOZ_SIMPLE_PACKAGE_NAME": "target",
         "MOZ_PKG_APPNAME": "firefox",
         "MOZ_PKG_VERSION": "156.0a1",
@@ -1342,8 +1342,12 @@ class TestRecursiveMakeBackend(BackendTester):
                     self.assertIsNotNone(
                         importlib.util.find_spec(target.action[0]), name
                     )
+                for step in target.spec.steps if target.spec else ():
+                    self.assertIsNotNone(importlib.util.find_spec(step.module), name)
         for name in (
             "stage-package",
+            "symbols-full",
+            "uploadsymbols-full",
             "artifact",
             "android-fat-aar-artifact",
             "android-archive-geckoview",
@@ -1364,6 +1368,92 @@ class TestRecursiveMakeBackend(BackendTester):
         )
         return lines[start:]
 
+    def test_symbols_archive_targets(self):
+        env = self._get_environment(
+            "build-targets",
+            substs={
+                **self._PACKAGED,
+                "MOZ_CRASHREPORTER": "1",
+                "MOZ_ENABLE_FULL_SYMBOLS": "1",
+            },
+        )
+        self._consume("build-targets", RecursiveMakeBackend, env=env)
+        rules = self._target_action_rules(env)
+        action = self._action
+
+        def run(name):
+            return action(
+                f"run_action {name}", f".actions/{name}.json --root topobjdir=."
+            )
+
+        with open(mozpath.join(env.topobjdir, ".actions/symbols-zip.json")) as fh:
+            spec = loads(fh.read())
+        self.assertEqual(spec.steps[0].module, "mozbuild.action.symbols_archive")
+        self.assertEqual(
+            [a.text for a in spec.steps[0].args],
+            ["dist/target.crashreporter-symbols.zip", "dist/crashreporter-symbols"],
+        )
+        self.assertEqual(
+            spec.inputs, (RootedPath("topobjdir", "dist/crashreporter-symbols"),)
+        )
+        self.assertTrue(spec.manual and spec.force)
+
+        names = ("zip", "gtest-zip", "full", "gtest-full")
+        for expected in (
+            [
+                "symbols-zip: tier-start-buildsymbols",
+                run("symbols-zip"),
+                "upload-symbols-zip: symbols-zip",
+                run("upload-symbols-zip"),
+            ],
+            [
+                "uploadsymbols-full: symbols-full",
+                run("uploadsymbols-full"),
+            ],
+            [
+                "buildsymbols: "
+                + " ".join(f"symbols-{name}" for name in names)
+                + " tier-start-buildsymbols",
+                "upload-buildsymbols: "
+                + " ".join(f"upload-symbols-{name}" for name in names),
+                "uploadsymbols: uploadsymbols-full tier-start-uploadsymbols",
+            ],
+            [
+                ".PHONY: dump-symbols",
+                # The fixture has no gtest library.
+                "symbols-zip symbols-full: dump-symbols",
+                "dump-symbols: default",
+                "\t$(call SUBMAKE,recurse_syms)",
+            ],
+        ):
+            start = rules.index(expected[0])
+            self.assertEqual(
+                [r for r in rules[start:] if "BUILDSTATUS" not in r][: len(expected)],
+                expected,
+            )
+
+    def test_symbols_archive_targets_dump_symbols(self):
+        for subst, dumps in (("MOZ_COPY_PDBS", True), ("MOZ_AUTOMATION", False)):
+            with self.subTest(subst=subst):
+                env = self._get_environment(
+                    "build-targets",
+                    substs={**self._PACKAGED, "MOZ_CRASHREPORTER": "1", subst: "1"},
+                )
+                self._consume("build-targets", RecursiveMakeBackend, env=env)
+                self.assertEqual(
+                    "symbols-zip: dump-symbols" in self._target_action_rules(env),
+                    dumps,
+                )
+
+    def test_symbols_directory(self):
+        for install_target, expected in (
+            ("dist/bin", "dist/crashreporter-symbols"),
+            ("dist/bin/gtest", "dist/crashreporter-symbols-gtest"),
+        ):
+            self.assertEqual(
+                symbols_directory(mock.Mock(install_target=install_target)), expected
+            )
+
     def test_automation_default_steps(self):
         env = self._get_environment(
             "build-targets",
@@ -1382,7 +1472,8 @@ class TestRecursiveMakeBackend(BackendTester):
             lines = fh.read().splitlines()
         block = [
             "ifneq (,$(filter automation,$(MAKECMDGOALS)))",
-            "AUTOMATION_STEPS ?= artifact buildsymbols upload sccache-stats",
+            "AUTOMATION_STEPS ?= artifact buildsymbols upload upload-buildsymbols "
+            "sccache-stats",
             "sccache-stats: default",
             "endif",
         ]
@@ -1413,9 +1504,11 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(
             self._target_action_rules(env),
             [
-                ".PHONY: install-test-files package-tests buildsymbols "
+                ".PHONY: install-test-files package-tests upload-package-tests "
+                "buildsymbols upload-buildsymbols "
                 "uploadsymbols package-generated-sources "
-                "stage-package package "
+                "upload-package-generated-sources "
+                "stage-package package upload-package "
                 "upload install "
                 "automation tier-start-package-tests tier-start-buildsymbols "
                 "tier-start-uploadsymbols tier-start-package "
@@ -1430,20 +1523,22 @@ class TestRecursiveMakeBackend(BackendTester):
                 "package-tests: install-test-files tier-start-package-tests",
                 action("package_tests", "--ab-cd=en-US"),
                 tier("FINISH", "package-tests"),
+                "upload-package-tests:",
                 "buildsymbols: tier-start-buildsymbols",
-                action("package_symbols"),
                 tier("FINISH", "buildsymbols"),
+                "upload-buildsymbols:",
                 "uploadsymbols: tier-start-uploadsymbols",
-                action("package_symbols", "--upload"),
                 tier("FINISH", "uploadsymbols"),
                 "package-generated-sources: tier-start-package-generated-sources",
                 action("package_generated_sources"),
                 tier("FINISH", "package-generated-sources"),
+                "upload-package-generated-sources:",
                 "stage-package:",
                 action("package_configured", "--mode=stage --ab-cd=en-US"),
                 "package: tier-start-package",
                 action("package_configured", "--mode=package --ab-cd=en-US"),
                 tier("FINISH", "package"),
+                "upload-package:",
                 "upload: tier-start-upload",
                 action("package_upload", "--ab-cd=en-US --upload-path=dist/upload"),
                 tier("FINISH", "upload"),
@@ -1458,7 +1553,8 @@ class TestRecursiveMakeBackend(BackendTester):
                 *tier_start(
                     "upload",
                     "package package-tests buildsymbols package-generated-sources "
-                    "sccache-stats",
+                    "sccache-stats upload-package upload-package-tests "
+                    "upload-buildsymbols upload-package-generated-sources",
                 ),
             ],
         )
@@ -1579,7 +1675,9 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertIn(f"tier-start-package: default $(filter {gradle}", rules)
         self.assertIn(
             "tier-start-upload: default $(filter package package-tests buildsymbols "
-            f"package-generated-sources sccache-stats {gradle}",
+            "package-generated-sources sccache-stats upload-package "
+            "upload-package-tests upload-buildsymbols "
+            f"upload-package-generated-sources {gradle}",
             rules,
         )
 

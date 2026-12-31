@@ -51,6 +51,7 @@ from ..backend.common import (
     TARGET_ENABLED,
     automation_steps,
     build_targets,
+    upload_goals,
 )
 from ..base import (
     MozbuildObject,
@@ -2319,6 +2320,8 @@ class BuildDriver(MozbuildObject):
         steps = [*build_steps]
         if automation:
             steps += automation_steps(self.substs)
+        if "buildsymbols" in steps:
+            append_env["MOZ_DUMP_SYMBOLS"] = "1"
         make = self.substs["GMAKE"]
         flags = []
         if automation and (make_version(make) or (0,)) >= (4, 0):
@@ -2384,6 +2387,7 @@ class BuildDriver(MozbuildObject):
                 # other steps.
                 goals = [
                     *(s for s in steps if s != "check"),
+                    *upload_goals(steps, targets),
                     *(("sccache-stats",) if stats else ()),
                 ]
                 # Giving the steps, even none, replaces the default list of the backend.
