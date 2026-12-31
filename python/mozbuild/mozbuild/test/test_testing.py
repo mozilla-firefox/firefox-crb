@@ -78,11 +78,8 @@ class TestInstallTestFiles(TestWithTmpDir):
         )
         self.assertTrue(os.path.exists(dest_file))
 
-    def test_pattern_change_invalidates_stamp(self):
-        # Adding a file to a pattern source directory changes the expansion hash,
-        # so the next run should re-install rather than skip.
-        if not self.symlink_supported:
-            return
+    def _install_pattern(self):
+        """Install a `**` pattern over a source directory with one file."""
         src_dir = self.tmppath("src")
         os.makedirs(src_dir)
         with open(os.path.join(src_dir, "file"), "w") as f:
@@ -92,12 +89,27 @@ class TestInstallTestFiles(TestWithTmpDir):
         m = InstallManifest()
         m.add_pattern_link(src_dir, "**", "tests")
         m.write(path=os.path.join(manifests_dir, "_test_files"))
-        install_test_files(self.tmppath("src"), self.tmppath("obj"), "_tests")
+        install_test_files(src_dir, self.tmppath("obj"), "_tests")
+        return src_dir
+
+    def test_pattern_change_invalidates_stamp(self):
+        # Adding a file to a pattern source directory changes the expansion hash,
+        # so the next run should re-install rather than skip.
+        if not self.symlink_supported:
+            return
+        src_dir = self._install_pattern()
         with open(os.path.join(src_dir, "new_file"), "w") as f:
             f.write("data")
-        self.assertFalse(
-            install_test_files(self.tmppath("src"), self.tmppath("obj"), "_tests")
-        )
+        self.assertFalse(install_test_files(src_dir, self.tmppath("obj"), "_tests"))
+
+    def test_pyc_in_pattern_keeps_stamp(self):
+        if not self.symlink_supported:
+            return
+        src_dir = self._install_pattern()
+        os.mkdir(os.path.join(src_dir, "__pycache__"))
+        with open(os.path.join(src_dir, "__pycache__", "file.cpython-312.pyc"), "w"):
+            pass
+        self.assertTrue(install_test_files(src_dir, self.tmppath("obj"), "_tests"))
 
     def test_no_restore_without_force_flag(self):
         # Without --force, a current stamp skips the install and a
