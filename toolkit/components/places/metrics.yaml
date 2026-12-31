@@ -547,6 +547,23 @@ places:
       - fx-search-telemetry@mozilla.com
     expires: never
 
+  semantic_history_search_stopped:
+    type: counter
+    description: >
+      Number of urlbar search sessions where semantic history search stopped
+      for the rest of the session because embedding the query took longer than
+      `places.semanticHistory.maxQueryEmbedMs`.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107735
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107735
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - mak@mozilla.com
+      - fx-search-telemetry@mozilla.com
+    expires: never
+
 page_icon:
   small_icon_count:
     type: counter

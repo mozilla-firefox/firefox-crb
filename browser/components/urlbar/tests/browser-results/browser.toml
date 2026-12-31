@@ -67,6 +67,8 @@ support-files = [
 ["browser_secondaryActions.js"]
 support-files = ["../browser/add_search_engine_one.html"]
 
+["browser_semanticHistory_slowEmbedding.js"]
+
 ["browser_slow_heuristic.js"]
 
 ["browser_suggestedIndex.js"]

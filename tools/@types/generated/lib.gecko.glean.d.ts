@@ -7106,6 +7106,7 @@ interface GleanImpl {
     semanticHistoryFindChunksTime: GleanTimingDistribution;
     semanticHistoryIndexingStopped: Record<"failsafe"|"soft", GleanCounter>;
     semanticHistoryMaxChunksCount: GleanQuantity;
+    semanticHistorySearchStopped: GleanCounter;
     sortedBookmarksPerc: GleanCustomDistribution;
     sponsoredVisitNoTriggeringUrl: GleanCounter;
     taggedBookmarksPerc: GleanCustomDistribution;
