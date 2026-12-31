@@ -8429,15 +8429,32 @@ FaultingCodeRange MacroAssembler::wasmStructGetDescriptor(Register object,
 
 void MacroAssembler::branchWasmRefLacksDescriptor(
     Register ref, wasm::MaybeRefType maybeSourceType, wasm::RefType destType,
-    Register descriptor, Register scratch, Label* fail) {
+    Register descriptor, Register scratch, Label* fail, bool compareShapes) {
   wasm::RefType sourceType = maybeSourceType.valueOr(wasm::RefType::any());
   Label done;
   if (sourceType.isNullable()) {
     branchWasmAnyRefIsNull(true, ref, destType.isNullable() ? &done : fail);
   }
-  if (!wasm::RefType::isSubTypeOf(sourceType, wasm::RefType::struct_()) &&
-      !wasm::RefType::isSubTypeOf(sourceType, wasm::RefType::array())) {
+  bool isGcObject =
+      wasm::RefType::isSubTypeOf(sourceType, wasm::RefType::struct_()) ||
+      wasm::RefType::isSubTypeOf(sourceType, wasm::RefType::array());
+  if (!isGcObject) {
     branchWasmAnyRefIsObjectOrNull(false, ref, fail);
+  }
+  if (compareShapes) {
+    // Fast path: `ref` has the shape that the descriptor holds. This field is
+    // at the same offset in all descriptor types, being laid out first. The
+    // shapes differ after `ref` has been used as a prototype, hence the slow
+    // path.
+    const wasm::StructType& descriptorType =
+        destType.typeDef()->descriptor()->structType();
+    loadPtr(Address(ref, JSObject::offsetOfShape()), scratch);
+    branchPtr(
+        Assembler::Equal,
+        Address(descriptor, descriptorType.describingShapeField_->ilOffset()),
+        scratch, &done);
+  }
+  if (!isGcObject) {
     branchObjectIsWasmGcObject(false, ref, scratch, fail);
   }
   // Arrays and structs without a descriptor have an empty cache_, which cannot
