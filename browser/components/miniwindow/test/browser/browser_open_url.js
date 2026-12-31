@@ -24,6 +24,10 @@ add_task(async function test_open_url_in_mini_window() {
     miniWin.document.documentElement.hasAttribute("mini-window"),
     "Window is styled as a mini window"
   );
+  Assert.ok(
+    mini.browser.browsingContext.isMiniWindow,
+    "Browsing context is flagged as a mini window"
+  );
   Assert.equal(miniWin.gBrowser.tabs.length, 1, "Mini window has one tab");
   Assert.equal(
     gBrowser.tabs.length,
