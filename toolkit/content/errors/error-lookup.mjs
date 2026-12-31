@@ -111,6 +111,7 @@ export function resolveL10nArgs(l10nConfig, l10nArgValues) {
   const values = {
     hostname: l10nArgValues.hostname,
     path: l10nArgValues.filePath,
+    protocols: l10nArgValues.protocols ?? "",
     date: Date.now(),
     now: l10nArgValues.now ?? Date.now(),
     errorMessage: l10nArgValues.errorInfo?.errorMessage ?? "",
