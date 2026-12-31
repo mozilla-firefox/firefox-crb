@@ -210,7 +210,7 @@ function useFormPage({ contextTabs = [] } = {}) {
     stubs = null;
   });
 
-  const page = useSharedAIWindow({ engine: true, blankTab: true });
+  const page = useSharedFormWindow();
   page.actor = null;
   page.fake = fake;
   useTelemetry();
@@ -247,7 +247,6 @@ function useFormPage({ contextTabs = [] } = {}) {
       const formTab = tab;
       tab = null;
       await closeFormReview(page.win, formTab.linkedBrowser);
-      BrowserTestUtils.removeTab(formTab, { skipSessionStore: true });
     }
   });
 

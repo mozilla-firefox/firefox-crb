@@ -212,6 +212,24 @@ describe("SmartFormFillModel", () => {
       respond(JSON.stringify({ fields: [] }));
       await requestPromise;
     });
+
+    it("withdraws its request when aborted", async () => {
+      const controller = new AbortController();
+      const response = SmartFormFillModel.classifyFields(
+        makeRequest("field-1"),
+        { signal: controller.signal }
+      );
+      await mockEngineMan.captureRequest({ purpose: PURPOSE });
+
+      controller.abort();
+
+      mockEngineMan.assertAllRequestsHandled();
+      await Assert.rejects(
+        response,
+        /AbortError/,
+        "The call should reject once aborted"
+      );
+    });
   });
 
   describe("findRelevantTabs", () => {
@@ -290,6 +308,24 @@ describe("SmartFormFillModel", () => {
 
       respond(JSON.stringify({ selectedTabs: [] }));
       await requestPromise;
+    });
+
+    it("withdraws its request when aborted", async () => {
+      const controller = new AbortController();
+      const response = SmartFormFillModel.findRelevantTabs(
+        { ...makeRequest("field-1"), maxSelectedTabs: 1, tabs: [] },
+        { signal: controller.signal }
+      );
+      await mockEngineMan.captureRequest({ purpose: PURPOSE });
+
+      controller.abort();
+
+      mockEngineMan.assertAllRequestsHandled();
+      await Assert.rejects(
+        response,
+        /AbortError/,
+        "The call should reject once aborted"
+      );
     });
   });
 
@@ -662,6 +698,24 @@ describe("SmartFormFillModel", () => {
           { total: 1, failed: 0 },
           { total: 1, failed: 0 },
         ]
+      );
+    });
+
+    it("withdraws its request when aborted", async () => {
+      const controller = new AbortController();
+      const response = SmartFormFillModel.generateFormValues(
+        makeRequest("field-1"),
+        { signal: controller.signal }
+      );
+      await mockEngineMan.captureRequest({ purpose: PURPOSE });
+
+      controller.abort();
+
+      mockEngineMan.assertAllRequestsHandled();
+      await Assert.rejects(
+        response,
+        /AbortError/,
+        "The call should reject once aborted"
       );
     });
   });
