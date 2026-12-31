@@ -39,11 +39,7 @@ subsuite = "mozbuild"
 
 ["action/test_package.py"]
 
-["action/test_package_application.py"]
-
 ["action/test_package_compare.py"]
-
-["action/test_package_configured.py"]
 
 ["action/test_package_generated_sources.py"]
 
@@ -52,9 +48,9 @@ skip-if = ["os == 'win'"] # The action and its tests create symlinks, which Wind
 
 ["action/test_package_langpack.py"]
 
-["action/test_package_prepare.py"]
-
 ["action/test_package_stage.py"]
+
+["action/test_package_steps.py"]
 
 ["action/test_package_tests.py"]
 
