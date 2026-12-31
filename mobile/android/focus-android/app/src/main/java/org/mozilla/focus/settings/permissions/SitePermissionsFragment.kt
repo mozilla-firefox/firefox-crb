@@ -4,15 +4,16 @@
 
 package org.mozilla.focus.settings.permissions
 
-import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import org.mozilla.focus.R
-import org.mozilla.focus.ext.requireComponents
+import org.mozilla.focus.ext.components
 import org.mozilla.focus.settings.BaseComposeFragment
-import org.mozilla.focus.settings.permissions.permissionoptions.SitePermission
+import org.mozilla.focus.settings.RefreshOnResume
 import org.mozilla.focus.settings.permissions.permissionoptions.SitePermissionOptionsStorage
 import org.mozilla.focus.state.AppAction
 
@@ -20,31 +21,36 @@ import org.mozilla.focus.state.AppAction
 class SitePermissionsFragment : BaseComposeFragment() {
     override val titleRes: Int = R.string.preference_site_permissions
 
-    private var uiState by mutableStateOf<SitePermissionsUiState?>(null)
+    @Composable override fun Content() = SitePermissionsPage()
+}
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        uiState = readUiState()
-    }
+/** Settings page listing the site permissions, each opening its options. */
+@Composable
+fun SitePermissionsPage() {
+    val context = LocalContext.current
+    val stateHolder = remember { SitePermissionsStateHolder(SitePermissionOptionsStorage(context)) }
+    RefreshOnResume(stateHolder::refresh)
 
-    override fun onResume() {
-        super.onResume()
-        uiState = readUiState()
-    }
+    SitePermissionsScreen(
+        state = stateHolder.state,
+        onSitePermissionClick = { sitePermission ->
+            context.components.appStore.dispatch(AppAction.OpenSitePermissionOptionsScreen(sitePermission))
+        },
+    )
+}
 
-    @Composable
-    override fun Content() {
-        val state = uiState ?: return
-        SitePermissionsScreen(
-            state = state,
-            onSitePermissionClick = ::navigateToSitePermissionOptionsScreen,
-        )
-    }
+/**
+ * Holds the state of the site permissions page.
+ *
+ * @param storage The storage of the selected site permission options.
+ */
+class SitePermissionsStateHolder(private val storage: SitePermissionOptionsStorage) {
+    /** The current state of the page. */
+    var state by mutableStateOf(storage.toSitePermissionsUiState())
+        private set
 
-    private fun readUiState(): SitePermissionsUiState =
-        SitePermissionOptionsStorage(requireContext()).toSitePermissionsUiState()
-
-    private fun navigateToSitePermissionOptionsScreen(sitePermission: SitePermission) {
-        requireComponents.appStore.dispatch(AppAction.OpenSitePermissionOptionsScreen(sitePermission = sitePermission))
+    /** Reads the state again from the stored options, which change on the options page of a permission. */
+    fun refresh() {
+        state = storage.toSitePermissionsUiState()
     }
 }
