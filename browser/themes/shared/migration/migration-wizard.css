@@ -448,6 +448,10 @@ div[name="page-selection"][show-import-all] .resource-selection-details {
   outline: 1px auto;
 }
 
+.selected-data::first-letter {
+  text-transform: capitalize;
+}
+
 :host([hide-option-expander-subtitle]) .selected-data {
   display: none;
 }
