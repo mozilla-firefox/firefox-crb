@@ -781,6 +781,18 @@ export function nl2br(text) {
   return frag;
 }
 
+/**
+ * @param {Element} description A rendered description.
+ * @returns {boolean} Whether the description is taller than the 20rem
+ *   max-height that aboutaddons.css sets on a collapsed description.
+ */
+export function isTallerThanCollapsedDescription(description) {
+  const remSize = parseFloat(
+    getComputedStyle(document.documentElement).fontSize
+  );
+  return description.getBoundingClientRect().height > 20 * remSize;
+}
+
 const DEFAULT_THEME_PREVIEW_URL =
   "chrome://mozapps/content/extensions/default-theme/preview.svg";
 export const DEFAULT_THEME_PREVIEW_NOVA_URL =
