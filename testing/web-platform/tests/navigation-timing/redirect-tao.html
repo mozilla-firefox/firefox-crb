@@ -35,6 +35,13 @@ promise_test(async () => {
 }, "Hidden when the redirect opts in to a non-destination origin");
 
 promise_test(async () => {
+  // Per Fetch's "get, decode, and split", the quoted string is a single value,
+  // not a list containing a wildcard.
+  const entry = await navigation_entry_after_redirects(['"x,*,y"']);
+  assert_redirect_timing_hidden(entry);
+}, "Hidden when the wildcard is inside a quoted string");
+
+promise_test(async () => {
   // First hop sends no Timing-Allow-Origin header; second hop opts in. Every
   // redirect in the chain must opt in for redirect timing to be exposed.
   const entry = await navigation_entry_after_redirects([null, dest]);
@@ -42,10 +49,31 @@ promise_test(async () => {
 }, "Hidden when only part of the chain opts in to the destination origin");
 
 promise_test(async () => {
+  const entry = await navigation_entry_after_redirects([dest, null]);
+  assert_redirect_timing_hidden(entry);
+}, "Hidden when only the first redirect opts in to the destination origin");
+
+promise_test(async () => {
   const entry = await navigation_entry_after_redirects([dest],
       {referrerPolicy: "no-referrer"});
   assert_redirect_timing_hidden(entry);
 }, "Hidden for a no-referrer navigation even when the redirect opts in");
+
+promise_test(async () => {
+  const entry = await navigation_entry_after_redirects([dest],
+      {element: "object"});
+  assert_equals(entry.redirectCount, 1, "redirectCount");
+  // The fetch can start before the time origin of the object's document, so the
+  // timestamps can be negative. When hidden, both are zero.
+  assert_greater_than(entry.redirectEnd, entry.redirectStart,
+      "redirectEnd is greater than redirectStart");
+}, "Exposed for an object element when the redirect opts in");
+
+promise_test(async () => {
+  const entry = await navigation_entry_after_redirects([null],
+      {element: "object"});
+  assert_redirect_timing_hidden(entry);
+}, "Hidden for an object element when the redirect does not opt in");
 
 // The following two navigations land on a cross-origin destination (distinct
 // from the main frame origin), so they distinguish "opt in to the destination"
@@ -60,5 +88,11 @@ promise_test(async () => {
   const entry = await cross_origin_destination_navigation_entry(dest);
   assert_redirect_timing_hidden(entry);
 }, "Hidden when the redirect opts in to the main frame origin but not the destination origin");
+
+promise_test(async () => {
+  const entry = await cross_origin_destination_navigation_entry(
+      null, {redirectSubdomain: "www"});
+  assert_redirect_timing_exposed(entry, 1);
+}, "Exposed without an opt-in when the redirect is same-origin with a cross-origin destination");
 </script>
 </body>

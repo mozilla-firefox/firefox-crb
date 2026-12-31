@@ -585,6 +585,9 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   // True when we have seen at least one non-interal redirect.
   bool mHaveVisibleRedirect = false;
 
+  // One raw Timing-Allow-Origin value per redirect response, empty if absent.
+  nsTArray<nsCString> mNavigationTimingAllowValues;
+
   // Pending stream filter requests which should be attached when redirecting to
   // the real channel. Moved into `TriggerRedirectToRealChannel` when the
   // connection is ready.

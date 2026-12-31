@@ -135,13 +135,14 @@ bool PerformanceResourceTiming::TimingAllowedForCaller(
 }
 
 bool PerformanceResourceTiming::ReportRedirectForCaller(
-    nsIPrincipal& aCaller, bool aEnsureSameOriginAndIgnoreTAO) const {
-  if (mTimingData->ShouldReportCrossOriginRedirect(
-          aEnsureSameOriginAndIgnoreTAO)) {
-    return true;
-  }
+    nsIPrincipal& aCaller) const {
+  return mTimingData->ShouldReportResourceRedirect() ||
+         CallerHasAllUrlsPermission(aCaller);
+}
 
-  // Only report cross-origin redirect if the addon has <all_urls> permission.
+/* static */
+bool PerformanceResourceTiming::CallerHasAllUrlsPermission(
+    nsIPrincipal& aCaller) {
   return BasePrincipal::Cast(&aCaller)->AddonHasPermission(
       nsGkAtoms::all_urlsPermission);
 }
