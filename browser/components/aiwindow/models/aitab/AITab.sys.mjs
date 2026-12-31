@@ -12,6 +12,7 @@ import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/Truste
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { UrlTokenizer } from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
+import { AITabExpress } from "moz-src:///browser/components/aiwindow/models/aitab/AITabExpress.sys.mjs";
 import {
   AITabSources,
   CANCELED_RESULT,
@@ -68,7 +69,12 @@ const lazy = XPCOMUtils.declareLazy({
     }),
   l10n: () => new Localization(["preview/aiWindow.ftl"], true),
   aiSchemeEnabled: { pref: "browser.smartwindow.aitab.ai-scheme.enabled" },
+  expressEnabled: { pref: "browser.smartwindow.aitab.express.enabled" },
 });
+
+// Optional prompt record that asks for A2UI Express (see AITabExpress). Read
+// only while the Express pref is on.
+const EXPRESS_PROMPT_MODULE = "system-instructions-express";
 
 // Heading for the `modifyInstructions` section. A modification continues the
 // conversation that produced the page, so this marks which turn's surface the
@@ -92,6 +98,9 @@ const RETRY_CONTENT_HEADING =
 // The instruction that closes the correction request.
 const RETRY_INSTRUCTION =
   "Correct these errors and return the complete JSON object again. Change only what the errors name. Return only the JSON object.";
+// The same instruction when the prompt asks for A2UI Express.
+const RETRY_INSTRUCTION_EXPRESS =
+  "Correct these errors and return the complete A2UI Express block again, between the <a2ui> and </a2ui> tags. Change only what the errors name. Return only the block.";
 
 // Cap on each free-text parameter the model fills in (`focus` and
 // `modifyInstructions`). Both re-enter the generation prompt, and nothing the
@@ -183,7 +192,10 @@ export const AITAB_PERSIST_ACTIONS = Object.freeze({
  * @property {Conversation} conversation - Conversation wired to the aitab
  *   model: the one being continued, or a fresh one.
  * @property {string} system - System-instructions template, taking `{schemas}`
- *   and optionally `{pageTypeInstructions}`.
+ *   (or `{signatures}` when `isExpress`) and optionally
+ *   `{pageTypeInstructions}`.
+ * @property {boolean} isExpress - `system` asks the model for A2UI Express
+ *   and not for JSON.
  * @property {string} addendum - The page type's system prompt addendum
  *   template, filled into the system prompt's `{pageTypeInstructions}`, or ""
  *   when there is none.
@@ -966,26 +978,83 @@ export class AITab {
    * tokenizer, so a continued conversation's earlier turns share the token map
    * the reply is expanded with.
    *
+   * A stored page is always JSON. It goes to the model in the format that this
+   * request asks for, so a conversation continues the same way when Express is
+   * turned on or off between two turns.
+   *
    * @param {Conversation} conversation
    * @param {UrlTokenizer} urlTokenizer - The tokenizer for this request.
+   * @param {ValidationEnv} env
+   * @param {boolean} isExpress - The prompt asks for A2UI Express.
    * @returns {object[]} Messages in the chat-completions format.
    */
-  static #tokenizedMessages(conversation, urlTokenizer) {
+  static #tokenizedMessages(conversation, urlTokenizer, env, isExpress) {
     return conversation.getMessagesInChatCompletionsFormat().map(message => {
       if (message.role == "system" || typeof message.content != "string") {
         return message;
       }
-      const surface =
+      const stored =
         message.role == "assistant"
           ? AITabSurface.parsePageConfig(message.content)
           : null;
-      const content = surface
-        ? JSON.stringify(
-            AITabSurface.tokenizeSurfaceUrls(surface, urlTokenizer)
-          )
-        : urlTokenizer.tokenizeText(message.content);
-      return { ...message, content };
+      if (!stored) {
+        return {
+          ...message,
+          content: urlTokenizer.tokenizeText(message.content),
+        };
+      }
+      const surface = AITabSurface.tokenizeSurfaceUrls(stored, urlTokenizer);
+      return {
+        ...message,
+        content: isExpress
+          ? AITabExpress.decompile(surface, env.catalog)
+          : JSON.stringify(surface),
+      };
     });
+  }
+
+  /**
+   * Read a surface out of model text. With the Express prompt the text is an
+   * A2UI Express block (see AITabExpress). Text without a block is read as
+   * JSON: an error object is JSON with both prompts, and a model can answer
+   * the Express prompt with a JSON surface.
+   *
+   * @param {string} text
+   * @param {ValidationEnv} env
+   * @param {boolean} isExpress - The prompt asks for A2UI Express.
+   * @returns {{surface: A2UISurface|null, errors: ValidationError[]}} The
+   *   candidate surface, not yet validated, or null when the text holds none.
+   *   `errors` says what is wrong with an Express block: one entry for each
+   *   statement the compiler dropped, so with errors the surface is not all
+   *   of the page.
+   */
+  static #parseReply(text, env, isExpress) {
+    const express = isExpress ? AITabExpress.extract(text) : null;
+    if (express === null) {
+      return { surface: AITabSurface.parsePageConfig(text), errors: [] };
+    }
+    // The error object is JSON with both prompts. A model puts it between the
+    // Express tags now and then.
+    if (express.trimStart().startsWith("{")) {
+      const json = AITabSurface.parsePageConfig(express);
+      if (typeof json?.error == "string") {
+        return { surface: json, errors: [] };
+      }
+    }
+    const { surface, errors, repairs } = AITabExpress.compile(
+      express,
+      env.catalog
+    );
+    if (errors.length || repairs.length) {
+      lazy.console.warn("A2UI Express errors", errors, "repairs", repairs);
+    }
+    const messages = errors.map(error => ({
+      message: `line ${error.line}: ${error.message}`,
+    }));
+    if (!surface && !messages.length) {
+      messages.push({ message: "the block has no component statement" });
+    }
+    return { surface, errors: messages };
   }
 
   /**
@@ -1029,7 +1098,7 @@ export class AITab {
     try {
       const { env } = await AITabValidation.loadAssets();
 
-      const { conversation, system, addendum, user } =
+      const { conversation, system, addendum, user, isExpress } =
         await AITab.#resolvePromptSet(priorConversation, pageType);
       const isoTimestamp = lazy.getLocalIsoTime() ?? "";
       // The prompt wraps its checklist guidance in {#checklists}, so it
@@ -1047,7 +1116,9 @@ export class AITab {
       conversation.setSystemMessage(
         lazy.renderPrompt(system, {
           ...promptEnv,
-          schemas: AITab.#schemaText(env),
+          ...(isExpress
+            ? { signatures: AITabExpress.signatures(env.catalog) }
+            : { schemas: AITab.#schemaText(env) }),
           pageTypeInstructions: addendum
             ? lazy.renderPrompt(addendum, promptEnv)
             : "",
@@ -1083,7 +1154,12 @@ export class AITab {
       // URLs only reach the model as tokens, so any link it emits can be traced
       // back to a URL it was actually given.
       const urlTokenizer = new UrlTokenizer();
-      let args = AITab.#tokenizedMessages(conversation, urlTokenizer);
+      let args = AITab.#tokenizedMessages(
+        conversation,
+        urlTokenizer,
+        env,
+        isExpress
+      );
 
       // Measured on the wire format, so this is the payload run() sends rather
       // than an estimate of it. Only a continued conversation can reach the
@@ -1136,8 +1212,29 @@ export class AITab {
         // What is wrong with the reply, when the model can be asked to
         // correct it.
         let failureObject;
-        const parsed = AITabSurface.parsePageConfig(text);
-        if (!parsed) {
+        const { surface: parsed, errors: expressErrors } = AITab.#parseReply(
+          text,
+          env,
+          isExpress
+        );
+        if (expressErrors.length) {
+          // A statement with a syntax error is a part of the page that is
+          // lost. The page fails as a whole, as a page with an invalid
+          // component does.
+          lazy.console.error("model returned Express with errors:", text);
+          failureObject = {
+            error: "the generated page did not match the required format",
+            code: "invalid_format",
+            errors: expressErrors,
+          };
+        } else if (!parsed && isExpress) {
+          lazy.console.error("model did not return an Express block:", text);
+          failureObject = {
+            error: "the generated page did not match the required format",
+            code: "invalid_format",
+            errors: [{ message: "the response has no A2UI Express block" }],
+          };
+        } else if (!parsed) {
           lazy.console.error("model did not return valid JSON:", text);
           failureObject = {
             error: "the model did not return valid JSON",
@@ -1149,6 +1246,16 @@ export class AITab {
           return {
             error: sanitizeUntrustedContent(parsed.error),
             code: "content_related",
+          };
+        } else if (isExpress && response.finishReason == "length") {
+          // Cut-off JSON does not parse. Cut-off Express can compile, because
+          // each statement is complete by itself, so the page would lose the
+          // components that the model did not reach.
+          lazy.console.error("model stopped at the output limit:", text);
+          failureObject = {
+            error: "the generated page did not match the required format",
+            code: "invalid_format",
+            errors: [{ message: "the response stopped at the output limit" }],
           };
         } else {
           const surface = AITabSurface.repairValidations(
@@ -1169,6 +1276,8 @@ export class AITab {
             // turn's are. `run()` does not add its own reply, and a later
             // modification continues this conversation to revise this
             // surface, so without this there would be nothing there to revise.
+            // Stored as JSON with both prompts; #tokenizedMessages writes
+            // it as Express for a request that needs that.
             conversation.addAssistantMessage(JSON.stringify(result.surface));
 
             lazy.console.debug("structured surface validated successfully");
@@ -1199,7 +1308,7 @@ export class AITab {
         // the conversation keeps the user turn and the surface that passes, so
         // a later modification does not carry the failed attempt.
         const correction = urlTokenizer.tokenizeText(
-          AITab.#correctionRequest(failureObject.errors)
+          AITab.#correctionRequest(failureObject.errors, isExpress)
         );
         const retryArgs = [
           ...args,
@@ -1243,11 +1352,14 @@ export class AITab {
    * or a surface that failed validation: a heading, the errors, then the
    * instruction.
    *
-   * @param {ValidationError[]} errors - The errors buildSurface() returned, or
-   *   one error that has the message of the JSON parser.
+   * @param {ValidationError[]} errors - The errors buildSurface() returned, the
+   *   errors of the Express compiler, or one error that has the message of
+   *   the JSON parser.
+   * @param {boolean} isExpress - The prompt asks for A2UI Express, so the
+   *   corrected reply must be Express.
    * @returns {string}
    */
-  static #correctionRequest(errors) {
+  static #correctionRequest(errors, isExpress) {
     errors = AITab.#specificErrors(errors);
     const lines = errors.slice(0, MAX_RETRY_ERRORS).map(error => {
       const where = [
@@ -1264,7 +1376,10 @@ export class AITab {
     if (errors.length > lines.length) {
       lines.push(`- (${errors.length - lines.length} more errors)`);
     }
-    return `${RETRY_CONTENT_HEADING}\n\n${lines.join("\n")}\n\n${RETRY_INSTRUCTION}`;
+    const instruction = isExpress
+      ? RETRY_INSTRUCTION_EXPRESS
+      : RETRY_INSTRUCTION;
+    return `${RETRY_CONTENT_HEADING}\n\n${lines.join("\n")}\n\n${instruction}`;
   }
 
   /**
@@ -1332,14 +1447,28 @@ export class AITab {
     } else {
       conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.AITAB);
     }
-    const [{ prompt: system }, addendum, { prompt: user }] = await Promise.all([
-      lazy.loadPrompt(lazy.MODEL_FEATURES.AITAB, {
-        module: "system-instructions",
-      }),
-      AITab.#loadSystemPromptAddendum(pageType),
-      lazy.loadPrompt(lazy.MODEL_FEATURES.AITAB, { module: "user-data" }),
-    ]);
-    return { conversation, system, addendum, user };
+    const [{ prompt: json }, express, addendum, { prompt: user }] =
+      await Promise.all([
+        lazy.loadPrompt(lazy.MODEL_FEATURES.AITAB, {
+          module: "system-instructions",
+        }),
+        lazy.expressEnabled
+          ? AITab.#loadOptionalPrompt(EXPRESS_PROMPT_MODULE)
+          : "",
+        AITab.#loadSystemPromptAddendum(pageType),
+        lazy.loadPrompt(lazy.MODEL_FEATURES.AITAB, { module: "user-data" }),
+      ]);
+    // The JSON prompt is the fallback: when Remote Settings has no Express
+    // prompt for this model, and when a custom prompt (which replaces every
+    // module) is not an Express prompt.
+    const isExpress = express.includes("{signatures}");
+    return {
+      conversation,
+      system: isExpress ? express : json,
+      addendum,
+      user,
+      isExpress,
+    };
   }
 
   /**
@@ -1352,9 +1481,17 @@ export class AITab {
    */
   static async #loadSystemPromptAddendum(pageType) {
     const module = getAITabPageType(pageType)?.systemPromptAddendum;
-    if (!module) {
-      return "";
-    }
+    return module ? AITab.#loadOptionalPrompt(module) : "";
+  }
+
+  /**
+   * Load an aitab prompt record that Remote Settings does not have to hold.
+   *
+   * @param {string} module - Module name of the record.
+   * @returns {Promise<string>} The template, or "" when no record exists for
+   *   the module.
+   */
+  static async #loadOptionalPrompt(module) {
     try {
       const { prompt } = await lazy.loadPrompt(lazy.MODEL_FEATURES.AITAB, {
         module,
