@@ -9,9 +9,19 @@
 <input type="date">
 <select></select>
 <video controls></video>
+<div id="closedShadowHost">
+<span id="closedShadowHostChild">text</span>
+<template shadowrootmode="closed">
+<slot></slot>
+<span id="closedShadowContent">text</span>
+</template>
+</div>
 <script>
   "use strict";
   document.getElementById("host").attachShadow({mode: "closed"});
+  const input = document.querySelector("input");
+  input.focus(); // Make sure <input> has the native anonymous shadow.
+  input.blur();
 </script>
 </body>
 </html>
