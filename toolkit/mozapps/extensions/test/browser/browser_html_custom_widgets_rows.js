@@ -80,6 +80,32 @@ add_task(async function test_location_follows_widget_manager() {
   removeWidgets(provider, [addon]);
 });
 
+add_task(async function test_name_link_is_described_by_status() {
+  await pushCustomWidgetsPrefs();
+  const addons = createWidgets(provider, [{ name: "One" }, { name: "Two" }]);
+  const win = await loadInitialView("generatedwidget");
+  const list = getList(win);
+
+  const describedBy = new Set();
+  for (const addon of addons) {
+    const row = getRow(list, addon);
+    const id = row
+      .querySelector(".custom-widget-name")
+      .getAttribute("aria-describedby");
+    ok(id, `${addon.name}: the name link has aria-describedby`);
+    is(
+      row.querySelector(`#${CSS.escape(id)}`),
+      row.querySelector(".custom-widget-status"),
+      `${addon.name}: it names the status of the same row`
+    );
+    describedBy.add(id);
+  }
+  is(describedBy.size, addons.length, "Each row has its own status id");
+
+  await closeView(win);
+  removeWidgets(provider, addons);
+});
+
 add_task(async function test_rows_are_boxes() {
   await pushCustomWidgetsPrefs();
   const addons = createWidgets(provider, [{ name: "One" }, { name: "Two" }]);
@@ -104,6 +130,83 @@ add_task(async function test_rows_are_boxes() {
 
   await closeView(win);
   removeWidgets(provider, addons);
+});
+
+add_task(async function test_name_looks_like_a_link_on_hover_and_focus() {
+  const cases = [
+    {
+      description: "Hovering the row",
+      act(win, row) {
+        EventUtils.synthesizeMouseAtCenter(
+          row.querySelector(".custom-widget-status"),
+          { type: "mousemove" },
+          win
+        );
+      },
+    },
+    {
+      description: "Focusing the name with the keyboard",
+      act(win, row) {
+        row.querySelector(".custom-widget-name").focus({ focusVisible: true });
+      },
+    },
+  ];
+  for (const { description, act } of cases) {
+    info(description);
+    await pushCustomWidgetsPrefs();
+    const [addon] = createWidgets(provider, [{ name: "Linked" }]);
+    const win = await loadInitialView("generatedwidget");
+    const row = getRow(getList(win), addon);
+    const name = row.querySelector(".custom-widget-name");
+
+    // Make sure the pointer isn't left over the row from an earlier test.
+    EventUtils.synthesizeMouse(
+      win.document.body,
+      1,
+      1,
+      { type: "mousemove" },
+      win
+    );
+    const reference = win.document.createElement("span");
+    reference.style.color = "var(--link-color)";
+    win.document.body.append(reference);
+    const linkColor = win.getComputedStyle(reference).color;
+    reference.remove();
+    isnot(
+      win.getComputedStyle(name).color,
+      linkColor,
+      `${description}: the name has the text color at rest`
+    );
+    is(
+      win.getComputedStyle(name).textDecorationLine,
+      "none",
+      `${description}: the name isn't underlined at rest`
+    );
+
+    act(win, row);
+    await TestUtils.waitForTick();
+    is(
+      win.getComputedStyle(name).color,
+      linkColor,
+      `${description}: the name has the link color`
+    );
+    is(
+      win.getComputedStyle(name).textDecorationLine,
+      "underline",
+      `${description}: the name is underlined`
+    );
+
+    // The pointer position carries over to the next about:addons tab.
+    EventUtils.synthesizeMouse(
+      win.document.body,
+      1,
+      1,
+      { type: "mousemove" },
+      win
+    );
+    await closeView(win);
+    removeWidgets(provider, [addon]);
+  }
 });
 
 add_task(async function test_other_widget_changes_ignored() {
