@@ -8,7 +8,6 @@
 # It is defined inline because this was easiest to make test archive
 # generation faster.
 
-import itertools
 import os
 
 import mozpack.path as mozpath
@@ -88,32 +87,7 @@ def archive_files(topsrcdir, topobjdir, substs):
 
     files = {
         "common": [
-            {
-                "source": stage,
-                "base": "",
-                "pattern": "**",
-                "ignore": [
-                    "cppunittest/**",
-                    "condprof/**",
-                    "gtest/**",
-                    "mochitest/**",
-                    "reftest/**",
-                    "talos/**",
-                    "raptor/**",
-                    "awsy/**",
-                    "web-platform/**",
-                    "web-platform-test262/**",
-                    "xpcshell/**",
-                    "updater-dep/**",
-                    "jsreftest/**",
-                    "jit-test/**",
-                    "jittest/**",  # To make the ignore checker happy
-                    "perftests/**",
-                    "mochitest-perftest/**",  # To make the ignore checker happy
-                    "fuzztest/**",
-                    "trainhop/**",
-                ],
-            },
+            {"source": stage, "base": "common", "pattern": "**"},
             {"source": topobjdir, "base": "_tests", "pattern": "modules/**"},
             {
                 "source": topsrcdir,
@@ -845,16 +819,5 @@ def archive_files(topsrcdir, topobjdir, substs):
             "pattern": "thunderbirdinstance.py",
             "dest": "marionette/client/marionette_driver",
         })
-
-    # "common" is our catch all archive and it ignores things from other archives.
-    # Verify nothing sneaks into the table without a corresponding exclusion
-    # rule in the "common" archive.
-    ignores = set(itertools.chain(*(e.get("ignore", []) for e in files["common"])))
-    for k in files:
-        # Skip mozharness because it isn't staged.
-        if k in ("common", "mozharness"):
-            continue
-        if not any(p.startswith(f"{k}/") for p in ignores):
-            raise Exception(f'"common" ignore list probably should contain {k}')
 
     return files

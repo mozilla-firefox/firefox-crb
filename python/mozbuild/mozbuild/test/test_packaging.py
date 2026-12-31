@@ -4,6 +4,7 @@
 
 import mozunit
 
+from mozbuild import packaging
 from mozbuild.packaging import (
     NO_PKG_FILES,
     PackagePaths,
@@ -269,6 +270,98 @@ def test_generated_sources_actions():
         ({"MOZ_WIDGET_TOOLKIT": "android"}, archived(aidl)),
     ):
         assert _described(generated_sources_actions({**_SIMPLE, **substs})) == expected
+
+
+def test_test_package_actions():
+    stage = "dist/test-stage"
+    manifest = "dist/target.test_packages.json"
+    manifests = "js/src/tests/jsreftest-manifests"
+
+    def stager(name, directory, *inputs):
+        staged = f"{stage}/{directory}"
+        return {name: (name.replace("-", "_"), [staged], [*inputs], [f"{staged}/"])}
+
+    def archive(name, *inputs):
+        file = f"dist/target.{name}.tests.tar.zst"
+        target = f"package-tests-archive-{name}"
+        return {
+            target: ("test_archive", [name, file], [*inputs], [file]),
+            **_upload(target, file),
+        }
+
+    common = {
+        **stager(
+            "package-tests-stage",
+            "common",
+            "dist/xpi-stage/specialpowers@mozilla.org.xpi",
+        ),
+        "package-tests-manifest": (
+            "package_tests_manifest",
+            ["target", manifest],
+            [],
+            [manifest],
+        ),
+        **_upload("package-tests-manifest", manifest),
+        **archive("common", f"{stage}/common", "mozinfo.json", "dist/bin", "_tests"),
+    }
+    cppunittest = stager(
+        "package-tests-stage-cppunittests",
+        "cppunittest",
+        "dist/cppunittests",
+        "dist/bin/jsapi-tests.exe",
+    )
+    others = {
+        **archive("cppunittest", f"{stage}/cppunittest", "mozinfo.json"),
+        **stager(
+            "package-tests-stage-gtest",
+            "gtest",
+            "_tests/gtest",
+            "dist/bin/dependentlibs.list",
+            "dist/bin/dependentlibs.list.gtest",
+            "dist/bin/gtest",
+            "mozinfo.json",
+        ),
+        **archive("gtest", f"{stage}/gtest"),
+        "package-tests-jsreftest-manifests": (
+            "package_tests_jsreftest_manifests",
+            [manifests],
+            [],
+            [f"{manifests}/"],
+        ),
+        **archive("jsreftest", manifests),
+        "package-tests-wpt-manifest": (
+            "download_wpt_manifest",
+            [],
+            [],
+            [
+                "_tests/web-platform/meta/MANIFEST.json",
+                "_tests/web-platform/mozilla/meta/MANIFEST.json",
+            ],
+        ),
+        **archive("web-platform", "_tests/web-platform", "mozinfo.json"),
+        **archive("talos"),
+    }
+    tests = {
+        **_SIMPLE,
+        "ENABLE_TESTS": "1",
+        "MOZ_WIDGET_TOOLKIT": "windows",
+        "MOZ_BUILD_APP": "browser",
+        "BIN_SUFFIX": ".exe",
+        "DLL_PREFIX": "",
+        "DLL_SUFFIX": ".dll",
+        "TEST_PKGS_TARZST": ["common"],
+    }
+    archives = ["common", "cppunittest", "gtest", "jsreftest", "web-platform", "talos"]
+    every = {"TEST_PKGS_TARZST": archives}
+    for substs, expected in (
+        ({}, common),
+        ({"ENABLE_TESTS": ""}, {}),
+        ({"MOZ_WIDGET_TOOLKIT": ""}, {}),
+        (every, {**common, **others}),
+        ({**every, "COMPILE_ENVIRONMENT": "1"}, {**common, **cppunittest, **others}),
+    ):
+        actions = packaging.test_package_actions({**tests, **substs})
+        assert _described(actions) == expected
 
 
 def test_package_paths_locale():
