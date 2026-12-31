@@ -55,16 +55,6 @@ binaries::
 
 include $(topsrcdir)/config/rules.mk
 
-# A local build only dumps the symbols when it archives them.
-ifndef MOZ_AUTOMATION
-ifneq (,$(MOZ_CRASHREPORTER)$(MOZ_ENABLE_FULL_SYMBOLS))
-.PHONY: dump-symbols
-buildsymbols: dump-symbols
-dump-symbols: default
-	$(call SUBMAKE,recurse_syms)
-endif
-endif
-
 ifdef JS_STANDALONE
 # Delegate js-specific rules to js
 install:
