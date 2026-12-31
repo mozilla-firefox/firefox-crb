@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { NimbusTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/NimbusTestUtils.sys.mjs"
+);
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   _AdsClient: "resource://newtab/lib/AdsClient.sys.mjs",
@@ -19,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const PREF_ENDPOINT = "browser.newtabpage.activity-stream.unifiedAds.endpoint";
 const PREF_UNIFIED_ADS_ADSCLIENT_ENABLED = "unifiedAds.adsClient.enabled";
 const PREF_BLOCKED_LIST = "unifiedAds.blockedAds";
+
+NimbusTestUtils.init(this);
 
 let gSandbox;
 add_setup(() => {
@@ -219,6 +225,101 @@ add_task(function test_getClient_setsUserAgent() {
   );
 
   userAgentSpy.restore();
+});
+
+function assertNimbusConfig(expected, message) {
+  const { booleanFlags, integerFlags, stringFlags } = new lazy._AdsClient()
+    .nimbusConfig;
+  Assert.deepEqual(
+    {
+      booleanFlags: Object.fromEntries(booleanFlags),
+      integerFlags: Object.fromEntries(integerFlags),
+      stringFlags: Object.fromEntries(stringFlags),
+    },
+    expected,
+    message
+  );
+}
+
+add_task(async function test_nimbusConfig_mergesEnrollments() {
+  const { manager, cleanup } = await NimbusTestUtils.setupTest();
+  const enroll = (slug, value, isRollout = false) =>
+    manager.enroll(
+      NimbusTestUtils.factories.recipe.withFeatureConfig(
+        slug,
+        { featureId: "adsClientStartup", value },
+        { isRollout }
+      ),
+      "test"
+    );
+
+  assertNimbusConfig(
+    { booleanFlags: {}, integerFlags: {}, stringFlags: {} },
+    "The config is empty without enrollments"
+  );
+
+  await enroll("experiment-1", {
+    booleanFlags: { ohttp: true },
+    integerFlags: { cacheTtlSeconds: 900 },
+  });
+  await enroll("experiment-2", {
+    booleanFlags: { supportsRedirectAds: false },
+    stringFlags: { cacheMode: "networkFirst" },
+  });
+  await enroll(
+    "rollout-1",
+    {
+      booleanFlags: { ohttp: false },
+      integerFlags: { cacheMaxSizeMib: 20 },
+    },
+    true
+  );
+
+  assertNimbusConfig(
+    {
+      booleanFlags: { ohttp: true, supportsRedirectAds: false },
+      integerFlags: { cacheMaxSizeMib: 20, cacheTtlSeconds: 900 },
+      stringFlags: { cacheMode: "networkFirst" },
+    },
+    "Enrollments are merged, and an experiment wins over a rollout"
+  );
+  Assert.ok(
+    new lazy._AdsClient().getClient(),
+    "getClient builds with the merged config"
+  );
+
+  await NimbusTestUtils.cleanupManager(
+    ["experiment-1", "experiment-2", "rollout-1"],
+    { manager }
+  );
+  await cleanup();
+});
+
+add_task(async function test_nimbusConfig_dropsMistypedValues() {
+  const { manager, cleanup } = await NimbusTestUtils.setupTest();
+  await manager.enroll(
+    NimbusTestUtils.factories.recipe.withFeatureConfig("experiment-1", {
+      featureId: "adsClientStartup",
+      value: {
+        booleanFlags: { ohttp: "true", supportsRedirectAds: true },
+        integerFlags: { cacheTtlSeconds: 1.5, cacheMaxSizeMib: "20" },
+        stringFlags: { cacheMode: 1 },
+      },
+    }),
+    "test"
+  );
+
+  assertNimbusConfig(
+    {
+      booleanFlags: { supportsRedirectAds: true },
+      integerFlags: {},
+      stringFlags: {},
+    },
+    "Only values of the right type are kept"
+  );
+
+  await NimbusTestUtils.cleanupManager(["experiment-1"], { manager });
+  await cleanup();
 });
 
 add_task(async function test_getClient_opensCacheDatabase() {
