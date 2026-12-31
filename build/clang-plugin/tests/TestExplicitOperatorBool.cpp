@@ -9,3 +9,10 @@ struct Good {
 struct Okay {
   MOZ_IMPLICIT operator bool();
 };
+
+// The flag 1 enters an included file, as in preprocessed source.
+# 1 "/gecko-clang-plugin-missing-source/graphite2/includer.cpp"
+# 1 "relative-line-marker.h" 1
+struct RelativeIgnoredPath {
+  operator bool();
+};
