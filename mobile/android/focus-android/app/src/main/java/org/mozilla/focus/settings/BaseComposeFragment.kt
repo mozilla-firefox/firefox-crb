@@ -21,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -69,6 +72,7 @@ abstract class BaseComposeFragment : Fragment() {
     ): View {
         val title = getTitle()
         return content {
+            val pageActions = remember { mutableStateOf<(@Composable RowScope.() -> Unit)?>(null) }
             FocusTheme {
                 Scaffold(
                     modifier = Modifier.systemBarsPadding(),
@@ -77,7 +81,10 @@ abstract class BaseComposeFragment : Fragment() {
                             title = title,
                             modifier = Modifier,
                             onNavigateUpClick = onNavigateUp(),
-                            actions = { TopBarActions() },
+                            actions = {
+                                TopBarActions()
+                                pageActions.value?.invoke(this)
+                            },
                         )
                     },
                 ) { paddingValues ->
@@ -85,7 +92,9 @@ abstract class BaseComposeFragment : Fragment() {
                         modifier =
                             Modifier.background(colorResource(id = backgroundColorResource)).padding(paddingValues)
                     ) {
-                        this@BaseComposeFragment.Content()
+                        CompositionLocalProvider(LocalPageTopBarActions provides pageActions) {
+                            this@BaseComposeFragment.Content()
+                        }
                     }
                 }
             }
