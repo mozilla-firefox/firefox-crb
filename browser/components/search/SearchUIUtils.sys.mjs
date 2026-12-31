@@ -489,6 +489,17 @@ export var SearchUIUtils = {
       throw new Error(`No submission URL found for ${searchUrlType}`);
     }
 
+    let recorded = false;
+    let record = browser => {
+      if (!recorded) {
+        recorded = true;
+        lazy.BrowserSearchTelemetry.recordSearch(browser, engine, sapSource, {
+          searchUrlType,
+          submission,
+        });
+      }
+    };
+
     window.openLinkIn(submission.uri.spec, where || "current", {
       private: usePrivateWindow,
       postData: submission.postData,
@@ -501,14 +512,16 @@ export var SearchUIUtils = {
       globalHistoryOptions: {
         triggeringSearchEngine: engine.name,
       },
+      resolveOnContentBrowserCreated: record,
+      // A new window only calls the one above once its startup finishes, when
+      // the results can have loaded already. Its load event comes before that.
+      resolveOnNewWindowCreated: newWindow =>
+        newWindow.addEventListener(
+          "load",
+          () => record(newWindow.gBrowser.selectedBrowser),
+          { once: true }
+        ),
     });
-
-    lazy.BrowserSearchTelemetry.recordSearch(
-      window.gBrowser.selectedBrowser,
-      engine,
-      sapSource,
-      { searchUrlType, submission }
-    );
   },
 
   /**
