@@ -5,11 +5,13 @@
 import { openAbuseReport } from "./abuse-reports.mjs";
 import {
   AddonManagerListenerHandler,
+  GENERATED_WIDGET_TYPE,
   PREF_UI_LASTCATEGORY,
   UPDATES_RECENT_TIMESPAN,
   checkForUpdates,
   getUpdateInstall,
   isAddonOptionsUIAllowed,
+  isCustomWidgetsEnabled,
   isManualUpdate,
   isPending,
 } from "./aboutaddons-utils.mjs";
@@ -77,6 +79,10 @@ const SECTION_HEADING_L10N_IDS = {
 gViewController.defineView("list", async type => {
   if (!AddonManager.hasAddonType(type)) {
     return null;
+  }
+
+  if (type === GENERATED_WIDGET_TYPE) {
+    return isCustomWidgetsEnabled() ? document.createDocumentFragment() : null;
   }
 
   let frag = document.createDocumentFragment();
