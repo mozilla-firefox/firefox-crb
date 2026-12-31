@@ -13289,9 +13289,10 @@ AttachDecision CallIRGenerator::tryAttachWasmCall(HandleFunction calleeFunc) {
       case wasm::ValType::V128:
         MOZ_CRASH("Function should not have a Wasm JitEntry");
       case wasm::ValType::Ref:
-        // canHaveJitEntry restricts args to externref, where all JS values are
-        // valid and can be boxed.
-        MOZ_ASSERT(sig.args()[i].refType().isExtern(),
+        // canHaveJitEntry restricts args to externref and anyref, where all
+        // JS values are valid and can be boxed.
+        MOZ_ASSERT(sig.args()[i].refType().isExtern() ||
+                       sig.args()[i].refType().isAny(),
                    "Unexpected type for Wasm JitEntry");
         break;
     }
