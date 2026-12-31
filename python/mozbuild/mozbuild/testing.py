@@ -10,7 +10,7 @@ import manifestparser
 import mozpack.path as mozpath
 from mozpack.copier import FileCopier
 from mozpack.files import FileFinder
-from mozpack.manifests import InstallManifest
+from mozpack.manifests import PATTERN_IGNORE, InstallManifest
 
 # These definitions provide a single source of truth for modules attempting
 # to get a view of all tests for a build. Used by the emitter to figure out
@@ -199,7 +199,7 @@ def _pattern_expansion_hash(manifest):
     for e in manifest._dests.values():
         if e[0] in (InstallManifest.PATTERN_LINK, InstallManifest.PATTERN_COPY):
             _, base, pattern, dest_dir = e
-            finder = FileFinder(base)
+            finder = FileFinder(base, ignore=PATTERN_IGNORE)
             for path, _ in finder.find(pattern):
                 paths.append(mozpath.join(dest_dir, path))
     return hashlib.md5("\n".join(sorted(paths)).encode()).hexdigest() if paths else ""
