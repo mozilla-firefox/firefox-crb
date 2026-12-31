@@ -597,6 +597,31 @@ class TestRecursiveMakeBackend(BackendTester):
             found = [str for str in lines if str.startswith(var)]
             self.assertEqual(found, val)
 
+    def test_compile_flags(self):
+        env = self._consume("sources", RecursiveMakeBackend)
+
+        with open(mozpath.join(env.topobjdir, "config", "compile-flags.mk")) as fh:
+            lines = fh.read().splitlines()
+        target = "$(COMPUTED_PGO_CFLAGS) $(_DEPEND_CFLAGS) $(MOZ_COLOR_CFLAGS)"
+        self.assertEqual(
+            lines,
+            [
+                "HOST_CFLAGS = $(COMPUTED_HOST_CFLAGS) $(_HOST_DEPEND_CFLAGS)",
+                "HOST_CXXFLAGS = $(COMPUTED_HOST_CXXFLAGS) $(_HOST_DEPEND_CFLAGS)",
+                "SFLAGS = $(COMPUTED_SFLAGS)",
+                f"COMPILE_CFLAGS = $(COMPUTED_CFLAGS) {target}",
+                f"COMPILE_CXXFLAGS = $(COMPUTED_CXXFLAGS) {target}",
+                f"COMPILE_CMFLAGS = $(COMPUTED_CFLAGS) $(COMPUTED_CMFLAGS) {target}",
+                "COMPILE_CMMFLAGS = $(COMPUTED_CXXFLAGS) $(COMPUTED_CMMFLAGS)"
+                f" {target}",
+                "ASFLAGS = $(COMPUTED_ASFLAGS)",
+                "WASM_CFLAGS = $(COMPUTED_WASM_CFLAGS) $(_DEPEND_CFLAGS)"
+                " $(MOZ_COLOR_CFLAGS)",
+                "WASM_CXXFLAGS = $(COMPUTED_WASM_CXXFLAGS) $(_DEPEND_CFLAGS)"
+                " $(MOZ_COLOR_CFLAGS)",
+            ],
+        )
+
     def test_sources(self):
         """Ensure SOURCES, HOST_SOURCES and WASM_SOURCES are handled properly."""
         env = self._consume("sources", RecursiveMakeBackend)
