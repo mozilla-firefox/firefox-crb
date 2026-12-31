@@ -5,9 +5,13 @@
 #include "nsHTTPCompressConv.h"
 
 #include "ErrorList.h"
+#include "mozilla/AppShutdown.h"
 #include "mozilla/Logging.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/Services.h"
+#include "mozilla/StaticMutex.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/UniquePtrExtensions.h"
 #include "mozilla/glean/GleanPings.h"
 #include "mozilla/glean/NetwerkMetrics.h"
@@ -22,6 +26,9 @@
 #include "nsIForcePendingChannel.h"
 #include "nsIHttpChannel.h"
 #include "nsILoadInfo.h"
+#include "nsIMemoryReporter.h"
+#include "nsIObserver.h"
+#include "nsIObserverService.h"
 #include "nsIRequest.h"
 #include "nsIThreadRetargetableRequest.h"
 #include "nsIThreadRetargetableStreamListener.h"
@@ -53,6 +60,208 @@ extern LazyLogModule gDictionaryLog;
 #define DICTIONARY_LOG(args) \
   MOZ_LOG(mozilla::net::gDictionaryLog, mozilla::LogLevel::Debug, args)
 
+// Keeps the last large window of a brotli decoder for the next one.
+// mozjemalloc purges blocks this large when they are freed, so without this
+// every large response page-faults its whole window in again.  The block goes
+// away once unused for network.http.decoder_window_cache_idle_ms, or on memory
+// pressure.
+class DecoderWindowCache final : public nsIObserver, public nsIMemoryReporter {
+ public:
+  NS_DECL_ISUPPORTS
+
+  // More than the brotli decoder adds to a power of two.
+  static constexpr size_t kSlack = 64 * 1024;
+
+  // Smaller blocks are reused by mozjemalloc itself; larger ones only come
+  // from windows of 8 MiB or more, and are too much to hold on to.
+  static constexpr size_t kMinSize = 1024 * 1024;
+  static constexpr size_t kMaxSize = 4 * 1024 * 1024 + kSlack;
+
+  struct Block {
+    void* mPtr = nullptr;
+    size_t mSize = 0;
+  };
+
+  static bool Cacheable(size_t aSize) {
+    return aSize >= kMinSize && aSize <= kMaxSize;
+  }
+
+  // Returns the cached block if it holds aSize without wasting about half of
+  // it.  Ring buffers grow by powers of two, plus some slack, and a smaller one
+  // must not take the block that the final one needs.
+  static Block Take(size_t aSize) {
+    StaticMutexAutoLock lock(sMutex);
+    if (sBlock.mSize < aSize || sBlock.mSize / 2 + kSlack > aSize) {
+      return {};
+    }
+    return std::exchange(sBlock, {});
+  }
+
+  // Keeps the larger of aBlock and the cached block, since a growing ring
+  // buffer frees its smaller ones just before it needs the largest.
+  static void Put(Block aBlock) {
+    uint32_t idleMs = StaticPrefs::network_http_decoder_window_cache_idle_ms();
+    if (!idleMs ||
+        AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownConfirmed)) {
+      free(aBlock.mPtr);
+      return;
+    }
+    bool schedule;
+    {
+      StaticMutexAutoLock lock(sMutex);
+      if (aBlock.mSize >= sBlock.mSize) {
+        std::swap(sBlock, aBlock);
+        sLastPut = TimeStamp::Now();
+      }
+      schedule = !std::exchange(sExpiryPending, true);
+    }
+    free(aBlock.mPtr);
+    if (schedule) {
+      Register();
+      ScheduleExpiry(idleMs);
+    }
+  }
+
+  NS_IMETHOD CollectReports(nsIHandleReportCallback* aHandleReport,
+                            nsISupports* aData, bool aAnonymize) override {
+    size_t size;
+    {
+      StaticMutexAutoLock lock(sMutex);
+      size = MallocSizeOf(sBlock.mPtr);
+    }
+    MOZ_COLLECT_REPORT("explicit/network/decoder-window-cache", KIND_HEAP,
+                       UNITS_BYTES, size,
+                       "Memory of the last large window of a brotli decoder, "
+                       "kept for the next response.");
+    return NS_OK;
+  }
+
+  NS_IMETHOD Observe(nsISupports*, const char*, const char16_t*) override {
+    Clear();
+    return NS_OK;
+  }
+
+ private:
+  ~DecoderWindowCache() = default;
+
+  MOZ_DEFINE_MALLOC_SIZE_OF(MallocSizeOf)
+
+  static void Clear() {
+    Block block;
+    {
+      StaticMutexAutoLock lock(sMutex);
+      std::swap(sBlock, block);
+    }
+    free(block.mPtr);
+  }
+
+  static void Register() {
+    static Atomic<bool> sRegistered{false};
+    if (sRegistered.exchange(true)) {
+      return;
+    }
+    NS_DispatchToMainThread(
+        NS_NewRunnableFunction("DecoderWindowCache::Register", [] {
+          RefPtr cache = new DecoderWindowCache();
+          RegisterStrongMemoryReporter(do_AddRef(cache));
+          if (nsCOMPtr<nsIObserverService> obs =
+                  services::GetObserverService()) {
+            obs->AddObserver(cache, "memory-pressure", false);
+          }
+        }));
+  }
+
+  static void ScheduleExpiry(uint32_t aDelayMs) {
+    nsresult rv = GetMainThreadSerialEventTarget()->DelayedDispatch(
+        NS_NewRunnableFunction("DecoderWindowCache::Expire", [] { Expire(); }),
+        aDelayMs);
+    if (NS_FAILED(rv)) {
+      {
+        StaticMutexAutoLock lock(sMutex);
+        sExpiryPending = false;
+      }
+      Clear();
+    }
+  }
+
+  static void Expire() {
+    MOZ_ASSERT(NS_IsMainThread());
+    double idleMs = StaticPrefs::network_http_decoder_window_cache_idle_ms();
+    double remainingMs;
+    {
+      StaticMutexAutoLock lock(sMutex);
+      remainingMs =
+          sBlock.mPtr ? idleMs - (TimeStamp::Now() - sLastPut).ToMilliseconds()
+                      : 0;
+      sExpiryPending = remainingMs > 0;
+    }
+    if (remainingMs > 0) {
+      ScheduleExpiry(uint32_t(remainingMs) + 1);
+    } else {
+      Clear();
+    }
+  }
+
+  static StaticMutex sMutex;
+  static Block sBlock MOZ_GUARDED_BY(sMutex);
+  static TimeStamp sLastPut MOZ_GUARDED_BY(sMutex);
+  static bool sExpiryPending MOZ_GUARDED_BY(sMutex);
+};
+
+NS_IMPL_ISUPPORTS(DecoderWindowCache, nsIObserver, nsIMemoryReporter)
+
+StaticMutex DecoderWindowCache::sMutex;
+constinit DecoderWindowCache::Block DecoderWindowCache::sBlock;
+constinit TimeStamp DecoderWindowCache::sLastPut;
+bool DecoderWindowCache::sExpiryPending = false;
+
+// The allocator callbacks of one decoder, which send large blocks through
+// DecoderWindowCache.  Must outlive the decoder.
+class DecoderAllocator {
+ public:
+  static bool Enabled() {
+    return StaticPrefs::network_http_decoder_window_cache_idle_ms();
+  }
+
+  static void* Alloc(void* aThis, size_t aSize) {
+    if (!DecoderWindowCache::Cacheable(aSize)) {
+      return malloc(aSize);
+    }
+    DecoderWindowCache::Block block = DecoderWindowCache::Take(aSize);
+    if (block.mPtr) {
+      // Nothing of an earlier response may be visible to a later one.
+      memset(block.mPtr, 0, aSize);
+    } else {
+      block = {malloc(aSize), aSize};
+    }
+    for (auto& large : static_cast<DecoderAllocator*>(aThis)->mLarge) {
+      if (!large.mPtr) {
+        large = block;
+        break;
+      }
+    }
+    return block.mPtr;
+  }
+
+  static void Free(void* aThis, void* aPtr) {
+    if (!aPtr) {
+      return;
+    }
+    for (auto& large : static_cast<DecoderAllocator*>(aThis)->mLarge) {
+      if (large.mPtr == aPtr) {
+        DecoderWindowCache::Put(std::exchange(large, {}));
+        return;
+      }
+    }
+    free(aPtr);
+  }
+
+ private:
+  // A decoder holds at most two at once, while it grows its window.  Any others
+  // are not cached.
+  DecoderWindowCache::Block mLarge[2];
+};
+
 class BrotliWrapper {
  public:
   BrotliWrapper() = default;
@@ -60,7 +269,11 @@ class BrotliWrapper {
   ~BrotliWrapper() { BrotliDecoderDestroyInstance(mState); }
 
   bool Init(nsIRequest* aRequest, nsHTTPCompressConv::CompressMode aMode) {
-    mState = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
+    mState =
+        DecoderAllocator::Enabled()
+            ? BrotliDecoderCreateInstance(DecoderAllocator::Alloc,
+                                          DecoderAllocator::Free, &mAllocator)
+            : BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
     if (!mState) {
       return false;
     }
@@ -112,6 +325,9 @@ class BrotliWrapper {
 
   uint8_t mEaten{0};
   uint8_t mHeader[36];  // \FF\44\43\42 + 32-byte SHA-256
+
+ private:
+  DecoderAllocator mAllocator;
 };
 
 #ifdef ZSTD_INFALLIBLE
