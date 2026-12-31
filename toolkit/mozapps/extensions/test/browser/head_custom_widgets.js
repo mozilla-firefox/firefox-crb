@@ -4,8 +4,13 @@
 "use strict";
 
 /* exported LIST_VIEW_ID, pushCustomWidgetsPrefs, createWidgets, removeWidgets,
-            getCustomWidgetsCategory, getList, getRow */
+            getCustomWidgetsCategory, getList, getRow, registerWidget,
+            unregisterWidget */
 /* global AboutAddonsTestUtils */
+
+ChromeUtils.defineESModuleGetters(this, {
+  WidgetManager: "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs",
+});
 
 const LIST_VIEW_ID = "addons://list/generatedwidget";
 const PROVIDER_PREF = "extensions.widgets.generated.enabled";
@@ -136,4 +141,33 @@ function getList(win) {
  */
 function getRow(list, addon) {
   return list.querySelector(`[data-addon-id="${addon.id}"]`);
+}
+
+/**
+ * Registers a widget in WidgetManager under the add-on's id and unregisters it
+ * after the test.
+ *
+ * @param {{id: string, name: string}} addon
+ * @param {boolean} enabled Whether the widget is on the homepage.
+ * @returns {object} The registered widget.
+ */
+function registerWidget(addon, enabled) {
+  const widget = WidgetManager.register({
+    id: addon.id,
+    src: "https://example.com/",
+    name: addon.name,
+    sizes: ["small"],
+  });
+  widget.enabled = enabled;
+  registerCleanupFunction(() => unregisterWidget(addon));
+  return widget;
+}
+
+/**
+ * @param {{id: string}} addon
+ * @returns {void}
+ */
+function unregisterWidget(addon) {
+  WidgetManager.unregister(addon.id);
+  WidgetManager.cleanupPrefs(addon.id);
 }

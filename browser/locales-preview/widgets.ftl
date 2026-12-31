@@ -78,3 +78,12 @@ generatedwidget-heading = Manage your custom widgets
 custom-widgets-empty-promo =
     .message = Just describe it and { -brand-product-name } builds it. Try a recipe scaler, a plant tracker, or anything else you can put into words.
 custom-widgets-create-button = Create a widget
+# Variables:
+#   $date (Number) - When the widget was last updated, in milliseconds since the epoch.
+custom-widgets-row-homepage = On homepage · Updated { DATETIME($date, month: "short", day: "numeric") }
+# Variables:
+#   $date (Number) - When the widget was last updated, in milliseconds since the epoch.
+custom-widgets-row-sidebar = In sidebar · Updated { DATETIME($date, month: "short", day: "numeric") }
+# Variables:
+#   $date (Number) - When the widget was last updated, in milliseconds since the epoch.
+custom-widgets-row-updated = Updated { DATETIME($date, month: "short", day: "numeric") }
