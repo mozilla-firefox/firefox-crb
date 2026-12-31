@@ -7,6 +7,7 @@ import {
   html,
   nothing,
 } from "chrome://global/content/vendor/lit.all.mjs";
+import { showsFocusRing } from "chrome://browser/content/aiwindow/modules/AITabUtils.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-button.mjs";
@@ -23,20 +24,6 @@ const TITLE_CHANGE_EVENT = "aitab-header:title-change";
 const EDIT_ICON = "chrome://global/skin/icons/edit-outline.svg";
 
 /** @typedef {{ favicon?: string, title?: string, href: string }} SourceLink */
-
-/**
- * @param {Element} element - An element that has focus, or holds it in its
- *   shadow tree.
- * @returns {boolean} Whether that focus shows a ring, as focus that was moved
- *   with the keyboard does.
- */
-function showsFocusRing(element) {
-  let focused = element;
-  while (focused.shadowRoot?.activeElement) {
-    focused = focused.shadowRoot.activeElement;
-  }
-  return focused.matches(":focus-visible");
-}
 
 /**
  * Header for a generated AI Tab page, rendered from the page config's `Header`
@@ -122,7 +109,7 @@ export class AITabHeader extends MozLitElement {
 
   updated() {
     if (this.#actionFocus) {
-      this.#focusFirstAction(this.#actionFocus);
+      this.focusFirstAction(this.#actionFocus);
       this.#actionFocus = null;
     }
 
@@ -133,9 +120,11 @@ export class AITabHeader extends MozLitElement {
   }
 
   /**
+   * Moves keyboard focus to the first button the header shows.
+   *
    * @param {FocusOptions} options
    */
-  async #focusFirstAction(options) {
+  async focusFirstAction(options) {
     const button = Array.from(
       this.renderRoot.querySelectorAll(".aitab-header-actions moz-button")
     ).find(action => action.checkVisibility());
