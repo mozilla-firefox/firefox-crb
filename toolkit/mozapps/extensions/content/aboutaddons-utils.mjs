@@ -106,6 +106,46 @@ export function isBrowserNovaEnabled() {
   return lazy.BROWSER_NOVA_ENABLED;
 }
 
+export const GENERATED_WIDGET_TYPE = "generatedwidget";
+
+/**
+ * @returns {boolean} Whether the generated widgets add-on provider is enabled.
+ */
+export function isGeneratedWidgetsProviderEnabled() {
+  return Services.prefs.getBoolPref(
+    "extensions.widgets.generated.enabled",
+    false
+  );
+}
+
+/**
+ * Keep the sidebar availability checks in sync with widgetStudioAvailable()
+ * in browser/extensions/newtab/lib/PrefsFeed.sys.mjs. Toolkit reads the prefs
+ * directly to avoid importing browser code.
+ *
+ * @returns {boolean} Whether the Custom widgets category is shown.
+ */
+export function isCustomWidgetsEnabled() {
+  const control = Services.prefs.getStringPref(
+    "browser.ai.control.generatedWidgets",
+    ""
+  );
+  let state = control;
+  if (!state || state === "default") {
+    state = Services.prefs.getStringPref(
+      "browser.ai.control.default",
+      "available"
+    );
+  }
+  return (
+    isGeneratedWidgetsProviderEnabled() &&
+    Services.prefs.getBoolPref("browser.widgets.generated.enabled", false) &&
+    Services.prefs.getBoolPref("sidebar.revamp", false) &&
+    state !== "blocked" &&
+    control !== "available"
+  );
+}
+
 export function getBrowserElement() {
   return window.docShell.chromeEventHandler;
 }
