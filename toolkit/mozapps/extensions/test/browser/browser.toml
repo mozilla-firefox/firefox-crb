@@ -83,6 +83,8 @@ https_first_disabled = true
 
 ["browser_html_custom_widgets_live.js"]
 
+["browser_html_custom_widgets_rows.js"]
+
 ["browser_html_detail_permissions.js"]
 
 ["browser_html_detail_permissions_file_access.js"]
