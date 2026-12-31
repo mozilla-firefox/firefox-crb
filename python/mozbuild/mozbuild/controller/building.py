@@ -2314,8 +2314,6 @@ class BuildDriver(MozbuildObject):
         build_steps=(),
     ):
         append_env = dict(append_env or {})
-        append_env["TOPSRCDIR"] = self.topsrcdir
-
         append_env["CONFIG_GUESS"] = self.resolve_config_guess()
 
         mozconfig = self.mozconfig
