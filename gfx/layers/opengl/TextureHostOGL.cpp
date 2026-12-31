@@ -865,6 +865,12 @@ void AndroidImageReaderImageTextureSource::BindTexture(
 
 bool AndroidImageReaderImageTextureSource::IsValid() const { return !!gl(); }
 
+gfx::Matrix4x4 AndroidImageReaderImageTextureSource::GetTextureTransform() {
+  MOZ_ASSERT(mAndroidImageConsumer);
+
+  return mAndroidImageConsumer->GetCropTransform();
+}
+
 void AndroidImageReaderImageTextureSource::DeallocateDeviceData() {
   mAndroidImageConsumer = nullptr;
 }

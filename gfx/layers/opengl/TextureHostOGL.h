@@ -424,6 +424,8 @@ class AndroidImageReaderImageTextureSource : public TextureSource,
 
   gfx::SurfaceFormat GetFormat() const override { return mFormat; }
 
+  gfx::Matrix4x4 GetTextureTransform() override;
+
   GLenum GetTextureTarget() const override { return mTextureTarget; }
 
   GLenum GetWrapMode() const override { return mWrapMode; }
