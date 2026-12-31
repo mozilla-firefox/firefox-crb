@@ -14,6 +14,7 @@ import mozpack.path as mozpath
 from mozshellutil import quote as shell_quote
 
 from mozbuild.action_model import Action, Arg, Output, RootedPath, Step
+from mozbuild.util import get_rust_build_kind
 
 NO_PKG_FILES = (
     "core",
@@ -449,6 +450,43 @@ def upload_symbols_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
     paths = _configured_paths(substs)
     archive = mozpath.join(paths.pkg_output_dir, symbols_archive_name(paths, "full"))
     return _target("uploadsymbols-full", "upload_symbols", (archive,), inputs=[archive])
+
+
+def generated_sources_actions(substs: Mapping[str, str]) -> tuple[Action, ...]:
+    """The actions that archive the generated sources and list the hashes of
+    the Rust intermediate artifacts."""
+    paths = _configured_paths(substs)
+    rust_profile = get_rust_build_kind(substs)
+    rust_target = substs.get("RUST_TARGET")
+    archive = mozpath.join(paths.pkg_output_dir, paths.generated_source_file_package)
+    # What `get_generated_sources` reads. The backend writes the list of the
+    # generated sources, and the build writes the sources.
+    inputs = ["generated-sources.json", "ipc/ipdl/_ipdlheaders"]
+    if rust_target:
+        inputs.append(f"{rust_target}/{rust_profile}/build")
+    if substs.get("MOZ_WIDGET_TOOLKIT") == "android":
+        inputs.append(
+            "gradle/build/mobile/android/geckoview/generated/aidl_source_output_dir"
+        )
+    actions = _target(
+        "generated-sources-archive",
+        "package_generated_sources",
+        (archive,),
+        inputs=inputs,
+        outputs=[archive],
+        uploads=[archive],
+    )
+    if substs.get("MOZ_RUST_ARTIFACT_HASHES") and rust_target:
+        hashes = mozpath.join(paths.pkg_output_dir, paths.rust_artifact_hashes_file)
+        actions += _target(
+            "rust-artifact-hashes",
+            "rust_artifact_hashes",
+            (hashes,),
+            inputs=[f"{rust_profile}/deps", f"{rust_target}/{rust_profile}/deps"],
+            outputs=[hashes],
+            uploads=[hashes],
+        )
+    return actions
 
 
 def _optional_step(environ: Mapping[str, str], name: str, automation: bool) -> bool:
