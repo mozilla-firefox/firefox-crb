@@ -506,31 +506,20 @@ bool CacheablePerformanceTimingData::CheckTimingAllowedForOrigin(
   return principal && aChannel->TimingAllowCheck(principal);
 }
 
-uint8_t CacheablePerformanceTimingData::GetRedirectCount() const {
+uint8_t CacheablePerformanceTimingData::GetRedirectCount(
+    bool aExposeCrossOrigin) const {
   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
     return 0;
   }
-  if (!mAllRedirectsSameOrigin) {
+  if (!mAllRedirectsSameOrigin && !aExposeCrossOrigin) {
     return 0;
   }
   return mRedirectCount;
 }
 
-bool PerformanceTimingData::ShouldReportCrossOriginRedirect(
-    bool aEnsureSameOriginAndIgnoreTAO) const {
-  if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-    return false;
-  }
-
-  if (!mTimingAllowed || mRedirectCount == 0) {
-    return false;
-  }
-
-  // If the redirect count is 0, or if one of the cross-origin
-  // redirects doesn't have the proper Timing-Allow-Origin header,
-  // then RedirectStart and RedirectEnd will be set to zero
-  return aEnsureSameOriginAndIgnoreTAO ? mAllRedirectsSameOrigin
-                                       : mAllRedirectsPassTAO;
+bool PerformanceTimingData::ShouldReportResourceRedirect() const {
+  return StaticPrefs::dom_enable_performance() && IsInitialized() &&
+         mRedirectCount != 0 && mTimingAllowed && mAllRedirectsPassTAO;
 }
 
 DOMHighResTimeStamp PerformanceTimingData::AsyncOpenHighRes(

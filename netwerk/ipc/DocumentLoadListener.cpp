@@ -2611,6 +2611,12 @@ DocumentLoadListener::RedirectToRealChannel(
     }
   }
 
+  if (RefPtr<HttpBaseChannel> channel = do_QueryObject(mChannel)) {
+    channel->SetPropertyAsBool(u"necko.crossOriginRedirectsExposed"_ns,
+                               channel->ShouldExposeCrossOriginRedirects(
+                                   mNavigationTimingAllowValues));
+  }
+
   // Register the new channel and obtain id for it
   nsCOMPtr<nsIRedirectChannelRegistrar> registrar =
       RedirectChannelRegistrar::GetOrCreate();
@@ -3659,6 +3665,15 @@ DocumentLoadListener::AsyncOnChannelRedirect(
          this));
     aCallback->OnRedirectVerifyCallback(NS_OK);
     return NS_OK;
+  }
+
+  // HTTPS upgrades have no redirect response. A missing header on a real
+  // redirect must still contribute an empty entry.
+  if (!(aFlags & nsIChannelEventSink::REDIRECT_STS_UPGRADE)) {
+    nsCString& values = *mNavigationTimingAllowValues.AppendElement();
+    if (nsCOMPtr<nsIHttpChannel> http = do_QueryInterface(aOldChannel)) {
+      (void)http->GetResponseHeader("Timing-Allow-Origin"_ns, values);
+    }
   }
 
   // Cancel cross origin redirects as described by whatwg:

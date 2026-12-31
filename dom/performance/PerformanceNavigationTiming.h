@@ -41,9 +41,11 @@ class PerformanceNavigationTiming final : public PerformanceResourceTiming {
   // aPerformanceTiming and aPerformance must be non-null.
   PerformanceNavigationTiming(
       UniquePtr<PerformanceTimingData>&& aPerformanceTiming,
-      Performance* aPerformance, const nsAString& aName)
+      Performance* aPerformance, const nsAString& aName,
+      bool aCrossOriginRedirectsExposed)
       : PerformanceResourceTiming(std::move(aPerformanceTiming), aPerformance,
-                                  aName) {
+                                  aName),
+        mCrossOriginRedirectsExposed(aCrossOriginRedirectsExposed) {
     SetEntryType(nsGkAtoms::navigation);
     SetInitiatorType(u"navigation"_ns);
   }
@@ -90,6 +92,8 @@ class PerformanceNavigationTiming final : public PerformanceResourceTiming {
 
  private:
   ~PerformanceNavigationTiming() = default;
+
+  const bool mCrossOriginRedirectsExposed;
 };
 
 }  // namespace mozilla::dom
