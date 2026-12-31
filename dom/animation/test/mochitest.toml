@@ -21,6 +21,8 @@ support-files = [
 
 ["mozilla/test_animations_playback_rate_multiplier_on_compositor.html"]
 
+["mozilla/test_cancel_from_style_during_gc.html"]
+
 ["mozilla/test_cascade.html"]
 
 ["mozilla/test_cubic_bezier_limits.html"]

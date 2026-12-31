@@ -510,8 +510,9 @@ int32_t Element::TabIndex() {
 /* static */
 void Element::TraverseCustomElementRegistry(
     Element* aElement, nsCycleCollectionTraversalCallback& aCb) {
-  if (aElement->GetCustomElementRegistryState() ==
-      CustomElementRegistryState::Scoped) {
+  // This can run while styles update (see nsWrapperCache::GetWrapperFlags),
+  // where GetFlags() asserts.
+  if (aElement->HasAnyOfFlags(ELEMENT_CUSTOM_ELEMENT_REGISTRY_MASK)) {
     RefPtr<CustomElementRegistry> registry =
         CustomElementRegistry::GetScopedRegistry(*aElement);
     if (registry) {
