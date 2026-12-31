@@ -527,6 +527,7 @@ mozbuild:
             - 'build/test/python/unit.toml'
             - 'config/tests/**'
             - 'dom/bindings/mozwebidlcodegen/**'
+            - 'ipc/ipdl/**'
             - 'mobile/android/gradle.py'
             - 'modules/libpref/init/**'
             - 'modules/libpref/test/**'
