@@ -61,6 +61,14 @@ export function getImageUrls(page) {
 }
 
 /**
+ * @param {string} key - A key as a binding's path spells it.
+ * @returns {string} The key as the data model spells it.
+ */
+function unescapeKey(key) {
+  return key.replace(/~1/g, "/").replace(/~0/g, "~");
+}
+
+/**
  * Parses A2UI JSON objects to prepare for rendering
  */
 export class A2UI {
@@ -68,6 +76,13 @@ export class A2UI {
   #conversions = [];
   #dataModel;
   #hydrators;
+  /**
+   * For each body block toUI() gave, its place in the root's `children`, or
+   * in the array a root template repeats over.
+   *
+   * @type {number[]}
+   */
+  #sources = [];
   #surface;
 
   /**
@@ -95,6 +110,7 @@ export class A2UI {
     const surface = structuredClone(this.#surface);
     this.#dataModel = surface.dataModel;
     this.#conversions = [];
+    this.#sources = [];
     this.#components = new Map();
     surface.components.forEach(component => {
       this.#components.set(component.id, component);
@@ -302,14 +318,16 @@ export class A2UI {
     }
 
     if (Array.isArray(root.children)) {
-      for (const child of root.children) {
+      root.children.forEach((child, source) => {
         if (!this.#components.has(child)) {
-          continue;
+          return;
         }
 
         const component = this.#components.get(child);
-        this.#pushChild(page, component);
-      }
+        if (this.#pushChild(page, component)) {
+          this.#sources.push(source);
+        }
+      });
 
       return;
     }
@@ -329,9 +347,128 @@ export class A2UI {
     }
 
     const template = this.#components.get(componentId);
-    for (const dataModel of dataModels) {
+    dataModels.forEach((dataModel, source) => {
       const component = structuredClone(template);
-      this.#pushChild(page, component, dataModel);
+      if (this.#pushChild(page, component, dataModel)) {
+        this.#sources.push(source);
+      }
+    });
+  }
+
+  /**
+   * A copy of the surface with edits made on the page toUI() gives: a new
+   * header title, and the body blocks kept, in their new order. A block the
+   * page does not show is left out of a new order too. Data that only the
+   * removed blocks or the old title were bound to is left out as well.
+   *
+   * @param {object} edits
+   * @param {string} [edits.title] - The header's new title.
+   * @param {number[]} [edits.order] - The body blocks to keep, in order, each
+   *   named by its place in the `children` of the page toUI() gives.
+   * @returns {A2UISurface}
+   */
+  withEdits({ title, order }) {
+    const page = this.toUI();
+    const surface = structuredClone(this.#surface);
+    this.#dataModel = surface.dataModel;
+    const boundBefore = this.#boundPaths(surface.components);
+    const root = surface.components.find(({ id }) => id == "root");
+    const firstBlock = page.children.length - this.#sources.length;
+
+    if (title !== undefined) {
+      const header = firstBlock
+        ? surface.components.find(({ id }) => id == root.header)
+        : null;
+      if (!header || typeof title != "string") {
+        throw new Error("A title can only be given to a page with a header");
+      }
+      header.title = title;
+    }
+
+    if (order !== undefined) {
+      if (
+        !Array.isArray(order) ||
+        new Set(order).size != order.length ||
+        !order.every(
+          place =>
+            Number.isInteger(place) &&
+            place >= firstBlock &&
+            place < page.children.length
+        )
+      ) {
+        throw new Error("An order can only name the page's blocks, each once");
+      }
+
+      const sources = order.map(place => this.#sources[place - firstBlock]);
+      let children;
+      if (Array.isArray(root.children)) {
+        root.children = sources.map(source => root.children[source]);
+        children = root.children;
+      } else {
+        const items = this.#resolvePath(root.children.path);
+        items.splice(0, items.length, ...sources.map(source => items[source]));
+        children = [root.children.componentId];
+      }
+
+      // Only the root names other components, so one it no longer names is
+      // gone from the page.
+      const named = new Set([root.id, root.header, ...children]);
+      surface.components = surface.components.filter(({ id }) => named.has(id));
+    }
+
+    // A later modification sends the model the whole surface, and it could
+    // bring back what it finds there.
+    const bound = this.#boundPaths(surface.components);
+    for (const path of boundBefore.difference(bound)) {
+      this.#deleteUnbound(path, bound);
+    }
+
+    return surface;
+  }
+
+  /**
+   * @param {any} value - Components, or a value nested in them.
+   * @param {Set<string>} [paths] - The paths found so far; callers leave it
+   *   unset.
+   * @returns {Set<string>} The absolute data model paths that the components
+   *   are bound to, and those bound within that data.
+   */
+  #boundPaths(value, paths = new Set()) {
+    if (!value || typeof value != "object") {
+      return paths;
+    }
+
+    const { path } = value;
+    if (typeof path == "string" && path.startsWith("/") && !paths.has(path)) {
+      paths.add(path);
+      this.#boundPaths(this.#resolvePath(path), paths);
+    }
+    for (const nested of Object.values(value)) {
+      this.#boundPaths(nested, paths);
+    }
+    return paths;
+  }
+
+  /**
+   * Deletes the data at a path, unless a bound path is part of it or it is
+   * part of a bound path.
+   *
+   * @param {string} path
+   * @param {Set<string>} bound
+   */
+  #deleteUnbound(path, bound) {
+    for (const other of bound) {
+      if (`${other}/`.startsWith(`${path}/`) || path.startsWith(`${other}/`)) {
+        return;
+      }
+    }
+
+    const keyStart = path.lastIndexOf("/");
+    const parent = keyStart
+      ? this.#resolvePath(path.slice(0, keyStart))
+      : this.#dataModel;
+    if (parent && typeof parent == "object") {
+      delete parent[unescapeKey(path.slice(keyStart + 1))];
     }
   }
 
@@ -357,6 +494,7 @@ export class A2UI {
    * @param {HydratedAITabData} page
    * @param {AITabComponent} component - A body component as the model sent it.
    * @param {object} [dataModel] - The data a template instance binds to.
+   * @returns {boolean} Whether the block was added.
    */
   #pushChild(page, component, dataModel = undefined) {
     const sent = componentTypeName(component);
@@ -368,6 +506,7 @@ export class A2UI {
     if (child) {
       page.children.push(child);
     }
+    return !!child;
   }
 
   #applyImagePolicy(component) {
@@ -584,10 +723,7 @@ export class A2UI {
         return undefined;
       }
 
-      let key = fieldPath.shift();
-      key = key.replace(/~1/g, "/").replace(/~0/g, "~");
-
-      value = value[key];
+      value = value[unescapeKey(fieldPath.shift())];
     }
 
     return value;

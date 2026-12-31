@@ -1819,3 +1819,231 @@ describe("A2UI image policies", () => {
     Assert.ok(highlights.items.every(item => !Object.hasOwn(item, "image")));
   });
 });
+
+describe("A2UI#withEdits", () => {
+  const text = (id, lead) => ({ id, component: "TextBlock", lead });
+  const surface = (children, blocks, dataModel = {}) => ({
+    components: [
+      { id: "root", component: "Page", header: "hdr", children },
+      { id: "hdr", component: "Header", title: "Old title" },
+      ...blocks,
+    ],
+    dataModel,
+  });
+  const rootOf = edited => edited.components.find(({ id }) => id == "root");
+
+  it("gives the header a new title", () => {
+    const sent = surface(["a"], [text("a", "A")]);
+    const edited = new A2UI(sent).withEdits({ title: "New title" });
+
+    Assert.equal(
+      edited.components.find(({ id }) => id == "hdr").title,
+      "New title"
+    );
+    Assert.equal(
+      sent.components[1].title,
+      "Old title",
+      "The surface it was made from is not changed"
+    );
+    Assert.deepEqual(rootOf(edited).children, ["a"], "The blocks are kept");
+  });
+
+  it("writes a title over a binding, and takes out the old title", () => {
+    const sent = surface([], [], {
+      page: { title: "Bound title", year: 2026 },
+    });
+    sent.components[1].title = { path: "/page/title" };
+
+    const edited = new A2UI(sent).withEdits({ title: "New title" });
+
+    Assert.equal(
+      edited.components.find(({ id }) => id == "hdr").title,
+      "New title"
+    );
+    Assert.deepEqual(edited.dataModel, { page: { year: 2026 } });
+  });
+
+  it("refuses a title for a page without a header", () => {
+    const sent = surface(["a"], [text("a", "A")]);
+    delete sent.components[0].header;
+
+    Assert.throws(
+      () => new A2UI(sent).withEdits({ title: "New title" }),
+      /page with a header/
+    );
+  });
+
+  it("orders the root's children as the page names them", () => {
+    const sent = surface(
+      ["a", "b", "c"],
+      [text("a", "A"), text("b", "B"), text("c", "C")]
+    );
+
+    const edited = new A2UI(sent).withEdits({ order: [3, 1] });
+
+    Assert.deepEqual(rootOf(edited).children, ["c", "a"]);
+    Assert.deepEqual(
+      edited.components.map(({ id }) => id),
+      ["root", "hdr", "a", "c"],
+      "A block that is not kept is gone from the components"
+    );
+  });
+
+  it("names the blocks by where the page shows them", () => {
+    const sent = surface(
+      ["a", "missing", "empty", "b"],
+      [
+        text("a", "A"),
+        { id: "empty", component: "Highlights", title: "Empty", items: [] },
+        text("b", "B"),
+      ]
+    );
+    const a2ui = new A2UI(sent);
+    Assert.deepEqual(
+      a2ui.toUI().children.map(({ id }) => id),
+      ["hdr", "a", "b"],
+      "The page shows neither the unknown id nor the empty block"
+    );
+
+    const edited = a2ui.withEdits({ order: [2, 1] });
+    Assert.deepEqual(
+      rootOf(edited).children,
+      ["b", "a"],
+      "The blocks the page does not show are left out"
+    );
+    Assert.deepEqual(
+      edited.components.map(({ id }) => id),
+      ["root", "hdr", "a", "b"],
+      "Their components are left out too"
+    );
+    Assert.deepEqual(
+      rootOf(a2ui.withEdits({ title: "New title" })).children,
+      ["a", "missing", "empty", "b"],
+      "Without an order the children are kept as they are"
+    );
+  });
+
+  it("takes out the data that only the removed blocks are bound to", () => {
+    const statement = title => ({
+      title,
+      body: "Body",
+      sources: { items: { path: "/sources" } },
+    });
+    const dataModel = {
+      titles: { steps: "Steps", findings: "Findings" },
+      quotes: [{ name: "Quote" }],
+      steps: [{ items: [{ text: "Step" }] }],
+      findings: [statement("One"), statement("Two")],
+      sources: [{ title: "Source", href: "https://example.com/" }],
+      notes: "Bound by nothing",
+    };
+    const a2ui = new A2UI(
+      surface(
+        ["quotes", "steps", "findings", "links"],
+        [
+          { id: "quotes", component: "RankedTable", rows: { path: "/quotes" } },
+          {
+            id: "steps",
+            component: "List",
+            title: { path: "/titles/steps" },
+            groups: { path: "/steps" },
+          },
+          {
+            id: "findings",
+            component: "Highlights",
+            title: { path: "/titles/findings" },
+            items: { path: "/findings" },
+          },
+          {
+            id: "links",
+            component: "SourceLinks",
+            items: { path: "/sources" },
+          },
+        ],
+        dataModel
+      )
+    );
+
+    const { titles, quotes, findings, sources, notes } = dataModel;
+    Assert.deepEqual(
+      a2ui.withEdits({ order: [1] }).dataModel,
+      { titles: {}, quotes, notes },
+      "What nothing is bound to any more is taken out"
+    );
+    Assert.deepEqual(
+      a2ui.withEdits({ order: [3] }).dataModel,
+      { titles: { findings: titles.findings }, findings, sources, notes },
+      "What the data of a block that is left is bound to is kept"
+    );
+    Assert.deepEqual(
+      a2ui.withEdits({ order: [4, 3, 2, 1] }).dataModel,
+      dataModel,
+      "Moving blocks takes nothing out"
+    );
+  });
+
+  it("keeps data that a block that is left shares with a removed one", () => {
+    const dataModel = { hotels: [{ name: "Baixa" }, { name: "Alfama" }] };
+    const a2ui = new A2UI(
+      surface(
+        ["table", "pick"],
+        [
+          { id: "table", component: "RankedTable", rows: { path: "/hotels" } },
+          text("pick", { path: "/hotels/1/name" }),
+        ],
+        dataModel
+      )
+    );
+
+    for (const kept of [1, 2]) {
+      Assert.deepEqual(
+        a2ui.withEdits({ order: [kept] }).dataModel,
+        dataModel,
+        `Block ${kept} is still bound to it`
+      );
+    }
+  });
+
+  it("orders the array a root template repeats over", () => {
+    const sent = surface(
+      { componentId: "item", path: "/items" },
+      [{ id: "item", component: "TextBlock", lead: { path: "name" } }],
+      { items: [{ name: "A" }, { name: "B" }, { name: "C" }], other: 1 }
+    );
+
+    const edited = new A2UI(sent).withEdits({ order: [3, 1] });
+
+    Assert.deepEqual(rootOf(edited).children, {
+      componentId: "item",
+      path: "/items",
+    });
+    Assert.deepEqual(
+      edited.components.map(({ id }) => id),
+      ["root", "hdr", "item"],
+      "The template is kept"
+    );
+    Assert.deepEqual(edited.dataModel, {
+      items: [{ name: "C" }, { name: "A" }],
+      other: 1,
+    });
+    Assert.deepEqual(
+      new A2UI(edited).toUI().children.map(({ lead }) => lead),
+      [undefined, "C", "A"],
+      "The page shows the blocks in the new order"
+    );
+  });
+
+  it("refuses an order that does not name the page's blocks once each", () => {
+    const a2ui = new A2UI(
+      surface(["a", "b"], [text("a", "A"), text("b", "B")])
+    );
+
+    for (const order of [[0, 1], [1, 1], [1, 3], [1.5], "1", [null]]) {
+      Assert.throws(
+        () => a2ui.withEdits({ order }),
+        /each once/,
+        `${JSON.stringify(order)} is refused`
+      );
+    }
+  });
+});
