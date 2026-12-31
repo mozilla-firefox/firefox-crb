@@ -2,7 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
+import {
+  html,
+  nothing,
+  repeat,
+} from "chrome://global/content/vendor/lit.all.mjs";
 import { componentTypeName } from "chrome://browser/content/aiwindow/modules/AITabUtils.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
@@ -116,9 +120,18 @@ const TRANSITIONS = {
  */
 
 /**
+ * The blocks the page keeps, in the order it shows them.
+ *
+ * @typedef {object} BlocksChange
+ * @property {"blocks"} type - The kind of edit.
+ * @property {number[]} order - Each block's place in the stored page's
+ *   `children`.
+ */
+
+/**
  * An edit made in edit mode, held until the page is saved.
  *
- * @typedef {TitleChange | AskChange} StagedChange
+ * @typedef {TitleChange | AskChange | BlocksChange} StagedChange
  */
 
 /**
@@ -135,6 +148,14 @@ export class AITabPage extends MozLitElement {
   #renderers;
   /** @type {StagedChange[]} */
   #stagedChanges = [];
+  /** @type {WeakMap<object, number[]>} */
+  #blockKeys = new WeakMap();
+  /** A key no place can have, for a place whose own is taken. */
+  #spareBlockKey = -1;
+  /** @type {?object[]} The `children` that #keys was made for. */
+  #keyedChildren = null;
+  /** @type {number[]} The key of each of #keyedChildren. */
+  #keys = [];
   #headerSizeObserver = new ResizeObserver(([entry]) => {
     document.documentElement.style.setProperty(
       "--aitab-header-floating-block-size",
@@ -256,6 +277,9 @@ export class AITabPage extends MozLitElement {
       case "title":
         this.#stageTitle(staged);
         break;
+      case "blocks":
+        this.#stageBlocks(staged);
+        break;
       case "ask":
         this.#stagedChanges = [...this.#stagedChanges, staged];
         break;
@@ -283,22 +307,112 @@ export class AITabPage extends MozLitElement {
   }
 
   /**
+   * Holds one arrangement of the blocks at most, and none when it is the
+   * stored page's own.
+   *
+   * @param {BlocksChange} change - It can only keep blocks the stored page
+   *   has, each once.
+   */
+  #stageBlocks(change) {
+    const stored = this.#storedOrder;
+    if (
+      !Array.isArray(change.order) ||
+      new Set(change.order).size != change.order.length ||
+      !change.order.every(index => stored.includes(index))
+    ) {
+      throw new Error("A blocks change can only keep stored blocks, each once");
+    }
+
+    const staged = this.#stagedChanges.filter(({ type }) => type != "blocks");
+    const isStored =
+      change.order.length == stored.length &&
+      change.order.every((index, position) => index == stored[position]);
+    if (!isStored) {
+      staged.push(change);
+    }
+    this.#stagedChanges = staged;
+  }
+
+  /**
+   * @returns {number[]} The place of each block in the stored page's
+   *   `children`. The header is not one of them.
+   */
+  get #storedOrder() {
+    const headerIndex = this.#headerIndex;
+    return (this.page.children ?? [])
+      .map((_, index) => index)
+      .filter(index => index != headerIndex);
+  }
+
+  /**
+   * @returns {number[]} The blocks to show, in order, each as its place in
+   *   the stored page's `children`.
+   */
+  get #blockOrder() {
+    const staged = this.#stagedChanges.find(({ type }) => type == "blocks");
+    return staged?.order ?? this.#storedOrder;
+  }
+
+  /**
    * @returns {AITabData} The page with the staged title, if any, in its
-   *   header.
+   *   header, and with its blocks as they are staged.
    */
   #pageWithStagedChanges() {
-    const staged = this.#stagedChanges.find(({ type }) => type == "title");
+    const staged = this.#stagedChanges.some(
+      ({ type }) => type == "title" || type == "blocks"
+    );
     if (!staged) {
       return this.page;
     }
 
-    const headerIndex = this.#headerIndex;
+    const stored = this.page.children;
     return {
       ...this.page,
-      children: this.page.children.map((child, index) =>
-        index == headerIndex ? { ...child, title: staged.title } : child
-      ),
+      children: [
+        ...(this.#headerIndex == -1 ? [] : [this.#stagedHeader()]),
+        ...this.#blockOrder.map(index => stored[index]),
+      ],
     };
+  }
+
+  /**
+   * @returns {object} The page's header, with the staged title if there is
+   *   one.
+   */
+  #stagedHeader() {
+    const header = this.page.children[this.#headerIndex];
+    const staged = this.#stagedChanges.find(({ type }) => type == "title");
+    return staged ? { ...header, title: staged.title } : header;
+  }
+
+  /**
+   * @param {number} index - A block's place in the stored page's `children`.
+   * @returns {number} The key the block is rendered under.
+   */
+  #blockKey(index) {
+    const { children } = this.page;
+    if (this.#keyedChildren != children) {
+      const places = new Map();
+      const keys = children.map(block => {
+        const nth = places.get(block) ?? 0;
+        places.set(block, nth + 1);
+        if (!this.#blockKeys.has(block)) {
+          this.#blockKeys.set(block, []);
+        }
+        return { blockKeys: this.#blockKeys.get(block), nth };
+      });
+      // The keys blocks have are kept before any is given out.
+      const taken = new Set(keys.map(({ blockKeys, nth }) => blockKeys[nth]));
+      this.#keys = keys.map(({ blockKeys, nth }, place) => {
+        if (blockKeys[nth] === undefined) {
+          blockKeys[nth] = taken.has(place) ? this.#spareBlockKey-- : place;
+          taken.add(blockKeys[nth]);
+        }
+        return blockKeys[nth];
+      });
+      this.#keyedChildren = children;
+    }
+    return this.#keys[index];
   }
 
   /**
@@ -373,6 +487,10 @@ export class AITabPage extends MozLitElement {
       this.page = this.#isAITabDocument
         ? await this.#fetchAITabPage()
         : event.detail;
+      // Another version of the page has other blocks in the staged places.
+      this.#stagedChanges = this.#stagedChanges.filter(
+        ({ type }) => type != "blocks"
+      );
       this.#transition(this.page ? ACTION_LOADED : ACTION_MISSING);
     } catch (error) {
       console.error("Failed to refresh AI Tab page:", error);
@@ -645,28 +763,30 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderPage() {
-    const children = this.#pageWithStagedChanges().children ?? [];
-    const headerIndex = this.#headerIndex;
-
     return html`<main class="aitab-sheet">
-        ${headerIndex == -1
+        ${this.#headerIndex == -1
           ? nothing
-          : this.#renderHeader(children[headerIndex])}
-        ${this.#renderBlocks(
-          children.filter((_, index) => index != headerIndex)
-        )}
+          : this.#renderHeader(this.#stagedHeader())}
+        ${this.#renderBlocks()}
       </main>
       <aitab-footer></aitab-footer>`;
   }
 
-  #renderBlocks(blocks) {
+  #renderBlocks() {
+    const children = this.page.children ?? [];
+    // Keyed, so that a block that is moved keeps the elements it has.
     return html`
       <div class="aitab-blocks">
-        ${blocks.map(block => {
-          const componentKey = block.component?.toLowerCase?.();
-          const renderer = this.#renderers.get(componentKey);
-          return renderer ? renderer(block) : nothing;
-        })}
+        ${repeat(
+          this.#blockOrder,
+          index => this.#blockKey(index),
+          index => {
+            const block = children[index];
+            const componentKey = block.component?.toLowerCase?.();
+            const renderer = this.#renderers.get(componentKey);
+            return renderer ? renderer(block) : nothing;
+          }
+        )}
       </div>
     `;
   }
