@@ -3008,6 +3008,34 @@
     <string name="ip_protection_locations_title">Choose VPN location</string>
     <!-- Content description for the browser VPN location selection screen top bar back button -->
     <string name="ip_protection_locations_navigate_back_button_content_description">Navigate back</string>
+    <!-- Headline for the browser VPN onboarding card for the Super Bowl promotion that provides unlimited data for a certain time. -->
+    <string name="ip_protection_onboarding_card_headline_promo" tools:ignore="UnusedResources">VPN data limits? Not this year.</string>
+    <!-- The body of the VPN onboarding card for the Super Bowl promotion that provides unlimited data for a certain time.
+      %1$s is a localized date (for example "January 13") indicating the last day to turn on the VPN to get the promotion.
+      %2$s is a localized date (for example "December 31, 2027") indicating the end of the promotional period.
+      %3$s is a link using ip_protection_onboarding_body_link_promo (“Learn more”) as text. It links to a page about the terms of the promotion. -->
+    <string name="ip_protection_onboarding_body_promo_2" tools:ignore="UnusedResources">Hide your location from the sites you visit. Turn on built-in VPN by %1$s to get unlimited data through %2$s. %3$s</string>
+    <!-- Body text for the browser VPN settings header, shown during the Super Bowl promotion before the user turns on the VPN.
+      %1$s is a localized date (for example "January 13") indicating the last day to turn on the VPN to get the promotion.
+      %2$s is a localized date (for example "December 31, 2027") indicating the end of the promotional period.
+      %3$s is a link using ip_protection_learn_more (“Learn more”) as text. It links to a page about the terms of the promotion. -->
+    <string name="ip_protection_promo_body_turn_on" tools:ignore="UnusedResources">Turn on built-in VPN by %1$s to get unlimited data through %2$s. %3$s</string>
+    <!-- Body text for the browser VPN settings header, shown when the user has unlimited data from the Super Bowl promotion.
+      %1$s is a localized date (for example "December 31, 2027") indicating the end of the promotional period.
+      %2$s is a link using ip_protection_learn_more (“Learn more”) as text. It links to a page about the terms of the promotion. -->
+    <string name="ip_protection_promo_body_unlimited" tools:ignore="UnusedResources">You have unlimited data to keep hiding your location through %1$s. %2$s</string>
+    <!-- Text shown on the browser VPN settings screen when the user has unlimited data from the Super Bowl promotion, describing when the monthly allowance resets.
+      %1$.0f is the total monthly data allowance in GB (for example "5").
+      %2$s is a localized date (for example "January 1, 2028") indicating when the data allowance resets. -->
+    <string name="ip_protection_data_reset_info_promo" tools:ignore="UnusedResources">Resets to %1$.0f GB on %2$s.</string>
+    <!-- Title for the dialog shown after the Super Bowl promotion for the browser VPN ends. -->
+    <string name="ip_protection_promo_ended_dialog_title" tools:ignore="UnusedResources">Your privacy doesn’t stop here</string>
+    <!-- Message for the dialog shown after the Super Bowl promotion for the browser VPN ends.
+      %1$s is a localized date (for example "December 31, 2027") indicating the end of the promotional period.
+      %2$d is the total monthly allowance in GB (for example "5"). -->
+    <string name="ip_protection_promo_ended_dialog_message" tools:ignore="UnusedResources">Unlimited data ended %1$s, but your built-in VPN includes %2$d GB every month.</string>
+    <!-- Label for the dismiss button on the dialog shown after the Super Bowl promotion for the browser VPN ends. -->
+    <string name="ip_protection_promo_ended_dialog_button" tools:ignore="UnusedResources">Got it</string>
 
     <!-- Autofill -->
     <!-- Preference and title for managing the autofill settings -->
