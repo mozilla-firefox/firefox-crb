@@ -135,6 +135,12 @@ export class AITabPage extends MozLitElement {
   #renderers;
   /** @type {StagedChange[]} */
   #stagedChanges = [];
+  #headerSizeObserver = new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty(
+      "--aitab-header-floating-block-size",
+      `${entry.borderBoxSize[0].blockSize}px`
+    );
+  });
 
   static properties = {
     page: { type: Object },
@@ -204,6 +210,25 @@ export class AITabPage extends MozLitElement {
     return (this.page.children ?? []).findIndex(
       child => child.component === "Header"
     );
+  }
+
+  updated(changedProperties) {
+    if (!changedProperties.has("status")) {
+      return;
+    }
+
+    // The header floats over the page in edit mode, so the document has to
+    // know how much of what it scrolls to the header would cover.
+    this.#headerSizeObserver.disconnect();
+    const header =
+      this.#inEditMode && this.shadowRoot.querySelector("aitab-header");
+    if (header) {
+      this.#headerSizeObserver.observe(header);
+    } else {
+      document.documentElement.style.removeProperty(
+        "--aitab-header-floating-block-size"
+      );
+    }
   }
 
   /**
