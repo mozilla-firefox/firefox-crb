@@ -166,6 +166,16 @@ widget-studio-sign-in-calendar-period = This month
 # prompt, to people who are signed out but still have widgets they made earlier.
 widget-studio-signed-out-message = Sign in again to create or edit widgets.
 
+## Shown at the bottom of the Custom Widgets sidebar, in place of the text field
+## for describing a widget, while AI controls in Settings block custom widgets.
+
+# “AI controls” in the heading refers to the AI controls section of Settings.
+custom-widgets-blocked-message =
+  .heading = Your AI controls block custom widgets
+  .message = To create a widget, enable custom widgets in your settings.
+custom-widgets-blocked-settings-button =
+  .label = Go to settings
+
 ## Operating system notification shown when a custom widget is ready or can’t be
 ## created while the Custom Widgets sidebar is closed. Clicking the notification
 ## opens the sidebar. Script reads .title and .body and shows them as the title
