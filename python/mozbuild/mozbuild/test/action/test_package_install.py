@@ -186,5 +186,41 @@ class TestPackageInstall(unittest.TestCase):
             self.assertFalse(os.path.exists(f"{tmp}/usr/local/bin/firefox"))
 
 
+class TestMain(unittest.TestCase):
+    def _main(self, argv, environ):
+        with mock.patch.dict(os.environ, environ, clear=True):
+            with mock.patch.object(
+                package_install, "package_install", return_value=0
+            ) as install:
+                rc = package_install.main(argv)
+        self.assertEqual(rc, 0)
+        return install.call_args.kwargs
+
+    def test_main(self):
+        self.assertEqual(
+            self._main([], {}),
+            {"destdir": "", "installdir": None, "bindir": None, "pkg_dir": None},
+        )
+
+    def test_main_environment(self):
+        environ = {
+            "DESTDIR": "/tmp/stage",
+            "installdir": "/opt/firefox",
+            "bindir": "/opt/bin",
+            "MOZ_PKG_DIR": "custom",
+        }
+
+        self.assertEqual(
+            self._main([], environ),
+            {
+                "destdir": "/tmp/stage",
+                "installdir": "/opt/firefox",
+                "bindir": "/opt/bin",
+                "pkg_dir": "custom",
+            },
+        )
+        self.assertEqual(self._main(["--destdir=/other"], environ)["destdir"], "/other")
+
+
 if __name__ == "__main__":
     mozunit.main()

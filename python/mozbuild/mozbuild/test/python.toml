@@ -1,6 +1,10 @@
 [DEFAULT]
 subsuite = "mozbuild"
 
+["action/test_android_archive_geckoview.py"]
+
+["action/test_artifact_install.py"]
+
 ["action/test_assemble_macos_bundle.py"]
 
 ["action/test_check_binary.py"]
@@ -63,6 +67,8 @@ skip-if = ["os == 'win'"] # The action and its tests create symlinks, which Wind
 ["action/test_run_action.py"]
 
 ["action/test_run_cargo.py"]
+
+["action/test_sccache_stats.py"]
 
 ["action/test_test_archive.py"]
 
@@ -193,6 +199,8 @@ skip-if = ["os == 'win'"] # The action and its tests create symlinks, which Wind
 ["test_artifacts.py"]
 
 ["test_base.py"]
+
+["test_build_commands.py"]
 
 ["test_buildconfig.py"]
 
