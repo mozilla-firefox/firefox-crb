@@ -79,6 +79,8 @@ https_first_disabled = true
 
 ["browser_html_custom_widgets_category.js"]
 
+["browser_html_custom_widgets_details.js"]
+
 ["browser_html_custom_widgets_empty.js"]
 
 ["browser_html_custom_widgets_live.js"]
