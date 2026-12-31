@@ -560,6 +560,12 @@ nsresult nsHttpConnection::Activate(nsAHttpTransaction* trans, uint32_t caps,
   LOG1(("nsHttpConnection::Activate [this=%p trans=%p caps=%x]\n", this, trans,
         caps));
 
+  if (mConsiderReusedAfterInterval && !trans->IsNullTransaction()) {
+    // Only the time spent idle counts, not the time this transaction takes.
+    mIsReused = IsReused();
+    mConsiderReusedAfterInterval = 0;
+  }
+
   if (!mExperienced && !trans->IsNullTransaction()) {
     mHasFirstHttpTransaction = true;
     if (mTlsHandshaker->NPNComplete()) {
