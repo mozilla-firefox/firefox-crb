@@ -185,7 +185,15 @@ def test_query_sql_selects_only_needed_nested_fields():
 # --- get_data end-to-end with mocked BQ client -----------------------------
 
 
-def _make_row(os_name, os_version, arch, app_build, hangs_reports, hangs_modules=""):
+def _make_row(
+    os_name,
+    os_version,
+    arch,
+    app_build,
+    hangs_reports,
+    hangs_modules="",
+    client_id=None,
+):
     """Build a fake BQ row as a nested dict — same shape google-cloud-bigquery
     returns for our SELECT (top-level columns are client_info and metrics, each
     a nested record/dict)."""
@@ -195,6 +203,7 @@ def _make_row(os_name, os_version, arch, app_build, hangs_reports, hangs_modules
             "os_version": os_version,
             "architecture": arch,
             "app_build": app_build,
+            "client_id": client_id,
         },
         "metrics": {
             "object": {
@@ -1196,6 +1205,100 @@ def test_aggregate_single_day_is_unchanged(monkeypatch, tmp_path):
     assert (tmp_path / "hangs_main_20260502.json").exists()
     assert (tmp_path / "hangs_main_current.json").exists()
     assert len(bq.queries) == 1, "A single day is read straight from its scan"
+
+
+def _aggregate_client_metrics(monkeypatch, tmp_path, rows):
+    import symbolication
+
+    _install_fake_bigquery(monkeypatch, rows)
+    monkeypatch.setattr(symbolication, "fetch_url", lambda _url: (False, ""))
+    bhr_collection.aggregate(
+        date=datetime.date(2026, 5, 2),
+        sample_size=0.1,
+        billing_project="test-project",
+        output_dir=str(tmp_path),
+        config_overrides={"client_metrics": True},
+    )
+    return json.loads((tmp_path / "hangs_main_20260502.json").read_text())
+
+
+def _client_metrics_row(client_id, modules, os_name="Linux", os_version="6.8.0"):
+    hangs = [
+        {
+            "thread": "Gecko",
+            "process": "default",
+            "duration": 500,
+            "stack": [{"frame": "1000", "module": index}],
+            "annotations": [["UserInteracting", "true"]],
+        }
+        for index in range(len(modules))
+    ]
+    return _make_row(
+        os_name,
+        os_version,
+        "x86_64",
+        "20260502123456",
+        json.dumps(hangs),
+        json.dumps([[module, "ABC"] for module in modules]),
+        client_id=client_id,
+    )
+
+
+def test_aggregate_counts_distinct_affected_clients(monkeypatch, tmp_path):
+    rows = [
+        _client_metrics_row("client-a", ["xul.pdb", "nss3.pdb"]),
+        _client_metrics_row("client-a", ["xul.pdb"]),
+        _client_metrics_row("client-b", ["xul.pdb"]),
+    ]
+    profile = _aggregate_client_metrics(monkeypatch, tmp_path, rows)
+    affected = profile["affectedClients"]
+
+    xul = bhr_collection.canonical_key([[bhr_collection.UNSYMBOLICATED, "xul"]])
+    nss3 = bhr_collection.canonical_key([[bhr_collection.UNSYMBOLICATED, "nss3"]])
+    assert affected["totalDistinct"] == 2
+    assert affected["bySignature"] == {xul: 2, nss3: 1}
+    assert set(affected["sketchBySignature"]) == set(affected["bySignature"])
+    assert "client-a" not in json.dumps(profile)
+
+
+def test_affected_clients_match_profile_duration_limits(monkeypatch, tmp_path):
+    rows = []
+    for duration in (127, 128, 65535, 65536):
+        row = _client_metrics_row(str(duration), ["xul.pdb"])
+        metrics = row["metrics"]["object"]
+        hangs = json.loads(metrics["hangs_reports"])
+        hangs[0]["duration"] = duration
+        metrics["hangs_reports"] = json.dumps(hangs)
+        rows.append(row)
+
+    affected = _aggregate_client_metrics(monkeypatch, tmp_path, rows)["affectedClients"]
+    assert affected["totalDistinct"] == 4
+    assert list(affected["bySignature"].values()) == [2]
+
+
+def test_affected_clients_join_the_profile_signatures(monkeypatch, tmp_path):
+    import bhr_timeseries
+
+    hang = {
+        "thread": "Gecko",
+        "process": "default",
+        "duration": 500,
+        "stack": [{"frame": "1000", "module": 0}, {"frame": "2000", "module": 1}],
+        "annotations": [["UserInteracting", "true"]],
+    }
+    row = _make_row(
+        "Linux",
+        "6.8.0",
+        "x86_64",
+        "20260502123456",
+        json.dumps([hang]),
+        json.dumps([["xul.pdb", "ABC"], ["nss3.pdb", "ABC"]]),
+        client_id="client-a",
+    )
+    profile = _aggregate_client_metrics(monkeypatch, tmp_path, [row])
+    by_key, _ = bhr_timeseries.aggregate_day(profile, per_day_top_n=10)
+
+    assert set(profile["affectedClients"]["bySignature"]) == set(by_key)
 
 
 def test_get_data_by_day_reads_the_window_one_build_date_at_a_time(monkeypatch):

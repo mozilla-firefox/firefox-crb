@@ -34,6 +34,7 @@ from client_metrics import HyperLogLog
 from heuristics import apply_hang_signature_heuristics
 from leaf_grouping import compute_leaf_groups
 from profile_processor import ProfileProcessor
+from stack_keys import canonical_key
 from symbolication import UNSYMBOLICATED, symbolicate_modules
 
 _BQ_TABLE = "mozdata.firefox_desktop.hang_report_redacted"
@@ -91,28 +92,20 @@ DEFAULT_CONFIG = {
     "leaf_grouping": True,
 }
 
-# Frontend signature key. Each frame is "funcName<FIELD_SEP>libName" where
-# libName is the module name with a trailing ".pdb" stripped (matching
-# profile_processor.get_default_lib), frames joined leaf -> root. The
-# symbolicated stack is root -> leaf, so we reverse it.
-#
-# This has to stay byte-for-byte identical to canonicalKey in the dashboard,
-# which lives outside this repo and is what joins these counts to a displayed
-# hang:
-# https://github.com/skylarkning/bhr-dashboard/blob/main/src/processing/signatureKey.ts
-_SIG_FIELD_SEP = "\x1f"
-_SIG_FRAME_SEP = "\x1e"
-
 
 def _signature_key(symbolicated_stack):
-    frames = []
-    for name, lib in reversed(symbolicated_stack):
-        lib_name = lib[:-4] if lib.endswith(".pdb") else lib
-        frames.append(f"{name}{_SIG_FIELD_SEP}{lib_name}")
-    return _SIG_FRAME_SEP.join(frames)
+    """The canonical key of the stack this hang gets in the written profile."""
+    return canonical_key(
+        (name, lib[:-4] if lib.endswith(".pdb") else lib)
+        for name, lib, _ in reversed(symbolicated_stack)
+    )
 
 
-def _compute_affected_clients(symbolicated):
+def _duration_in_range(duration, config):
+    return config["hang_lower_bound"] <= duration < config["hang_upper_bound"]
+
+
+def _compute_affected_clients(symbolicated, config):
     """Distinct affected clients per signature (HyperLogLog), plus the day total.
 
     `symbolicated` hangs carry client_id as their last element (appended by
@@ -132,6 +125,9 @@ def _compute_affected_clients(symbolicated):
         if client_id is None:
             continue
         day_total.add(client_id)
+        # Keep all reporters in the denominator, but match the profile's samples.
+        if not _duration_in_range(hang[1], config):
+            continue
         key = _signature_key(hang[0])
         hll = by_key.get(key)
         if hll is None:
@@ -683,9 +679,7 @@ def map_to_hang_data(hang, config):
         build_date,
         platform,
     ) = hang
-    if duration < config["hang_lower_bound"]:
-        return []
-    if duration >= config["hang_upper_bound"]:
+    if not _duration_in_range(duration, config):
         return []
 
     # Inline depth is deliberately NOT part of the key. A build that inlined a
@@ -853,7 +847,7 @@ def aggregate(
         # (group_hangs and ProfileProcessor consume the 8-element row).
         affected_clients = None
         if config["client_metrics"]:
-            affected_clients = _compute_affected_clients(day_hangs)
+            affected_clients = _compute_affected_clients(day_hangs, config)
             _phase(
                 f"{build_date_str}: affected clients (distinct HLL): "
                 f"{affected_clients['totalDistinct']}"
