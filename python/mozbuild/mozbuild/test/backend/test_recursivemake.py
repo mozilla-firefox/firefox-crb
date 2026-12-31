@@ -476,6 +476,31 @@ class TestRecursiveMakeBackend(BackendTester):
             "browser/locales/merge-dir/de/browser/langpack-metadata.ftl",
         )
 
+    def test_locale_repacks_directory(self):
+        always = ("merge", "l10n", "chrome")
+        packaging = ("langpack", "repackage-zip")
+        for substs, targets in (
+            ({}, (*always, *packaging, "installers")),
+            (
+                {"OS_ARCH": "WINNT"},
+                (*always, *packaging, "package-win32-installer", "installers"),
+            ),
+            ({"MOZ_WIDGET_TOOLKIT": "android"}, always),
+        ):
+            with self.subTest(substs=substs):
+                env = self._get_environment("locale-repacks", substs=substs)
+                env = self._consume("locale-repacks", RecursiveMakeBackend, env=env)
+                with open(mozpath.join(env.topobjdir, "locales", "backend.mk")) as fh:
+                    lines = fh.read().splitlines()
+                self.assertEqual(
+                    [line for line in lines if line and not line.startswith("#")],
+                    [
+                        line
+                        for target in targets
+                        for line in (f"{target}-%:", "\t$(MAKE) -C $(DEPTH) $@")
+                    ],
+                )
+
     def test_locale_repacks_windows(self):
         env = self._get_environment(
             "locale-repacks",
