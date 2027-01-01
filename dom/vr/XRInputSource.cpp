@@ -207,10 +207,13 @@ void XRInputSource::Setup(XRSession* aSession, uint32_t aIndex) {
 
   const GamepadHandle gamepadHandle{gamepadHandleValue, GamepadHandleKind::VR};
 
+  nsCOMPtr<nsIGlobalObject> global = do_QueryInterface(mParent);
   mGamepad =
-      new Gamepad(mParent, NS_ConvertASCIItoUTF16(""), -1, gamepadHandle,
+      new Gamepad(global, NS_ConvertASCIItoUTF16(""), -1, gamepadHandle,
                   GamepadMappingType::Xr_standard, controllerState.numButtons,
-                  controllerState.numAxes, controllerState.numHaptics, 0, 0);
+                  controllerState.numAxes, controllerState.numHaptics,
+                  // No effect enumeration support yet for WebXR.
+                  0, 0, 0);
   mIndex = aIndex;
 
   if (!mGripSpace) {
