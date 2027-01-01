@@ -185,7 +185,7 @@ add_task(async function toolbar_icon_status() {
 add_task(async function toolbar_icon_paused_after_readded() {
   IPPProxyManager.reset();
 
-  const usage = makeUsage("5368709120", "0", "2027-01-01T00:00:00.000Z");
+  const usage = makeUsage("5368709120", "0");
   setupService({
     isReady: true,
     usageInfo: usage,

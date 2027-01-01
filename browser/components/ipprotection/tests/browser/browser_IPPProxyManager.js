@@ -168,7 +168,7 @@ add_task(async function test_IPPProxyManager_bug_1999946() {
 add_task(async function test_IPPProxyManager_paused_shown() {
   IPPProxyManager.reset();
 
-  const usage = makeUsage("5368709120", "0", "2027-01-01T00:00:00.000Z");
+  const usage = makeUsage("5368709120", "0");
   setupService({
     isReady: true,
     usageInfo: usage,
@@ -218,11 +218,7 @@ add_task(async function test_IPPProxyManager_unpause_on_available() {
   );
 
   // Pause the service
-  const quotaExceededUsage = makeUsage(
-    "5368709120",
-    "0",
-    "2027-01-01T00:00:00.000Z"
-  );
+  const quotaExceededUsage = makeUsage("5368709120", "0");
 
   setupService({
     usageInfo: quotaExceededUsage,
@@ -242,11 +238,7 @@ add_task(async function test_IPPProxyManager_unpause_on_available() {
   Assert.ok(content.upgradeEl, "Paused upgrade content should be shown");
 
   // Reset usage to unpause
-  const restoredUsage = makeUsage(
-    "5368709120",
-    "4294967296",
-    "2027-01-01T00:00:00.000Z"
-  );
+  const restoredUsage = makeUsage("5368709120", "4294967296");
   setupService({
     usageInfo: restoredUsage,
   });
