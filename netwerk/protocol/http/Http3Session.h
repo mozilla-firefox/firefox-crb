@@ -461,6 +461,8 @@ class Http3Session final : public Http3SessionBase,
   };
   void ZeroRttTelemetry(ZeroRttOutcome aOutcome);
   void RecordTokenResumption(const nsACString& aOutcome);
+  void MaybeRecordIdleConnectionReuse(nsresult aResult,
+                                      bool aIsConnectionClose);
 
   RefPtr<NeqoHttp3Conn> mHttp3Connection;
   RefPtr<nsAHttpConnection> mConnection;
