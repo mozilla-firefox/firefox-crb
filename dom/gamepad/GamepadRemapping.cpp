@@ -2557,6 +2557,27 @@ already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
   return remapper.forget();
 }
 
+bool IsSwitchProClone(const uint16_t aVendorId, const uint16_t aProductId,
+                      const char* aName) {
+  // HORI and PowerA Switch Pro clones report no vendor or product id over
+  // Bluetooth, so they can only be recognized by name (as SDL does).
+  return aVendorId == 0 && aProductId == 0 &&
+         (!strcmp(aName, "Wireless Gamepad") ||
+          !strcmp(aName, "Nintendo Wireless Gamepad") ||
+          !strcmp(aName, "Lic Pro Controller"));
+}
+
+already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
+                                                     const uint16_t aProductId,
+                                                     const char* aName,
+                                                     bool& aUsingDefault) {
+  if (IsSwitchProClone(aVendorId, aProductId, aName)) {
+    const uint32_t id = static_cast<uint32_t>(GamepadId::kNintendoProduct2009);
+    return GetGamepadRemapper(id >> 16, id & 0xffff, aUsingDefault);
+  }
+  return GetGamepadRemapper(aVendorId, aProductId, aUsingDefault);
+}
+
 bool GamepadHasTriggerRumble(const uint16_t aVendorId,
                              const uint16_t aProductId) {
   // Xbox One / Series controllers expose impulse-trigger motors; matches the

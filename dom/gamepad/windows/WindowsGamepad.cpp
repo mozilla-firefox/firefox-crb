@@ -202,6 +202,8 @@ class Gamepad {
   // that need custom report handling.
   uint16_t vendorId = 0;
   uint16_t productId = 0;
+  // A Switch Pro or a clone of one, which may send the 0x30 full report.
+  bool isSwitchPro = false;
 
   nsTArray<bool> buttons;
   struct axisValue {
@@ -1411,8 +1413,9 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
 
   // Looking for the exisiting ramapping rule.
   bool defaultRemapper = false;
-  RefPtr<GamepadRemapper> remapper = GetGamepadRemapper(
-      rdi.hid.dwVendorId, rdi.hid.dwProductId, defaultRemapper);
+  RefPtr<GamepadRemapper> remapper =
+      GetGamepadRemapper(rdi.hid.dwVendorId, rdi.hid.dwProductId,
+                         gamepad_name.Elements(), defaultRemapper);
   MOZ_ASSERT(remapper);
 
   for (size_t i = 0; i < count; i++) {
@@ -1439,6 +1442,10 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   gamepad.handle = handle;
   gamepad.vendorId = static_cast<uint16_t>(rdi.hid.dwVendorId);
   gamepad.productId = static_cast<uint16_t>(rdi.hid.dwProductId);
+  gamepad.isSwitchPro = (gamepad.vendorId == kSwitchProVendorId &&
+                         gamepad.productId == kSwitchProProductId) ||
+                        IsSwitchProClone(gamepad.vendorId, gamepad.productId,
+                                         gamepad_name.Elements());
 
   for (unsigned i = 0; i < gamepad.numAxes; i++) {
     gamepad.axes[i] = axes[i];
@@ -1576,9 +1583,7 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
 
   // The Switch Pro's report descriptor doesn't describe its 0x30 full report,
   // so parse it directly rather than via HidP_*.
-  if (gamepad->vendorId == kSwitchProVendorId &&
-      gamepad->productId == kSwitchProProductId &&
-      raw->data.hid.dwSizeHid >= 12 &&
+  if (gamepad->isSwitchPro && raw->data.hid.dwSizeHid >= 12 &&
       raw->data.hid.bRawData[0] == kSwitchProFullReportId) {
     ParseSwitchProReport(*gamepad, raw->data.hid.bRawData);
     return true;
