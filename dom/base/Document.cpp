@@ -18057,6 +18057,13 @@ void Document::UpdateVisibilityState(DispatchVisibilityChange aDispatchEvent) {
   if (!Hidden() && mSpeculationRules) {
     mSpeculationRules->OnVisibilityChanged();
   }
+  // https://w3c.github.io/gamepad/#handling-visibility-change
+  if (Hidden()) {
+    if (nsGlobalWindowInner* win =
+            nsGlobalWindowInner::Cast(GetInnerWindow())) {
+      win->StopGamepadHaptics();
+    }
+  }
   // TODO 4. Run the screen orientation change steps with document.
 
   // 5. Run the view transition page visibility change steps with document.
