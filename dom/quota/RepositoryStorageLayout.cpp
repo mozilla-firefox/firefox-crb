@@ -6,9 +6,13 @@
 
 #include "RepositoryStorageLayout.h"
 
+#include "FileUtils.h"
 #include "SanitizationUtils.h"
+#include "mozilla/ScopeExit.h"
 #include "mozilla/dom/quota/Assertions.h"
 #include "mozilla/dom/quota/CommonMetadata.h"
+#include "mozilla/dom/quota/Constants.h"
+#include "mozilla/dom/quota/PersistenceType.h"
 #include "mozilla/dom/quota/QuotaCommon.h"
 #include "mozilla/dom/quota/QuotaManager.h"
 #include "mozilla/dom/quota/ResultExtensions.h"
@@ -42,11 +46,6 @@ RepositoryStorageLayout::GetOriginDataDirectory(
       MakeSanitizedOriginString(aOriginMetadata.mStorageOrigin))));
 
   return directory;
-}
-
-Maybe<nsString> RepositoryStorageLayout::GetSanitizedOriginDataDirectoryName(
-    const OriginMetadata& aOriginMetadata) const {
-  return Some(nsString(MakeSanitizedOriginString(aOriginMetadata.mOrigin)));
 }
 
 Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
@@ -100,6 +99,181 @@ Result<Ok, nsresult> RepositoryStorageLayout::RemoveOriginDataDirectory(
 Result<Ok, nsresult> RepositoryStorageLayout::OriginDataDirectoryRemoved(
     nsIFile& aOriginDataDirectory) {
   return Ok{};
+}
+
+Result<nsCOMPtr<nsIFile>, nsresult>
+RepositoryStorageLayout::GetRepositoryDirectory(
+    PersistenceType aPersistenceType) const {
+  return QM_NewLocalFile(mQuotaManager.GetStoragePath(aPersistenceType));
+}
+
+Result<Ok, nsresult> RepositoryStorageLayout::InitQuota(
+    PersistenceTypes aScope, const InitQuotaCallback& aCallback) {
+  AssertIsOnIOThread();
+
+  mDirectoriesToRename.Clear();
+
+  const auto clearDirectoriesToRename =
+      MakeScopeExit([this] { mDirectoriesToRename.Clear(); });
+
+  for (const PersistenceType persistenceType : aScope) {
+    QM_TRY_INSPECT(const auto& directory,
+                   GetRepositoryDirectory(persistenceType));
+
+    QM_TRY_INSPECT(const bool& created, EnsureDirectory(*directory));
+
+    (void)created;
+
+    QM_TRY(CollectEachFile(
+        *directory,
+        [persistenceType,
+         &aCallback](const nsCOMPtr<nsIFile>& aEntry) -> Result<Ok, nsresult> {
+          QM_TRY_INSPECT(const auto& dirEntryKind, GetDirEntryKind(*aEntry));
+
+          switch (dirEntryKind) {
+            case nsIFileKind::ExistsAsDirectory:
+              QM_TRY(aCallback(nsCOMPtr<nsIFile>(aEntry), persistenceType));
+              break;
+
+            case nsIFileKind::ExistsAsFile: {
+              QM_TRY_INSPECT(const auto& leafName,
+                             MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                                 nsAutoString, aEntry, GetLeafName));
+
+              // Unknown files during initialization are now allowed.
+              // Just warn if we find them.
+              if (!IsOSMetadata(leafName) && !IsDotFile(leafName)) {
+                UNKNOWN_FILE_WARNING(leafName);
+              }
+
+              break;
+            }
+
+            case nsIFileKind::DoesNotExist:
+              // Ignore files that got removed externally while
+              // iterating.
+              break;
+          }
+
+          return Ok{};
+        }));
+  }
+
+  // A directory cannot be renamed while its repository is being walked.
+  const auto directoriesToRename = std::move(mDirectoriesToRename);
+
+  for (const auto& directoryToRename : directoriesToRename) {
+    // The directory is renamed in place, next to its siblings.
+    QM_TRY_INSPECT(
+        const auto& repositoryDirectory,
+        MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+            nsCOMPtr<nsIFile>, directoryToRename.mDirectory, GetParent));
+
+    QM_TRY_UNWRAP(
+        auto targetDirectory,
+        CloneFileAndAppend(*repositoryDirectory, directoryToRename.mName));
+
+    QM_TRY_INSPECT(const bool& exists,
+                   MOZ_TO_RESULT_INVOKE_MEMBER(targetDirectory, Exists));
+
+    if (exists) {
+      QM_TRY(MOZ_TO_RESULT(directoryToRename.mDirectory->Remove(true)));
+
+      continue;
+    }
+
+    QM_TRY(MOZ_TO_RESULT(directoryToRename.mDirectory->RenameTo(
+        nullptr, directoryToRename.mName)));
+
+    QM_TRY(aCallback(std::move(targetDirectory),
+                     directoryToRename.mPersistenceType));
+  }
+
+  return Ok{};
+}
+
+Result<bool, nsresult> RepositoryStorageLayout::AcceptOriginDataDirectory(
+    nsIFile& aOriginDataDirectory, const OriginMetadata& aOriginMetadata) {
+  AssertIsOnIOThread();
+
+  QM_TRY_INSPECT(const auto& leafName,
+                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                     nsAutoString, aOriginDataDirectory, GetLeafName));
+
+  // FIXME(tt): The check for origin name consistency can
+  // be removed once we have an upgrade to traverse origin data
+  // directories and check through the directory metadata
+  // files.
+  const nsString expectedLeafName(
+      MakeSanitizedOriginString(aOriginMetadata.mOrigin));
+
+  if (expectedLeafName == leafName) {
+    return true;
+  }
+
+  QM_WARNING(
+      "The name of the origin directory (%s) doesn't "
+      "match the sanitized origin string (%s) in the "
+      "metadata file!",
+      NS_ConvertUTF16toUTF8(leafName).get(),
+      NS_ConvertUTF16toUTF8(expectedLeafName).get());
+
+  // If it's the known case, we try to restore the
+  // origin data directory name if it's possible.
+  if (expectedLeafName.Equals(leafName + u"."_ns)) {
+    mDirectoriesToRename.AppendElement(
+        DirectoryToRename{&aOriginDataDirectory, expectedLeafName,
+                          aOriginMetadata.mPersistenceType});
+
+    return false;
+  }
+
+  // XXXtt: Try to restore the unknown cases base on the
+  // content for their metadata files. Note that if the
+  // restore fails, QM should maintain a list and ensure
+  // they won't be accessed after initialization.
+
+  return true;
+}
+
+Result<bool, nsresult> RepositoryStorageLayout::MayHaveOriginDataDirectories(
+    PersistenceType aPersistenceType) {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(aPersistenceType));
+
+  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
+}
+
+Result<Ok, nsresult> RepositoryStorageLayout::CollectOriginDataDirectories(
+    PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+    const OriginDataDirectoryCallback& aCallback) {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(aPersistenceType));
+
+  QM_TRY_INSPECT(const bool& exists,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
+
+  if (!exists) {
+    return Ok{};
+  }
+
+  if (aCanceled) {
+    return CollectEachFileAtomicCancelable(*directory, *aCanceled, aCallback);
+  }
+
+  return CollectEachFile(*directory, aCallback);
+}
+
+nsresult RepositoryStorageLayout::RemovePrivateOriginDataDirectories() {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(PERSISTENCE_TYPE_PRIVATE));
+
+  nsresult rv = directory->Remove(true);
+  if (rv != NS_ERROR_FILE_NOT_FOUND && NS_FAILED(rv)) {
+    return rv;
+  }
+
+  return NS_OK;
 }
 
 }  // namespace mozilla::dom::quota
