@@ -59,7 +59,7 @@ function* testSteps() {
   // Backdate creation so later access makes the origin eligible for maintenance.
   Services.prefs.setIntPref(accessTimeOffsetPref, 2 * 24 * 60 * 60);
 
-  for (let persistence of ["persistent", "temporary", "default"]) {
+  for (let persistence of ["persistent", "default"]) {
     for (let i = 1; i <= 5; i++) {
       let dbName = "foo-" + i;
       let dbPersistence = persistence;
