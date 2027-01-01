@@ -26,11 +26,11 @@ CreateEncryptedFileRandomAccessStream(
     nsIFile* aFile) {
   MOZ_ASSERT(aOriginMetadata.mIsPrivate);
 
-  QM_TRY_UNWRAP(MovingNotNull<nsCOMPtr<nsIRandomAccessStream>> baseStream,
-                CreateFileRandomAccessStream(
-                    aOriginMetadata.mPersistenceType, aOriginMetadata,
-                    quota::Client::FILESYSTEM, aFile, /* aIOFlags */ -1,
-                    /* aPerm */ -1, nsIFileRandomAccessStream::DEFER_OPEN));
+  QM_TRY_UNWRAP(
+      MovingNotNull<nsCOMPtr<nsIRandomAccessStream>> baseStream,
+      CreateFileRandomAccessStream(
+          aOriginMetadata, quota::Client::FILESYSTEM, aFile, /* aIOFlags */ -1,
+          /* aPerm */ -1, nsIFileRandomAccessStream::DEFER_OPEN));
 
   QM_TRY(MOZ_TO_RESULT(FileSystemCipherStrategy::Init()));
 
@@ -66,9 +66,8 @@ nsresult CopyEncryptedFile(const quota::OriginMetadata& aOriginMetadata,
   {
     QM_TRY_UNWRAP(nsCOMPtr<nsIRandomAccessStream> truncated,
                   CreateFileRandomAccessStream(
-                      aOriginMetadata.mPersistenceType, aOriginMetadata,
-                      quota::Client::FILESYSTEM, aDestinationFile,
-                      PR_WRONLY | PR_TRUNCATE));
+                      aOriginMetadata, quota::Client::FILESYSTEM,
+                      aDestinationFile, PR_WRONLY | PR_TRUNCATE));
     QM_TRY(MOZ_TO_RESULT(truncated->OutputStream()->Close()));
   }
 
