@@ -13,6 +13,7 @@ import android.content.Intent.CATEGORY_HOME
 import android.content.Intent.FLAG_ACTIVITY_NEW_DOCUMENT
 import android.content.Intent.FLAG_ACTIVITY_NEW_TASK
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -21,6 +22,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import java.util.UUID
 import mozilla.components.browser.icons.BrowserIcons
+import mozilla.components.browser.icons.Icon
 import mozilla.components.browser.icons.decoder.IcoIconDecoder
 import mozilla.components.browser.icons.extension.toIconRequest
 import mozilla.components.browser.icons.generator.DefaultIconGenerator
@@ -87,7 +89,7 @@ class WebAppShortcutManager(
             val shortcut =
                 if (supportWebApps && manifest != null) {
                     emitPwaInstallFact()
-                    buildWebAppShortcut(context, manifest)
+                    buildWebAppShortcut(context, manifest, session.content.icon)
                 } else {
                     buildBasicShortcut(context, session, overrideShortcutName)
                 }
@@ -154,12 +156,7 @@ class WebAppShortcutManager(
             if (manifest != null && manifest.hasLargeIcons()) {
                 buildIconFromManifest(manifest)
             } else {
-                session.content.icon
-                    ?.takeUnless { it.isRecycled }
-                    ?.let {
-                        val bitmapCopy = it.copy(it.config ?: android.graphics.Bitmap.Config.ARGB_8888, false)
-                        IconCompat.createWithBitmap(bitmapCopy)
-                    }
+                session.content.icon?.toIconCompat()
             }
 
         icon?.let {
@@ -169,10 +166,17 @@ class WebAppShortcutManager(
         return builder.build()
     }
 
-    /** Create a new Progressive Web App shortcut using a web app manifest. */
+    /**
+     * Create a new Progressive Web App shortcut using a web app manifest.
+     *
+     * @param context The current context.
+     * @param manifest The manifest to create the shortcut for.
+     * @param fallbackIcon (optional) The icon to use if none of the manifest icons can be loaded.
+     */
     suspend fun buildWebAppShortcut(
         context: Context,
         manifest: WebAppManifest,
+        fallbackIcon: Bitmap? = null,
     ): ShortcutInfoCompat? {
         val shortcutIntent =
             Intent(context, WebAppLauncherActivity::class.java).apply {
@@ -191,7 +195,7 @@ class WebAppShortcutManager(
                 .setShortLabel(shortLabel.ifBlank { fallbackLabel })
                 .setIntent(shortcutIntent)
 
-        buildIconFromManifest(manifest)?.let {
+        buildIconFromManifest(manifest, fallbackIcon)?.let {
             builder.setIcon(it)
         }
 
@@ -199,22 +203,38 @@ class WebAppShortcutManager(
     }
 
     @VisibleForTesting
-    internal suspend fun buildIconFromManifest(manifest: WebAppManifest): IconCompat? {
+    internal suspend fun buildIconFromManifest(
+        manifest: WebAppManifest,
+        fallbackIcon: Bitmap? = null,
+    ): IconCompat? {
         val request = manifest.toIconRequest()
         val icon = icons.loadIcon(request).await()
+
+        if (icon.source == Icon.Source.GENERATOR) {
+            fallbackIcon?.toIconCompat()?.let {
+                return it
+            }
+        }
 
         if (icon.bitmap.isRecycled) {
             return null
         }
 
         // Create a copy to prevent the icon from being recycled by the cache after we use it.
-        val bitmapCopy = icon.bitmap.copy(icon.bitmap.config ?: android.graphics.Bitmap.Config.ARGB_8888, false)
+        val bitmapCopy = icon.bitmap.copy(icon.bitmap.config ?: Bitmap.Config.ARGB_8888, false)
 
         return if (icon.maskable) {
             IconCompat.createWithAdaptiveBitmap(bitmapCopy)
         } else {
             IconCompat.createWithBitmap(bitmapCopy)
         }
+    }
+
+    private fun Bitmap.toIconCompat(): IconCompat? {
+        if (isRecycled) {
+            return null
+        }
+        return IconCompat.createWithBitmap(copy(config ?: Bitmap.Config.ARGB_8888, false))
     }
 
     /**

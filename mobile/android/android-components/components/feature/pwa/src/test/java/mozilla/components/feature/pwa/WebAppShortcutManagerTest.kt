@@ -7,10 +7,14 @@ package mozilla.components.feature.pwa
 import android.content.Context
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.util.Base64
 import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.icons.BrowserIcons
 import mozilla.components.browser.state.state.SecurityInfo
@@ -36,6 +40,7 @@ import org.mockito.Mockito.spy
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations.openMocks
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class WebAppShortcutManagerTest {
@@ -270,6 +275,65 @@ class WebAppShortcutManagerTest {
     }
 
     @Test
+    fun `requestPinShortcut passes the page icon as fallback for PWA shortcuts`() = runTest {
+        val manifest =
+            baseManifest.copy(
+                display = WebAppManifest.DisplayMode.STANDALONE,
+                icons =
+                    listOf(
+                        WebAppManifest.Icon(
+                            src = "https://example.com/icon.png",
+                            sizes = listOf(Size(192, 192)),
+                        )
+                    ),
+            )
+        val pageIcon = createBitmap(32, 32)
+        val session = buildInstallableSession(manifest, pageIcon)
+        `when`(shortcutManager.isRequestPinShortcutSupported).thenReturn(true)
+        doReturn(mock<ShortcutInfoCompat>()).`when`(manager).buildWebAppShortcut(context, manifest, pageIcon)
+
+        manager.requestPinShortcut(context, session)
+        verify(manager).buildWebAppShortcut(context, manifest, pageIcon)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `buildIconFromManifest uses the fallback icon if the manifest icon is not an image`() = runTest {
+        val manifest = manifestWithIconData("<!DOCTYPE html><html></html>".toByteArray())
+
+        assertEquals(
+            IconCompat.TYPE_BITMAP,
+            manager.buildIconFromManifest(manifest, createBitmap(32, 32))!!.type,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `buildIconFromManifest uses a generated icon if there is no usable fallback icon`() = runTest {
+        val manifest = manifestWithIconData("<!DOCTYPE html><html></html>".toByteArray())
+        val recycledIcon = createBitmap(32, 32).apply { recycle() }
+
+        assertEquals(IconCompat.TYPE_ADAPTIVE_BITMAP, manager.buildIconFromManifest(manifest)!!.type)
+        assertEquals(IconCompat.TYPE_ADAPTIVE_BITMAP, manager.buildIconFromManifest(manifest, recycledIcon)!!.type)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `buildIconFromManifest prefers the manifest icon over the fallback icon`() = runTest {
+        val png =
+            ByteArrayOutputStream().use {
+                createBitmap(192, 192).compress(Bitmap.CompressFormat.PNG, 100, it)
+                it.toByteArray()
+            }
+        val manifest = manifestWithIconData(png)
+
+        assertEquals(
+            IconCompat.TYPE_ADAPTIVE_BITMAP,
+            manager.buildIconFromManifest(manifest, createBitmap(32, 32))!!.type,
+        )
+    }
+
+    @Test
     fun `findShortcut returns shortcut`() {
         assertNull(manager.findShortcut(context, "https://mozilla.org"))
 
@@ -316,13 +380,19 @@ class WebAppShortcutManagerTest {
         )
     }
 
-    private fun buildInstallableSession(manifest: WebAppManifest? = null): SessionState {
+    private fun manifestWithIconData(data: ByteArray): WebAppManifest {
+        val src = "data:image/png;base64,${Base64.encodeToString(data, Base64.NO_WRAP)}"
+        return baseManifest.copy(icons = listOf(WebAppManifest.Icon(src = src, sizes = listOf(Size(192, 192)))))
+    }
+
+    private fun buildInstallableSession(manifest: WebAppManifest? = null, icon: Bitmap? = null): SessionState {
         val tab = createTab(manifest?.startUrl ?: "https://www.mozilla.org")
 
         return tab.copy(
             content =
                 tab.content.copy(
                     webAppManifest = manifest,
+                    icon = icon,
                     securityInfo = SecurityInfo.Secure(),
                 )
         )
