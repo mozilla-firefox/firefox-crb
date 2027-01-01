@@ -2381,69 +2381,118 @@ class AmazonLunaRemapper final : public GamepadRemapper {
 already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
                                                      const uint16_t aProductId,
                                                      bool& aUsingDefault) {
-  const std::vector<GamepadRemappingData> remappingRules = {
-#ifdef XP_MACOSX
-      {GamepadId::kAmazonProductLuna, new AmazonLunaRemapper()},
-#elif defined(XP_WIN)
-      {GamepadId::kAmazonProductLuna, new XboxSeriesXRemapper()},
-#endif
-      {GamepadId::kAsusTekProduct4500, new ADT1Remapper()},
-      {GamepadId::kDragonRiseProduct0011, new TwoAxesEightKeysRemapper()},
-      {GamepadId::kGoogleProduct2c40, new ADT1Remapper()},
-      {GamepadId::kGoogleProduct9400, new StadiaControllerRemapper()},
-      {GamepadId::kLogitechProductc216, new LogitechDInputRemapper()},
-      {GamepadId::kLogitechProductc218, new LogitechDInputRemapper()},
-      {GamepadId::kLogitechProductc219, new LogitechDInputRemapper()},
-      {GamepadId::kMicrosoftProductXbox360Wireless, new Xbox360Remapper()},
-      {GamepadId::kMicrosoftProductXbox360Wireless2, new Xbox360Remapper()},
-      // Wired (USB) Xbox One-generation controllers all present the same HID
-      // layout on macOS, matching MapperXboxOneS in Chromium.
-      {GamepadId::kMicrosoftProductXbox2013, new XboxOneSRemapper()},
-      {GamepadId::kMicrosoftProductXbox2015, new XboxOneSRemapper()},
-      {GamepadId::kMicrosoftProductXboxOneElite, new XboxOneSRemapper()},
-      {GamepadId::kMicrosoftProductXboxOneS, new XboxOneSRemapper()},
-      {GamepadId::kMicrosoftProductXboxOneElite2Wireless,
-       new XboxOneRemapper()},
-      {GamepadId::kMicrosoftProductXboxOneSWireless, new XboxOneSRemapper()},
-      {GamepadId::kMicrosoftProductXboxOneSWireless2016,
-       new XboxOneS2016FirmwareRemapper()},
-      {GamepadId::kMicrosoftProductXboxAdaptiveWireless, new XboxOneRemapper()},
-      {GamepadId::kMicrosoftProductXboxSeriesXWireless,
-       new XboxSeriesXRemapper()},
-      {GamepadId::kNintendoProduct2006, new SwitchJoyConRemapper()},
-      {GamepadId::kNintendoProduct2007, new SwitchJoyConRemapper()},
-      {GamepadId::kNintendoProduct2009, new SwitchProRemapper()},
-      {GamepadId::kNintendoProduct200e, new SwitchProRemapper()},
-      {GamepadId::kNvidiaProduct7210, new NvShieldRemapper()},
-      {GamepadId::kNvidiaProduct7214, new NvShield2017Remapper()},
-      {GamepadId::kPadixProduct2060, new IBuffaloRemapper()},
-      {GamepadId::kPlayComProduct0005, new XSkillsRemapper()},
-      {GamepadId::kPrototypeVendorProduct0667, new BoomN64PsxRemapper()},
-      {GamepadId::kPrototypeVendorProduct9401,
-       new StadiaControllerOldFirmwareRemapper()},
-      {GamepadId::kRazer1532Product0900, new RazerServalRemapper()},
-      {GamepadId::kSonyProduct0268, new Playstation3Remapper()},
-      {GamepadId::kSonyProduct05c4, new Dualshock4Remapper()},
-      {GamepadId::kSonyProduct09cc, new Dualshock4Remapper()},
-      {GamepadId::kSonyProduct0ba0, new Dualshock4Remapper()},
-      {GamepadId::kSonyProduct0ce6, new DualSenseRemapper()},
-      {GamepadId::kSonyProduct0df2, new DualSenseRemapper()},
-      {GamepadId::kVendor20d6Product6271, new MogaProRemapper()},
-      {GamepadId::kVendor2378Product1008, new OnLiveWirelessRemapper()},
-      {GamepadId::kVendor2378Product100a, new OnLiveWirelessRemapper()},
-      {GamepadId::kVendor2836Product0001, new OUYARemapper()}};
   const GamepadId id = static_cast<GamepadId>((aVendorId << 16) | aProductId);
 
-  for (uint32_t i = 0; i < remappingRules.size(); ++i) {
-    if (id == remappingRules[i].id) {
-      aUsingDefault = false;
-      return do_AddRef(remappingRules[i].remapping.get());
-    }
+  RefPtr<GamepadRemapper> remapper;
+  switch (id) {
+#ifdef XP_MACOSX
+    case GamepadId::kAmazonProductLuna:
+      remapper = new AmazonLunaRemapper();
+      break;
+#elif defined(XP_WIN)
+    case GamepadId::kAmazonProductLuna:
+      remapper = new XboxSeriesXRemapper();
+      break;
+#endif
+    case GamepadId::kAsusTekProduct4500:
+    case GamepadId::kGoogleProduct2c40:
+      remapper = new ADT1Remapper();
+      break;
+    case GamepadId::kDragonRiseProduct0011:
+      remapper = new TwoAxesEightKeysRemapper();
+      break;
+    case GamepadId::kGoogleProduct9400:
+      remapper = new StadiaControllerRemapper();
+      break;
+    case GamepadId::kLogitechProductc216:
+    case GamepadId::kLogitechProductc218:
+    case GamepadId::kLogitechProductc219:
+      remapper = new LogitechDInputRemapper();
+      break;
+    case GamepadId::kMicrosoftProductXbox360Wireless:
+    case GamepadId::kMicrosoftProductXbox360Wireless2:
+      remapper = new Xbox360Remapper();
+      break;
+    case GamepadId::kMicrosoftProductXboxOneSWireless:
+    // Wired (USB) Xbox One-generation controllers all present the same HID
+    // layout as the Xbox One S, matching MapperXboxOneS in Chromium's macOS
+    // mappings.
+    case GamepadId::kMicrosoftProductXbox2013:
+    case GamepadId::kMicrosoftProductXbox2015:
+    case GamepadId::kMicrosoftProductXboxOneElite:
+    case GamepadId::kMicrosoftProductXboxOneS:
+      remapper = new XboxOneSRemapper();
+      break;
+    case GamepadId::kMicrosoftProductXboxOneElite2Wireless:
+    case GamepadId::kMicrosoftProductXboxAdaptiveWireless:
+      remapper = new XboxOneRemapper();
+      break;
+    case GamepadId::kMicrosoftProductXboxOneSWireless2016:
+      remapper = new XboxOneS2016FirmwareRemapper();
+      break;
+    case GamepadId::kMicrosoftProductXboxSeriesXWireless:
+      remapper = new XboxSeriesXRemapper();
+      break;
+    case GamepadId::kNintendoProduct2006:
+    case GamepadId::kNintendoProduct2007:
+      remapper = new SwitchJoyConRemapper();
+      break;
+    case GamepadId::kNintendoProduct2009:
+    case GamepadId::kNintendoProduct200e:
+      remapper = new SwitchProRemapper();
+      break;
+    case GamepadId::kNvidiaProduct7210:
+      remapper = new NvShieldRemapper();
+      break;
+    case GamepadId::kNvidiaProduct7214:
+      remapper = new NvShield2017Remapper();
+      break;
+    case GamepadId::kPadixProduct2060:
+      remapper = new IBuffaloRemapper();
+      break;
+    case GamepadId::kPlayComProduct0005:
+      remapper = new XSkillsRemapper();
+      break;
+    case GamepadId::kPrototypeVendorProduct0667:
+      remapper = new BoomN64PsxRemapper();
+      break;
+    case GamepadId::kPrototypeVendorProduct9401:
+      remapper = new StadiaControllerOldFirmwareRemapper();
+      break;
+    case GamepadId::kRazer1532Product0900:
+      remapper = new RazerServalRemapper();
+      break;
+    case GamepadId::kSonyProduct0268:
+      remapper = new Playstation3Remapper();
+      break;
+    case GamepadId::kSonyProduct05c4:
+    case GamepadId::kSonyProduct09cc:
+    case GamepadId::kSonyProduct0ba0:
+      remapper = new Dualshock4Remapper();
+      break;
+    case GamepadId::kSonyProduct0ce6:
+    case GamepadId::kSonyProduct0df2:
+      remapper = new DualSenseRemapper();
+      break;
+    case GamepadId::kVendor20d6Product6271:
+      remapper = new MogaProRemapper();
+      break;
+    case GamepadId::kVendor2378Product1008:
+    case GamepadId::kVendor2378Product100a:
+      remapper = new OnLiveWirelessRemapper();
+      break;
+    case GamepadId::kVendor2836Product0001:
+      remapper = new OUYARemapper();
+      break;
+    default:
+      break;
   }
 
-  RefPtr<GamepadRemapper> defaultRemapper = new DefaultRemapper();
-  aUsingDefault = true;
-  return do_AddRef(defaultRemapper.get());
+  aUsingDefault = !remapper;
+  if (aUsingDefault) {
+    remapper = new DefaultRemapper();
+  }
+  return remapper.forget();
 }
 
 bool GamepadHasTriggerRumble(const uint16_t aVendorId,
