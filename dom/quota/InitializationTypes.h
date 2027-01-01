@@ -22,7 +22,6 @@ enum class Initialization {
   Storage = 1 << 0,
   TemporaryStorage = 1 << 1,
   DefaultRepository = 1 << 2,
-  TemporaryRepository = 1 << 3,
   UpgradeStorageFrom0_0To1_0 = 1 << 4,
   UpgradeStorageFrom1_0To2_0 = 1 << 5,
   UpgradeStorageFrom2_0To2_1 = 1 << 6,
@@ -32,6 +31,7 @@ enum class Initialization {
   UpgradeFromIndexedDBDirectory = 1 << 10,
   UpgradeFromPersistentStorageDirectory = 1 << 11,
   PersistentRepository = 1 << 12,
+  UpgradeStorageFrom2_4To2_5 = 1 << 13,
 };
 
 enum class GroupInitialization {
