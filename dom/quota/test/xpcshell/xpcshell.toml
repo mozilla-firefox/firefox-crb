@@ -65,6 +65,9 @@ run-if = [
 
 ["test_basics.js"]
 
+["test_bucketLayout.js"]
+prefs = ["dom.quotaManager.shelfBucketLayout.enabled=true"]
+
 ["test_cacheSchemaMismatch.js"]
 
 ["test_clearStoragesForClient.js"]
