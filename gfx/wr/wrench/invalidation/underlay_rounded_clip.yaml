@@ -1,0 +1,41 @@
+# A forced (10-bit) underlay with a rounded clip and no opaque backdrop. The
+# iframe gives it a transparent slice of its own, above the red rect. The rect
+# outside the clip keeps the clip from being shared by the whole slice, so the
+# video needs a clip mask.
+---
+root:
+  items:
+    - type: rect
+      color: red
+      bounds: [0, 0, 400, 300]
+
+    - type: iframe
+      id: [1, 3]
+      bounds: [0, 0, 400, 300]
+
+pipelines:
+  -
+    id: [1, 3]
+    items:
+      - type: rect
+        color: green
+        bounds: [10, 10, 20, 20]
+
+      - type: clip
+        id: 2
+        complex:
+          - rect: [50, 50, 300, 200]
+            radius: 60
+
+      - type: clip-chain
+        id: 3
+        clips: [2]
+
+      - type: yuv-image
+        external: true
+        format: p010
+        src-y: ../reftests/image/spacex-y-10msb.png
+        src-uv: ../reftests/image/spacex-uv-420-10msb.png
+        bounds: [50, 50, 300, 200]
+        clip-chain: 3
+        prefer-compositor-surface: true

@@ -12,6 +12,7 @@
 // Existing tile cache slice builder (was previously tile_cache.rs)
 pub mod slice_builder;
 
+use self::slice_builder::has_single_corner_radius;
 use api::{AlphaType, BorderRadius, ClipMode, ColorF, ColorU, ColorDepth, DebugFlags, ImageKey, ImageRendering};
 use api::{PropertyBinding, PropertyBindingId, PrimitiveFlags, YuvFormat, YuvRangedColorSpace};
 use api::units::*;
@@ -2163,18 +2164,52 @@ impl TileCacheInstance {
 
         let mut compositor_clip_index = None;
 
-        if surface_kind == CompositorSurfaceKind::Overlay &&
-            prim_clip_chain.needs_mask {
-            assert!(self.compositor_clip.is_none());
+        if prim_clip_chain.needs_mask {
+            match surface_kind {
+                CompositorSurfaceKind::Overlay => {
+                    assert!(self.compositor_clip.is_none());
 
-            let (rect, radius) = prim_rounded_clip_for_compositor(
-                prim_clip_chain,
-                frame_context,
-                dl_stores,
-                clip_store,
-            ).expect("bug: overlay promoted with an unsupported clip");
+                    let (rect, radius) = prim_rounded_clip_for_compositor(
+                        prim_clip_chain,
+                        frame_context,
+                        dl_stores,
+                        clip_store,
+                    ).expect("bug: overlay promoted with an unsupported clip");
 
-            compositor_clip_index = Some(composite_state.register_clip(rect, radius));
+                    compositor_clip_index = Some(composite_state.register_clip(rect, radius));
+                }
+                // A forced underlay over a non-opaque backdrop shows through outside
+                // the mask of its cutout, so the compositor has to clip it too.
+                CompositorSurfaceKind::Underlay
+                    if !self.backdrop.opaque_rect.contains_box(&pic_coverage_rect) =>
+                {
+                    let mut clip = prim_rounded_clip_for_compositor(
+                        prim_clip_chain,
+                        frame_context,
+                        dl_stores,
+                        clip_store,
+                    );
+
+                    if let (Some((rect, radius)), Some(index)) = (clip, self.compositor_clip) {
+                        let slice_clip = composite_state.get_compositor_clip(index);
+                        clip = intersect_rounded_rects(
+                            rect.cast_unit(), radius,
+                            slice_clip.rect.cast_unit(), slice_clip.radius,
+                        ).map(|(rect, radius)| (rect.cast_unit(), radius));
+                    }
+
+                    compositor_clip_index = clip
+                        .filter(|(_, radius)| {
+                            // Not all compositors can clip to elliptical or differing corners.
+                            has_single_corner_radius(radius) &&
+                            [radius.top_left, radius.top_right, radius.bottom_left, radius.bottom_right]
+                                .iter()
+                                .all(|corner| corner.width == corner.height)
+                        })
+                        .map(|(rect, radius)| composite_state.register_clip(rect, radius));
+                }
+                CompositorSurfaceKind::Underlay | CompositorSurfaceKind::Blit => {}
+            }
         }
 
         if surface_size.width >= MAX_COMPOSITOR_SURFACES_SIZE ||
@@ -3493,7 +3528,7 @@ impl TileCacheInstance {
                 composite_state.register_occluder(
                     underlay.z_id,
                     occluder_rect,
-                    self.compositor_clip,
+                    underlay.compositor_clip_index.or(self.compositor_clip),
                 );
             }
         }
