@@ -244,8 +244,7 @@ class QuotaManager final : public BackgroundThreadObject {
 
   void ResetUsageForClient(const ClientMetadata& aClientMetadata);
 
-  UsageInfo GetUsageForClient(PersistenceType aPersistenceType,
-                              const OriginMetadata& aOriginMetadata,
+  UsageInfo GetUsageForClient(const OriginMetadata& aOriginMetadata,
                               Client::Type aClientType);
 
   void UpdateOriginAccessTime(const OriginMetadata& aOriginMetadata,
@@ -283,13 +282,12 @@ class QuotaManager final : public BackgroundThreadObject {
   void RemoveOriginFromCacheForEviction(const OriginMetadata& aOriginMetadata);
 
   already_AddRefed<QuotaObject> GetQuotaObject(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      Client::Type aClientType, nsIFile* aFile, int64_t aFileSize = -1,
-      int64_t* aFileSizeOut = nullptr);
+      const OriginMetadata& aOriginMetadata, Client::Type aClientType,
+      nsIFile* aFile, int64_t aFileSize = -1, int64_t* aFileSizeOut = nullptr);
 
   already_AddRefed<QuotaObject> GetQuotaObject(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      Client::Type aClientType, const nsAString& aPath, int64_t aFileSize = -1,
+      const OriginMetadata& aOriginMetadata, Client::Type aClientType,
+      const nsAString& aPath, int64_t aFileSize = -1,
       int64_t* aFileSizeOut = nullptr);
 
   already_AddRefed<QuotaObject> GetQuotaObject(const int64_t aDirectoryLockId,
