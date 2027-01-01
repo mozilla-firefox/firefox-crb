@@ -181,7 +181,7 @@ Result<UsageInfo, nsresult> CacheQuotaClient::InitOrigin(
   QuotaManager* const qm = QuotaManager::Get();
   MOZ_DIAGNOSTIC_ASSERT(qm);
 
-  QM_TRY_INSPECT(const auto& dir, qm->GetOriginDirectory(aOriginMetadata));
+  QM_TRY_INSPECT(const auto& dir, qm->GetOriginDataDirectory(aOriginMetadata));
 
   QM_TRY(MOZ_TO_RESULT(
       dir->Append(NS_LITERAL_STRING_FROM_CSTRING(DOMCACHE_DIRECTORY_NAME))));
