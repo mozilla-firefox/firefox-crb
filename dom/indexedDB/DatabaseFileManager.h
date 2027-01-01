@@ -39,7 +39,6 @@ class DatabaseFileManager final
 
   uint64_t mDatabaseVersion;
 
-  const bool mEnforcingQuota;
   const bool mIsInPrivateBrowsingMode;
 
   FlippedOnce<false> mInitialized;
@@ -75,7 +74,7 @@ class DatabaseFileManager final
                       const quota::OriginMetadata& aOriginMetadata,
                       const nsAString& aDatabaseName,
                       const nsCString& aDatabaseID,
-                      const nsAString& aDatabaseFilePath, bool aEnforcingQuota,
+                      const nsAString& aDatabaseFilePath,
                       bool aIsInPrivateBrowsingMode,
                       RefPtr<IndexedDBCipherKeyManager> aCipherKeyManager);
 
@@ -116,8 +115,6 @@ class DatabaseFileManager final
   }
 
   auto IsInPrivateBrowsingMode() const { return mIsInPrivateBrowsingMode; }
-
-  bool EnforcingQuota() const { return mEnforcingQuota; }
 
   bool Initialized() const { return mInitialized; }
 
