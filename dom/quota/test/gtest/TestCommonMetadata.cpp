@@ -104,7 +104,7 @@ TEST(DOM_Quota_CommonMetadata, OriginMetadata_Equals)
         ""_ns, "example.org"_ns, "http://www.example.org"_ns);
 
     OriginMetadata originMetadata2(principalMetadata2,
-                                   PERSISTENCE_TYPE_TEMPORARY);
+                                   PERSISTENCE_TYPE_PERSISTENT);
 
     EXPECT_FALSE(originMetadata1.Equals(originMetadata2));
   }
@@ -245,7 +245,7 @@ TEST(DOM_Quota_CommonMetadata, FullOriginMetadata_Equals)
         ""_ns, "example.org"_ns, "http://www.example.org"_ns);
 
     OriginMetadata originMetadata2(principalMetadata2,
-                                   PERSISTENCE_TYPE_TEMPORARY);
+                                   PERSISTENCE_TYPE_PERSISTENT);
 
     OriginStateMetadata originStateMetadata2 = OriginStateMetadata(
         /* aLastAccessTime */ 0, /* aLastMaintenanceDate */ 0,
