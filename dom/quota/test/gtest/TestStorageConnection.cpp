@@ -32,7 +32,7 @@ void InitializeClientDirectory(const ClientMetadata& aClientMetadata) {
 
   QM_TRY_INSPECT(
       const auto& directory,
-      quotaManager->GetOrCreateTemporaryOriginDirectory(aClientMetadata),
+      quotaManager->GetOrCreateTemporaryOriginDataDirectory(aClientMetadata),
       QM_TEST_FAIL);
 
   QM_TRY(MOZ_TO_RESULT(directory->Append(
@@ -56,7 +56,7 @@ void CreateStorageConnection(
   QuotaManager* quotaManager = QuotaManager::Get();
 
   QM_TRY_UNWRAP(auto databaseFile,
-                quotaManager->GetOriginDirectory(aClientMetadata),
+                quotaManager->GetOriginDataDirectory(aClientMetadata),
                 QM_TEST_FAIL);
 
   QM_TRY(MOZ_TO_RESULT(databaseFile->Append(

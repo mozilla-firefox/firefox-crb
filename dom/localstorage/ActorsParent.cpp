@@ -1260,7 +1260,7 @@ class ConnectionDatastoreOperationBase : public DatastoreOperationBase {
 class Connection final : public CachingDatabaseConnection {
   friend class ConnectionThread;
 
-  class GetOrCreateTemporaryOriginDirectoryHelper;
+  class GetOrCreateOriginDataDirectoryHelper;
 
   class FlushOp;
   class CloseOp;
@@ -1423,7 +1423,7 @@ class Connection final : public CachingDatabaseConnection {
 };
 
 /**
- * Helper to invoke GetOrCreateTemporaryOriginDirectory on the QuotaManager IO
+ * Helper to invoke GetOrCreateOriginDataDirectory on the QuotaManager IO
  * thread from the LocalStorage connection thread when creating a database
  * connection on demand. This is necessary because we attempt to defer the
  * creation of the origin directory and the database until absolutely needed,
@@ -1432,8 +1432,7 @@ class Connection final : public CachingDatabaseConnection {
  * thread that also wants to deal with the same origin, so we need to queue a
  * runnable and wait our turn.)
  */
-class Connection::GetOrCreateTemporaryOriginDirectoryHelper final
-    : public Runnable {
+class Connection::GetOrCreateOriginDataDirectoryHelper final : public Runnable {
   mozilla::Monitor mMonitor MOZ_UNANNOTATED;
   const OriginMetadata mOriginMetadata;
   nsString mOriginDirectoryPath;
@@ -1441,12 +1440,12 @@ class Connection::GetOrCreateTemporaryOriginDirectoryHelper final
   bool mWaiting;
 
  public:
-  explicit GetOrCreateTemporaryOriginDirectoryHelper(
+  explicit GetOrCreateOriginDataDirectoryHelper(
       const OriginMetadata& aOriginMetadata)
       : Runnable(
             "dom::localstorage::Connection::"
-            "GetOrCreateTemporaryOriginDirectoryHelper"),
-        mMonitor("GetOrCreateTemporaryOriginDirectoryHelper::mMonitor"),
+            "GetOrCreateOriginDataDirectoryHelper"),
+        mMonitor("GetOrCreateOriginDataDirectoryHelper::mMonitor"),
         mOriginMetadata(aOriginMetadata),
         mIOThreadResultCode(NS_OK),
         mWaiting(true) {
@@ -1456,7 +1455,7 @@ class Connection::GetOrCreateTemporaryOriginDirectoryHelper final
   Result<nsString, nsresult> BlockAndReturnOriginDirectoryPath();
 
  private:
-  ~GetOrCreateTemporaryOriginDirectoryHelper() = default;
+  ~GetOrCreateOriginDataDirectoryHelper() = default;
 
   nsresult RunOnIOThread();
 
@@ -4083,7 +4082,7 @@ nsresult Connection::EnsureStorageConnection() {
 
   if (!mDatabaseWasNotAvailable || mHasCreatedDatabase) {
     QM_TRY_INSPECT(const auto& directoryEntry,
-                   quotaManager->GetOriginDirectory(mOriginMetadata));
+                   quotaManager->GetOriginDataDirectory(mOriginMetadata));
 
     QM_TRY(MOZ_TO_RESULT(directoryEntry->Append(
         NS_LITERAL_STRING_FROM_CSTRING(LS_DIRECTORY_NAME))));
@@ -4103,7 +4102,7 @@ nsresult Connection::EnsureStorageConnection() {
   }
 
   auto helper =
-      MakeRefPtr<GetOrCreateTemporaryOriginDirectoryHelper>(mOriginMetadata);
+      MakeRefPtr<GetOrCreateOriginDataDirectoryHelper>(mOriginMetadata);
 
   QM_TRY_INSPECT(const auto& originDirectoryPath,
                  helper->BlockAndReturnOriginDirectoryPath());
@@ -4377,8 +4376,7 @@ void Connection::FlushTimerCallback(nsITimer* aTimer, void* aClosure) {
   self->Flush();
 }
 
-Result<nsString, nsresult>
-Connection::GetOrCreateTemporaryOriginDirectoryHelper::
+Result<nsString, nsresult> Connection::GetOrCreateOriginDataDirectoryHelper::
     BlockAndReturnOriginDirectoryPath() {
   AssertIsOnGlobalConnectionThread();
 
@@ -4398,16 +4396,14 @@ Connection::GetOrCreateTemporaryOriginDirectoryHelper::
   return mOriginDirectoryPath;
 }
 
-nsresult
-Connection::GetOrCreateTemporaryOriginDirectoryHelper::RunOnIOThread() {
+nsresult Connection::GetOrCreateOriginDataDirectoryHelper::RunOnIOThread() {
   AssertIsOnIOThread();
 
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  QM_TRY_INSPECT(
-      const auto& directoryEntry,
-      quotaManager->GetOrCreateTemporaryOriginDirectory(mOriginMetadata));
+  QM_TRY_INSPECT(const auto& directoryEntry,
+                 quotaManager->GetOrCreateOriginDataDirectory(mOriginMetadata));
 
   QM_TRY(MOZ_TO_RESULT(directoryEntry->GetPath(mOriginDirectoryPath)));
 
@@ -4415,7 +4411,7 @@ Connection::GetOrCreateTemporaryOriginDirectoryHelper::RunOnIOThread() {
 }
 
 NS_IMETHODIMP
-Connection::GetOrCreateTemporaryOriginDirectoryHelper::Run() {
+Connection::GetOrCreateOriginDataDirectoryHelper::Run() {
   AssertIsOnIOThread();
 
   nsresult rv = RunOnIOThread();
@@ -7234,11 +7230,11 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
         ([hasDataForMigration, &quotaManager,
           this]() -> mozilla::Result<nsCOMPtr<nsIFile>, nsresult> {
           if (hasDataForMigration) {
-            QM_TRY_RETURN(quotaManager->GetOrCreateTemporaryOriginDirectory(
-                mOriginMetadata));
+            QM_TRY_RETURN(
+                quotaManager->GetOrCreateOriginDataDirectory(mOriginMetadata));
           }
 
-          QM_TRY_RETURN(quotaManager->GetOriginDirectory(mOriginMetadata));
+          QM_TRY_RETURN(quotaManager->GetOriginDataDirectory(mOriginMetadata));
         }()));
 
     QM_TRY(MOZ_TO_RESULT(directoryEntry->Append(
@@ -8652,7 +8648,7 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
   MOZ_ASSERT(quotaManager);
 
   QM_TRY_INSPECT(const auto& directory,
-                 quotaManager->GetOriginDirectory(aOriginMetadata));
+                 quotaManager->GetOriginDataDirectory(aOriginMetadata));
 
   MOZ_ASSERT(directory);
 
