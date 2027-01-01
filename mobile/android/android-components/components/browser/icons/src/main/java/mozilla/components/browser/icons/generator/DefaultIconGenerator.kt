@@ -23,6 +23,7 @@ import mozilla.components.browser.icons.IconRequest
 import mozilla.components.browser.icons.R
 import mozilla.components.support.ktx.kotlin.getRepresentativeCharacter
 import mozilla.components.support.ktx.kotlin.getRepresentativeSnippet
+import mozilla.components.support.utils.ColorUtils
 
 /**
  * [IconGenerator] implementation that will generate an icon with a background color, rounded corners and a letter
@@ -61,7 +62,8 @@ class DefaultIconGenerator(
                 context.resources.displayMetrics,
             )
 
-        paint.color = ContextCompat.getColor(context, textColorRes)
+        paint.color =
+            request.color?.let { ColorUtils.getReadableTextColor(it) } ?: ContextCompat.getColor(context, textColorRes)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = textSize
         paint.isAntiAlias = true
