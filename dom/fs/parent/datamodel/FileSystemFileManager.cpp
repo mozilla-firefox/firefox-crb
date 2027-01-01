@@ -154,7 +154,7 @@ Result<nsCOMPtr<nsIFile>, QMResult> GetFileSystemDirectory(
 
   QM_TRY_UNWRAP(nsCOMPtr<nsIFile> fileSystemDirectory,
                 QM_TO_RESULT_TRANSFORM(
-                    quotaManager->GetOriginDirectory(aOriginMetadata)));
+                    quotaManager->GetOriginDataDirectory(aOriginMetadata)));
 
   QM_TRY(QM_TO_RESULT(fileSystemDirectory->AppendRelativePath(
       NS_LITERAL_STRING_FROM_CSTRING(FILESYSTEM_DIRECTORY_NAME))));
@@ -167,9 +167,8 @@ nsresult EnsureFileSystemDirectory(
   quota::QuotaManager* quotaManager = quota::QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  QM_TRY_INSPECT(
-      const auto& fileSystemDirectory,
-      quotaManager->GetOrCreateTemporaryOriginDirectory(aOriginMetadata));
+  QM_TRY_INSPECT(const auto& fileSystemDirectory,
+                 quotaManager->GetOrCreateOriginDataDirectory(aOriginMetadata));
 
   QM_TRY(QM_TO_RESULT(fileSystemDirectory->AppendRelativePath(
       NS_LITERAL_STRING_FROM_CSTRING(FILESYSTEM_DIRECTORY_NAME))));
