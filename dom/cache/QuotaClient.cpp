@@ -371,7 +371,7 @@ void CacheQuotaClient::OnOriginClearCompleted(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  if (aOriginMetadata.mPersistenceType == quota::PERSISTENCE_TYPE_PRIVATE) {
+  if (aOriginMetadata.mIsPrivate) {
     if (auto entry = mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
       entry.Data()->Invalidate();
       entry.Remove();
@@ -379,17 +379,14 @@ void CacheQuotaClient::OnOriginClearCompleted(
   }
 }
 
-void CacheQuotaClient::OnRepositoryClearCompleted(
-    PersistenceType aPersistenceType) {
+void CacheQuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
-  if (aPersistenceType == quota::PERSISTENCE_TYPE_PRIVATE) {
-    for (const auto& cipherKeyManager : mCipherKeyManagers.Values()) {
-      cipherKeyManager->Invalidate();
-    }
-
-    mCipherKeyManagers.Clear();
+  for (const auto& cipherKeyManager : mCipherKeyManagers.Values()) {
+    cipherKeyManager->Invalidate();
   }
+
+  mCipherKeyManagers.Clear();
 }
 
 void CacheQuotaClient::ReleaseIOThreadObjects() {
