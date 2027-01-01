@@ -373,6 +373,33 @@ double NormalizeSwitchAxis(uint16_t value) {
   return std::clamp(scaled, -1.0, 1.0);
 }
 
+// Over Bluetooth a DualShock 4 switches from its basic input report 0x01 to the
+// extended report 0x11 once some feature reports have been read (Windows' own
+// DualShock 4 support does this).  Its descriptor describes 0x11 only as vendor
+// data, but the report holds the basic report's fields two bytes further in,
+// followed by the touchpad data at the USB report offsets plus two.
+const uint8_t kDualshock4BasicReportId = 0x01;
+const uint8_t kDualshock4BluetoothReportId = 0x11;
+const size_t kDualshock4BluetoothOffset = 2;
+
+bool IsDualshock4(const Gamepad& aGamepad) {
+  const auto id =
+      static_cast<GamepadId>((aGamepad.vendorId << 16) | aGamepad.productId);
+  return id == GamepadId::kSonyProduct05c4 || id == GamepadId::kSonyProduct09cc;
+}
+
+// Rebuild report 0x11 as report 0x01 of the same length, so the descriptor
+// parses it and Dualshock4Remapper::ProcessTouchData finds the touchpad data
+// at the USB offsets.
+void TranslateDualshock4BluetoothReport(const BYTE* aReport, ULONG aLength,
+                                        nsTArray<char>& aBasicReport) {
+  aBasicReport.SetLength(aLength);
+  memset(aBasicReport.Elements(), 0, aLength);
+  aBasicReport[0] = kDualshock4BasicReportId;
+  memcpy(aBasicReport.Elements() + 1, aReport + 1 + kDualshock4BluetoothOffset,
+         aLength - 1 - kDualshock4BluetoothOffset);
+}
+
 // HidD_GetProductString fails for Bluetooth LE HID devices.  Their name is
 // the FriendlyName of the Bluetooth LE device node, two levels above the HID
 // device: HID device -> HID over GATT service -> Bluetooth LE device.  The HID
@@ -1591,6 +1618,16 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
     return true;
   }
 
+  PCHAR report = reinterpret_cast<PCHAR>(raw->data.hid.bRawData);
+  const ULONG reportLength = raw->data.hid.dwSizeHid;
+  nsTArray<char> basicReport;
+  if (IsDualshock4(*gamepad) && reportLength > kDualshock4BluetoothOffset &&
+      raw->data.hid.bRawData[0] == kDualshock4BluetoothReportId) {
+    TranslateDualshock4BluetoothReport(raw->data.hid.bRawData, reportLength,
+                                       basicReport);
+    report = basicReport.Elements();
+  }
+
   // Second, get the preparsed data
   nsTArray<uint8_t> parsedbytes;
   if (!GetPreparsedData(raw->header.hDevice, parsedbytes)) {
@@ -1604,8 +1641,8 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
   usages.SetLength(gamepad->numButtons);
   ULONG usageLength = gamepad->numButtons;
   if (mHID.mHidP_GetUsages(HidP_Input, kButtonUsagePage, 0, usages.Elements(),
-                           &usageLength, parsed, (PCHAR)raw->data.hid.bRawData,
-                           raw->data.hid.dwSizeHid) != HIDP_STATUS_SUCCESS) {
+                           &usageLength, parsed, report,
+                           reportLength) != HIDP_STATUS_SUCCESS) {
     return false;
   }
 
@@ -1636,9 +1673,8 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
     USAGE consumerUsages[4];
     ULONG consumerLength = std::size(consumerUsages);
     if (mHID.mHidP_GetUsages(HidP_Input, kConsumerUsagePage, 0, consumerUsages,
-                             &consumerLength, parsed,
-                             (PCHAR)raw->data.hid.bRawData,
-                             raw->data.hid.dwSizeHid) == HIDP_STATUS_SUCCESS) {
+                             &consumerLength, parsed, report,
+                             reportLength) == HIDP_STATUS_SUCCESS) {
       for (ULONG i = 0; i < consumerLength; i++) {
         if (consumerUsages[i] == kHomeUsage) {
           buttons[kXboxBluetoothHomeButton] = true;
@@ -1672,20 +1708,18 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
       LONG value;
       if (mHID.mHidP_GetScaledUsageValue(
               HidP_Input, gamepad->axes[i].caps.UsagePage, 0,
-              gamepad->axes[i].caps.Range.UsageMin, &value, parsed,
-              (PCHAR)raw->data.hid.bRawData,
-              raw->data.hid.dwSizeHid) != HIDP_STATUS_SUCCESS) {
+              gamepad->axes[i].caps.Range.UsageMin, &value, parsed, report,
+              reportLength) != HIDP_STATUS_SUCCESS) {
         continue;
       }
       new_value = ScaleAxis(value, gamepad->axes[i].caps.LogicalMin,
                             gamepad->axes[i].caps.LogicalMax);
     } else {
       ULONG value;
-      if (mHID.mHidP_GetUsageValue(
-              HidP_Input, gamepad->axes[i].caps.UsagePage, 0,
-              gamepad->axes[i].caps.Range.UsageMin, &value, parsed,
-              (PCHAR)raw->data.hid.bRawData,
-              raw->data.hid.dwSizeHid) != HIDP_STATUS_SUCCESS) {
+      if (mHID.mHidP_GetUsageValue(HidP_Input, gamepad->axes[i].caps.UsagePage,
+                                   0, gamepad->axes[i].caps.Range.UsageMin,
+                                   &value, parsed, report,
+                                   reportLength) != HIDP_STATUS_SUCCESS) {
         continue;
       }
 
@@ -1699,8 +1733,9 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
     }
   }
 
-  gamepad->remapper->ProcessTouchData(
-      gamepad->gamepadHandle, raw->data.hid.bRawData, raw->data.hid.dwSizeHid);
+  gamepad->remapper->ProcessTouchData(gamepad->gamepadHandle,
+                                      reinterpret_cast<const uint8_t*>(report),
+                                      reportLength);
 
   return true;
 }
