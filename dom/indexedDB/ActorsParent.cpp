@@ -6235,18 +6235,27 @@ void InvalidateLiveDatabasesMatching(const Condition& aCondition) {
   }
 }
 
-uint32_t TelemetryIdForFile(nsIFile* aFile) {
+uint32_t TelemetryIdForFile(nsIFile* aFile,
+                            const OriginMetadata& aOriginMetadata) {
   // May be called on any thread!
 
   MOZ_ASSERT(aFile);
   MOZ_ASSERT(gTelemetryIdMutex);
 
-  // The storage directory is structured like this:
+  // Any databases of this origin are owned by the application and should not
+  // have their filenames masked. Hopefully they also appear in the
+  // Telemetry.cpp whitelist.
+  if (aOriginMetadata.mOrigin.EqualsLiteral("chrome")) {
+    return 0;
+  }
+
+  // The database file lives in the "idb" directory of an origin directory:
   //
-  //   <profile>/storage/<persistence>/<origin>/idb/<filename>.sqlite
+  //   <origin directory>/idb/<filename>.sqlite
   //
-  // For the purposes of this function we're only concerned with the
-  // <persistence>, <origin>, and <filename> pieces.
+  // The names of the origin directory and of its parent differ for every
+  // origin and persistence type in every storage layout, so together with
+  // <filename> they identify the database.
 
   nsString filename;
   MOZ_ALWAYS_SUCCEEDS(aFile->GetLeafName(filename));
@@ -6264,32 +6273,25 @@ uint32_t TelemetryIdForFile(nsIFile* aFile) {
   MOZ_ASSERT(NS_SUCCEEDED(idbDirectory->GetLeafName(idbLeafName)));
   MOZ_ASSERT(static_cast<nsString&>(idbLeafName).EqualsLiteral("idb"));
 
-  // Get the <origin> directory.
+  // Get the origin directory.
   nsCOMPtr<nsIFile> originDirectory;
   MOZ_ALWAYS_SUCCEEDS(idbDirectory->GetParent(getter_AddRefs(originDirectory)));
 
   nsString origin;
   MOZ_ALWAYS_SUCCEEDS(originDirectory->GetLeafName(origin));
 
-  // Any databases in these directories are owned by the application and should
-  // not have their filenames masked. Hopefully they also appear in the
-  // Telemetry.cpp whitelist.
-  if (origin.EqualsLiteral("chrome")) {
-    return 0;
-  }
-
-  // Get the <persistence> directory.
-  nsCOMPtr<nsIFile> persistenceDirectory;
+  // Get the parent of the origin directory.
+  nsCOMPtr<nsIFile> parentDirectory;
   MOZ_ALWAYS_SUCCEEDS(
-      originDirectory->GetParent(getter_AddRefs(persistenceDirectory)));
+      originDirectory->GetParent(getter_AddRefs(parentDirectory)));
 
-  nsString persistence;
-  MOZ_ALWAYS_SUCCEEDS(persistenceDirectory->GetLeafName(persistence));
+  nsString parent;
+  MOZ_ALWAYS_SUCCEEDS(parentDirectory->GetLeafName(parent));
 
   constexpr auto separator = u"*"_ns;
 
   uint32_t hashValue =
-      HashString(persistence + separator + origin + separator + filename);
+      HashString(parent + separator + origin + separator + filename);
 
   MutexAutoLock lock(*gTelemetryIdMutex);
 
@@ -12953,7 +12955,7 @@ nsresult QuotaClient::GetUsageForOriginInternal(
     if (aInitializing) {
       QM_TRY(MOZ_TO_RESULT(DatabaseFileManager::InitDirectory(
           *fmDirectory, *databaseFile, aOriginMetadata,
-          TelemetryIdForFile(databaseFile))));
+          TelemetryIdForFile(databaseFile, aOriginMetadata))));
     }
 
     if (aUsageInfo) {
@@ -14358,7 +14360,8 @@ void DatabaseMaintenance::PerformMaintenanceOnDatabase() {
   QM_TRY_UNWRAP(
       const NotNull<nsCOMPtr<mozIStorageConnection>> connection,
       GetStorageConnection(*databaseFile, mDirectoryLockId,
-                           TelemetryIdForFile(databaseFile), mMaybeKey),
+                           TelemetryIdForFile(databaseFile, mOriginMetadata),
+                           mMaybeKey),
       QM_VOID);
 
   auto autoClearConnection = MakeScopeExit([&]() {
@@ -16038,7 +16041,7 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
       const auto& dbFile,
       CloneFileAndAppend(*dbDirectory, *mDatabaseFilenameBase + kSQLiteSuffix));
 
-  mTelemetryId = TelemetryIdForFile(dbFile);
+  mTelemetryId = TelemetryIdForFile(dbFile, mOriginMetadata);
 
 #ifdef DEBUG
   {
@@ -17668,9 +17671,10 @@ nsresult GetDatabasesOp::DoDatabaseWork() {
 
     QM_TRY_UNWRAP(
         const NotNull<nsCOMPtr<mozIStorageConnection>> connection,
-        CreateStorageConnection(*databaseFile, *fmDirectory, VoidString(),
-                                mOriginMetadata, mDirectoryLockId,
-                                TelemetryIdForFile(databaseFile), Nothing{}));
+        CreateStorageConnection(
+            *databaseFile, *fmDirectory, VoidString(), mOriginMetadata,
+            mDirectoryLockId, TelemetryIdForFile(databaseFile, mOriginMetadata),
+            Nothing{}));
 
     auto checkpointOnClose = MakeScopeExit([&] {
       CheckpointBeforeCloseOnIOThread(*connection, *databaseFile,

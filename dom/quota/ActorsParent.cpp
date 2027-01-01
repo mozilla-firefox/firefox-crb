@@ -27,6 +27,7 @@
 #include "QuotaCommon.h"
 #include "QuotaManager.h"
 #include "QuotaPrefs.h"
+#include "RepositoryStorageLayout.h"
 #include "ResolvableNormalOriginOp.h"
 #include "SanitizationUtils.h"
 #include "ScopedLogExtraInfo.h"
@@ -567,6 +568,63 @@ class CacheSetupInfo {
   bool mExistingRowsUnusable = false;
   bool mOriginTableIncomplete = false;
 };
+
+// Records which storage layout uses the database and returns true when a
+// different one used it before. A database without a record has been used by
+// the repository layout, which doesn't leave one.
+Result<bool, nsresult> UpdateStorageLayoutName(
+    mozIStorageConnection& aConnection, const nsACString& aName) {
+  constexpr auto kRepositoryLayoutName = "repository"_ns;
+
+  QM_TRY_INSPECT(const auto& tableStmt,
+                 CreateAndExecuteSingleStepStatement<
+                     SingleStepResult::ReturnNullIfNoResult>(
+                     aConnection,
+                     "SELECT name FROM sqlite_master "
+                     "WHERE type = 'table' AND name = 'layout'"_ns));
+
+  nsCString previousName(kRepositoryLayoutName);
+
+  if (tableStmt) {
+    QM_TRY_INSPECT(const auto& nameStmt,
+                   CreateAndExecuteSingleStepStatement<
+                       SingleStepResult::ReturnNullIfNoResult>(
+                       aConnection, "SELECT name FROM layout"_ns));
+
+    if (nameStmt) {
+      QM_TRY_UNWRAP(previousName, MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                                      nsCString, nameStmt, GetUTF8String, 0));
+    }
+  }
+
+  if (previousName == aName) {
+    return false;
+  }
+
+  mozStorageTransaction transaction(
+      &aConnection, false, mozIStorageConnection::TRANSACTION_IMMEDIATE);
+
+  QM_TRY(MOZ_TO_RESULT(transaction.Start()));
+
+  QM_TRY(MOZ_TO_RESULT(aConnection.ExecuteSimpleSQL(
+      "CREATE TABLE IF NOT EXISTS layout (name TEXT NOT NULL);"_ns)));
+
+  QM_TRY(MOZ_TO_RESULT(aConnection.ExecuteSimpleSQL("DELETE FROM layout;"_ns)));
+
+  QM_TRY_INSPECT(
+      const auto& insertStmt,
+      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+          nsCOMPtr<mozIStorageStatement>, aConnection, CreateStatement,
+          "INSERT INTO layout (name) VALUES (:name)"_ns));
+
+  QM_TRY(MOZ_TO_RESULT(insertStmt->BindUTF8StringByName("name"_ns, aName)));
+
+  QM_TRY(MOZ_TO_RESULT(insertStmt->Execute()));
+
+  QM_TRY(MOZ_TO_RESULT(transaction.Commit()));
+
+  return true;
+}
 
 Result<CacheSetupInfo, nsresult> MaybeCreateOrUpgradeCache(
     mozIStorageConnection& aConnection) {
@@ -1406,34 +1464,6 @@ int64_t GetLastModifiedTime(PersistenceType aPersistenceType, nsIFile& aFile) {
 }
 
 // Returns a bool indicating whether the directory was newly created.
-Result<bool, nsresult> EnsureDirectory(nsIFile& aDirectory) {
-  AssertIsOnIOThread();
-
-  // Callers call this function without checking if the directory already
-  // exists (idempotent usage). QM_OR_ELSE_WARN_IF is not used here since we
-  // just want to log NS_ERROR_FILE_ALREADY_EXISTS result and not spam the
-  // reports.
-  QM_TRY_INSPECT(const auto& exists,
-                 QM_OR_ELSE_LOG_VERBOSE_IF(
-                     // Expression.
-                     MOZ_TO_RESULT_INVOKE_MEMBER(aDirectory, Create,
-                                                 nsIFile::DIRECTORY_TYPE, 0755,
-                                                 /* aSkipAncestors = */ false)
-                         .map([](Ok) { return false; }),
-                     // Predicate.
-                     IsSpecificError<NS_ERROR_FILE_ALREADY_EXISTS>,
-                     // Fallback.
-                     ErrToOk<true>));
-
-  if (exists) {
-    QM_TRY_INSPECT(const bool& isDirectory,
-                   MOZ_TO_RESULT_INVOKE_MEMBER(aDirectory, IsDirectory));
-    QM_TRY(OkIf(isDirectory), Err(NS_ERROR_UNEXPECTED));
-  }
-
-  return !exists;
-}
-
 void GetJarPrefix(bool aInIsolatedMozBrowser, nsACString& aJarPrefix) {
   aJarPrefix.Truncate();
 
@@ -2403,6 +2433,8 @@ nsresult QuotaManager::Init() {
       do_Init(mToBeRemovedStoragePath),
       GetPathForStorage(*baseDir, nsLiteralString(TOBEREMOVED_DIRECTORY_NAME)));
 
+  mStorageLayout = std::make_unique<RepositoryStorageLayout>(*this);
+
   QM_TRY_UNWRAP(do_Init(mIOThread),
                 MOZ_TO_RESULT_INVOKE_TYPED(
                     nsCOMPtr<nsIThread>, MOZ_SELECT_OVERLOAD(NS_NewNamedThread),
@@ -3347,7 +3379,8 @@ nsresult QuotaManager::LoadQuota() {
         auto dirResult = GetOriginDataDirectory(failedOrigin);
         nsresult rv = NS_OK;
         if (dirResult.isOk()) {
-          rv = dirResult.inspect()->Remove(/* aRecursive */ true);
+          auto removeResult = RemoveOriginDataDirectory(*dirResult.inspect());
+          rv = removeResult.isErr() ? removeResult.unwrapErr() : NS_OK;
         } else {
           rv = dirResult.inspectErr();
         }
@@ -4003,14 +4036,7 @@ void QuotaManager::AbortOperationsForProcess(ContentParentId aContentParentId) {
 
 Result<nsCOMPtr<nsIFile>, nsresult> QuotaManager::GetOriginDataDirectory(
     const OriginMetadata& aOriginMetadata) const {
-  QM_TRY_UNWRAP(
-      auto directory,
-      QM_NewLocalFile(GetStoragePath(aOriginMetadata.mPersistenceType)));
-
-  QM_TRY(MOZ_TO_RESULT(directory->Append(
-      MakeSanitizedOriginString(aOriginMetadata.mStorageOrigin))));
-
-  return directory;
+  return mStorageLayout->GetOriginDataDirectory(aOriginMetadata);
 }
 
 Result<bool, nsresult> QuotaManager::DoesOriginDataDirectoryExist(
@@ -4063,9 +4089,11 @@ QuotaManager::GetOrCreateTemporaryOriginDataDirectory(
             NS_DISPATCH_NORMAL));
       }));
 
-  QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
+  QM_TRY_UNWRAP(auto originDirectory,
+                EnsureOriginDataDirectory(aOriginMetadata));
 
-  QM_TRY_INSPECT(const bool& created, EnsureOriginDataDirectory(*directory));
+  auto& directory = originDirectory.first;
+  const bool created = originDirectory.second;
 
   if (created) {
     // A new origin directory has been created.
@@ -4240,8 +4268,6 @@ nsresult QuotaManager::RestoreDirectoryMetadata2(nsIFile* aDirectory) {
   MOZ_ASSERT(aDirectory);
   MOZ_ASSERT(mStorageConnection);
 
-  glean::quotamanager::restore_origin_directory_metadata_counter.Add();
-
   RefPtr<RestoreDirectoryMetadata2Helper> helper =
       new RestoreDirectoryMetadata2Helper(aDirectory);
 
@@ -4252,7 +4278,7 @@ nsresult QuotaManager::RestoreDirectoryMetadata2(nsIFile* aDirectory) {
   return NS_OK;
 }
 
-// Reads the .metadata-v2 file of an origin directory. Only the storage origin,
+// Reads the .metadata-v2 file in aDirectory. Only the storage origin,
 // the persisted flag and the private browsing flag are taken from the file;
 // everything else in it is legacy or recovery-irrelevant data. The remaining
 // fields are still parsed so that a truncated or garbled file is detected and
@@ -4646,9 +4672,13 @@ QuotaManager::LoadFullOriginMetadataWithRestoreAndStatus(nsIFile* aDirectory) {
           // Expression.
           LoadFullOriginMetadata(aDirectory, persistenceType),
           // Fallback.
-          ([&aDirectory, &persistenceType, &restored,
-            this](const nsresult rv) -> Result<FullOriginMetadata, nsresult> {
+          ([this, aDirectory, &persistenceType, &restored](
+               const nsresult rv) -> Result<FullOriginMetadata, nsresult> {
             restored = true;
+
+            glean::quotamanager::restore_origin_directory_metadata_counter
+                .Add();
+
             QM_TRY(MOZ_TO_RESULT(RestoreDirectoryMetadata2(aDirectory)));
 
             QM_TRY_RETURN(LoadFullOriginMetadata(aDirectory, persistenceType));
@@ -4711,6 +4741,41 @@ Result<OriginMetadata, nsresult> QuotaManager::GetOriginMetadata(
 }
 
 Result<Ok, nsresult> QuotaManager::RemoveOriginDataDirectory(
+    nsIFile& aDirectory) {
+  AssertIsOnIOThread();
+
+  if (!AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownTeardown)) {
+    QM_TRY_RETURN(MOZ_TO_RESULT(aDirectory.Remove(true)));
+  }
+
+  QM_TRY_INSPECT(const auto& toBeRemovedStorageDir,
+                 QM_NewLocalFile(*mToBeRemovedStoragePath));
+
+  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*toBeRemovedStorageDir));
+
+  (void)created;
+
+  QM_TRY_RETURN(MOZ_TO_RESULT(aDirectory.MoveTo(
+      toBeRemovedStorageDir, NSID_TrimBracketsUTF16(nsID::GenerateUUID()))));
+}
+
+void QuotaManager::NoteStorageRemoved() {
+  AssertIsOnIOThread();
+
+  mStorageLayout->StorageRemoved();
+}
+
+void QuotaManager::NoteOriginDataDirectoryRemoved(
+    const OriginMetadata& aOriginMetadata) {
+  AssertIsOnIOThread();
+
+  QM_TRY_INSPECT(const auto& directory, GetOriginDataDirectory(aOriginMetadata),
+                 QM_VOID);
+
+  QM_WARNONLY_TRY(mStorageLayout->OriginDataDirectoryRemoved(*directory));
+}
+
+Result<Ok, nsresult> QuotaManager::RemoveOrDeferDirectoryRemoval(
     nsIFile& aDirectory) {
   AssertIsOnIOThread();
 
@@ -4805,19 +4870,22 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
   // be removed once we have an upgrade to traverse origin
   // directories and check through the directory metadata
   // files.
-  const auto originSanitized = MakeSanitizedOriginCString(metadata.mOrigin);
+  const auto maybeExpectedLeafName =
+      mStorageLayout->GetSanitizedOriginDataDirectoryName(metadata);
 
-  NS_ConvertUTF16toUTF8 utf8LeafName(aLeafName);
-  if (!originSanitized.Equals(utf8LeafName)) {
+  if (maybeExpectedLeafName && *maybeExpectedLeafName != aLeafName) {
+    NS_ConvertUTF16toUTF8 utf8LeafName(aLeafName);
+    NS_ConvertUTF16toUTF8 utf8ExpectedLeafName(*maybeExpectedLeafName);
+
     QM_WARNING(
         "The name of the origin directory (%s) doesn't "
         "match the sanitized origin string (%s) in the "
         "metadata file!",
-        utf8LeafName.get(), originSanitized.get());
+        utf8LeafName.get(), utf8ExpectedLeafName.get());
 
     // If it's the known case, we try to restore the
     // origin directory name if it's possible.
-    if (originSanitized.Equals(utf8LeafName + "."_ns)) {
+    if (utf8ExpectedLeafName.Equals(utf8LeafName + "."_ns)) {
       aRenameAndInitInfos.AppendElement(
           RenameAndInitInfo{std::move(aChildDirectory), std::move(metadata)});
       return Ok{};
@@ -6605,6 +6673,12 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
 
     RemoveRetiredTemporaryRepository();
 
+    // The storage layout is needed by the steps below. Storage only counts as
+    // initialized once all of them have succeeded, so undo this otherwise.
+    auto shutdownLayout = MakeScopeExit([&] { mStorageLayout->Shutdown(); });
+
+    QM_TRY(MOZ_TO_RESULT(mStorageLayout->Init(*connection)));
+
     QM_TRY(MaybeRemoveLocalStorageArchiveTmpFile());
 
     QM_TRY_INSPECT(const auto& lsArchiveFile,
@@ -6635,6 +6709,16 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
       mCacheRequiresFullScan = true;
     }
 
+    // The cached origins describe the directories of the layout which wrote
+    // them, so they are useless to another one.
+    QM_TRY_INSPECT(
+        const bool& layoutChanged,
+        UpdateStorageLayoutName(*connection, mStorageLayout->Name()));
+    if (layoutChanged) {
+      mCacheUsable = false;
+      mCacheRequiresFullScan = true;
+    }
+
     // Read-and-reset the invalidation level. Soft is gated on the
     // checkBuildId pref (so tests using a packaged profile from a different
     // binary can opt out of the build-id-mismatch wipe); Hard always wins.
@@ -6660,6 +6744,8 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
 
     mStorageConnection = std::move(connection);
     mOriginUpserter = MakeRefPtr<OriginUpserter>(mStorageConnection);
+
+    shutdownLayout.release();
 
     mCipherKeyStore = gCipherKeyStore;
     mStorageEncryptionEnabled = gStorageEncryptionEnabled;
@@ -7575,14 +7661,19 @@ QuotaManager::EnsurePersistentOriginIsInitializedInternal(
         ScopedLogExtraInfo{ScopedLogExtraInfo::kTagStorageOriginTainted,
                            aOriginMetadata.mStorageOrigin};
 
-    QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
-
     if (mInitializedOriginsInternal.Contains(aOriginMetadata.mOrigin)) {
       MOZ_ASSERT(firstInitializationAttempt.Recorded());
+
+      QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
+
       return std::pair(std::move(directory), false);
     }
 
-    QM_TRY_INSPECT(const bool& created, EnsureOriginDataDirectory(*directory));
+    QM_TRY_UNWRAP(auto originDirectory,
+                  EnsureOriginDataDirectory(aOriginMetadata));
+
+    auto& directory = originDirectory.first;
+    const bool created = originDirectory.second;
 
     QM_TRY_INSPECT(
         const FullOriginMetadata& fullOriginMetadata,
@@ -7759,12 +7850,18 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
   const auto innerFunc = [&aOriginMetadata, aCreateIfNonExistent,
                           this](const auto&)
       -> mozilla::Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult> {
-    // Get directory for this origin and persistence type.
-    QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
-
     if (IsTemporaryOriginInitializedInternal(aOriginMetadata)) {
+      QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
+
       return std::pair(std::move(directory), false);
     }
+
+    QM_TRY_UNWRAP(
+        auto originDirectory,
+        mStorageLayout->InitOrigin(aOriginMetadata, aCreateIfNonExistent));
+
+    auto& directory = originDirectory.first;
+    const bool created = originDirectory.second;
 
     // We apply the offset only here when setting the initial access time for
     // a new origin. In theory PersistOp::DoDirectoryWork could also honor this
@@ -7862,8 +7959,6 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
 
       return std::pair(std::move(directory), false);
     }
-
-    QM_TRY_INSPECT(const bool& created, EnsureOriginDataDirectory(*directory));
 
     if (created) {
       // Usually, infallible operations are placed after fallible ones.
@@ -9113,6 +9208,8 @@ void QuotaManager::ShutdownStorageInternal() {
 
     CleanupToBeRemovedDirectory();
 
+    mStorageLayout->Shutdown();
+
     mOriginUpserter = nullptr;
     mFlagOriginInfoAsDirtyStmt = nullptr;
     mStorageConnection = nullptr;
@@ -9203,30 +9300,12 @@ void QuotaManager::CleanupToBeRemovedDirectory() {
   QM_WARNONLY_TRY(MOZ_TO_RESULT(directory->Remove(/* aRecursive */ true)));
 }
 
-Result<bool, nsresult> QuotaManager::EnsureOriginDataDirectory(
-    nsIFile& aDirectory) {
+Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+QuotaManager::EnsureOriginDataDirectory(const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aDirectory, Exists));
-
-  if (!exists) {
-    QM_TRY_INSPECT(
-        const auto& leafName,
-        MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsString, aDirectory, GetLeafName)
-            .map([](const auto& leafName) {
-              return NS_ConvertUTF16toUTF8(leafName);
-            }));
-
-    QM_TRY(OkIf(IsSanitizedOriginValid(leafName)), Err(NS_ERROR_FAILURE),
-           [](const auto&) {
-             QM_WARNING(
-                 "Preventing creation of a new origin directory which is not "
-                 "supported by our origin parser or is obsolete!");
-           });
-  }
-
-  QM_TRY_RETURN(EnsureDirectory(aDirectory));
+  return mStorageLayout->InitOrigin(aOriginMetadata,
+                                    /* aCreateIfNonExistent */ true);
 }
 
 nsresult QuotaManager::AboutToClearOrigins(

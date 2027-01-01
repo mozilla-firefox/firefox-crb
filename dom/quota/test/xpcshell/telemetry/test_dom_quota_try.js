@@ -80,14 +80,14 @@ const testcases = [
     getExpectedNumberOfEvents() {
       if (AppConstants.NIGHTLY_BUILD) {
         return {
-          initFailure: 12,
+          initFailure: 11,
           initSuccess: 0,
         };
       }
 
       if (AppConstants.DEBUG) {
         return {
-          initFailure: 17,
+          initFailure: 18,
           initSuccess: 0,
         };
       }
