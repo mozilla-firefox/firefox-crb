@@ -2,6 +2,10 @@
 
 /* import-globals-from http3_common.js */
 
+const { TestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/TestUtils.sys.mjs"
+);
+
 // Max concurent stream number in neqo is 100.
 // Openning 120 streams will test queuing of streams.
 let number_of_parallel_requests = 120;
@@ -14,6 +18,7 @@ let prefs;
 
 add_setup(async function () {
   do_get_profile();
+  Services.fog.initializeFOG();
   let h2Port = await create_h3_fallback_origin();
   h3Port = (await get_h3_server()).port();
   Assert.notEqual(h3Port, null);
@@ -62,6 +67,37 @@ add_setup(async function () {
   });
 });
 
+// Runs aTest, whose first request reuses the idle HTTP/3 connection left by
+// the previous task, and checks that exactly the reuse was recorded.
+async function checkIdleReuseOutcome(aLabel, aTest) {
+  const getValue = label =>
+    Glean.netwerk.http3IdleConnectionReuseOutcome[label].testGetValue()
+      ?.count ?? 0;
+  const initial = new Map(
+    [
+      "succeeded",
+      "server_rejected",
+      "server_closed",
+      "network_error",
+      "local_cancel",
+      "other",
+    ].map(label => [label, getValue(label)])
+  );
+  await aTest();
+  await TestUtils.waitForCondition(
+    () => getValue(aLabel) > initial.get(aLabel),
+    `waiting for idle reuse outcome ${aLabel}`
+  );
+
+  for (const [label, initialValue] of initial) {
+    const value = getValue(label);
+    Assert.ok(
+      label == aLabel ? value > initialValue : value == initialValue,
+      `idle reuse outcome ${label}`
+    );
+  }
+}
+
 add_task(async function test_https_alt_svc() {
   await waitForHttp3Route(httpsOrigin + "http3-test", h3Route, h3AltSvc, {
     delayMs: 500,
@@ -69,15 +105,15 @@ add_task(async function test_https_alt_svc() {
 });
 
 add_task(async function test_multiple_requests() {
-  await do_test_multiple_requests(
-    number_of_parallel_requests,
-    h3Route,
-    httpsOrigin
+  await checkIdleReuseOutcome("succeeded", () =>
+    do_test_multiple_requests(number_of_parallel_requests, h3Route, httpsOrigin)
   );
 });
 
 add_task(async function test_request_cancelled_by_server() {
-  await do_test_request_cancelled_by_server(h3Route, httpsOrigin);
+  await checkIdleReuseOutcome("server_rejected", () =>
+    do_test_request_cancelled_by_server(h3Route, httpsOrigin)
+  );
 });
 
 add_task(async function test_stream_cancelled_by_necko() {
@@ -117,7 +153,9 @@ add_task(async function test_slow_receiver() {
 // connection.
 // TODO: Bug 1582667 should try to fix issue with connection being closed.
 add_task(async function test_version_fallback() {
-  await do_test_version_fallback(httpsOrigin);
+  await checkIdleReuseOutcome("server_rejected", () =>
+    do_test_version_fallback(httpsOrigin)
+  );
 });
 
 // This test must run after test_version_fallback: it triggers an H2/H1
