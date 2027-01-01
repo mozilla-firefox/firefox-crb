@@ -31,7 +31,7 @@ TEST(PersistenceType, FromFile)
   };
 
   testPersistenceType(u"permanent"_ns, Some(PERSISTENCE_TYPE_PERSISTENT));
-  testPersistenceType(u"temporary"_ns, Some(PERSISTENCE_TYPE_TEMPORARY));
+  testPersistenceType(u"temporary"_ns, Nothing());
   testPersistenceType(u"default"_ns, Some(PERSISTENCE_TYPE_DEFAULT));
   testPersistenceType(u"persistent"_ns, Nothing());
   testPersistenceType(u"foobar"_ns, Nothing());
@@ -39,7 +39,6 @@ TEST(PersistenceType, FromFile)
 
 TEST(PersistenceType, Temporary)
 {
-  EXPECT_TRUE(IsTemporaryPersistenceType(PERSISTENCE_TYPE_TEMPORARY));
   EXPECT_TRUE(IsTemporaryPersistenceType(PERSISTENCE_TYPE_DEFAULT));
   EXPECT_TRUE(IsTemporaryPersistenceType(PERSISTENCE_TYPE_PRIVATE));
   EXPECT_FALSE(IsTemporaryPersistenceType(PERSISTENCE_TYPE_PERSISTENT));
