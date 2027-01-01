@@ -89,6 +89,42 @@ async function getSmartPageIconDataURI() {
 }
 
 /**
+ * Stores the smart page icon in Places for the page URL, so page-icon:
+ * lookups (mention chips, chat links, urlbar) resolve it. The tab icon is a
+ * chrome: URL, which FaviconLoader never stores. Skipped wherever the visit
+ * itself would not be kept.
+ *
+ * @param {string} url - The page's URL.
+ */
+async function storeFavicon(url) {
+  if (!Services.prefs.getBoolPref("places.history.enabled", true)) {
+    return;
+  }
+  await lazy.PlacesUtils.favicons.setFaviconForPage(
+    Services.io.newURI(url),
+    Services.io.newURI(SMART_PAGE_ICON_URL),
+    await getSmartPageIconDataURI()
+  );
+}
+
+/**
+ * Adds a page to history before the user opens it, so it can still be found
+ * once the infobar that offers it is closed.
+ *
+ * @param {object} page
+ * @param {string} page.title
+ * @param {string} page.viewerURL
+ */
+export async function addSmartPageToHistory({ title, viewerURL }) {
+  await lazy.PlacesUtils.history.insert({
+    title,
+    url: viewerURL,
+    visits: [{ date: new Date() }],
+  });
+  await storeFavicon(viewerURL);
+}
+
+/**
  * Renders the eyebrow shown above a generated page's title.
  *
  * Formatting happens here rather than in the component because the strings
@@ -465,7 +501,7 @@ export class AITabParent extends JSWindowActorParent {
         return { success: true, page: null };
       }
 
-      this.#storeFavicon(url).catch(console.error);
+      storeFavicon(url).catch(console.error);
       this.#setShownPage(pageData);
       return { success: true, page };
     } catch (error) {
@@ -487,7 +523,7 @@ export class AITabParent extends JSWindowActorParent {
       return { createdAtLabel: "", editable: false };
     }
 
-    this.#storeFavicon(pageDataResults.url).catch(console.error);
+    storeFavicon(pageDataResults.url).catch(console.error);
     this.#setShownPage(pageData);
     return {
       createdAtLabel: formatCreatedAt(pageData.createdAt),
@@ -668,25 +704,6 @@ export class AITabParent extends JSWindowActorParent {
       tabURL,
     ]);
     await lazy.PlacesUtils.history.remove([...urls]);
-  }
-
-  /**
-   * Stores the smart page icon in Places for the page URL, so page-icon:
-   * lookups (mention chips, chat links, urlbar) resolve it. The tab icon is a
-   * chrome: URL, which FaviconLoader never stores. Skipped wherever the visit
-   * itself would not be kept.
-   *
-   * @param {string} url - The tab URL, already validated by #currentPage.
-   */
-  async #storeFavicon(url) {
-    if (!Services.prefs.getBoolPref("places.history.enabled", true)) {
-      return;
-    }
-    await lazy.PlacesUtils.favicons.setFaviconForPage(
-      Services.io.newURI(url),
-      Services.io.newURI(SMART_PAGE_ICON_URL),
-      await getSmartPageIconDataURI()
-    );
   }
 
   /**
