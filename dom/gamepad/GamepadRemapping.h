@@ -174,6 +174,12 @@ class GamepadRemapper {
   virtual uint32_t GetTouchEventCount() const { return 0; }
   virtual void GetLightColorReport(uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
                                    nsTArray<uint8_t>& aReport) const {}
+  // Builds a USB output report that sets the rumble motors to the given
+  // magnitudes (0..1).  Returns false if the controller has no such report.
+  virtual bool GetRumbleReport(double aStrong, double aWeak,
+                               nsTArray<uint8_t>& aReport) const {
+    return false;
+  }
   virtual uint32_t GetMaxInputReportLength() const { return 0; }
 
   virtual void SetAxisCount(uint32_t aButtonCount) {}
