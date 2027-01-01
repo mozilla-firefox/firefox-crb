@@ -5,6 +5,8 @@
 package mozilla.components.browser.icons.generator
 
 import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.core.graphics.get
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertNotNull
 import mozilla.components.browser.icons.Icon
@@ -13,8 +15,10 @@ import mozilla.components.support.ktx.android.util.dpToPx
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class DefaultIconGeneratorTest {
@@ -61,5 +65,28 @@ class DefaultIconGeneratorTest {
         assertEquals(Bitmap.Config.ARGB_8888, icon.bitmap.config)
 
         assertEquals(Icon.Source.GENERATOR, icon.source)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `generated letter is readable on the requested background color`() {
+        assertTrue(Color.BLACK in generatePixels(Color.WHITE))
+        assertTrue(Color.WHITE in generatePixels(Color.BLACK))
+    }
+
+    private fun generatePixels(backgroundColor: Int): Set<Int> {
+        val bitmap =
+            DefaultIconGenerator(cornerRadiusDimen = null)
+                .generate(
+                    testContext,
+                    IconRequest(
+                        url = "https://www.geocaching.com",
+                        size = IconRequest.Size.LAUNCHER_ADAPTIVE,
+                        color = backgroundColor,
+                    ),
+                )
+                .bitmap
+
+        return (0 until bitmap.width).flatMap { x -> (0 until bitmap.height).map { y -> bitmap[x, y] } }.toSet()
     }
 }
