@@ -4,11 +4,10 @@
  */
 
 /**
- * Private browsing origin directories can be left behind in the default and
- * temporary repositories by profiles that predate the private repository.
- * Temporary storage initialization must remove them, both when the metadata
- * file names the private origin and when the metadata file is missing and the
- * origin is restored from the directory name.
+ * Private browsing origin directories can be left behind in the default
+ * repository by profiles that predate the private repository. Temporary
+ * storage initialization must remove them. The temporary repository of such a
+ * profile is removed as a whole.
  */
 
 async function testPrivateBrowsingOriginDirectory() {
@@ -41,9 +40,7 @@ async function testPrivateBrowsingOriginDirectory() {
 
   // ToDo: Remove this code once we support unknown directories in respository
   // (bug 1594075).
-  let invalidDir = getRelativeFile("storage/default/invalid+++example.com");
-  invalidDir.remove(true);
-  invalidDir = getRelativeFile("storage/temporary/invalid+++example.com");
+  const invalidDir = getRelativeFile("storage/default/invalid+++example.com");
   invalidDir.remove(true);
 
   info("Initializing temporary storage");
