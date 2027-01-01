@@ -150,6 +150,17 @@ firefox-appdir = "browser"
 
 ["test_blocked_local_ports.js"]
 
+["test_brotli_decode_perf.js"]
+skip-if = [
+  "os == 'android'", # timing test with a large working set
+  "verify",
+]
+run-sequentially = ["true"] # timing
+support-files = [
+  "data/brotli-perf-q1.br",
+  "data/brotli-perf-q5.br",
+]
+
 ["test_brotli_decoding.js"]
 
 ["test_brotli_http.js"]
@@ -778,7 +789,9 @@ prefs = [
 prefs = ["dom.fetch.streaming_upload=true"] # nightly-only by default
 
 ["test_file_proc.js"]
-run-if = ["os == 'linux'"]
+run-if = [
+  "os == 'linux'",
+]
 
 ["test_file_protocol.js"]
 
