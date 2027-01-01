@@ -17,6 +17,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   AITabValidation:
     "moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs",
+  AIWindow:
+    "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
   ConversationStore:
     "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs",
@@ -1187,6 +1189,11 @@ add_task(async function test_generateAITab_model_reported_error() {
       `the model's error is returned: ${result.error}`
     );
     Assert.equal(result.code, "content_related", "the error code is returned");
+    Assert.equal(
+      result.reason,
+      "the pages have nothing to compare",
+      "the reason has only the model's words, to show the user"
+    );
 
     const [complete] = Glean.smartWindow.aitabCreateComplete.testGetValue();
     Assert.equal(complete.extra.is_success, "false", "is_success is false");
@@ -1196,6 +1203,38 @@ add_task(async function test_generateAITab_model_reported_error() {
       "the error code is set"
     );
   } finally {
+    await mockEngine.cleanupMocks();
+    await stopServing();
+  }
+});
+
+add_task(async function test_createAITab_infobar_gives_the_models_reason() {
+  const mockEngine = new lazy.MockEngineManager();
+  const { url, cleanup: stopServing } = servePage();
+  try {
+    const created = lazy.AIWindow.createAITab(window, [url], "tab_list", {
+      title: "Compare hotels",
+    });
+    await mockEngine.respondTo({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+      response: JSON.stringify({
+        error: `There is only one "hotel" on ${urlToken(url)} to compare.`,
+      }),
+    });
+    await created;
+
+    const bar =
+      window.gNotificationBox.getNotificationWithValue("aitab-failed");
+    Assert.deepEqual(
+      JSON.parse(bar.dataset.l10nArgs),
+      {
+        reason: `There is only one "hotel" on ${new URL(url).host} to compare.`,
+        title: "Compare hotels",
+      },
+      "the infobar has the model's words, with the page's site"
+    );
+  } finally {
+    window.gNotificationBox.removeAllNotifications(true);
     await mockEngine.cleanupMocks();
     await stopServing();
   }

@@ -10,7 +10,11 @@
 
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { UrlTokenizer } from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
+import {
+  expandUrlTokens,
+  stripUnresolvedUrlTokens,
+  UrlTokenizer,
+} from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import {
   AITabSources,
@@ -170,9 +174,11 @@ export const AITAB_PERSIST_ACTIONS = Object.freeze({
  * `stored` is the row the page was saved as, present only when generateAITab
  * was given a `slugSuggestion` and so saved the page itself.
  *
- * A failure's `cause` is what was thrown, if anything was.
+ * A failure's `cause` is what was thrown, if anything was. Its `reason` is why
+ * the model declined, in its own words: only for showing to the user, since
+ * unlike `error` it isn't sanitized for a prompt.
  *
- * @typedef {{metadata: AITabMetadata, surface: A2UISurface, deniedUrls: string[], stored?: AITabRow} | {cause?: unknown, code: string, error: string}} AITabResult
+ * @typedef {{metadata: AITabMetadata, surface: A2UISurface, deniedUrls: string[], stored?: AITabRow} | {cause?: unknown, code: string, error: string, reason?: string}} AITabResult
  */
 
 /**
@@ -455,7 +461,9 @@ export class AITab {
       Glean.smartWindow.aitabCreateComplete.record(completeExtra);
     }
 
-    return result.error ? { error: result.error, code: result.code } : result;
+    return result.error
+      ? { error: result.error, code: result.code, reason: result.reason }
+      : result;
   }
 
   /**
@@ -1149,6 +1157,7 @@ export class AITab {
           return {
             error: sanitizeUntrustedContent(parsed.error),
             code: "content_related",
+            reason: AITab.#nameSites(parsed.error, urlTokenizer),
           };
         } else {
           const surface = AITabSurface.repairValidations(
@@ -1236,6 +1245,21 @@ export class AITab {
         error: `page generation failed: ${error?.message ?? error}`,
       };
     }
+  }
+
+  /**
+   * Replaces the URL tokens in a sentence for the user with the pages' sites,
+   * since a whole URL could take up all the room the sentence has.
+   *
+   * @param {string} text
+   * @param {UrlTokenizer} urlTokenizer - The tokenizer for this request.
+   * @returns {string}
+   */
+  static #nameSites(text, { tokenToUrl }) {
+    const sites = new Map(
+      tokenToUrl.entries().map(([token, url]) => [token, URL.parse(url)?.host])
+    );
+    return stripUnresolvedUrlTokens(expandUrlTokens(text, sites));
   }
 
   /**
