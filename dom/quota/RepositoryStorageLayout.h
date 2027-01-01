@@ -41,6 +41,9 @@ class RepositoryStorageLayout final : public StorageLayout {
   Result<Ok, nsresult> OriginDataDirectoryRemoved(
       nsIFile& aOriginDataDirectory) override;
 
+  Result<Ok, nsresult> ArchiveOriginDataDirectory(
+      nsIFile& aOriginDataDirectory, nsIFile& aArchiveDirectory) override;
+
   Result<Ok, nsresult> InitQuota(PersistenceTypes aScope,
                                  const InitQuotaCallback& aCallback) override;
 
