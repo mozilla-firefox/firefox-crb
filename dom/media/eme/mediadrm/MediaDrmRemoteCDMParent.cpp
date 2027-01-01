@@ -199,7 +199,6 @@ void MediaDrmRemoteCDMParent::Destroy() {
     AMediaDrm_closeSession(mDrm, &i.second.id);
   }
   mSessions.clear();
-  mCertificateQueue.Clear();
 
   {
     MutexAutoLock lock(mMutex);
@@ -604,7 +603,8 @@ void MediaDrmRemoteCDMParent::DoCreateSession(
 
   NS_ConvertUTF8toUTF16 sessionIdStr(
       reinterpret_cast<const char*>(sessionId.ptr), sessionId.length);
-  SessionEntry entry{sessionId, std::move(mimeType)};
+  SessionEntry entry{sessionId, std::move(mimeType),
+                     std::move(aRequest.initData())};
   entry.awaitingCertificate = widevine::IsServiceCertificateRequest(keyRequest);
   mSessions[sessionIdStr] = std::move(entry);
   aResolver(RemoteCDMKeyMessageIPDL(std::move(sessionIdStr),
@@ -646,11 +646,35 @@ mozilla::ipc::IPCResult MediaDrmRemoteCDMParent::RecvUpdateSession(
     return IPC_OK();
   }
 
+  i->second.awaitingLicense = false;
+
+  // Not every CDM sends a key request event once it has the service
+  // certificate, so request the license now.
   if (i->second.awaitingCertificate) {
     i->second.awaitingCertificate = false;
-    if (!__builtin_available(android 29, *)) {
-      mCertificateQueue.AppendElement(aRequest.sessionId());
+
+    Maybe<RemoteCDMKeyMessageIPDL> message;
+    status = GetKeyRequest(aRequest.sessionId(), i->second, i->second.initData,
+                           message);
+    if (NS_WARN_IF(status != AMEDIA_OK)) {
+      EME_LOG(
+          "[{}] MediaDrmRemoteCDMParent::RecvUpdateSession -- getKeyRequest "
+          "after service certificate failed: {}",
+          fmt::ptr(this), static_cast<int>(status));
+      aResolver(MediaResult(
+          NS_ERROR_DOM_INVALID_STATE_ERR,
+          RESULT_DETAIL("AMediaDrm_getKeyRequest after service certificate "
+                        "failed %d",
+                        status)));
+      return IPC_OK();
     }
+
+    aResolver(MediaResult(NS_OK));
+    if (message) {
+      i->second.awaitingLicense = true;
+      (void)SendOnSessionKeyMessage(*message);
+    }
+    return IPC_OK();
   }
 
   // Android before 29 cannot report key statuses, so assume that the keys in
@@ -710,7 +734,6 @@ mozilla::ipc::IPCResult MediaDrmRemoteCDMParent::RecvCloseSession(
     aResolver(MediaResult(NS_OK));
   }
 
-  mCertificateQueue.RemoveElement(aSessionId);
   mSessions.erase(i);
   return IPC_OK();
 }
@@ -753,22 +776,6 @@ void MediaDrmRemoteCDMParent::HandleEvent(nsString&& aSessionId,
                                           AMediaDrmEventType aEventType,
                                           int aExtra, nsTArray<uint8_t>&& aData,
                                           bool aProvisioned) {
-  // Before Android 10, key request events have no session ID, so use the
-  // session that was given a service certificate first.
-  if (!__builtin_available(android 29, *)) {
-    if (aSessionId.IsEmpty() &&
-        aEventType == AMediaDrmEventType::EVENT_KEY_REQUIRED) {
-      if (mCertificateQueue.IsEmpty()) {
-        EME_LOG(
-            "[{}] MediaDrmRemoteCDMParent::HandleEvent -- no session for event",
-            fmt::ptr(this));
-        return;
-      }
-      aSessionId = std::move(mCertificateQueue[0]);
-      mCertificateQueue.RemoveElementAt(0);
-    }
-  }
-
   const auto i = mSessions.find(aSessionId);
   if (i == mSessions.end()) {
     EME_LOG("[{}] MediaDrmRemoteCDMParent::HandleEvent -- session not found",
@@ -785,24 +792,17 @@ void MediaDrmRemoteCDMParent::HandleEvent(nsString&& aSessionId,
       EnsureProvisioned();
       break;
     case AMediaDrmEventType::EVENT_KEY_REQUIRED: {
-      const uint8_t* keyRequestData = nullptr;
-      size_t keyRequestSize = 0;
-      AMediaDrmKeyRequestType keyRequestType =
-          AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_INITIAL;
-      media_status_t status;
-
-      if (__builtin_available(android 33, *)) {
-        status = AMediaDrm_getKeyRequestWithDefaultUrlAndType(
-            mDrm, &i->second.id, aData.Elements(), aData.Length(),
-            i->second.mimeType.get(), AMediaDrmKeyType::KEY_TYPE_STREAMING,
-            nullptr, 0, &keyRequestData, &keyRequestSize, nullptr,
-            &keyRequestType);
-      } else {
-        status = AMediaDrm_getKeyRequest(
-            mDrm, &i->second.id, aData.Elements(), aData.Length(),
-            i->second.mimeType.get(), AMediaDrmKeyType::KEY_TYPE_STREAMING,
-            nullptr, 0, &keyRequestData, &keyRequestSize);
+      if (i->second.awaitingLicense) {
+        EME_LOG(
+            "[{}] MediaDrmRemoteCDMParent::HandleEvent -- license already "
+            "requested",
+            fmt::ptr(this));
+        return;
       }
+
+      Maybe<RemoteCDMKeyMessageIPDL> message;
+      media_status_t status =
+          GetKeyRequest(aSessionId, i->second, aData, message);
 
       if (status == AMEDIA_DRM_NOT_PROVISIONED) {
         if (aProvisioned) {
@@ -832,33 +832,9 @@ void MediaDrmRemoteCDMParent::HandleEvent(nsString&& aSessionId,
         return;
       }
 
-      auto keyRequest = TrimKeyRequest(Span(keyRequestData, keyRequestSize));
-
-      dom::MediaKeyMessageType keyMessageType;
-      switch (keyRequestType) {
-        case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_NONE:
-          // Already have what we need.
-          return;
-        case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_RELEASE:
-          keyMessageType = MediaKeyMessageType::License_release;
-          break;
-        case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_RENEWAL:
-          keyMessageType = MediaKeyMessageType::License_renewal;
-          break;
-        case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_UPDATE:
-          // Not directly equivalent but needs an additional license request.
-          keyMessageType = MediaKeyMessageType::License_request;
-          break;
-        default:
-          MOZ_FALLTHROUGH_ASSERT("Unhandled AMediaDrmKeyRequestType");
-        case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_INITIAL:
-          keyMessageType = MediaKeyMessageType::License_request;
-          break;
+      if (message) {
+        (void)SendOnSessionKeyMessage(*message);
       }
-
-      (void)SendOnSessionKeyMessage(
-          RemoteCDMKeyMessageIPDL(std::move(aSessionId), keyMessageType,
-                                  nsTArray<uint8_t>(keyRequest)));
     } break;
     case AMediaDrmEventType::EVENT_KEY_EXPIRED:
       break;
@@ -869,6 +845,60 @@ void MediaDrmRemoteCDMParent::HandleEvent(nsString&& aSessionId,
     default:
       break;
   }
+}
+
+media_status_t MediaDrmRemoteCDMParent::GetKeyRequest(
+    const nsString& aSessionId, const SessionEntry& aEntry,
+    Span<const uint8_t> aInitData, Maybe<RemoteCDMKeyMessageIPDL>& aMessage) {
+  MOZ_ASSERT(mDrm);
+
+  const uint8_t* keyRequestData = nullptr;
+  size_t keyRequestSize = 0;
+  AMediaDrmKeyRequestType keyRequestType =
+      AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_INITIAL;
+  media_status_t status;
+
+  if (__builtin_available(android 33, *)) {
+    status = AMediaDrm_getKeyRequestWithDefaultUrlAndType(
+        mDrm, &aEntry.id, aInitData.Elements(), aInitData.Length(),
+        aEntry.mimeType.get(), AMediaDrmKeyType::KEY_TYPE_STREAMING, nullptr, 0,
+        &keyRequestData, &keyRequestSize, nullptr, &keyRequestType);
+  } else {
+    status = AMediaDrm_getKeyRequest(
+        mDrm, &aEntry.id, aInitData.Elements(), aInitData.Length(),
+        aEntry.mimeType.get(), AMediaDrmKeyType::KEY_TYPE_STREAMING, nullptr, 0,
+        &keyRequestData, &keyRequestSize);
+  }
+
+  if (status != AMEDIA_OK) {
+    return status;
+  }
+
+  dom::MediaKeyMessageType keyMessageType;
+  switch (keyRequestType) {
+    case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_NONE:
+      // Already have what we need.
+      return AMEDIA_OK;
+    case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_RELEASE:
+      keyMessageType = MediaKeyMessageType::License_release;
+      break;
+    case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_RENEWAL:
+      keyMessageType = MediaKeyMessageType::License_renewal;
+      break;
+    case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_UPDATE:
+      // Not directly equivalent but needs an additional license request.
+      keyMessageType = MediaKeyMessageType::License_request;
+      break;
+    default:
+      MOZ_FALLTHROUGH_ASSERT("Unhandled AMediaDrmKeyRequestType");
+    case AMediaDrmKeyRequestType::KEY_REQUEST_TYPE_INITIAL:
+      keyMessageType = MediaKeyMessageType::License_request;
+      break;
+  }
+
+  auto keyRequest = TrimKeyRequest(Span(keyRequestData, keyRequestSize));
+  aMessage.emplace(aSessionId, keyMessageType, nsTArray<uint8_t>(keyRequest));
+  return AMEDIA_OK;
 }
 
 void MediaDrmRemoteCDMParent::HandleExpirationUpdate(nsString&& aSessionId,

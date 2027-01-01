@@ -157,18 +157,24 @@ class MediaDrmRemoteCDMParent final : public RemoteCDMParent {
   struct SessionEntry {
     AMediaDrmSessionId id;
     nsAutoCString mimeType;
+    nsTArray<uint8_t> initData;
     // The last message sent for this session was a service certificate
-    // request, so the next key request event is expected for it.
+    // request, so the next update is expected to be the certificate.
     bool awaitingCertificate = false;
+    // A license request was sent after the service certificate, so a key
+    // request event before the next update would duplicate it.
+    bool awaitingLicense = false;
   };
+
+  // Gets a key request for the session from the CDM. aMessage is Nothing if
+  // the CDM already has the keys it needs.
+  media_status_t GetKeyRequest(const nsString& aSessionId,
+                               const SessionEntry& aEntry,
+                               Span<const uint8_t> aInitData,
+                               Maybe<RemoteCDMKeyMessageIPDL>& aMessage);
 
   std::map<nsString, SessionEntry> mSessions;
   MozPromiseHolder<InternalPromise> mProvisionPromise;
-
-  // Before Android 10, key request events have no session ID. Sessions that
-  // have been given a service certificate are queued here in the order the
-  // events are expected for them.
-  nsTArray<nsString> mCertificateQueue;
 
   mutable Mutex mMutex;
   RefPtr<MediaDrmCrypto> mCrypto MOZ_GUARDED_BY(mMutex);
