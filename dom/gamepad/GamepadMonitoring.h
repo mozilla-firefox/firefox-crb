@@ -4,25 +4,11 @@
 
 #ifndef mozilla_dom_GamepadMonitoring_h_
 #define mozilla_dom_GamepadMonitoring_h_
-#include <algorithm>
-#include <cmath>
-
 #include "mozilla/Tainting.h"
 #include "mozilla/dom/GamepadHandle.h"
-#include "mozilla/dom/GamepadHapticActuatorBinding.h"
+#include "mozilla/dom/GamepadHapticEffect.h"
 
 namespace mozilla::dom {
-
-// Upper bound on a haptic effect's startDelay and duration. Bounds the
-// backends' timers (whose delays are uint32_t) and prevents content from
-// leaving the motors running indefinitely.
-constexpr uint32_t kMaxHapticDurationMs = 5000;
-
-// IPC doesn't validate doubles, so a compromised content process can send any
-// magnitude, including NaN (which std::clamp passes through).
-inline double ClampHapticMagnitude(double aMagnitude) {
-  return std::isnan(aMagnitude) ? 0.0 : std::clamp(aMagnitude, 0.0, 1.0);
-}
 
 // Token passed to PlayGamepadHapticEffect/StopGamepadHapticEffect for the
 // legacy pulse() path, which resolves its promise immediately and does not use
@@ -40,10 +26,7 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
                                    const uint8_t& aBlue);
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
-                             GamepadHapticEffectType aEffectType,
-                             uint64_t aDuration, uint64_t aStartDelay,
-                             double aStrongMagnitude, double aWeakMagnitude,
-                             double aLeftTrigger, double aRightTrigger,
+                             const GamepadHapticEffect& aEffect,
                              uint64_t aToken);
 void StopGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,

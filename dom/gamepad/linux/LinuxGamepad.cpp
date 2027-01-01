@@ -120,9 +120,7 @@ class LinuxGamepadService {
   void Shutdown();
 
   void PlayHapticEffect(GamepadHandle aHandle, uint32_t aHapticIndex,
-                        double aStrongMagnitude, double aWeakMagnitude,
-                        uint64_t aDuration, uint64_t aStartDelay,
-                        uint64_t aToken);
+                        const GamepadHapticEffect& aEffect, uint64_t aToken);
   void StopHapticEffect(GamepadHandle aHandle, uint64_t aToken);
 
  private:
@@ -703,10 +701,10 @@ void LinuxGamepadService::OnHapticComplete(GamepadHandle aHandle,
   }
 }
 
-void LinuxGamepadService::PlayHapticEffect(
-    GamepadHandle aHandle, uint32_t aHapticIndex, double aStrongMagnitude,
-    double aWeakMagnitude, uint64_t aDuration, uint64_t aStartDelay,
-    uint64_t aToken) {
+void LinuxGamepadService::PlayHapticEffect(GamepadHandle aHandle,
+                                           uint32_t aHapticIndex,
+                                           const GamepadHapticEffect& aEffect,
+                                           uint64_t aToken) {
   mozilla::AssertIsOnMainThread();
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
@@ -723,10 +721,8 @@ void LinuxGamepadService::PlayHapticEffect(
   // A new effect preempts any effect currently playing on this actuator.
   CancelActiveHaptic(*gamepad, GamepadHapticsResult::Preempted);
 
-  const uint32_t durationMs =
-      std::min<uint64_t>(aDuration, kMaxHapticDurationMs);
-  const uint32_t startDelayMs =
-      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs);
+  const uint32_t durationMs = aEffect.DurationMs();
+  const uint32_t startDelayMs = aEffect.StartDelayMs();
 
   // A zero replay.length plays until stopped, so a zero-duration effect only
   // waits out its start delay.
@@ -735,9 +731,9 @@ void LinuxGamepadService::PlayHapticEffect(
     effect.type = FF_RUMBLE;
     effect.id = -1;  // kernel assigns an id on upload
     effect.u.rumble.strong_magnitude =
-        static_cast<uint16_t>(ClampHapticMagnitude(aStrongMagnitude) * 0xffff);
+        static_cast<uint16_t>(aEffect.StrongMagnitude() * 0xffff);
     effect.u.rumble.weak_magnitude =
-        static_cast<uint16_t>(ClampHapticMagnitude(aWeakMagnitude) * 0xffff);
+        static_cast<uint16_t>(aEffect.WeakMagnitude() * 0xffff);
     effect.replay.length = static_cast<uint16_t>(durationMs);
     effect.replay.delay = static_cast<uint16_t>(startDelayMs);
 
@@ -839,25 +835,21 @@ static void ResolveHapticTokenComplete(uint64_t aToken) {
 // The handle and index are only used to look up the target device on the main
 // thread; they never index memory, so they are untainted here. They must be
 // untainted before capture because Tainted<> cannot be copied into a lambda.
-// Only dual-rumble is supported, so aEffectType is ignored.
+// Only dual-rumble is supported, so the effect type and trigger magnitudes are
+// ignored.
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
-                             GamepadHapticEffectType, uint64_t aDuration,
-                             uint64_t aStartDelay, double aStrongMagnitude,
-                             double aWeakMagnitude, double, double,
+                             const GamepadHapticEffect& aEffect,
                              uint64_t aToken) {
   const GamepadHandle handle = MOZ_NO_VALIDATE(
       aHandle, "Only used for a device-list lookup on the main thread.");
   const uint32_t hapticIndex = MOZ_NO_VALIDATE(
       aHapticIndex, "Only used for a device-list lookup on the main thread.");
   NS_DispatchToMainThread(NS_NewRunnableFunction(
-      "PlayGamepadHapticEffect", [handle, hapticIndex, aDuration, aStartDelay,
-                                  aStrongMagnitude, aWeakMagnitude, aToken] {
+      "PlayGamepadHapticEffect", [handle, hapticIndex, aEffect, aToken] {
         AssertIsOnMainThread();
         if (gService) {
-          gService->PlayHapticEffect(handle, hapticIndex, aStrongMagnitude,
-                                     aWeakMagnitude, aDuration, aStartDelay,
-                                     aToken);
+          gService->PlayHapticEffect(handle, hapticIndex, aEffect, aToken);
         } else {
           ResolveHapticTokenComplete(aToken);
         }
