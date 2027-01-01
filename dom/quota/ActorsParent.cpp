@@ -1463,7 +1463,6 @@ int64_t GetLastModifiedTime(PersistenceType aPersistenceType, nsIFile& aFile) {
   return timestamp;
 }
 
-// Returns a bool indicating whether the directory was newly created.
 void GetJarPrefix(bool aInIsolatedMozBrowser, nsACString& aJarPrefix) {
   aJarPrefix.Truncate();
 
@@ -4744,19 +4743,7 @@ Result<Ok, nsresult> QuotaManager::RemoveOriginDataDirectory(
     nsIFile& aDirectory) {
   AssertIsOnIOThread();
 
-  if (!AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownTeardown)) {
-    QM_TRY_RETURN(MOZ_TO_RESULT(aDirectory.Remove(true)));
-  }
-
-  QM_TRY_INSPECT(const auto& toBeRemovedStorageDir,
-                 QM_NewLocalFile(*mToBeRemovedStoragePath));
-
-  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*toBeRemovedStorageDir));
-
-  (void)created;
-
-  QM_TRY_RETURN(MOZ_TO_RESULT(aDirectory.MoveTo(
-      toBeRemovedStorageDir, NSID_TrimBracketsUTF16(nsID::GenerateUUID()))));
+  return mStorageLayout->RemoveOriginDataDirectory(aDirectory);
 }
 
 void QuotaManager::NoteStorageRemoved() {
@@ -4794,6 +4781,28 @@ Result<Ok, nsresult> QuotaManager::RemoveOrDeferDirectoryRemoval(
       toBeRemovedStorageDir, NSID_TrimBracketsUTF16(nsID::GenerateUUID()))));
 }
 
+Result<bool, nsresult> QuotaManager::DoesRepositoryDirectoryExist(
+    PersistenceType aPersistenceType) {
+  AssertIsOnIOThread();
+
+  return mStorageLayout->MayHaveOriginDataDirectories(aPersistenceType);
+}
+
+Result<Ok, nsresult> QuotaManager::CollectOriginDataDirectories(
+    PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+    const StorageLayout::OriginDataDirectoryCallback& aCallback) {
+  AssertIsOnIOThread();
+
+  return mStorageLayout->CollectOriginDataDirectories(aPersistenceType,
+                                                      aCanceled, aCallback);
+}
+
+nsresult QuotaManager::RemovePrivateOriginDataDirectories() {
+  AssertIsOnIOThread();
+
+  return mStorageLayout->RemovePrivateOriginDataDirectories();
+}
+
 Result<bool, nsresult> QuotaManager::DoesClientDirectoryExist(
     const ClientMetadata& aClientMetadata) const {
   AssertIsOnIOThread();
@@ -4807,16 +4816,9 @@ Result<bool, nsresult> QuotaManager::DoesClientDirectoryExist(
   QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
 }
 
-struct RenameAndInitInfo {
-  nsCOMPtr<nsIFile> mOriginDirectory;
-  FullOriginMetadata mFullOriginMetadata;
-};
-
 template <typename OriginFunc>
 Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
-    const nsCOMPtr<nsIFile>& aChildDirectory, const nsAutoString& aLeafName,
-    PersistenceType aPersistenceType,
-    nsTArray<RenameAndInitInfo>& aRenameAndInitInfos,
+    const nsCOMPtr<nsIFile>& aChildDirectory, PersistenceType aPersistenceType,
     nsTArray<nsCOMPtr<nsIFile>>& aDirectoriesToRemove, OriginFunc&& aOriginFunc,
     OriginCacheMap& aCacheMap) {
   QM_TRY_UNWRAP(
@@ -4833,9 +4835,9 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
           // Fallback. The origin is permanently unresolvable
           // (e.g. an orphaned moz-extension directory whose
           // extension has been uninstalled), so remove it.
-          ([&aChildDirectory](
+          ([&aChildDirectory, this](
                const nsresult) -> Result<Maybe<FullOriginMetadata>, nsresult> {
-            QM_WARNONLY_TRY(MOZ_TO_RESULT(aChildDirectory->Remove(true)));
+            QM_WARNONLY_TRY(RemoveOriginDataDirectory(*aChildDirectory));
             return Maybe<FullOriginMetadata>{};
           })));
 
@@ -4866,35 +4868,12 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
   const auto extraInfo = ScopedLogExtraInfo{
       ScopedLogExtraInfo::kTagStorageOriginTainted, metadata.mStorageOrigin};
 
-  // FIXME(tt): The check for origin name consistency can
-  // be removed once we have an upgrade to traverse origin
-  // directories and check through the directory metadata
-  // files.
-  const auto maybeExpectedLeafName =
-      mStorageLayout->GetSanitizedOriginDataDirectoryName(metadata);
+  QM_TRY_INSPECT(
+      const bool& accepted,
+      mStorageLayout->AcceptOriginDataDirectory(*aChildDirectory, metadata));
 
-  if (maybeExpectedLeafName && *maybeExpectedLeafName != aLeafName) {
-    NS_ConvertUTF16toUTF8 utf8LeafName(aLeafName);
-    NS_ConvertUTF16toUTF8 utf8ExpectedLeafName(*maybeExpectedLeafName);
-
-    QM_WARNING(
-        "The name of the origin directory (%s) doesn't "
-        "match the sanitized origin string (%s) in the "
-        "metadata file!",
-        utf8LeafName.get(), utf8ExpectedLeafName.get());
-
-    // If it's the known case, we try to restore the
-    // origin directory name if it's possible.
-    if (utf8ExpectedLeafName.Equals(utf8LeafName + "."_ns)) {
-      aRenameAndInitInfos.AppendElement(
-          RenameAndInitInfo{std::move(aChildDirectory), std::move(metadata)});
-      return Ok{};
-    }
-
-    // XXXtt: Try to restore the unknown cases base on the
-    // content for their metadata files. Note that if the
-    // restore fails, QM should maintain a list and ensure
-    // they won't be accessed after initialization.
+  if (!accepted) {
+    return Ok{};
   }
 
   if (aPersistenceType != PERSISTENCE_TYPE_PERSISTENT) {
@@ -4921,7 +4900,7 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
         // condition, and we need to remove all data
         // for the origin on disk.
 
-        QM_TRY(MOZ_TO_RESULT(aChildDirectory->Remove(true)));
+        QM_TRY(RemoveOriginDataDirectory(*aChildDirectory));
 
         RemoveTemporaryOrigin(metadata);
 
@@ -4931,45 +4910,6 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
   if (aPersistenceType != PERSISTENCE_TYPE_PERSISTENT) {
     metadata.mLastAccessTime = computedAccessTime;
     std::forward<OriginFunc>(aOriginFunc)(metadata);
-  }
-
-  return Ok{};
-}
-
-template <typename OriginFunc>
-Result<Ok, nsresult> QuotaManager::ResolveRepositoryEntry(
-    const nsCOMPtr<nsIFile>& aChildDirectory, PersistenceType aPersistenceType,
-    nsTArray<RenameAndInitInfo>& aRenameAndInitInfos,
-    nsTArray<nsCOMPtr<nsIFile>>& aDirectoriesToRemove, OriginFunc&& aOriginFunc,
-    OriginCacheMap& aCacheMap) {
-  QM_TRY_INSPECT(const auto& leafName,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                     nsAutoString, aChildDirectory, GetLeafName));
-
-  QM_TRY_INSPECT(const auto& dirEntryKind, GetDirEntryKind(*aChildDirectory));
-
-  switch (dirEntryKind) {
-    case nsIFileKind::ExistsAsDirectory: {
-      QM_TRY(InitializeOriginDataDirectory(
-          aChildDirectory, leafName, aPersistenceType, aRenameAndInitInfos,
-          aDirectoriesToRemove, std::forward<OriginFunc>(aOriginFunc),
-          aCacheMap));
-      break;
-    }
-    case nsIFileKind::ExistsAsFile:
-      if (IsOSMetadata(leafName) || IsDotFile(leafName)) {
-        break;
-      }
-
-      // Unknown files during initialization are now allowed.
-      // Just warn if we find them.
-      UNKNOWN_FILE_WARNING(leafName);
-      break;
-
-    case nsIFileKind::DoesNotExist:
-      // Ignore files that got removed externally while
-      // iterating.
-      break;
   }
 
   return Ok{};
@@ -5018,13 +4958,6 @@ nsresult QuotaManager::InitializeRepository(PersistenceType aPersistenceType,
             })));
       }()));
 
-  QM_TRY_INSPECT(const auto& directory,
-                 QM_NewLocalFile(GetStoragePath(aPersistenceType)));
-
-  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*directory));
-
-  (void)created;
-
   uint64_t iterations = 0;
 
   // A keeper to defer the return only in Nightly, so that the telemetry data
@@ -5037,37 +4970,38 @@ nsresult QuotaManager::InitializeRepository(PersistenceType aPersistenceType,
     RECORD_IN_NIGHTLY(statusKeeper, rv);
   };
 
-  nsTArray<RenameAndInitInfo> renameAndInitInfos;
   nsTArray<nsCOMPtr<nsIFile>> directoriesToRemove;
 
   QM_TRY(([&]() -> Result<Ok, nsresult> {
-    QM_TRY(
-        CollectEachFile(
-            *directory,
-            [&](nsCOMPtr<nsIFile>&& aChildDirectory) -> Result<Ok, nsresult> {
-              if (NS_WARN_IF(IsShuttingDown())) {
-                RETURN_STATUS_OR_RESULT(statusKeeper, NS_ERROR_ABORT);
-              }
+    QM_TRY(mStorageLayout->InitQuota(
+               PersistenceTypes(aPersistenceType),
+               [&](nsCOMPtr<nsIFile>&& aOriginDataDirectory,
+                   PersistenceType aOriginPersistenceType)
+                   -> Result<Ok, nsresult> {
+                 if (NS_WARN_IF(IsShuttingDown())) {
+                   RETURN_STATUS_OR_RESULT(statusKeeper, NS_ERROR_ABORT);
+                 }
 
-              nsCOMPtr<nsIFile> childDirectory = std::move(aChildDirectory);
+                 nsCOMPtr<nsIFile> originDirectory =
+                     std::move(aOriginDataDirectory);
 
-              QM_TRY(([this, &iterations, &childDirectory, &renameAndInitInfos,
-                       &directoriesToRemove, aPersistenceType, &aOriginFunc,
-                       &cacheMap]() -> Result<Ok, nsresult> {
-                       QM_TRY(ResolveRepositoryEntry(
-                           childDirectory, aPersistenceType, renameAndInitInfos,
-                           directoriesToRemove,
-                           std::forward<OriginFunc>(aOriginFunc), cacheMap));
+                 QM_TRY(([this, &iterations, &originDirectory,
+                          &directoriesToRemove, aOriginPersistenceType,
+                          &aOriginFunc, &cacheMap]() -> Result<Ok, nsresult> {
+                          QM_TRY(InitializeOriginDataDirectory(
+                              originDirectory, aOriginPersistenceType,
+                              directoriesToRemove,
+                              std::forward<OriginFunc>(aOriginFunc), cacheMap));
 
-                       iterations++;
+                          iterations++;
 
-                       return Ok{};
-                     }()),
-                     OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
+                          return Ok{};
+                        }()),
+                        OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
 
-              return Ok{};
-            }),
-        OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
+                 return Ok{};
+               }),
+           OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
 
     return Ok{};
   }()));
@@ -5076,63 +5010,6 @@ nsresult QuotaManager::InitializeRepository(PersistenceType aPersistenceType,
   // to-be-removed directory once shutdown teardown has begun.
   for (const auto& directoryToRemove : directoriesToRemove) {
     QM_WARNONLY_TRY(RemoveOriginDataDirectory(*directoryToRemove));
-  }
-
-  for (auto& info : renameAndInitInfos) {
-    QM_TRY(([&]() -> Result<Ok, nsresult> {
-      if (NS_WARN_IF(IsShuttingDown())) {
-        RETURN_STATUS_OR_RESULT(statusKeeper, NS_ERROR_ABORT);
-      }
-
-      QM_TRY(([&directory, &info, this, aPersistenceType, &aOriginFunc,
-               &cacheMap]() -> Result<Ok, nsresult> {
-               const auto& metadata = info.mFullOriginMetadata;
-
-               const auto extraInfo = ScopedLogExtraInfo{
-                   ScopedLogExtraInfo::kTagStorageOriginTainted,
-                   metadata.mStorageOrigin};
-
-               const auto originDirName =
-                   MakeSanitizedOriginString(metadata.mOrigin);
-
-               // Check if targetDirectory exist.
-               QM_TRY_INSPECT(const auto& targetDirectory,
-                              CloneFileAndAppend(*directory, originDirName));
-
-               QM_TRY_INSPECT(const bool& exists, MOZ_TO_RESULT_INVOKE_MEMBER(
-                                                      targetDirectory, Exists));
-
-               if (exists) {
-                 QM_TRY(MOZ_TO_RESULT(info.mOriginDirectory->Remove(true)));
-
-                 return Ok{};
-               }
-
-               QM_TRY(MOZ_TO_RESULT(
-                   info.mOriginDirectory->RenameTo(nullptr, originDirName)));
-
-               if (aPersistenceType != PERSISTENCE_TYPE_PERSISTENT) {
-                 AddTemporaryOrigin(metadata);
-               }
-
-               // XXX We don't check corruption here ?
-               int64_t computedAccessTime = kDefaultLastAccessTime;
-               QM_TRY(MOZ_TO_RESULT(InitializeOrigin(
-                   targetDirectory, metadata, /* aForGroup */ false, cacheMap,
-                   /* aDeriveAccessTimeFromDisk */ true, computedAccessTime)));
-
-               if (aPersistenceType != PERSISTENCE_TYPE_PERSISTENT) {
-                 auto updatedMetadata = metadata;
-                 updatedMetadata.mLastAccessTime = computedAccessTime;
-                 std::forward<OriginFunc>(aOriginFunc)(updatedMetadata);
-               }
-
-               return Ok{};
-             }()),
-             OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
-
-      return Ok{};
-    }()));
   }
 
 #ifdef NIGHTLY_BUILD
@@ -5874,85 +5751,41 @@ nsresult QuotaManager::MaybeRemoveLocalStorageDataAndArchive(
 nsresult QuotaManager::MaybeRemoveLocalStorageDirectories() {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(const auto& defaultStorageDir,
-                 QM_NewLocalFile(*mDefaultStoragePath));
+  QM_TRY(mStorageLayout->CollectOriginDataDirectories(
+      PERSISTENCE_TYPE_DEFAULT, /* aCanceled */ nullptr,
+      [](nsCOMPtr<nsIFile>&& originDataDir) -> Result<Ok, nsresult> {
+        QM_TRY_INSPECT(const auto& lsDir,
+                       CloneFileAndAppend(
+                           *originDataDir,
+                           NS_LITERAL_STRING_FROM_CSTRING(LS_DIRECTORY_NAME)));
 
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(defaultStorageDir, Exists));
-
-  if (!exists) {
-    return NS_OK;
-  }
-
-  QM_TRY(CollectEachFile(
-      *defaultStorageDir,
-      [](const nsCOMPtr<nsIFile>& originDir) -> Result<Ok, nsresult> {
-#ifdef DEBUG
         {
           QM_TRY_INSPECT(const bool& exists,
-                         MOZ_TO_RESULT_INVOKE_MEMBER(originDir, Exists));
-          MOZ_ASSERT(exists);
-        }
-#endif
+                         MOZ_TO_RESULT_INVOKE_MEMBER(lsDir, Exists));
 
-        QM_TRY_INSPECT(const auto& dirEntryKind, GetDirEntryKind(*originDir));
-
-        switch (dirEntryKind) {
-          case nsIFileKind::ExistsAsDirectory: {
-            QM_TRY_INSPECT(
-                const auto& lsDir,
-                CloneFileAndAppend(*originDir, NS_LITERAL_STRING_FROM_CSTRING(
-                                                   LS_DIRECTORY_NAME)));
-
-            {
-              QM_TRY_INSPECT(const bool& exists,
-                             MOZ_TO_RESULT_INVOKE_MEMBER(lsDir, Exists));
-
-              if (!exists) {
-                return Ok{};
-              }
-            }
-
-            {
-              QM_TRY_INSPECT(const bool& isDirectory,
-                             MOZ_TO_RESULT_INVOKE_MEMBER(lsDir, IsDirectory));
-
-              if (!isDirectory) {
-                QM_WARNING("ls entry is not a directory!");
-
-                return Ok{};
-              }
-            }
-
-            nsString path;
-            QM_TRY(MOZ_TO_RESULT(lsDir->GetPath(path)));
-
-            QM_WARNING("Deleting %s directory!",
-                       NS_ConvertUTF16toUTF8(path).get());
-
-            QM_TRY(MOZ_TO_RESULT(lsDir->Remove(/* aRecursive */ true)));
-
-            break;
+          if (!exists) {
+            return Ok{};
           }
-
-          case nsIFileKind::ExistsAsFile: {
-            QM_TRY_INSPECT(const auto& leafName,
-                           MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                               nsAutoString, originDir, GetLeafName));
-
-            // Unknown files during upgrade are allowed. Just warn if we find
-            // them.
-            if (!IsOSMetadata(leafName)) {
-              UNKNOWN_FILE_WARNING(leafName);
-            }
-
-            break;
-          }
-
-          case nsIFileKind::DoesNotExist:
-            // Ignore files that got removed externally while iterating.
-            break;
         }
+
+        {
+          QM_TRY_INSPECT(const bool& isDirectory,
+                         MOZ_TO_RESULT_INVOKE_MEMBER(lsDir, IsDirectory));
+
+          if (!isDirectory) {
+            QM_WARNING("ls entry is not a directory!");
+
+            return Ok{};
+          }
+        }
+
+        nsString path;
+        QM_TRY(MOZ_TO_RESULT(lsDir->GetPath(path)));
+
+        QM_WARNING("Deleting %s directory!", NS_ConvertUTF16toUTF8(path).get());
+
+        QM_TRY(MOZ_TO_RESULT(lsDir->Remove(/* aRecursive */ true)));
+
         return Ok{};
       }));
 
@@ -10089,6 +9922,7 @@ void QuotaManager::ClearOrigins(
   for (const auto& clearedOrigin : clearedOrigins) {
     OriginClearCompleted(clearedOrigin, ClientStorageScope::CreateFromNull());
     RemoveOriginFromCacheForEviction(clearedOrigin);
+    NoteOriginDataDirectoryRemoved(clearedOrigin);
   }
 }
 
