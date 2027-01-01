@@ -41,6 +41,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
+ * @property {boolean} [knowsFaq] - Whether the model was told of the jump to the
+ *   page's FAQ.
  * @property {?string} [pageKind] - The page's kind when asked, if known.
  * @property {string} [promptVersion] - The prompt's params version, if any.
  * @property {SentPrompt} [sent] - What the model was sent, page content
@@ -294,7 +296,10 @@ const PROMPT_VALUES = {
   page_facts: (_tab, _limit, _readPage, _metadata, info) =>
     info?.kind
       ? Object.entries(info)
-          .filter(([key, value]) => key != "steps" && value != null)
+          .filter(
+            ([key, value]) =>
+              !["category", "faq", "steps"].includes(key) && value != null
+          )
           .map(([key, value]) => [
             key,
             key == "price" ? formatPrice(value) : value,

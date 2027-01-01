@@ -15,6 +15,8 @@ import { formatPrice } from "moz-src:///browser/components/aiwindow/ui/modules/P
 
 /**
  * @typedef {object} Kind
+ * @property {(info: PageInfo) => ?[string, object?]} [chat] - Fluent ID for the
+ *   label, which is also the question, followed by its arguments.
  * @property {boolean} [compare] - Whether a Smart Page can compare its open
  *   pages, for a kind without a group.
  * @property {string} [group] - Fluent id of grouping its open pages, which
@@ -30,6 +32,37 @@ const WATCH_RESTOCK = [
   "smart-actions-watch-restock",
   "smart-actions-watch-restock-condition",
 ];
+
+/**
+ * @param {Pick<PageInfo, "rating" | "ratingCount">} info
+ * @returns {?[string, object]} A kind's question about what people rated it,
+ *   for pages that show the reviews or how the ratings split.
+ */
+function askRating({ rating, ratingCount: count }) {
+  return rating
+    ? [
+        "smart-actions-chat-rating",
+        {
+          count,
+          rating,
+          ratings: new Intl.NumberFormat(Services.locale.appLocale, {
+            notation: "compact",
+          }).format(count),
+        },
+      ]
+    : null;
+}
+
+/**
+ * @param {Pick<PageInfo, "pages" | "rating" | "ratingCount">} info
+ * @returns {?[string, object]} Whether a book is a weekend's read, or why many
+ *   people rated it low.
+ */
+function askBook({ pages, rating, ratingCount }) {
+  return pages >= 100 && pages <= 700 && !(rating < 4)
+    ? ["smart-actions-chat-weekend", { pages }]
+    : askRating({ rating, ratingCount });
+}
 
 /**
  * @param {Pick<PageInfo, "price">} info
@@ -48,18 +81,24 @@ function watchPrice({ price }) {
 /**
  * By a key of PAGE_KINDS.
  *
- * Each action needs a fact the page declares and has to do what a chat can't.
- * Check five or more real pages before adding a kind, and leave out what the
- * model suggests anyway.
+ * Each action needs a fact the page declares and has to do what a chat can't,
+ * or be a question that fact makes worth asking. Check five or more real pages
+ * before adding a kind or a question, the chat's answers included, and leave out
+ * what the model suggests anyway.
  *
  * @type {Record<string, Kind>}
  */
 export const KINDS = {
+  article: {
+    chat: ({ news }) => news && ["smart-actions-chat-coverage"],
+  },
   book: {
+    chat: askBook,
     compare: true,
     watch: info => (info.soldOut ? WATCH_RESTOCK : watchPrice(info)),
   },
   course: {
+    chat: askRating,
     compare: true,
     watch: info => (info.soldOut ? WATCH_RESTOCK : watchPrice(info)),
   },
@@ -85,6 +124,12 @@ export const KINDS = {
       ],
   },
   home: {
+    chat: ({ price, soldOut }) =>
+      price &&
+      !soldOut && [
+        "smart-actions-chat-fair-price",
+        { price: formatPrice(price) },
+      ],
     compare: true,
     watch: info => (info.soldOut ? null : watchPrice(info)),
   },
@@ -112,9 +157,14 @@ export const KINDS = {
     ],
   },
   movie: {
+    chat: ({ year }) => {
+      const years = new Date().getFullYear() - year;
+      return year && years >= 25 && ["smart-actions-chat-classic", { years }];
+    },
     compare: true,
   },
   product: {
+    chat: askRating,
     group: "smart-actions-group-products",
     smartPage: ({ brand }) =>
       brand
@@ -179,6 +229,7 @@ export const KINDS = {
     },
   },
   restaurant: {
+    chat: ({ line: name }) => name && ["smart-actions-chat-order", { name }],
     compare: true,
   },
   software: {

@@ -11,6 +11,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
   ACTION_TYPES,
   actionLabel,
+  chatSuggestion,
   jumpAction,
   makeSmartPage,
   SMART_PAGE_ACTION,
@@ -47,6 +48,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
   tabManagementService:
     "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs",
+  URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "SmartActionsLocal",
@@ -68,6 +70,8 @@ const lazy = XPCOMUtils.declareLazy({
   },
 });
 
+export const FAQ_JUMP = "smart-actions-jump-faq";
+
 /**
  * The journey matching each browser's page, by the document it matched for.
  *
@@ -81,11 +85,13 @@ const pageJourneys = new WeakMap();
 /**
  * @param {MozBrowser} browser
  * @param {(browser: MozBrowser) => void} onChange - As for localActions.
- * @returns {PageInfo} What the page declares, or nothing for a turned-off kind.
+ * @returns {PageInfo} What the page declares, or only what isn't about its kind when
+ *   that's turned off.
  */
 function kindInfo(browser, onChange) {
   const info = pageInfo(browser, onChange);
-  return lazy.blockedKinds.has(info.kind) ? {} : info;
+  const { category, faq, kind } = info;
+  return lazy.blockedKinds.has(kind) ? { category, faq } : info;
 }
 
 /**
@@ -165,6 +171,17 @@ function watchAction(browser, info) {
   }
   const [l10nId, conditionId, l10nArgs] = KINDS[info.kind]?.watch?.(info) || [];
   return l10nId && watchSuggestion(win, { conditionId, l10nArgs, l10nId });
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @param {PageInfo} info
+ * @returns {?ToolbarAction} Asks what the page's declared details make worth
+ *   asking.
+ */
+function askAction(browser, info) {
+  const [l10nId, l10nArgs] = KINDS[info.kind]?.chat?.(info) || [];
+  return l10nId && chatSuggestion(browser.documentGlobal, { l10nArgs, l10nId });
 }
 
 /**
@@ -379,6 +396,53 @@ function smartPageAction(browser, info) {
 
 /**
  * @param {MozBrowser} browser
+ * @param {PageInfo} info
+ * @returns {?ToolbarAction} Scrolls to the page's steps, or else its FAQ.
+ */
+function jumpToAction(browser, { faq, kind, steps }) {
+  const text = steps ?? faq;
+  return (
+    text && {
+      ...jumpAction(browser.documentGlobal, undefined, text),
+      l10nId: steps ? KINDS[kind].jump : FAQ_JUMP,
+    }
+  );
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @param {PageInfo} info
+ * @returns {?ToolbarAction} Opens the page's category on the same site, as a
+ *   link on the page would.
+ */
+function categoryAction(browser, { category }) {
+  return (
+    category && {
+      iconSrc: "chrome://global/skin/icons/arrow-up.svg",
+      l10nArgs: { category: category.name },
+      l10nId: "smart-actions-more-in-category",
+      run: event => {
+        const where = lazy.BrowserUtils.whereToOpenLink(event, false, true);
+        lazy.URILoadingHelper.openWebLinkIn(
+          browser.documentGlobal,
+          category.url,
+          where,
+          {
+            relatedToCurrent: true,
+            triggeringPrincipal: browser.contentPrincipal,
+            userContextId: browser.contentPrincipal.userContextId,
+          }
+        );
+        return { where };
+      },
+      supportsMiddleClick: true,
+      type: "navigate",
+    }
+  );
+}
+
+/**
+ * @param {MozBrowser} browser
  * @returns {?ToolbarAction} Goes back to the search results this tab came
  *   from, when they are more than one page back.
  */
@@ -439,11 +503,9 @@ export function localActions(browser, onChange, disabled) {
     !disabled.has("resume") && journeyAction(browser, onChange),
     smartPage && smartPageAction(browser, info),
     watchAction(browser, info),
-    info.steps &&
-      KINDS[info.kind].jump && {
-        ...jumpAction(browser.documentGlobal, undefined, info.steps),
-        l10nId: KINDS[info.kind].jump,
-      },
+    askAction(browser, info),
+    jumpToAction(browser, info),
+    categoryAction(browser, info),
     // Last, since they're the same on each of the window's pages of the kind.
     smartPage && others && compareAction(browser, info, pages, onChange),
     group && others && groupAction(browser, info, pages, onChange),

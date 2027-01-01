@@ -249,9 +249,50 @@ function offerFacts(reader, item) {
  *   product beside it when its own say neither, like only that it's paid.
  */
 function soldAsProductFacts(reader, item, beside) {
-  return [item, ...beside("Product")]
-    .map(entry => offerFacts(reader, entry))
-    .reduce((own, other) => (own.price || own.soldOut ? own : other));
+  const items = [item, ...beside("Product")];
+  return {
+    ...ratingFacts(reader, ...items),
+    ...items
+      .map(entry => offerFacts(reader, entry))
+      .reduce((own, other) => (own.price || own.soldOut ? own : other)),
+  };
+}
+
+/**
+ * @param {?string} text - A count as the page wrote it, like "33,094".
+ * @returns {number} It, or 0 unless it's only digits, which can be grouped by
+ *   thousands, so not one like "500K".
+ */
+function parseCount(text) {
+  return /^(?:\d+|\d{1,3}(?:([.,\s])\d{3}(?:\1\d{3})*))$/.test(text ?? "")
+    ? +text.replace(/\D/g, "")
+    : 0;
+}
+
+/**
+ * @param {StructuredMetadataReader} reader
+ * @param {object[]} items - What the page is about, then others that can have
+ *   its ratings.
+ * @returns {{rating?: number, ratingCount?: number}} The first average rating
+ *   out of 5, to one decimal, and how many gave one, when enough did to ask why.
+ */
+function ratingFacts(reader, ...items) {
+  for (const { aggregateRating } of items) {
+    const [ratings = {}] = reader.objects(aggregateRating);
+    const [average, best] = [ratings.ratingValue, ratings.bestRating].map(
+      value => reader.text(value)?.replace(",", ".")
+    );
+    const rating = Math.round(average * 10) / 10;
+    const ratingCount = Math.max(
+      ...[ratings.ratingCount, ratings.reviewCount].map(count =>
+        parseCount(reader.text(count))
+      )
+    );
+    if ((best ?? 5) == 5 && rating >= 1 && rating <= 5 && ratingCount >= 50) {
+      return { rating, ratingCount };
+    }
+  }
+  return {};
 }
 
 /**
@@ -421,6 +462,33 @@ function identity(declared) {
 }
 
 /**
+ * @param {?object|string} declared - As for identity.
+ * @param {string} path - The page's.
+ * @param {Map<string, string[]>} declaredOn - As for declaredInfo.
+ * @returns {boolean} Whether it was first declared on another page.
+ */
+function isFromBefore(declared, path, declaredOn) {
+  return !(declaredOn.get(identity(declared)) ?? [path]).includes(path);
+}
+
+/**
+ * @param {StructuredMetadataReader} reader
+ * @param {object} item
+ * @param {string} path - The page's.
+ * @param {Map<string, string[]>} declaredOn - As for declaredInfo.
+ * @returns {boolean} Whether it's left over from the page before, so neither it
+ *   nor a variant gives this page's address.
+ */
+function isLeftoverItem(reader, item, path, declaredOn) {
+  return (
+    isFromBefore(item, path, declaredOn) &&
+    ![item, ...reader.objects(item.hasVariant)].some(entry =>
+      itemPaths(reader, entry).includes(path)
+    )
+  );
+}
+
+/**
  * @param {StructuredMetadataReader} reader
  * @param {object} product
  * @returns {{soldOutSizeCount?: number, soldOutSizes?: string}} The sizes of
@@ -514,6 +582,8 @@ export function pageVariants(reader, item, pageUrls) {
  * ) => object} [facts] - What the page declares about that item, checked
  *   and parsed. beside gets the page's other item of those types, when it
  *   declares just one more.
+ * @property {boolean} [fallback] - Whether a page of any other kind can declare
+ *   one too, so it counts only when the page declares nothing else.
  * @property {string} [mainType] - The one of its types that stands for a page
  *   declaring several, like a listing beside the home it's for.
  * @property {string[]} [ogTypes] - Open Graph types that make a page this
@@ -525,6 +595,13 @@ export function pageVariants(reader, item, pageUrls) {
  */
 
 // Schema.org subtypes aren't inferred, so this lists the common ones.
+const COMMENTARY_TYPES = [
+  "AnalysisNewsArticle",
+  "BackgroundNewsArticle",
+  "OpinionNewsArticle",
+];
+const NEWS_TYPES = ["NewsArticle", "ReportageNewsArticle"];
+const ARTICLE_TYPES = ["Article", ...COMMENTARY_TYPES, ...NEWS_TYPES];
 const EVENT_TYPES = [
   "BusinessEvent",
   "ComedyEvent",
@@ -704,6 +781,7 @@ export const PAGE_KINDS = {
     facts: (reader, product) => ({
       ...offerFacts(reader, product),
       ...productNames(reader, product),
+      ...ratingFacts(reader, product),
       ...sizeFacts(reader, product),
     }),
     ogTypes: ["product"],
@@ -747,7 +825,7 @@ export const PAGE_KINDS = {
         cuisine: shortName(
           reader.text(restaurant.servesCuisine)?.split(",")[0]
         ),
-        line: itemTitle(reader, restaurant),
+        line: shortName(reader.text(restaurant.name)),
         priceRange: /^[\p{Sc}\d][\p{Sc}\d .,–-]{0,14}$/u.test(range ?? "")
           ? range
           : null,
@@ -756,7 +834,33 @@ export const PAGE_KINDS = {
     place: true,
     types: RESTAURANT_TYPES,
   },
+  article: {
+    fallback: true,
+    types: ARTICLE_TYPES,
+  },
 };
+
+/**
+ * @param {?string} [kind] - A key of PAGE_KINDS, if the page has one.
+ * @returns {boolean} Whether the page can't turn out to be of another kind.
+ */
+export function isSpecificKind(kind) {
+  return !!kind && !PAGE_KINDS[kind].fallback;
+}
+
+/**
+ * @param {StructuredMetadataReader} reader
+ * @param {object} article
+ * @returns {?string} The address of the page it's the main part of, unless
+ *   that's the site's home page, which some give for all their pages.
+ */
+function mainPage(reader, article) {
+  const main = article.mainEntityOfPage;
+  const url = reader.resolveUrl(
+    reader.text(main) ?? reader.objects(main)[0]?.["@id"]
+  );
+  return URL.parse(url ?? "")?.pathname.length > 1 ? url : null;
+}
 
 /**
  * A page's kind and the facts its kind reads. Labels built from them say only
@@ -767,20 +871,27 @@ export const PAGE_KINDS = {
  * @property {?number} [beds] - How many bedrooms a home has.
  * @property {?string} [brand] - A product's brand, or else its site's name.
  * @property {?string} [by] - Who made a book, course or movie.
+ * @property {{name: string, url: string}} [category] - The one above the page on
+ *   its site.
  * @property {?string} [city] - Where a home or restaurant is.
  * @property {?string} [cuisine] - What a restaurant serves.
  * @property {boolean} [evening] - Whether an event starts in the evening.
+ * @property {string} [faq] - #id of the first question it answers, or its text
+ *   as the page shows it.
  * @property {?string} [genre] - A movie's genre.
  * @property {?string} kind - A key of PAGE_KINDS.
  * @property {?string} [level] - Who a course is for, like beginners.
  * @property {?string} [line] - A product name's first word after its brand, a
  *   home's street address, or the title of anything else.
  * @property {?number} [minutes] - How long a recipe, movie or course takes.
+ * @property {boolean} [news] - Whether an article is a news story.
  * @property {?string} [org] - Who a job is at.
  * @property {?string} [os] - This device's platform, if an app runs there.
  * @property {?number} [pages] - How many pages a book has.
  * @property {?Price} [price] - What it costs.
  * @property {?string} [priceRange] - A restaurant's, like "$$".
+ * @property {number} [rating] - Its average rating out of 5, like 4.5.
+ * @property {number} [ratingCount] - How many gave one.
  * @property {?number} [servings] - How many a recipe serves.
  * @property {boolean} [soldOut] - Whether every offer is sold out.
  * @property {number} [soldOutSizeCount] - How many sizes are sold out.
@@ -816,8 +927,7 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
     .map(url => URL.parse(url ?? ""))
     .filter(Boolean);
   const path = pagePath(URL.parse(page));
-  const isLeftover = declared =>
-    !(declaredOn.get(identity(declared)) ?? [path]).includes(path);
+  const isLeftover = declared => isFromBefore(declared, path, declaredOn);
   // A site can change to the page's canonical address after declaring it. Some
   // give all their pages the home page's.
   const paths = isLeftover(metadata.canonicalUrl)
@@ -832,10 +942,6 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
   if (!isLeftover(metadata.canonicalUrl)) {
     remember(metadata.canonicalUrl);
   }
-  const isHere = item =>
-    [item, ...reader.objects(item.hasVariant)].some(entry =>
-      itemPaths(reader, entry).includes(path)
-    );
   const oldTags = isLeftover(metadata.metaTags);
   if (!oldTags) {
     remember(metadata.metaTags);
@@ -843,7 +949,7 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
   let outOfDate = false;
   const isTopLevel = item => reader.depthOf(item) == 0;
   const isElsewhere = item =>
-    (isLeftover(item) && !isHere(item)) ||
+    isLeftoverItem(reader, item, path, declaredOn) ||
     isOnPage(reader, item, pageUrls) === false;
   const besideItem =
     main =>
@@ -864,9 +970,56 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
     .findItems("SearchResultsPage")
     .filter(item => isTopLevel(item) && !isElsewhere(item));
   results.forEach(remember);
-  for (const [kind, { facts, mainType, place, types }] of Object.entries(
-    PAGE_KINDS
-  )) {
+  const isMainHere = item =>
+    isOnPage(reader, { url: mainPage(reader, item) }, pageUrls) !== false;
+  const ownItems = reader.items.filter(
+    item => isTopLevel(item) && !isElsewhere(item)
+  );
+  const pageParts = reader.findItems("BreadcrumbList", "FAQPage");
+  ownItems
+    .flatMap(item => [
+      item,
+      ...(isMainHere(item)
+        ? reader
+            .objects(item.mainEntityOfPage)
+            .filter(main => !isElsewhere(main))
+        : []),
+    ])
+    .flatMap(item => [item, ...reader.objects(item.breadcrumb)])
+    .filter(item => pageParts.includes(item) && !isElsewhere(item))
+    .forEach(remember);
+  // Found first, so the page before's is known, but any other kind comes first.
+  // A home page can declare the stories it leads to, which don't make it out of
+  // date.
+  const stories = reader.findItems(...ARTICLE_TYPES).filter(isTopLevel);
+  const ownStories = stories.filter(
+    item => !isElsewhere(item) && (item.url || isMainHere(item))
+  );
+  const count = types =>
+    reader.findItems(...types).filter(item => ownStories.includes(item)).length;
+  // It can be declared once as news and again as another type of article.
+  const isStory = [["NewsArticle"], NEWS_TYPES, ARTICLE_TYPES].some(
+    types => count(types) == 1
+  );
+  // A page that adds the next story as it scrolls doesn't make it this one's.
+  if (isStory || results.length) {
+    ownStories.forEach(remember);
+  }
+  // Some also declare an opinion piece as a plain news story.
+  const article =
+    isStory && !results.length
+      ? {
+          kind: "article",
+          news: count(NEWS_TYPES) > 0 && !count(COMMENTARY_TYPES),
+        }
+      : null;
+  for (const [
+    kind,
+    { facts, fallback, mainType, place, types },
+  ] of Object.entries(PAGE_KINDS)) {
+    if (fallback) {
+      continue;
+    }
     const found = reader.findItems(...types);
     let topItems = found.filter(isTopLevel);
     if (mainType) {
@@ -905,19 +1058,23 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
       };
     }
   }
-  if (outOfDate) {
-    return null;
-  }
   const ogType = reader.metaValues("og:type")[0] ?? "";
   // Its subtypes count, so product.item is a product.
   const kind = Object.keys(PAGE_KINDS).find(name =>
     PAGE_KINDS[name].ogTypes?.some(type => `${ogType}.`.startsWith(`${type}.`))
   );
+  if (outOfDate) {
+    return kind && !oldTags ? null : article;
+  }
   if (!kind) {
-    return { kind: null };
+    const onlyOldStories =
+      !results.length &&
+      !ownStories.length &&
+      stories.some(item => isLeftoverItem(reader, item, path, declaredOn));
+    return article ?? (onlyOldStories ? null : { kind: null });
   }
   if (oldTags) {
-    return null;
+    return article;
   }
   if (results.length) {
     return { kind: null };
@@ -926,18 +1083,142 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
 }
 
 /**
- * @param {StructuredMetadata} metadata - From a page of no kind.
+ * @param {string} text - Plain text that some sites declare as HTML.
+ * @returns {string} It as the page shows it. Names of tags in plain text stay.
+ */
+function shownText(text) {
+  return /<\/|<br|&#?\w+;/.test(text)
+    ? Cc["@mozilla.org/parserutils;1"]
+        .getService(Ci.nsIParserUtils)
+        .convertToPlainText(text, 0, 0)
+        .trim()
+    : text;
+}
+
+/**
+ * @param {StructuredMetadataReader} reader
+ * @param {object[]} faqs - The page's own.
+ * @param {string} page - The page's URL without its fragment.
+ * @returns {?string} #id of the first question they answer, or its text.
+ */
+function firstQuestion(reader, faqs, page) {
+  const questions = reader.findItems("Question");
+  const first = faqs
+    .flatMap(faq => reader.objects(faq.mainEntity))
+    .find(item => questions.includes(item) && reader.text(item.name));
+  return first
+    ? (stepsAnchor(reader, first, page) ?? shownText(reader.text(first.name)))
+    : null;
+}
+
+/**
+ * @param {StructuredMetadataReader} reader
+ * @param {object[]} trails - The page's own breadcrumbs.
+ * @param {URL[]} pageUrls - The page's address, then its canonical one.
+ * @returns {?{name: string, url: string}} The closest category above the page
+ *   on the same site, without home pages, like /en-us.
+ */
+function closestCategory(reader, trails, pageUrls) {
+  // The page's address can have more in its query than its own breadcrumb, the
+  // last one, like where it was linked.
+  const isPage = (url, isLast) =>
+    pageUrls.some(
+      pageUrl =>
+        pagePath(pageUrl) == pagePath(url) &&
+        (!url.search ||
+          url.search == pageUrl.search ||
+          (isLast &&
+            [...url.searchParams].every(([key, value]) =>
+              pageUrl.searchParams.getAll(key).includes(value)
+            )))
+    );
+  // The first can be a country's or language's, like /en. Later ones can be a
+  // category, like /tv or /?category=3.
+  const isHome = (url, index) =>
+    index
+      ? !url.search && !pagePath(url)
+      : /^(?:\/[a-z]{2}(?:[-_][a-z]{2})?){0,2}$/i.test(pagePath(url));
+  const position = entry => parseFloat(reader.text(entry.position));
+  return (
+    trails
+      .flatMap(trail =>
+        reader
+          .objects(trail.itemListElement)
+          .toSorted((a, b) => position(a) - position(b))
+          .map(({ item, name }) => {
+            const linked = reader.objects(item)[0];
+            return {
+              name: shortName(
+                shownText(reader.text(name) ?? reader.text(linked?.name) ?? "")
+              ),
+              url: URL.parse(
+                reader.resolveUrl(
+                  reader.text(item) ?? linked?.url ?? linked?.["@id"]
+                ) ?? ""
+              ),
+            };
+          })
+          .filter(
+            ({ name, url }, index, { length }) =>
+              name &&
+              !/^(?:details?|other)$/i.test(name) &&
+              url?.origin == pageUrls[0].origin &&
+              !isPage(url, index == length - 1) &&
+              !isHome(url, index)
+          )
+          .slice(-1)
+      )
+      .map(({ name, url }) => ({ name, url: url.href }))[0] ?? null
+  );
+}
+
+/**
+ * @param {StructuredMetadata} metadata - From the page, so untrusted.
  * @param {string} page - As for declaredInfo.
  * @param {Map<string, string[]>} declaredOn - As declaredInfo left it.
- * @returns {StructuredMetadata} It without what's about the page before.
+ * @returns {Pick<PageInfo, "category" | "faq">} What a page of any kind, or
+ *   none, can have.
+ */
+export function declaredParts(metadata, page, declaredOn) {
+  const reader = new lazy.StructuredMetadataReader(metadata);
+  const path = pagePath(URL.parse(page));
+  const isOwn = declared => declaredOn.get(identity(declared))?.includes(path);
+  const { canonicalUrl } = metadata;
+  const pageUrls = [page, isOwn(canonicalUrl) ? canonicalUrl : null]
+    .map(url => URL.parse(url ?? ""))
+    .filter(Boolean);
+  const own = type => reader.findItems(type).filter(isOwn);
+  const category = closestCategory(reader, own("BreadcrumbList"), pageUrls);
+  const faq = firstQuestion(reader, own("FAQPage"), page);
+  return { ...(category && { category }), ...(faq && { faq }) };
+}
+
+/**
+ * @param {StructuredMetadata} metadata - From the page, so untrusted.
+ * @param {string} page - As for declaredInfo.
+ * @param {Map<string, string[]>} declaredOn - As declaredInfo left it.
+ * @returns {StructuredMetadata} It without what's about the page before, on a
+ *   site that changes pages without loading them.
  */
 export function withoutLeftovers(metadata, page, declaredOn) {
-  const ownTags = declaredOn
-    .get(identity(metadata.metaTags))
-    .includes(pagePath(URL.parse(page)));
+  const reader = new lazy.StructuredMetadataReader(metadata);
+  const path = pagePath(URL.parse(page));
+  const isLeftover = item =>
+    reader.depthOf(item) == 0 && isLeftoverItem(reader, item, path, declaredOn);
+  // A block describing the page can hold the item it's about.
+  const leftovers = new Set(
+    reader.items.filter(item =>
+      [item, ...reader.objects(item.mainEntity)].some(isLeftover)
+    )
+  );
+  const own = value => [value].flat().filter(item => !leftovers.has(item));
   return {
     ...metadata,
-    jsonLd: [],
-    metaTags: ownTags ? metadata.metaTags : [],
+    jsonLd: own(metadata.jsonLd.flat()).map(block =>
+      block?.["@graph"] ? { ...block, "@graph": own(block["@graph"]) } : block
+    ),
+    metaTags: isFromBefore(metadata.metaTags, path, declaredOn)
+      ? []
+      : metadata.metaTags,
   };
 }

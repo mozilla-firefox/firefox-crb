@@ -15,8 +15,10 @@ import {
   isLoading,
   suggestionTypes,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
+import { isSpecificKind } from "moz-src:///browser/components/aiwindow/ui/modules/PageFacts.sys.mjs";
 import {
   dependsOnOtherTabs,
+  FAQ_JUMP,
   localActions,
   offersJourneys,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
@@ -559,6 +561,7 @@ async function requestSuggestions(tab, signal, request) {
   const info = lazy.showLocalActions
     ? pageInfo(tab.linkedBrowser, redrawWindow)
     : null;
+  request.knowsFaq = local.some(({ l10nId }) => l10nId == FAQ_JUMP);
   request.pageKind = info?.kind;
   return lazy.generateFromPrompt(tab, {
     // Enough to refill the bar when an open sidebar takes its chats.
@@ -642,8 +645,14 @@ function allocateSuggestions(browser, request) {
   const win = browser.documentGlobal;
   const local = shownLocalActions(browser);
   const types = suggestionTypes(win, turnedOffTypes());
-  // The model didn't know of these when the page declared its kind late.
-  const lateTypes = request?.pageKind ? [] : local.map(({ type }) => type);
+  // The model didn't know of these when the page declared its kind or FAQ late,
+  // which an article can too. Its chats ask something else.
+  const knewKind = isSpecificKind(request?.pageKind);
+  const lateTypes = local
+    .filter(({ l10nId, type }) =>
+      l10nId == FAQ_JUMP ? !request?.knowsFaq : type != "chat" && !knewKind
+    )
+    .map(({ type }) => type);
   const suggestions =
     request?.suggestions?.filter(
       ({ type }) => types.includes(type) && !lateTypes.includes(type)
@@ -682,10 +691,10 @@ function allocateSuggestions(browser, request) {
 
 /**
  * @param {ToolbarAction} action
- * @returns {boolean} Whether it's a model's chat, which the sidebar can start.
+ * @returns {boolean} Whether it's a chat, which the sidebar can start.
  */
 function isChat(action) {
-  return action.suggestion?.type == "chat";
+  return action.type == "chat";
 }
 
 /**

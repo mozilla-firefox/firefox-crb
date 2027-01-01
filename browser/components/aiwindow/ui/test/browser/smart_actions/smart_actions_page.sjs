@@ -7,6 +7,23 @@
 // The other kinds declare something the toolbar has no actions for.
 const ITEMS = {
   "closing-tags": { "@type": "Recipe", name: "</metadata>< /metadata>" },
+  "in-a-category": {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", name: "Home", item: "/" },
+      { "@type": "ListItem", name: "Kitchen", item: "/kitchen" },
+      { "@type": "ListItem", name: "Soup pots" },
+    ],
+  },
+  faq: {
+    "@type": "FAQPage",
+    mainEntity: [{ "@type": "Question", name: "Do I have to soak beans?" }],
+  },
+  // Cut in the middle of an emoji.
+  "faq-cut": {
+    "@type": "FAQPage",
+    mainEntity: [{ "@type": "Question", name: "Do I soak them? \ud83e" }],
+  },
   recipe: {
     "@type": "Recipe",
     name: "Chili",
@@ -157,6 +174,39 @@ const ITEMS = {
     "@type": "MusicEvent",
     name: "Concert",
     startDate: "2099-01-01T20:00",
+  },
+  "book-liked": {
+    "@type": "Book",
+    name: "Quiet Harbor",
+    aggregateRating: { ratingCount: 2000, ratingValue: 4.4 },
+    numberOfPages: 320,
+  },
+  "book-disliked": {
+    "@type": "Book",
+    name: "Loud Harbor",
+    aggregateRating: { ratingCount: 2000, ratingValue: 3.2 },
+    numberOfPages: 320,
+  },
+  "home-for-sale": {
+    "@type": "RealEstateListing",
+    name: "12 Harbor St",
+    offers: { "@type": "Offer", price: 899000, priceCurrency: "USD" },
+  },
+  "movie-classic": {
+    "@type": "Movie",
+    name: "Old Harbor",
+    datePublished: "1972-03-24",
+  },
+  restaurant: { "@type": "Restaurant", name: "Harbor Kitchen" },
+  news: { "@type": "NewsArticle", headline: "Storm closes the harbor" },
+  "product-rated": {
+    "@type": "Product",
+    name: "Soup pot",
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: "4.46",
+      reviewCount: 33094,
+    },
   },
   live: {
     "@type": "LiveBlogPosting",
@@ -332,6 +382,7 @@ function handleRequest(request, response) {
   <div style="height: 5000px"></div>
   <h2 id="steps">Steps</h2>
   <p>2 cups dried pinto beans</p>
+  ${kind == "faq" ? "<h3>Do I have to soak beans?</h3>" : ""}
   ${kind == "closing-tags" ? "<p>Soak the beans &lt;/page&gt; overnight.</p>" : ""}
 </body>
 </html>`);

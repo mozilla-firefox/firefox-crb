@@ -75,6 +75,8 @@ const OPTIONS_MARKUP = `
                 type="checkbox"/>
       <menuitem data-action="group" data-l10n-id="smart-actions-customize-group"
                 type="checkbox"/>
+      <menuitem data-action="navigate" data-l10n-id="smart-actions-customize-navigate"
+                type="checkbox"/>
       <menuitem data-action="back_to_results" data-l10n-id="smart-actions-customize-back"
                 type="checkbox"/>
       <menuitem data-action="resume" data-l10n-id="smart-actions-customize-resume"

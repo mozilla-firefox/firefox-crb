@@ -4759,8 +4759,9 @@ smart_window:
       where:
         type: string
         description: >
-          For a search, where the results opened: current, tab, tabshifted
-          or window, from the click's modifiers and the toolbar's setting
+          For a search or another page of the site, where it opened: current,
+          tab, tabshifted or window, from the click's modifiers and, for a
+          search, the toolbar's setting
 
   actions_toolbar_click_failed:
     type: event
@@ -4807,6 +4808,7 @@ smart_window:
       - chat
       - group
       - jump
+      - navigate
       - resume
       - search
       - smart_page
