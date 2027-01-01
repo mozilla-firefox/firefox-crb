@@ -125,16 +125,13 @@ class Client {
   }
 
   virtual Result<UsageInfo, nsresult> InitOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      const AtomicBool& aCanceled) = 0;
+      const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) = 0;
 
   virtual nsresult InitOriginWithoutTracking(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      const AtomicBool& aCanceled) = 0;
+      const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) = 0;
 
   virtual Result<UsageInfo, nsresult> GetUsageForOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      const AtomicBool& aCanceled) = 0;
+      const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) = 0;
 
   // This method is called when origins are about to be cleared
   // (except the case when clearing is triggered by the origin eviction).
