@@ -118,6 +118,20 @@ class MatchRunOnProjects(unittest.TestCase):
         )
         self.assertTrue(match_run_on_projects({"project": "birch"}, ["birch", "trunk"]))
 
+    def test_try_select(self):
+        for project in ("autoland", "mozilla-central"):
+            self.assertTrue(
+                match_run_on_projects(
+                    {"project": project, "try_mode": "try_select"}, ["try-select"]
+                )
+            )
+            self.assertFalse(
+                match_run_on_projects(
+                    {"project": project, "try_mode": None}, ["try-select"]
+                )
+            )
+        self.assertFalse(match_run_on_projects({"project": "autoland"}, ["try-select"]))
+
 
 @pytest.mark.parametrize(
     "repo_type,run_on_repo_types,expected",

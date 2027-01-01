@@ -241,11 +241,8 @@ tasks:
                 default:
                     by-test-platform:
                         android.*: built-projects
-                        # Compositor shutdown assertion in DisconnectApzcTreeManager
-                        # on headless macOS aarch64 VM workers (Bug 2039987 family);
-                        # same pattern excludes jsreftest, marionette, mochitest-remote,
-                        # and crashtest debug on this platform.
-                        macosx1500-aarch64-vms/debug: []
+                        # Not enough VMs to run these on every push.
+                        macosx1500-aarch64-vms/debug: [try-select]
                         default: built-projects
         chunks: dynamic
         default-chunks:
@@ -487,8 +484,8 @@ tasks:
                     by-test-platform:
                         android.*: []
                         linux.*: []  # linux runs M-swr(bc), not M(bc)
-                        # Compositor shutdown assertion on macOS VM debug (Bug 2039987 family).
-                        macosx1500-aarch64-vms/debug: []
+                        # Not enough VMs to run these on every push.
+                        macosx1500-aarch64-vms/debug: [try-select]
                         default: built-projects
         tier:
             by-variant:

@@ -54,6 +54,7 @@ These are the aliases:
 - `integration` -- integration repository (autoland)
 - `trunk` -- integration repository plus mozilla-central
 - `release` -- release repositories (beta, release, esr) including mozilla-central
+- `try-select` -- nowhere, but `mach try` offers the task by default
 - `all` -- everywhere (the default)
 
 Project names are the repositories. They can be:

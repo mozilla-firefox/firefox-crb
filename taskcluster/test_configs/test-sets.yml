@@ -555,6 +555,7 @@ macosx1500-aarch64-vms-tests:
     - mochitest-plain
     - mochitest-remote
     - telemetry-tests-client
+    - test-verify
     - xpcshell
 
 macosx1470-64-tests:

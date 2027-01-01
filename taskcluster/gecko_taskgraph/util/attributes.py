@@ -91,6 +91,7 @@ RUN_ON_PROJECT_ALIASES = {
         params["project"] in ("mozilla-central", "toolchains")
     ),
     "mozilla-central-only": lambda params: params["project"] == "mozilla-central",
+    "try-select": lambda params: params.get("try_mode") == "try_select",
 }
 
 
