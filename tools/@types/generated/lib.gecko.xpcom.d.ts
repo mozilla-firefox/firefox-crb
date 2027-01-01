@@ -6193,6 +6193,8 @@ declare enum nsIQuotaArtificialFailure_Category {
   CATEGORY_LOCAL_STORAGE_FLUSH_COMMIT = 512,
   /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_LOCAL_STORAGE_FLUSH_CLEANUP) --> */
   CATEGORY_LOCAL_STORAGE_FLUSH_CLEANUP = 1024,
+  /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_REMOVE_RETIRED_TEMPORARY_REPOSITORY) --> */
+  CATEGORY_REMOVE_RETIRED_TEMPORARY_REPOSITORY = 2048,
 }
 
 declare global {
