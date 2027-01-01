@@ -20,6 +20,7 @@
 #include "mozilla/Result.h"
 #include "mozilla/StaticString.h"
 #include "mozilla/ThreadBound.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/dom/Nullable.h"
 #include "mozilla/dom/UnboundedMPSCQueue.h"
 #include "mozilla/dom/ipc/IdType.h"
@@ -98,6 +99,7 @@ class OriginScope;
 class OriginUpserter;
 class QuotaObject;
 class SaveOriginAccessTimeOp;
+class StorageLayout;
 class UniversalDirectoryLock;
 
 namespace test {
@@ -125,6 +127,7 @@ class QuotaManager final : public BackgroundThreadObject {
   friend class ListCachedOriginsOp;
   friend class OriginInfo;
   friend class PersistOp;
+  friend class RepositoryStorageLayout;
   friend class SaveOriginAccessTimeOp;
   friend class ShutdownStorageOp;
   friend class test::GTEST_CLASS(TestGroupInfo, ReplacementNullsMGroupInfo);
@@ -358,6 +361,18 @@ class QuotaManager final : public BackgroundThreadObject {
   Result<OriginMetadata, nsresult> GetOriginMetadata(nsIFile* aDirectory);
 
   Result<Ok, nsresult> RemoveOriginDataDirectory(nsIFile& aDirectory);
+
+  // Tells the storage layout that the whole storage directory and
+  // storage.sqlite have been removed.
+  void NoteStorageRemoved();
+
+  // Tells the storage layout that the origin directory of aOriginMetadata has
+  // been removed by DeleteOriginDataDirectory.
+  void NoteOriginDataDirectoryRemoved(const OriginMetadata& aOriginMetadata);
+
+  // Removes aDirectory, or moves it aside for later removal when shutdown is
+  // too far along for a recursive removal to be safe.
+  Result<Ok, nsresult> RemoveOrDeferDirectoryRemoval(nsIFile& aDirectory);
 
   Result<bool, nsresult> DoesClientDirectoryExist(
       const ClientMetadata& aClientMetadata) const;
@@ -725,8 +740,10 @@ class QuotaManager final : public BackgroundThreadObject {
   // failure only postpones the removal.
   void RemoveRetiredTemporaryRepository();
 
-  // Returns a bool indicating whether the directory was newly created.
-  Result<bool, nsresult> EnsureOriginDataDirectory(nsIFile& aDirectory);
+  // Returns the origin directory and a bool indicating whether it was newly
+  // created.
+  Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+  EnsureOriginDataDirectory(const OriginMetadata& aOriginMetadata);
 
   nsresult AboutToClearOrigins(const PersistenceScope& aPersistenceScope,
                                const OriginScope& aOriginScope,
@@ -1414,6 +1431,9 @@ class QuotaManager final : public BackgroundThreadObject {
   LazyInitializedOnce<const nsString> mDefaultStoragePath;
   LazyInitializedOnce<const nsString> mPrivateStoragePath;
   LazyInitializedOnce<const nsString> mToBeRemovedStoragePath;
+
+  // Created in Init() and never replaced afterwards.
+  UniquePtr<StorageLayout> mStorageLayout;
 
   MozPromiseHolder<BoolPromise> mInitializeAllTemporaryOriginsPromiseHolder;
 

@@ -14,6 +14,7 @@
 #include "mozilla/MozPromise.h"
 #include "mozilla/SourcePathLiteral.h"
 #include "mozilla/TextUtils.h"
+#include "mozilla/dom/quota/Assertions.h"
 #include "mozilla/dom/quota/ResultExtensions.h"
 #include "mozilla/dom/quota/ScopedLogExtraInfo.h"
 #include "mozilla/glean/DomQuotaMetrics.h"
@@ -180,6 +181,35 @@ Result<nsCOMPtr<nsIFile>, nsresult> CloneFileAndAppend(
   QM_TRY(MOZ_TO_RESULT(resultFile->Append(aPathElement)));
 
   return resultFile;
+}
+
+// Returns a bool indicating whether the directory was newly created.
+Result<bool, nsresult> EnsureDirectory(nsIFile& aDirectory) {
+  AssertIsOnIOThread();
+
+  // Callers call this function without checking if the directory already
+  // exists (idempotent usage). QM_OR_ELSE_WARN_IF is not used here since we
+  // just want to log NS_ERROR_FILE_ALREADY_EXISTS result and not spam the
+  // reports.
+  QM_TRY_INSPECT(const auto& exists,
+                 QM_OR_ELSE_LOG_VERBOSE_IF(
+                     // Expression.
+                     MOZ_TO_RESULT_INVOKE_MEMBER(aDirectory, Create,
+                                                 nsIFile::DIRECTORY_TYPE, 0755,
+                                                 /* aSkipAncestors = */ false)
+                         .map([](Ok) { return false; }),
+                     // Predicate.
+                     IsSpecificError<NS_ERROR_FILE_ALREADY_EXISTS>,
+                     // Fallback.
+                     ErrToOk<true>));
+
+  if (exists) {
+    QM_TRY_INSPECT(const bool& isDirectory,
+                   MOZ_TO_RESULT_INVOKE_MEMBER(aDirectory, IsDirectory));
+    QM_TRY(OkIf(isDirectory), Err(NS_ERROR_UNEXPECTED));
+  }
+
+  return !exists;
 }
 
 Result<nsIFileKind, nsresult> GetDirEntryKind(nsIFile& aFile) {
