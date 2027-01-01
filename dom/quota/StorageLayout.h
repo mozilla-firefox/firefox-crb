@@ -116,6 +116,28 @@ class StorageLayout {
 
   // Removes the origin data directories of every private browsing origin.
   virtual nsresult RemovePrivateOriginDataDirectories() = 0;
+
+  // Identifies the origin an origin data directory belongs to without reading
+  // its metadata. Fails with NS_ERROR_MALFORMED_URI when the directory names
+  // an origin that storage cannot be used for, which callers skip. Any other
+  // error, such as a name that doesn't parse as an origin, is a failure.
+  virtual Result<OriginMetadata, nsresult> GetOriginMetadata(
+      nsIFile& aOriginDataDirectory) = 0;
+
+  // The persistence type an origin data directory serves, derived from where
+  // the directory is.
+  virtual Result<PersistenceType, nsresult> GetPersistenceType(
+      nsIFile& aOriginDataDirectory) = 0;
+
+  // The directory that holds the metadata file of an origin data directory.
+  // The origin data directories of an origin can share one.
+  virtual Result<nsCOMPtr<nsIFile>, nsresult> GetMetadataDirectory(
+      nsIFile& aOriginDataDirectory) = 0;
+
+  // Writes the metadata of an origin data directory anew, from what the layout
+  // knows about the directory, after QuotaManager found the stored copy
+  // unusable.
+  virtual nsresult RestoreOriginMetadata(nsIFile& aOriginDataDirectory) = 0;
 };
 
 }  // namespace mozilla::dom::quota
