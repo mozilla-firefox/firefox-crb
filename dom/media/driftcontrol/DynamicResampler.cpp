@@ -161,9 +161,10 @@ void DynamicResampler::UpdateResampler(uint32_t aInRate, uint32_t aChannels) {
     mResampler = speex_resampler_init(aChannels, aInRate, mOutRate,
                                       SPEEX_RESAMPLER_QUALITY_MIN, nullptr);
     MOZ_ASSERT(mResampler);
+    bool resamplerIsBypassed =
+        (mChannels == 0 || mResamplerIsBypassed[0]) && aInRate == mOutRate;
     mChannels = aChannels;
     mInRate = aInRate;
-    mResamplerIsBypassed &= aInRate == mOutRate;
     // Between mono and stereo changes, keep always allocated 2 channels to
     // avoid reallocations in the most common case.
     if ((mChannels == STEREO || mChannels == 1) &&
@@ -188,13 +189,14 @@ void DynamicResampler::UpdateResampler(uint32_t aInRate, uint32_t aChannels) {
     // upmix or downmix, for now just clear but it has to be updated
     // because allocates and this is executed in audio thread.
     mInternalInBuffer.Clear();
+    mResamplerIsBypassed.SetLength(mChannels);
     for (uint32_t i = 0; i < mChannels; ++i) {
       AudioRingBuffer* b = mInternalInBuffer.AppendElement(0);
-
       if (mSampleFormat != AUDIO_FORMAT_SILENCE) {
         // In ctor this update is not needed
         b->SetSampleFormat(mSampleFormat);
       }
+      mResamplerIsBypassed[i] = resamplerIsBypassed;
     }
     EnsureInputBufferSizeInFrames(bufferSizeInFrames);
     mInputTail.SetLength(mChannels);
@@ -202,9 +204,12 @@ void DynamicResampler::UpdateResampler(uint32_t aInRate, uint32_t aChannels) {
   }
 
   if (mInRate != aInRate) {
-    // If the rates was the same the resampler was not being used so warm up.
-    if (mResamplerIsBypassed) {
-      mResamplerIsBypassed = false;
+    // If the rates were the same and the resampler was not being used, warm up.
+    if (mResamplerIsBypassed[0]) {
+      for (uint32_t i = 0; i < mChannels; ++i) {
+        MOZ_ASSERT(mResamplerIsBypassed[i]);
+        mResamplerIsBypassed[i] = false;
+      }
       WarmUpResampler(true);
     }
 

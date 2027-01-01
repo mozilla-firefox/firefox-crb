@@ -149,7 +149,7 @@ class DynamicResampler final {
     uint32_t outFramesNeeded = aOutFrames;
     T* nextOutFrame = aOutBuffer;
     if (mInRate == mOutRate) {
-      if (!mResamplerIsBypassed) {
+      if (!mResamplerIsBypassed[aChannelIndex]) {
         uint32_t latency = speex_resampler_get_input_latency(mResampler);
         mInternalInBuffer[aChannelIndex].ReadNoCopy(
             [&](const Span<const T>& aInBuffer) -> uint32_t {
@@ -166,7 +166,7 @@ class DynamicResampler final {
               nextOutFrame += outFramesResampled;
               outFramesNeeded -= outFramesResampled;
               if (outFramesResampled == latency) {
-                mResamplerIsBypassed = true;
+                mResamplerIsBypassed[aChannelIndex] = true;
                 // The last `latency` frames of input to the resampler will not
                 // be extracted from the resampler. Leave them in
                 // mInternalInBuffer to be copied directly to nextOutFrame.
@@ -210,7 +210,7 @@ class DynamicResampler final {
       return inFrames;
     };
 
-    MOZ_ASSERT(!mResamplerIsBypassed);
+    MOZ_ASSERT(!mResamplerIsBypassed[aChannelIndex]);
     mInternalInBuffer[aChannelIndex].ReadNoCopy(
         [&](const Span<const T>& aInBuffer) -> uint32_t {
           if (!outFramesNeeded) {
@@ -316,15 +316,15 @@ class DynamicResampler final {
  private:
   bool mIsPreBufferSet = false;
   bool mIsWarmingUp = false;
-  // The resampler can be bypassed when the input and output rates match and
-  // any frames buffered in the resampler have been extracted.  This initial
-  // value is reset on construction by UpdateResampler() if the rates differ.
-  bool mResamplerIsBypassed = true;
   uint32_t mInputPreBufferFrameCount;
   uint32_t mChannels = 0;
   uint32_t mInRate;
 
   AutoTArray<AudioRingBuffer, STEREO> mInternalInBuffer;
+  // The resampler can be bypassed when the input and output rates match and
+  // any frames buffered in the resampler have been extracted.  This initial
+  // value is reset on construction by UpdateResampler() if the rates differ.
+  AutoTArray<bool, STEREO> mResamplerIsBypassed;
 
   SpeexResamplerState* mResampler = nullptr;
   AudioSampleFormat mSampleFormat = AUDIO_FORMAT_SILENCE;
