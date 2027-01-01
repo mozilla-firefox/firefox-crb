@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html class="test-wait">
+<meta charset="utf-8">
+<title>WOFF2 font with a totalSfntSize much smaller than its uncompressed size</title>
+<link rel="help" href="https://www.w3.org/TR/WOFF2/#woff20Header">
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=2111332">
+<script>
+(async () => {
+  const response = await fetch("support/large-table.woff2");
+  const font = new Uint8Array(await response.arrayBuffer());
+
+  // Pad the file with private data, as a font with a very high compression
+  // ratio can be rejected before it is decompressed.
+  const privOffset = Math.ceil(font.length / 4) * 4;
+  const privLength = 300000;
+  const padded = new Uint8Array(privOffset + privLength);
+  padded.set(font);
+
+  const header = new DataView(padded.buffer);
+  header.setUint32(8, padded.length);
+  header.setUint32(16, padded.length + 4096); // totalSfntSize
+  header.setUint32(40, privOffset);
+  header.setUint32(44, privLength);
+
+  // The font can be accepted or rejected.
+  await new FontFace("test", padded.buffer).load().catch(() => {});
+  document.documentElement.className = "";
+})();
+</script>
+</html>
