@@ -89,20 +89,6 @@
               }
             ]
           },
-          {
-            "name": "temporary",
-            "dir": true,
-            "entries": [
-              {
-                "name": "moz-extension+++8ea6d31b-917c-431f-a204-15b95e904d4f",
-                "dir": true,
-                "entries": [
-                  { "name": ".metadata", "dir": false },
-                  { "name": ".metadata-v2", "dir": false }
-                ]
-              }
-            ]
-          },
           { "name": "ls-archive.sqlite", "dir": false }
         ]
       },
