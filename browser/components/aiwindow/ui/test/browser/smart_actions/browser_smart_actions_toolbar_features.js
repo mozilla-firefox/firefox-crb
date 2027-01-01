@@ -193,6 +193,53 @@ describe("Smart actions toolbar suggested features", () => {
         "Keeps both complementary suggestions"
       );
     });
+
+    it("keeps the model's jump beside the one to a page's FAQ", async () => {
+      await loadInTab(page.tab, kindUrl("faq"));
+      await waitForLocalActions(page.win, ["smart-actions-jump-faq"]);
+
+      await askModel(page, [
+        {
+          type: "jump",
+          label: "Jump to the beans",
+          detail: "2 cups dried pinto beans",
+        },
+      ]);
+
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        ["Jump to the beans"],
+        "They go to different parts of the page"
+      );
+    });
+
+    it("replaces the model's jump with one to an FAQ it didn't know of", async () => {
+      await loadInTab(
+        page.tab,
+        `${kindUrl("two-recipes")}&${crypto.randomUUID()}`
+      );
+      await askModel(page, [
+        {
+          type: "jump",
+          label: "Jump to the questions",
+          detail: "2 cups dried pinto beans",
+        },
+      ]);
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        ["Jump to the questions"],
+        "Shows the model's jump first"
+      );
+
+      await declareFaq(page.tab);
+
+      await waitForLocalActions(page.win, ["smart-actions-jump-faq"]);
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        [],
+        "Both could go to the FAQ"
+      );
+    });
   });
 
   describe("with a prompt asking for a number of actions", () => {

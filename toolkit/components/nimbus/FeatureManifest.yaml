@@ -6674,7 +6674,7 @@ smartActionsToolbar:
       description: >-
         Comma-separated action types to turn off, from the model and found on
         the device, and leave out of Customize Suggestions: chat, search,
-        jump, watch, smart_page, group, back_to_results or resume.
+        jump, watch, smart_page, group, navigate, back_to_results or resume.
     blockedKinds:
       type: string
       setPref:

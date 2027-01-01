@@ -585,6 +585,7 @@ describe("Smart actions toolbar menu", () => {
           ["smart-actions-customize-watch", true],
           ["smart-actions-customize-smart-page", true],
           ["smart-actions-customize-group", true],
+          ["smart-actions-customize-navigate", true],
           ["smart-actions-customize-back", true],
           ["smart-actions-customize-resume", true],
         ],

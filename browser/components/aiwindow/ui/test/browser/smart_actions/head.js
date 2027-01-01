@@ -380,19 +380,47 @@ function uniqueName() {
 }
 
 /**
+ * Has the page declare an FAQ after what it declares already.
+ *
+ * @param {MozTabbrowserTab} tab
+ * @param {...object} others - More items to declare with it.
+ */
+async function declareFaq(tab, ...others) {
+  await SpecialPowers.spawn(tab.linkedBrowser, [others], items => {
+    const first = content.document.getElementById("declared");
+    const added = first.cloneNode(true);
+    added.textContent = JSON.stringify([
+      {
+        "@type": "FAQPage",
+        mainEntity: { "@type": "Question", name: "Do I soak the beans?" },
+      },
+      ...items,
+    ]);
+    first.after(added);
+  });
+}
+
+/**
+ * Replaces what the page declares it's about.
+ *
+ * @param {MozTabbrowserTab} tab
+ * @param {object} item - A JSON-LD item.
+ */
+async function declareItem(tab, item) {
+  await SpecialPowers.spawn(tab.linkedBrowser, [item], declared => {
+    content.document.getElementById("declared").textContent =
+      JSON.stringify(declared);
+  });
+}
+
+/**
  * Declares a product on the page a tab shows, after it loaded.
  *
  * @param {MozTabbrowserTab} tab
  * @param {string} [brand]
  */
 async function declareProduct(tab, brand) {
-  await SpecialPowers.spawn(tab.linkedBrowser, [brand], name => {
-    content.document.getElementById("declared").textContent = JSON.stringify({
-      "@type": "Product",
-      brand: name,
-      name: "Pan",
-    });
-  });
+  await declareItem(tab, { "@type": "Product", brand, name: "Pan" });
 }
 
 /**
