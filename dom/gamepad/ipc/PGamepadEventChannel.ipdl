@@ -35,6 +35,8 @@ protocol PGamepadEventChannel {
                                [NoTaint=allvalid] uint64_t aStartDelay,
                                [NoTaint=allvalid] double aStrongMagnitude,
                                [NoTaint=allvalid] double aWeakMagnitude,
+                               [NoTaint=allvalid] double aLeftTrigger,
+                               [NoTaint=allvalid] double aRightTrigger,
                                [NoTaint=passback] uint32_t aPromiseID);
     [Tainted] async ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
                                 [NoTaint=passback] uint32_t aPromiseID);
