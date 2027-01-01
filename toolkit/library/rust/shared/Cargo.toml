@@ -46,6 +46,7 @@ cascade_bloom_filter = { path = "../../../components/cascade_bloom_filter" }
 bitsdownload = { path = "../../../components/bitsdownload", optional = true }
 storage = { path = "../../../../storage/rust" }
 bookmark_sync = { path = "../../../components/places/bookmark_sync", optional = true }
+brotli-decompressor = { git = "https://github.com/jesup/rust-brotli-decompressor", rev = "b19b961ffe67e2b8bf9b4fe7005bc751905bfdf0", features = ["ffi-api"] }
 buildid_reader_ffi = { path = "../../buildid_reader/ffi" }
 chardetng_c = "1.0.0"
 audio_thread_priority = { version = "0.38.0", default-features = false }

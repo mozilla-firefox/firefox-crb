@@ -55,6 +55,10 @@ notes = "Upstream code with a backported fix"
 audit-as-crates-io = false
 notes = "Backwards-compatible patching crate for bitflags 1."
 
+[policy.brotli-decompressor]
+audit-as-crates-io = false
+notes = "Temporary git pin to a fork of upstream 6.4.0 (plus a packaging-only change and one performance change merged upstream after the release); replace with the crates.io release and an audit or exemption before landing."
+
 [policy.cc]
 audit-as-crates-io = true
 notes = "This is the upstream code plus a fix for https://github.com/rust-lang/cc-rs/issues/1883"
@@ -491,6 +495,14 @@ notes = "Upstream zip with a patch for omnijars."
 [policy.zlib-rs]
 audit-as-crates-io = true
 notes = "This is the upstream code plus a workaround for Raptor Lake CPUs, see bug 1950764."
+
+[[exemptions.alloc-no-stdlib]]
+version = "3.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.alloc-stdlib]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
 
 [[exemptions.alsa]]
 version = "0.4.3"

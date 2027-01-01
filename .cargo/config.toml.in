@@ -55,6 +55,11 @@ git = "https://github.com/jamienicol/gl-rs"
 rev = "71c792dbfe0ec5caeb242fc90937e19098386342"
 replace-with = "vendored-sources"
 
+[source."git+https://github.com/jesup/rust-brotli-decompressor?rev=b19b961ffe67e2b8bf9b4fe7005bc751905bfdf0"]
+git = "https://github.com/jesup/rust-brotli-decompressor"
+rev = "b19b961ffe67e2b8bf9b4fe7005bc751905bfdf0"
+replace-with = "vendored-sources"
+
 [source."git+https://github.com/jfkthame/mapped_hyph.git?rev=eff105f6ad7ec9b79816cfc1985a28e5340ad14b"]
 git = "https://github.com/jfkthame/mapped_hyph.git"
 rev = "eff105f6ad7ec9b79816cfc1985a28e5340ad14b"

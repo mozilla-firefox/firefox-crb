@@ -68,8 +68,8 @@ extern LazyLogModule gDictionaryLog;
 // allocates one for small responses that do not declare their size.  The block
 // goes away once unused for network.http.decoder_window_cache_idle_ms, or on
 // memory pressure.  Nothing of an earlier response is visible to a later one:
-// a block is cleared for the brotli decoder, and zstd rejects matches that
-// refer to anything but the output of the current frame.
+// the brotli decoder clears a block before using it, and zstd rejects matches
+// that refer to anything but the output of the current frame.
 class DecoderWindowCache final : public nsIObserver, public nsIMemoryReporter {
  public:
   NS_DECL_ISUPPORTS
@@ -225,8 +225,6 @@ bool DecoderWindowCache::sExpiryPending = false;
 // DecoderWindowCache.  Must outlive the decoder.
 class DecoderAllocator {
  public:
-  explicit DecoderAllocator(bool aClearReused) : mClearReused(aClearReused) {}
-
   static bool Enabled() {
     return StaticPrefs::network_http_decoder_window_cache_idle_ms();
   }
@@ -235,14 +233,11 @@ class DecoderAllocator {
     if (!DecoderWindowCache::Cacheable(aSize)) {
       return malloc(aSize);
     }
-    auto* self = static_cast<DecoderAllocator*>(aThis);
     DecoderWindowCache::Block block = DecoderWindowCache::Take(aSize);
     if (!block.mPtr) {
       block = {malloc(aSize), aSize};
-    } else if (self->mClearReused) {
-      memset(block.mPtr, 0, aSize);
     }
-    for (auto& large : self->mLarge) {
+    for (auto& large : static_cast<DecoderAllocator*>(aThis)->mLarge) {
       if (!large.mPtr) {
         large = block;
         break;
@@ -268,7 +263,6 @@ class DecoderAllocator {
   // A decoder holds at most two at once: while it grows its window, or for its
   // copy of a dictionary.  Any others are not cached.
   DecoderWindowCache::Block mLarge[2];
-  const bool mClearReused;
 };
 
 class BrotliWrapper {
@@ -336,7 +330,7 @@ class BrotliWrapper {
   uint8_t mHeader[36];  // \FF\44\43\42 + 32-byte SHA-256
 
  private:
-  DecoderAllocator mAllocator{/* aClearReused */ true};
+  DecoderAllocator mAllocator;
 };
 
 #ifdef ZSTD_INFALLIBLE
@@ -430,7 +424,7 @@ class ZstdWrapper {
     return std::clamp(length + length / 4, kMin, kMax);
   }
 
-  DecoderAllocator mAllocator{/* aClearReused */ false};
+  DecoderAllocator mAllocator;
 };
 
 // nsISupports implementation
