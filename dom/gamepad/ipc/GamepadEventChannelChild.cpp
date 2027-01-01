@@ -47,6 +47,24 @@ void GamepadEventChannelChild::AddPromise(const uint32_t& aID,
   mPromiseList.InsertOrUpdate(aID, RefPtr{aPromise});
 }
 
+void GamepadEventChannelChild::AddHapticsPromise(
+    uint32_t aID, dom::Promise* aPromise,
+    GamepadHapticsResult aResultIfDestroyed) {
+  MOZ_ASSERT(!mHapticsPromises.Contains(aID));
+  mHapticsPromises.InsertOrUpdate(
+      aID, HapticsPromise{RefPtr{aPromise}, aResultIfDestroyed});
+}
+
+void GamepadEventChannelChild::ActorDestroy(ActorDestroyReason aWhy) {
+  // Nothing will reply once the channel is gone (e.g. the last gamepad
+  // listener went away while an effect was playing), so settle the pending
+  // playEffect()/reset() promises now.
+  auto promises = std::move(mHapticsPromises);
+  for (const auto& promise : promises.Values()) {
+    promise.mPromise->MaybeResolve(promise.mResultIfDestroyed);
+  }
+}
+
 mozilla::ipc::IPCResult GamepadEventChannelChild::RecvReplyGamepadPromise(
     const uint32_t& aPromiseID) {
   RefPtr<dom::Promise> p;
@@ -56,6 +74,16 @@ mozilla::ipc::IPCResult GamepadEventChannelChild::RecvReplyGamepadPromise(
 
   p->MaybeResolve(true);
   mPromiseList.Remove(aPromiseID);
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult GamepadEventChannelChild::RecvReplyGamepadHapticsResult(
+    const uint32_t& aPromiseID, const GamepadHapticsResult& aResult) {
+  auto p = mHapticsPromises.Extract(aPromiseID);
+  if (!p) {
+    return IPC_FAIL(this, "Unknown haptics promise ID");
+  }
+  p->mPromise->MaybeResolve(aResult);
   return IPC_OK();
 }
 
