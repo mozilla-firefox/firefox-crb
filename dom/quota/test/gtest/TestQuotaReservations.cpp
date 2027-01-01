@@ -124,8 +124,7 @@ class TestQuotaReservations : public QuotaManagerDependencyFixture {
     }
 
     return mQuotaManager->GetQuotaObject(
-        aOriginMetadata.mPersistenceType, aOriginMetadata, Client::SDB,
-        directory.inspect(), /* aFileSize */ 0);
+        aOriginMetadata, Client::SDB, directory.inspect(), /* aFileSize */ 0);
   }
 
   RefPtr<QuotaObject> CreateUnregisteredQuotaObject(
