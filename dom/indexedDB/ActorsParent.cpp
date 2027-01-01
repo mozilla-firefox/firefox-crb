@@ -13806,14 +13806,14 @@ nsresult Maintenance::DirectoryWork() {
     QM_TRY(OkIf(isDirectory), NS_ERROR_FAILURE);
   }
 
-  // There are currently only 4 persistence types, and we want to iterate them
+  // There are currently only 3 persistence types, and we want to iterate them
   // in this order:
   static const PersistenceType kPersistenceTypes[] = {
       PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT,
-      PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_PRIVATE};
+      PERSISTENCE_TYPE_PRIVATE};
 
   static_assert(
-      std::size(kPersistenceTypes) == size_t(PERSISTENCE_TYPE_INVALID),
+      std::size(kPersistenceTypes) == std::size(quota::kAllPersistenceTypes),
       "Something changed with available persistence types!");
 
   constexpr auto idbDirName =

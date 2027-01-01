@@ -20,9 +20,6 @@ void GroupInfoPair::MaybeInsertOriginInfos(Iterator aDest, Pred aPred) const {
                  aDest, aPred);
   };
 
-  if (mTemporaryStorageGroupInfo) {
-    copy(*mTemporaryStorageGroupInfo);
-  }
   if (mDefaultStorageGroupInfo) {
     copy(*mDefaultStorageGroupInfo);
   }
