@@ -14,6 +14,17 @@ interface GamepadButton {
   readonly    attribute boolean pressed;
   readonly    attribute boolean touched;
   readonly    attribute double  value;
+  [Pref="dom.gamepad.button_type.enabled"]
+  readonly    attribute GamepadButtonType type;
+};
+
+/**
+ * https://github.com/w3c/gamepad/pull/196
+ */
+enum GamepadButtonType {
+  "non-standard",
+  "standard",
+  "trackpad"
 };
 
 enum GamepadHand {
