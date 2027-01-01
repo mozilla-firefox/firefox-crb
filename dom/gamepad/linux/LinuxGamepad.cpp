@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <unordered_map>
 
 #include "mozilla/Sprintf.h"
 #include "mozilla/Tainting.h"
@@ -70,7 +69,9 @@ struct Gamepad {
   char devpath[PATH_MAX] = {0};
   uint8_t key_map[KEY_CNT] = {0};
   uint8_t abs_map[ABS_CNT] = {0};
-  std::unordered_map<uint16_t, input_absinfo> abs_info;
+  // Indexed by EV_ABS code. minimum == maximum means the axis has no usable
+  // range, i.e. LoadAbsInfo() never accepted it.
+  input_absinfo abs_info[ABS_CNT] = {};
 
   // Force-feedback (FF_RUMBLE) state. ff_fd is a writable fd to the event node,
   // open only when the device supports rumble. ff_effect_id is the id of the
@@ -99,6 +100,7 @@ static_assert(sizeof(Gamepad::abs_map) > ABS_MAX,
               "abs_map must hold every valid EV_ABS code (0..ABS_MAX)");
 
 static inline bool LoadAbsInfo(int fd, Gamepad* gamepad, uint16_t code) {
+  MOZ_RELEASE_ASSERT(code < ABS_CNT);
   input_absinfo info{0};
   if (ioctl(fd, EVIOCGABS(code), &info) < 0) {
     return false;
@@ -106,7 +108,7 @@ static inline bool LoadAbsInfo(int fd, Gamepad* gamepad, uint16_t code) {
   if (info.minimum == info.maximum) {
     return false;
   }
-  gamepad->abs_info.emplace(code, std::move(info));
+  gamepad->abs_info[code] = info;
   return true;
 }
 
@@ -570,12 +572,17 @@ gboolean LinuxGamepadService::OnGamepadData(GIOChannel* source,
         }
         break;
       case EV_ABS: {
-        if (!gamepad->abs_info.count(event.code)) {
+        // event.code comes from the device and is untrusted; bound it before
+        // indexing abs_info and abs_map.
+        if (event.code >= ABS_CNT) {
+          continue;
+        }
+        const input_absinfo& absInfo = gamepad->abs_info[event.code];
+        if (absInfo.minimum == absInfo.maximum) {
           continue;
         }
 
-        double scaledValue =
-            ScaleAxis(gamepad->abs_info[event.code], event.value);
+        double scaledValue = ScaleAxis(absInfo, event.value);
         if (gamepad->isStandardGamepad) {
           switch (event.code) {
             case ABS_HAT0X:
