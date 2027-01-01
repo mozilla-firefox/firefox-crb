@@ -2844,6 +2844,8 @@ nsresult ClearStorageOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
 
   DeleteStorageFile(aQuotaManager);
 
+  aQuotaManager.NoteStorageRemoved();
+
   return NS_OK;
 }
 
@@ -3773,11 +3775,11 @@ nsresult PersistOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
   // Update directory metadata on disk first. Then, create/update the
   // originInfo if needed.
 
-  QM_TRY_INSPECT(const auto& directory,
-                 aQuotaManager.GetOriginDataDirectory(originMetadata));
+  QM_TRY_INSPECT(const auto& originDirectory,
+                 aQuotaManager.EnsureOriginDataDirectory(originMetadata));
 
-  QM_TRY_INSPECT(const bool& created,
-                 aQuotaManager.EnsureOriginDataDirectory(*directory));
+  const auto& directory = originDirectory.first;
+  const bool created = originDirectory.second;
 
   if (created) {
     // A new origin directory has been created.
