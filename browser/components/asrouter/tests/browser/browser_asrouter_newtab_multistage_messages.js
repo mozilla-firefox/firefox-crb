@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { ASRouterScreenUtils } = ChromeUtils.importESModule(
+  "resource:///modules/asrouter/ASRouterScreenUtils.sys.mjs"
+);
+
 const { AboutWelcomeTelemetry } = ChromeUtils.importESModule(
   "resource:///modules/aboutwelcome/AboutWelcomeTelemetry.sys.mjs"
 );
@@ -405,13 +409,44 @@ add_task(async function test_dismiss_button_telemetry() {
 });
 
 /**
- * Tests that a card stack auto-dismissing on its last card records a single
- * DISMISS telemetry event carrying the resolution reason and the completion
- * status of each shown card.
+ * Clicks through a card stack until it auto-dismisses on its last card, then
+ * checks that it recorded a single DISMISS telemetry event carrying the
+ * resolution reason and the completion status of each shown card.
+ *
+ * @param {object} options
+ * @param {boolean} options.clickBeforeImpression
+ *   Whether to hold each card's targeting, and so its IMPRESSION event, until
+ *   the card is clicked, or to wait for that event before clicking.
+ * @param {boolean} [options.clickHidesCard=false]
+ *   Whether the first card's targeting stops matching once it's clicked. The
+ *   stack then moves on to the last card, so the second isn't clicked.
  */
-add_task(async function test_card_stack_auto_dismiss_telemetry() {
+async function checkCardStackDismissTelemetry({
+  clickBeforeImpression,
+  clickHidesCard = false,
+}) {
   let sandbox = sinon.createSandbox();
-  sandbox.spy(AboutWelcomeTelemetry.prototype, "submitGleanPingForPing");
+  const spy = sandbox.spy(
+    AboutWelcomeTelemetry.prototype,
+    "submitGleanPingForPing"
+  );
+
+  // One per clicked card. Each holds the targeting evaluation for its card.
+  const clicks = clickBeforeImpression
+    ? Array.from({ length: clickHidesCard ? 1 : 2 }, () =>
+        Promise.withResolvers()
+      )
+    : [];
+  const evaluateStub = sandbox
+    .stub(ASRouterScreenUtils, "evaluateTargetingAndRemoveScreens")
+    .callsFake(async screens => {
+      await clicks[evaluateStub.callCount - 1]?.promise;
+      const shown = await evaluateStub.wrappedMethod.call(
+        ASRouterScreenUtils,
+        screens
+      );
+      return clickHidesCard ? shown.filter(({ id }) => id !== "CARD_1") : shown;
+    });
 
   const makeCard = (id, targeting) => ({
     id,
@@ -453,31 +488,45 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
     },
   };
 
+  const clickCard = async (index, id, button) => {
+    if (!clickBeforeImpression) {
+      await TestUtils.waitForCondition(
+        () =>
+          spy.calledWithMatch({
+            event: "IMPRESSION",
+            message_id: sinon.match(`${TEST_MESSAGE_ID}_${index}_${id}`),
+          }),
+        `Waiting for the ${id} IMPRESSION telemetry event`
+      );
+    }
+    await SpecialPowers.spawn(
+      gBrowser.selectedBrowser,
+      [`.screen.${id} ${button}`],
+      async selector => {
+        const element = await ContentTaskUtils.waitForCondition(
+          () =>
+            Cu.waiveXrays(
+              content.document.querySelector(
+                ".asrouter-multistage-message-wrapper"
+              )
+            )?.shadowRoot?.querySelector(selector),
+          `Waiting for ${selector}`
+        );
+        element.click();
+      }
+    );
+    clicks[index]?.resolve();
+  };
+
   await withTestMessage(sandbox, cardStackMessage, async () => {
     await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
 
+    await clickCard(0, "CARD_1", "button.primary");
+    if (!clickHidesCard) {
+      await clickCard(1, "CARD_2", "button.secondary");
+    }
+
     await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async () => {
-      const wrapper = await ContentTaskUtils.waitForCondition(() => {
-        return content.document.querySelector(
-          ".asrouter-multistage-message-wrapper"
-        );
-      }, "Waiting for .asrouter-multistage-message-wrapper");
-
-      const shadow = await ContentTaskUtils.waitForCondition(() => {
-        let root = Cu.waiveXrays(wrapper).shadowRoot;
-        return root?.querySelector(".multistage-newtab-wrapper") && root;
-      }, "Waiting for React bundle to mount in shadow root");
-
-      const waitForCard = (id, selector = "") =>
-        ContentTaskUtils.waitForCondition(
-          () => shadow.querySelector(`.screen.${id} ${selector}`.trim()),
-          `Waiting for ${id} ${selector}`
-        );
-
-      (await waitForCard("CARD_1", "button.primary")).click();
-      (await waitForCard("CARD_2", "button.secondary")).click();
-      await waitForCard("CARD_LAST");
-
       await ContentTaskUtils.waitForCondition(() => {
         return !content.document.querySelector(
           ".asrouter-multistage-message-wrapper"
@@ -486,7 +535,6 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
     });
   });
 
-  const spy = AboutWelcomeTelemetry.prototype.submitGleanPingForPing;
   const dismissPings = () =>
     spy
       .getCalls()
@@ -501,7 +549,7 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
     spy.calledWithMatch(
       sinon.match({
         event: "AUTO_DISMISS",
-        message_id: `${TEST_MESSAGE_ID}_2_CARD_LAST`,
+        message_id: `${TEST_MESSAGE_ID}_${clickHidesCard ? 1 : 2}_CARD_LAST`,
       })
     ),
     "The last card recorded an AUTO_DISMISS event."
@@ -523,9 +571,24 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
   Assert.equal(ping.event_context.completion_count, 1, "Completion count.");
   Assert.deepEqual(
     ping.event_context.completion_status,
-    { CARD_1: "completed", CARD_2: "skipped" },
-    "Completion status covers each shown card, not hidden or button-less ones."
+    { CARD_1: "completed", CARD_2: clickHidesCard ? "expired" : "skipped" },
+    "Only clicked cards, and ones with buttons that pass targeting, have a status."
   );
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
   sandbox.restore();
+}
+
+add_task(async function test_card_stack_auto_dismiss_telemetry() {
+  await checkCardStackDismissTelemetry({ clickBeforeImpression: false });
+});
+
+add_task(async function test_card_stack_click_before_impression() {
+  await checkCardStackDismissTelemetry({ clickBeforeImpression: true });
+});
+
+add_task(async function test_card_stack_click_hides_card() {
+  await checkCardStackDismissTelemetry({
+    clickBeforeImpression: true,
+    clickHidesCard: true,
+  });
 });

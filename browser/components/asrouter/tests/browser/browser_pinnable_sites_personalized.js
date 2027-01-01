@@ -22,6 +22,10 @@ const HISTORY = [
   { url: "https://mozilla-hub.atlassian.net/browse/ABC-1", frecency: 300 },
 ];
 
+// Tells the tile's own query apart from other readers of the same history, such
+// as page thumbnails, which look up top sites when the browser is idle.
+const TILE_QUERY = sinon.match({ onePerDomain: false });
+
 const ICON =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -115,13 +119,18 @@ function stubHistory(sandbox, { pinnedHosts = [] } = {}) {
 
 add_task(async function test_personalized_tile_renders_with_page_icons() {
   const sandbox = sinon.createSandbox();
-  stubHistory(sandbox);
+  const historyStub = stubHistory(sandbox);
   const browser = gBrowser.selectedBrowser;
 
   try {
     const win = await showDialog(
       messageWithTile({ source: "topFrecentSites", slots: 3, backfill: false }),
       browser
+    );
+
+    Assert.ok(
+      historyStub.calledWith(TILE_QUERY),
+      "The personalized tile reads local history"
     );
 
     const violations = [];
@@ -217,7 +226,7 @@ add_task(async function test_curated_tile_is_untouched() {
     const win = await showDialog(messageWithTile({}), browser);
 
     Assert.ok(
-      historyStub.notCalled,
+      !historyStub.calledWith(TILE_QUERY),
       "The curated control arm never reads local history"
     );
     Assert.deepEqual(
