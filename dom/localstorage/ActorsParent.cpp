@@ -2714,6 +2714,12 @@ class QuotaClient final : public mozilla::dom::quota::Client {
   // thread's PRThread to Transfer to.
   struct IOThreadAccessible {
     nsTHashMap<nsCStringHashKey, RefPtr<LSCipherKeyManager>> mCipherKeyManagers;
+
+    // The key managers of private browsing origins are kept apart from the
+    // others, so that clearing the private repository drops all of them and
+    // nothing else.
+    nsTHashMap<nsCStringHashKey, RefPtr<LSCipherKeyManager>>
+        mPrivateCipherKeyManagers;
   };
   Maybe<ThreadBound<IOThreadAccessible>> mIOThreadAccessible;
 
@@ -8605,11 +8611,11 @@ QuotaClient::GetOrCreateCipherKeyManager(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  auto& cipherKeyManagers = IOThreadData()->mCipherKeyManagers;
+  auto ioThreadData = IOThreadData();
   const auto& origin = aOriginMetadata.mOrigin;
   if (aOriginMetadata.mIsPrivate) {
     return RefPtr<LSCipherKeyManager>(
-        cipherKeyManagers.LookupOrInsertWith(origin, [] {
+        ioThreadData->mPrivateCipherKeyManagers.LookupOrInsertWith(origin, [] {
           return LSCipherKeyManager::CreateEphemeral("LSCipherKeyManager");
         }));
   }
@@ -8618,6 +8624,7 @@ QuotaClient::GetOrCreateCipherKeyManager(
     return RefPtr<LSCipherKeyManager>(nullptr);
   }
 
+  auto& cipherKeyManagers = ioThreadData->mCipherKeyManagers;
   if (auto entry = cipherKeyManagers.Lookup(origin)) {
     return RefPtr<LSCipherKeyManager>(entry.Data());
   }
@@ -8958,8 +8965,10 @@ void QuotaClient::OnOriginClearCompleted(
   AssertIsOnIOThread();
 
   auto ioThreadData = IOThreadData();
-  if (auto entry =
-          ioThreadData->mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
+  auto& cipherKeyManagers = aOriginMetadata.mIsPrivate
+                                ? ioThreadData->mPrivateCipherKeyManagers
+                                : ioThreadData->mCipherKeyManagers;
+  if (auto entry = cipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
     entry.Data()->Invalidate();
     entry.Remove();
   }
@@ -8969,10 +8978,12 @@ void QuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
   auto ioThreadData = IOThreadData();
-  for (auto& entry : ioThreadData->mCipherKeyManagers) {
-    entry.GetData()->Invalidate();
+  for (const auto& cipherKeyManager :
+       ioThreadData->mPrivateCipherKeyManagers.Values()) {
+    cipherKeyManager->Invalidate();
   }
-  ioThreadData->mCipherKeyManagers.Clear();
+
+  ioThreadData->mPrivateCipherKeyManagers.Clear();
 }
 
 void QuotaClient::ReleaseIOThreadObjects() {
