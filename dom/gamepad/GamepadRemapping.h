@@ -202,6 +202,16 @@ class GamepadRemapper {
 already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
                                                      const uint16_t aProductId,
                                                      bool& aUsingDefault);
+// As above, also recognizing controllers that can only be identified by their
+// product name.
+already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
+                                                     const uint16_t aProductId,
+                                                     const char* aName,
+                                                     bool& aUsingDefault);
+// Whether a controller is a Switch Pro clone that can only be identified by its
+// product name.
+bool IsSwitchProClone(const uint16_t aVendorId, const uint16_t aProductId,
+                      const char* aName);
 
 // Whether the identified controller has impulse-trigger motors (LT/RT), i.e.
 // supports the "trigger-rumble" haptic effect. True for the Xbox One / Series
