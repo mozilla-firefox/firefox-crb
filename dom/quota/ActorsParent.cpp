@@ -3145,7 +3145,7 @@ nsresult QuotaManager::LoadQuota() {
     // apart from disabled extensions, so the check needs
     // AddonManager.getAddonByID on the main thread.
     QM_TRY_INSPECT(const auto& originDirectory,
-                   GetOriginDirectory(aFullOriginMetadata));
+                   GetOriginDataDirectory(aFullOriginMetadata));
 
     QM_TRY_INSPECT(const bool& exists,
                    MOZ_TO_RESULT_INVOKE_MEMBER(originDirectory, Exists));
@@ -3362,7 +3362,7 @@ nsresult QuotaManager::LoadQuota() {
           continue;
         }
 
-        auto dirResult = GetOriginDirectory(failedOrigin);
+        auto dirResult = GetOriginDataDirectory(failedOrigin);
         nsresult rv = NS_OK;
         if (dirResult.isOk()) {
           rv = dirResult.inspect()->Remove(/* aRecursive */ true);
@@ -3553,7 +3553,7 @@ void QuotaManager::UnloadQuota() {
             // In-memory state diverged from disk: write the .metadata-v2
             // file and upsert the origin row in the cache DB.
             QM_WARNONLY_TRY_UNWRAP(auto originDirectory,
-                                   GetOriginDirectory(metadata));
+                                   GetOriginDataDirectory(metadata));
             if (originDirectory) {
               const nsresult rv = SettleOriginMetadata(metadata);
               MOZ_ASSERT(NS_FAILED(rv) == metadata.mDirty);
@@ -3834,8 +3834,8 @@ already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
 
 #ifdef DEBUG
   {
-    QM_TRY_INSPECT(const auto& directory, GetOriginDirectory(aOriginMetadata),
-                   nullptr);
+    QM_TRY_INSPECT(const auto& directory,
+                   GetOriginDataDirectory(aOriginMetadata), nullptr);
 
     nsAutoString clientType;
     QM_TRY(OkIf(Client::TypeToText(aClientType, clientType, fallible)),
@@ -4028,7 +4028,7 @@ void QuotaManager::AbortOperationsForProcess(ContentParentId aContentParentId) {
   }
 }
 
-Result<nsCOMPtr<nsIFile>, nsresult> QuotaManager::GetOriginDirectory(
+Result<nsCOMPtr<nsIFile>, nsresult> QuotaManager::GetOriginDataDirectory(
     const OriginMetadata& aOriginMetadata) const {
   QM_TRY_UNWRAP(
       auto directory,
@@ -4040,17 +4040,18 @@ Result<nsCOMPtr<nsIFile>, nsresult> QuotaManager::GetOriginDirectory(
   return directory;
 }
 
-Result<bool, nsresult> QuotaManager::DoesOriginDirectoryExist(
+Result<bool, nsresult> QuotaManager::DoesOriginDataDirectoryExist(
     const OriginMetadata& aOriginMetadata) const {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(const auto& directory, GetOriginDirectory(aOriginMetadata));
+  QM_TRY_INSPECT(const auto& directory,
+                 GetOriginDataDirectory(aOriginMetadata));
 
   QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
 }
 
 Result<nsCOMPtr<nsIFile>, nsresult>
-QuotaManager::GetOrCreateTemporaryOriginDirectory(
+QuotaManager::GetOrCreateTemporaryOriginDataDirectory(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
   MOZ_ASSERT(aOriginMetadata.mPersistenceType != PERSISTENCE_TYPE_PERSISTENT);
@@ -4060,7 +4061,7 @@ QuotaManager::GetOrCreateTemporaryOriginDirectory(
   MOZ_ASSERT(IsTemporaryOriginInitializedInternal(aOriginMetadata));
 
   QM_SCOPED_CONTEXT(
-      "dom::quota::QuotaManager::GetOrCreateTemporaryOriginDirectory"_ns);
+      "dom::quota::QuotaManager::GetOrCreateTemporaryOriginDataDirectory"_ns);
 
   // XXX Temporary band-aid fix until the root cause of uninitialized origins
   // after obtaining a client directory lock via OpenClientDirectory is
@@ -4075,7 +4076,7 @@ QuotaManager::GetOrCreateTemporaryOriginDirectory(
       ([this, aOriginMetadata](const nsresult) {
         MOZ_ALWAYS_SUCCEEDS(mOwningThread->Dispatch(
             NS_NewRunnableFunction(
-                "QuotaManager::GetOrCreateTemporaryOriginDirectory",
+                "QuotaManager::GetOrCreateTemporaryOriginDataDirectory",
                 [aOriginMetadata]() {
                   QuotaManager* quotaManager = QuotaManager::Get();
                   MOZ_ASSERT(quotaManager);
@@ -4089,9 +4090,9 @@ QuotaManager::GetOrCreateTemporaryOriginDirectory(
             NS_DISPATCH_NORMAL));
       }));
 
-  QM_TRY_UNWRAP(auto directory, GetOriginDirectory(aOriginMetadata));
+  QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
 
-  QM_TRY_INSPECT(const bool& created, EnsureOriginDirectory(*directory));
+  QM_TRY_INSPECT(const bool& created, EnsureOriginDataDirectory(*directory));
 
   if (created) {
     // A new origin directory has been created.
@@ -4140,9 +4141,21 @@ QuotaManager::GetOrCreateTemporaryOriginDirectory(
   return std::move(directory);
 }
 
-Result<Ok, nsresult> QuotaManager::EnsureTemporaryOriginDirectoryCreated(
+Result<nsCOMPtr<nsIFile>, nsresult>
+QuotaManager::GetOrCreateOriginDataDirectory(
     const OriginMetadata& aOriginMetadata) {
-  QM_TRY_RETURN(GetOrCreateTemporaryOriginDirectory(aOriginMetadata)
+  AssertIsOnIOThread();
+
+  if (aOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+    QM_TRY_RETURN(GetOriginDataDirectory(aOriginMetadata));
+  }
+
+  QM_TRY_RETURN(GetOrCreateTemporaryOriginDataDirectory(aOriginMetadata));
+}
+
+Result<Ok, nsresult> QuotaManager::EnsureTemporaryOriginDataDirectoryCreated(
+    const OriginMetadata& aOriginMetadata) {
+  QM_TRY_RETURN(GetOrCreateTemporaryOriginDataDirectory(aOriginMetadata)
                     .map([](const auto& res) { return Ok{}; }));
 }
 
@@ -4718,7 +4731,8 @@ Result<OriginMetadata, nsresult> QuotaManager::GetOriginMetadata(
                         maybePersistenceType.value()};
 }
 
-Result<Ok, nsresult> QuotaManager::RemoveOriginDirectory(nsIFile& aDirectory) {
+Result<Ok, nsresult> QuotaManager::RemoveOriginDataDirectory(
+    nsIFile& aDirectory) {
   AssertIsOnIOThread();
 
   if (!AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownTeardown)) {
@@ -4740,7 +4754,8 @@ Result<bool, nsresult> QuotaManager::DoesClientDirectoryExist(
     const ClientMetadata& aClientMetadata) const {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(const auto& directory, GetOriginDirectory(aClientMetadata));
+  QM_TRY_INSPECT(const auto& directory,
+                 GetOriginDataDirectory(aClientMetadata));
 
   QM_TRY(MOZ_TO_RESULT(
       directory->Append(Client::TypeToString(aClientMetadata.mClientType))));
@@ -4754,7 +4769,7 @@ struct RenameAndInitInfo {
 };
 
 template <typename OriginFunc>
-Result<Ok, nsresult> QuotaManager::InitializeOriginDirectory(
+Result<Ok, nsresult> QuotaManager::InitializeOriginDataDirectory(
     const nsCOMPtr<nsIFile>& aChildDirectory, const nsAutoString& aLeafName,
     PersistenceType aPersistenceType,
     nsTArray<RenameAndInitInfo>& aRenameAndInitInfos,
@@ -4888,7 +4903,7 @@ Result<Ok, nsresult> QuotaManager::ResolveRepositoryEntry(
 
   switch (dirEntryKind) {
     case nsIFileKind::ExistsAsDirectory: {
-      QM_TRY(InitializeOriginDirectory(
+      QM_TRY(InitializeOriginDataDirectory(
           aChildDirectory, leafName, aPersistenceType, aRenameAndInitInfos,
           aDirectoriesToRemove, std::forward<OriginFunc>(aOriginFunc),
           aCacheMap));
@@ -5011,10 +5026,10 @@ nsresult QuotaManager::InitializeRepository(PersistenceType aPersistenceType,
     return Ok{};
   }()));
 
-  // RemoveOriginDirectory deletes directly here; it only defers to the
+  // RemoveOriginDataDirectory deletes directly here; it only defers to the
   // to-be-removed directory once shutdown teardown has begun.
   for (const auto& directoryToRemove : directoriesToRemove) {
-    QM_WARNONLY_TRY(RemoveOriginDirectory(*directoryToRemove));
+    QM_WARNONLY_TRY(RemoveOriginDataDirectory(*directoryToRemove));
   }
 
   for (auto& info : renameAndInitInfos) {
@@ -6778,14 +6793,14 @@ void QuotaManager::FlushDirtyOriginInfos() {
     // The origin directory may not exist yet if the flush timer fires before
     // the origin has been fully initialized on disk. Requeue and retry on
     // the next cycle.
-    auto hasDirectoryResult = DoesOriginDirectoryExist(fullOriginMetadata);
+    auto hasDirectoryResult = DoesOriginDataDirectoryExist(fullOriginMetadata);
     if (hasDirectoryResult.isErr() || !hasDirectoryResult.inspect()) {
       itemsToRequeue.AppendElement(std::move(info));
       continue;
     }
 
     // Requeue on transient I/O errors; we expect failures to be short-lived.
-    auto directoryResult = GetOriginDirectory(fullOriginMetadata);
+    auto directoryResult = GetOriginDataDirectory(fullOriginMetadata);
     if (directoryResult.isErr()) {
       itemsToRequeue.AppendElement(std::move(info));
       continue;
@@ -7419,7 +7434,7 @@ Result<Ok, nsresult> QuotaManager::EnsureTemporaryGroupIsInitializedInternal(
         continue;
       }
 
-      QM_TRY_UNWRAP(auto directory, GetOriginDirectory(originMetadata));
+      QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(originMetadata));
 
       QM_TRY_INSPECT(const auto& metadata,
                      LoadFullOriginMetadataWithRestore(directory));
@@ -7568,14 +7583,14 @@ QuotaManager::EnsurePersistentOriginIsInitializedInternal(
         ScopedLogExtraInfo{ScopedLogExtraInfo::kTagStorageOriginTainted,
                            aOriginMetadata.mStorageOrigin};
 
-    QM_TRY_UNWRAP(auto directory, GetOriginDirectory(aOriginMetadata));
+    QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
 
     if (mInitializedOriginsInternal.Contains(aOriginMetadata.mOrigin)) {
       MOZ_ASSERT(firstInitializationAttempt.Recorded());
       return std::pair(std::move(directory), false);
     }
 
-    QM_TRY_INSPECT(const bool& created, EnsureOriginDirectory(*directory));
+    QM_TRY_INSPECT(const bool& created, EnsureOriginDataDirectory(*directory));
 
     QM_TRY_INSPECT(
         const FullOriginMetadata& fullOriginMetadata,
@@ -7753,7 +7768,7 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
                           this](const auto&)
       -> mozilla::Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult> {
     // Get directory for this origin and persistence type.
-    QM_TRY_UNWRAP(auto directory, GetOriginDirectory(aOriginMetadata));
+    QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aOriginMetadata));
 
     if (IsTemporaryOriginInitializedInternal(aOriginMetadata)) {
       return std::pair(std::move(directory), false);
@@ -7856,7 +7871,7 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
       return std::pair(std::move(directory), false);
     }
 
-    QM_TRY_INSPECT(const bool& created, EnsureOriginDirectory(*directory));
+    QM_TRY_INSPECT(const bool& created, EnsureOriginDataDirectory(*directory));
 
     if (created) {
       // Usually, infallible operations are placed after fallible ones.
@@ -7994,7 +8009,7 @@ QuotaManager::EnsurePersistentClientIsInitialized(
   MOZ_DIAGNOSTIC_ASSERT(
       IsPersistentOriginInitializedInternal(aClientMetadata.mOrigin));
 
-  QM_TRY_UNWRAP(auto directory, GetOriginDirectory(aClientMetadata));
+  QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aClientMetadata));
 
   QM_TRY(MOZ_TO_RESULT(
       directory->Append(Client::TypeToString(aClientMetadata.mClientType))));
@@ -8107,13 +8122,13 @@ QuotaManager::EnsureTemporaryClientIsInitialized(
   MOZ_DIAGNOSTIC_ASSERT(IsTemporaryOriginInitializedInternal(aClientMetadata));
 
   if (!aCreateIfNonExistent) {
-    QM_TRY_UNWRAP(auto directory, GetOriginDirectory(aClientMetadata));
+    QM_TRY_UNWRAP(auto directory, GetOriginDataDirectory(aClientMetadata));
 
     return std::pair(std::move(directory), false);
   }
 
   QM_TRY_UNWRAP(auto directory,
-                GetOrCreateTemporaryOriginDirectory(aClientMetadata));
+                GetOrCreateTemporaryOriginDataDirectory(aClientMetadata));
 
   QM_TRY(MOZ_TO_RESULT(
       directory->Append(Client::TypeToString(aClientMetadata.mClientType))));
@@ -8121,6 +8136,18 @@ QuotaManager::EnsureTemporaryClientIsInitialized(
   QM_TRY_UNWRAP(bool created, EnsureDirectory(*directory));
 
   return std::pair(std::move(directory), created);
+}
+
+Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+QuotaManager::EnsureClientIsInitialized(const ClientMetadata& aClientMetadata) {
+  AssertIsOnIOThread();
+
+  if (aClientMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+    QM_TRY_RETURN(EnsurePersistentClientIsInitialized(aClientMetadata));
+  }
+
+  QM_TRY_RETURN(EnsureTemporaryClientIsInitialized(
+      aClientMetadata, /* aCreateIfNonExistent */ true));
 }
 
 RefPtr<BoolPromise> QuotaManager::InitializeTemporaryStorage() {
@@ -9146,7 +9173,7 @@ void QuotaManager::CleanupToBeRemovedDirectory() {
   QM_WARNONLY_TRY(MOZ_TO_RESULT(directory->Remove(/* aRecursive */ true)));
 }
 
-Result<bool, nsresult> QuotaManager::EnsureOriginDirectory(
+Result<bool, nsresult> QuotaManager::EnsureOriginDataDirectory(
     nsIFile& aDirectory) {
   AssertIsOnIOThread();
 
@@ -9943,7 +9970,7 @@ void QuotaManager::ClearOrigins(
 
     auto originMetadata = doomedOriginInfo->FlattenToOriginMetadata();
 
-    DeleteOriginDirectory(originMetadata);
+    DeleteOriginDataDirectory(originMetadata);
 
     clearedOrigins.AppendElement(std::move(originMetadata));
 
@@ -10043,9 +10070,9 @@ void QuotaManager::RecordTemporaryStorageMetrics() {
   }
 }
 
-void QuotaManager::DeleteOriginDirectory(
+void QuotaManager::DeleteOriginDataDirectory(
     const OriginMetadata& aOriginMetadata) {
-  QM_TRY_INSPECT(const auto& directory, GetOriginDirectory(aOriginMetadata),
+  QM_TRY_INSPECT(const auto& directory, GetOriginDataDirectory(aOriginMetadata),
                  QM_VOID);
 
   nsresult rv = directory->Remove(true);
@@ -10127,7 +10154,7 @@ Result<Ok, nsresult> QuotaManager::ArchiveOrigins(
         IsBestEffortPersistenceType(fullOriginMetadata.mPersistenceType));
 
     QM_TRY_INSPECT(const auto& directory,
-                   GetOriginDirectory(fullOriginMetadata));
+                   GetOriginDataDirectory(fullOriginMetadata));
 
     // The origin could have been removed, for example due to corruption.
     QM_TRY_INSPECT(
