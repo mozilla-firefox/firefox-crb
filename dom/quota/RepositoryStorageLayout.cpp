@@ -111,6 +111,13 @@ Result<Ok, nsresult> RepositoryStorageLayout::OriginDataDirectoryRemoved(
   return Ok{};
 }
 
+Result<Ok, nsresult> RepositoryStorageLayout::ArchiveOriginDataDirectory(
+    nsIFile& aOriginDataDirectory, nsIFile& aArchiveDirectory) {
+  // The caller decides which failures are expected, so that an origin data
+  // directory that is already gone is not reported as an error here.
+  return MOZ_TO_RESULT(aOriginDataDirectory.MoveTo(&aArchiveDirectory, u""_ns));
+}
+
 Result<nsCOMPtr<nsIFile>, nsresult>
 RepositoryStorageLayout::GetRepositoryDirectory(
     PersistenceType aPersistenceType) const {
