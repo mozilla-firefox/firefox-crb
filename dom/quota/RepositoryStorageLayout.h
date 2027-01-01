@@ -8,6 +8,7 @@
 #define DOM_QUOTA_REPOSITORYSTORAGELAYOUT_H_
 
 #include "mozilla/dom/quota/StorageLayout.h"
+#include "nsTArray.h"
 
 namespace mozilla::dom::quota {
 
@@ -30,9 +31,6 @@ class RepositoryStorageLayout final : public StorageLayout {
   Result<nsCOMPtr<nsIFile>, nsresult> GetOriginDataDirectory(
       const OriginMetadata& aOriginMetadata) const override;
 
-  Maybe<nsString> GetSanitizedOriginDataDirectoryName(
-      const OriginMetadata& aOriginMetadata) const override;
-
   Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult> InitOrigin(
       const OriginMetadata& aOriginMetadata,
       bool aCreateIfNonExistent) override;
@@ -43,13 +41,45 @@ class RepositoryStorageLayout final : public StorageLayout {
   Result<Ok, nsresult> OriginDataDirectoryRemoved(
       nsIFile& aOriginDataDirectory) override;
 
+  Result<Ok, nsresult> InitQuota(PersistenceTypes aScope,
+                                 const InitQuotaCallback& aCallback) override;
+
+  // An origin data directory has to be named by the sanitized origin recorded
+  // in its metadata. One whose name only lost a trailing dot is renamed and
+  // presented again.
+  Result<bool, nsresult> AcceptOriginDataDirectory(
+      nsIFile& aOriginDataDirectory,
+      const OriginMetadata& aOriginMetadata) override;
+
+  Result<bool, nsresult> MayHaveOriginDataDirectories(
+      PersistenceType aPersistenceType) override;
+
+  Result<Ok, nsresult> CollectOriginDataDirectories(
+      PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+      const OriginDataDirectoryCallback& aCallback) override;
+
+  nsresult RemovePrivateOriginDataDirectories() override;
+
  private:
   // Creates aOriginDataDirectory and whatever bookkeeping the layout needs for
   // it. Returns true when the directory was newly created.
   Result<bool, nsresult> EnsureOriginDataDirectory(
       const OriginMetadata& aOriginMetadata, nsIFile& aOriginDataDirectory);
 
+  Result<nsCOMPtr<nsIFile>, nsresult> GetRepositoryDirectory(
+      PersistenceType aPersistenceType) const;
+
+  struct DirectoryToRename {
+    nsCOMPtr<nsIFile> mDirectory;
+    nsString mName;
+    PersistenceType mPersistenceType;
+  };
+
   QuotaManager& mQuotaManager;
+
+  // IO thread only. Filled by AcceptOriginDataDirectory and emptied by
+  // InitQuota.
+  nsTArray<DirectoryToRename> mDirectoriesToRename;
 };
 
 }  // namespace mozilla::dom::quota
