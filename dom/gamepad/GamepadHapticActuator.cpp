@@ -108,21 +108,9 @@ already_AddRefed<Promise> GamepadHapticActuator::PlayEffect(
 
   // Step 1. If params does not describe a valid effect of type type, return a
   //   promise rejected with a TypeError.
-  //
-  // NOTE: a "valid dual-rumble effect" must have a valid duration, a valid
-  // startDelay, and both the strongMagnitude and the weakMagnitude in the range
-  // [0 .. 1]. A "valid trigger-rumble effect" additionally requires the
-  // leftTrigger and the rightTrigger to be in [0 .. 1]. duration and startDelay
-  // are unsigned long long and so are always valid. (What "valid" means here is
-  // under discussion upstream; see https://github.com/w3c/gamepad/issues/229.)
-  auto inRange = [](double aValue) { return aValue >= 0.0 && aValue <= 1.0; };
-  bool valid =
-      inRange(aParams.mStrongMagnitude) && inRange(aParams.mWeakMagnitude);
-  if (aType == GamepadHapticEffectType::Trigger_rumble) {
-    valid = valid && inRange(aParams.mLeftTrigger) &&
-            inRange(aParams.mRightTrigger);
-  }
-  if (!valid) {
+  Maybe<GamepadHapticEffect> effect =
+      GamepadHapticEffect::FromParameters(aType, aParams);
+  if (!effect) {
     promise->MaybeRejectWithTypeError(
         "Effect magnitudes must be in the range [0, 1]");
     return promise.forget();
@@ -187,10 +175,7 @@ already_AddRefed<Promise> GamepadHapticActuator::PlayEffect(
   // runs step 8.2, so a completion that arrives after a later playEffect() or
   // reset() preempted this effect is ignored.
   RefPtr<Promise> effectDone = Promise::CreateInfallible(GetParentObject());
-  gamepadManager->PlayHapticEffect(
-      mGamepadHandle, mIndex, aType, aParams.mDuration, aParams.mStartDelay,
-      aParams.mStrongMagnitude, aParams.mWeakMagnitude, aParams.mLeftTrigger,
-      aParams.mRightTrigger, effectDone);
+  gamepadManager->PlayHapticEffect(mGamepadHandle, mIndex, *effect, effectDone);
   mPlayingEffectPromise = promise;
 
   auto completeIfCurrent = [](JSContext*, JS::Handle<JS::Value> aResult,

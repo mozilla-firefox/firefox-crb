@@ -134,6 +134,10 @@ class GamepadPlatformService final {
 
   void MaybeShutdown() MOZ_EXCLUDES(mMutex);
 
+  // Whether the gamepad at |aHandle| was reported to support |aType|.
+  bool SupportsHapticEffect(GamepadHandle aHandle,
+                            GamepadHapticEffectType aType) MOZ_EXCLUDES(mMutex);
+
   uint64_t RegisterHapticPromise(GamepadEventChannelParent* aParent,
                                  uint32_t aPromiseID) MOZ_EXCLUDES(mMutex);
   void ResolveHapticPromise(uint64_t aToken, GamepadHapticsResult aResult)
