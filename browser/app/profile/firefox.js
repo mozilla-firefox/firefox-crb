@@ -2626,6 +2626,8 @@ pref("browser.smartwindow.aitab.menus", true);
 pref("browser.smartwindow.aitab.menus", false);
 #endif
 
+pref("browser.smartwindow.aitab.pageMetadata.enabled", true);
+
 // Also stores generated pages in the storage of their ai: origin.
 pref("browser.smartwindow.aitab.ai-scheme.enabled", false);
 
