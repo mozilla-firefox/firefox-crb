@@ -89,6 +89,14 @@ class StorageLayout {
   virtual Result<Ok, nsresult> OriginDataDirectoryRemoved(
       nsIFile& aOriginDataDirectory) = 0;
 
+  // Moves an origin data directory obtained from GetOriginDataDirectory into
+  // aArchiveDirectory, under a name that is unique there, and drops anything
+  // the layout keeps for the origin once its last origin data directory is
+  // gone. Fails with NS_ERROR_FILE_NOT_FOUND when the origin data directory
+  // doesn't exist.
+  virtual Result<Ok, nsresult> ArchiveOriginDataDirectory(
+      nsIFile& aOriginDataDirectory, nsIFile& aArchiveDirectory) = 0;
+
   // Called on the IO thread when quota is loaded from disk. Creates whatever
   // directories the layout needs to hold the origins of the persistence types
   // in aScope and presents every origin data directory of those types to
