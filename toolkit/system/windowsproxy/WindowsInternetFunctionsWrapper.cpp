@@ -129,7 +129,7 @@ nsresult WindowsInternetFunctionsWrapper::ReadAllOptionsLocked(
 
   nsAutoString connNameCopy(aConnName);
 
-  INTERNET_PER_CONN_OPTIONW options[4];
+  INTERNET_PER_CONN_OPTIONW options[4] = {};
   options[0].dwOption = INTERNET_PER_CONN_FLAGS_UI;
   options[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
   options[2].dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
