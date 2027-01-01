@@ -341,6 +341,12 @@ class QuotaManager final : public BackgroundThreadObject {
 
   nsresult RestoreDirectoryMetadata2(nsIFile* aDirectory);
 
+  // Reads the metadata file in aMetadataDirectory without repairing or
+  // updating anything on disk. Can be used before storage is initialized. The
+  // persistence type is not stored in the file and is left unset.
+  Result<FullOriginMetadata, nsresult> ReadFullOriginMetadata(
+      nsIFile& aMetadataDirectory);
+
   // XXX Remove aPersistenceType argument once the persistence type is stored
   // in the metadata file.
   Result<FullOriginMetadata, nsresult> LoadFullOriginMetadata(
@@ -1174,6 +1180,16 @@ class QuotaManager final : public BackgroundThreadObject {
                            Client::Type aClientType) const;
 
   bool IsSanitizedOriginValid(const nsACString& aSanitizedOrigin);
+
+  // The directory the storage layout keeps the metadata file of an origin data
+  // directory in, and whether that file is shared with the other origin data
+  // directories of the origin.
+  Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult> GetMetadataDirectory(
+      nsIFile& aOriginDataDirectory) const;
+
+  // Writes the metadata file of an origin data directory.
+  nsresult WriteDirectoryMetadata2(
+      nsIFile& aDirectory, const FullOriginMetadata& aFullOriginMetadata);
 
   Result<nsCString, nsresult> EnsureStorageOriginFromOrigin(
       const nsACString& aOrigin);
