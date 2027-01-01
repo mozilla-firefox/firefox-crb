@@ -78,7 +78,8 @@ class GamepadManager final : public nsIObserver {
   void PlayHapticEffect(GamepadHandle aHandle, uint32_t aHapticIndex,
                         GamepadHapticEffectType aType, uint64_t aDuration,
                         uint64_t aStartDelay, double aStrongMagnitude,
-                        double aWeakMagnitude, Promise* aPromise);
+                        double aWeakMagnitude, double aLeftTrigger,
+                        double aRightTrigger, Promise* aPromise);
 
   // Stop any playing haptic effect, resolving aPromise when done.
   void ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
