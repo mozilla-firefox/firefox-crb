@@ -2435,6 +2435,8 @@ void Http3Session::CloseInternal(bool aCallNeqoClose) {
                                     : ZeroRttOutcome::USED_CONN_ERROR);
   }
 
+  MaybeRecordIdleConnectionReuse(mError, true);
+
   mState = CLOSING;
   Shutdown();
 
@@ -2610,20 +2612,14 @@ void Http3Session::RemoveStreamId(Http3StreamBase* aStream,
   // failed.
   if (mFirstStreamIdReuseIdleConnection.isSome() &&
       aStream->StreamId() == *mFirstStreamIdReuseIdleConnection) {
-    MOZ_ASSERT(mConnectionIdleStart);
-    MOZ_ASSERT(mConnectionIdleEnd);
-
-#ifndef ANDROID
-    if (mConnectionIdleStart && aResult.isSome()) {
-      mozilla::glean::netwerk::http3_time_to_reuse_idle_connection
-          .Get(NS_SUCCEEDED(*aResult) ? "succeeded"_ns : "failed"_ns)
-          .AccumulateRawDuration(mConnectionIdleEnd - mConnectionIdleStart);
+    // Without a result, the stream was a tunnel that was abandoned.
+    if (aResult.isSome()) {
+      MaybeRecordIdleConnectionReuse(*aResult, false);
+    } else {
+      mConnectionIdleStart = TimeStamp();
+      mConnectionIdleEnd = TimeStamp();
+      mFirstStreamIdReuseIdleConnection.reset();
     }
-#endif
-
-    mConnectionIdleStart = TimeStamp();
-    mConnectionIdleEnd = TimeStamp();
-    mFirstStreamIdReuseIdleConnection.reset();
   }
 
   mStreamIdHash.Remove(aStream->StreamId());
@@ -3180,6 +3176,40 @@ uint64_t GetAppErrorCodeForTelemetry(uint64_t error) {
     return error - 0x200 + HTTP3_TELEMETRY_APP_QPACK_START;
   }
   return HTTP3_TELEMETRY_APP_UNKNOWN_3;
+}
+
+void Http3Session::MaybeRecordIdleConnectionReuse(nsresult aResult,
+                                                  bool aIsConnectionClose) {
+  if (!mFirstStreamIdReuseIdleConnection) {
+    return;
+  }
+  MOZ_ASSERT(mConnectionIdleStart);
+  MOZ_ASSERT(mConnectionIdleEnd);
+
+  using Outcome = glean::netwerk::Http3IdleConnectionReuseOutcomeLabel;
+  Outcome outcome = Outcome::eOther;
+  if (NS_SUCCEEDED(aResult) && !aIsConnectionClose) {
+    outcome = Outcome::eSucceeded;
+  } else if (NS_FAILED(mSocketError) || aResult == NS_ERROR_NET_TIMEOUT ||
+             (mUdpConn &&
+              mUdpConn->CloseReason() == ConnectionCloseReason::IDLE_TIMEOUT)) {
+    outcome = Outcome::eNetworkError;
+  } else if (aResult == NS_BINDING_ABORTED || aResult == NS_ERROR_ABORT) {
+    outcome = Outcome::eLocalCancel;
+  } else if (aResult == NS_ERROR_NET_RESET && aIsConnectionClose) {
+    outcome = Outcome::eServerClosed;
+  } else if (aResult == NS_ERROR_NET_RESET ||
+             aResult == NS_ERROR_NET_INTERRUPT ||
+             aResult == NS_ERROR_NET_PARTIAL_TRANSFER ||
+             aResult == NS_BINDING_RETARGETED) {
+    outcome = Outcome::eServerRejected;
+  }
+  glean::netwerk::http3_idle_connection_reuse_outcome.EnumGet(outcome)
+      .AccumulateRawDuration(mConnectionIdleEnd - mConnectionIdleStart);
+
+  mConnectionIdleStart = TimeStamp();
+  mConnectionIdleEnd = TimeStamp();
+  mFirstStreamIdReuseIdleConnection.reset();
 }
 
 void Http3Session::CloseConnectionTelemetry(CloseError& aError, bool aClosing) {

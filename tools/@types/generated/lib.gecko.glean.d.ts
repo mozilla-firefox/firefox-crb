@@ -5882,7 +5882,7 @@ interface GleanImpl {
     happyEyeballsWinningAttemptIndex: GleanCustomDistribution;
     http30rttState: Record<"conn_closed_by_necko"|"conn_error"|"not_used"|"rejected"|"succeeded", GleanCounter>;
     http30rttStateDuration: Record<"conn_closed_by_necko"|"conn_error"|"not_used"|"rejected"|"succeeded", GleanTimingDistribution>;
-    http3TimeToReuseIdleConnection: Record<"failed"|"succeeded", GleanTimingDistribution>;
+    http3IdleConnectionReuseOutcome: Record<"local_cancel"|"network_error"|"other"|"server_closed"|"server_rejected"|"succeeded", GleanTimingDistribution>;
     parentConnectTimeout: GleanCounter;
   }
 
