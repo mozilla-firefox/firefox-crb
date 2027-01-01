@@ -976,6 +976,9 @@ namespace {
 Result<Ok, nsresult> UpdateFullOriginMetadataPrincipalProperties(
     QuotaManager& aQuotaManager, FullOriginMetadata& aFullOriginMetadata);
 
+Result<FullOriginMetadata, nsresult> ReadFullOriginMetadataFromMetadataV2File(
+    nsIFile* aDirectory);
+
 namespace {
 
 class CollectOriginsHelper final : public Runnable {
@@ -4168,8 +4171,70 @@ nsresult QuotaManager::CreateDirectoryMetadata2(
   QM_TRY(ArtificialFailure(
       nsIQuotaArtificialFailure::CATEGORY_CREATE_DIRECTORY_METADATA2));
 
-  QM_TRY_INSPECT(const auto& file, MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                                       nsCOMPtr<nsIFile>, aDirectory, Clone));
+  QM_TRY(
+      MOZ_TO_RESULT(WriteDirectoryMetadata2(aDirectory, aFullOriginMetadata)));
+
+  // Upsert is the last step - if it fails, SettleOriginMetadata
+  // sets origin back dirty.
+  // .metadata-v2 data is only relied on when storage database is unusable:
+  // all the origins with accessed flag will be scanned regardless of the
+  // dirty flag state.
+  if (!aFullOriginMetadata.mIsPrivate) {
+    MOZ_ASSERT(mOriginUpserter, "We must have an origin upserter here");
+    QM_TRY(mOriginUpserter->Refresh(aFullOriginMetadata));
+  }
+
+  return NS_OK;
+}
+
+Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+QuotaManager::GetMetadataDirectory(nsIFile& aOriginDataDirectory) const {
+  QM_TRY_UNWRAP(auto metadataDirectory,
+                mStorageLayout->GetMetadataDirectory(aOriginDataDirectory));
+
+  QM_TRY_INSPECT(const bool& own,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(metadataDirectory, Equals,
+                                             &aOriginDataDirectory));
+
+  return std::pair(std::move(metadataDirectory), !own);
+}
+
+nsresult QuotaManager::WriteDirectoryMetadata2(
+    nsIFile& aDirectory, const FullOriginMetadata& aFullOriginMetadata) {
+  AssertIsOnIOThread();
+
+  QM_TRY_INSPECT(const auto& metadataDirectory,
+                 GetMetadataDirectory(aDirectory));
+
+  const auto& file = metadataDirectory.first;
+  const bool shared = metadataDirectory.second;
+
+  FullOriginMetadata fullOriginMetadata = aFullOriginMetadata.Clone();
+
+  // The persisted and encrypted states in a shared metadata file are those of
+  // best-effort storage, so persistent storage leaves them as they are.
+  if (shared &&
+      fullOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+    fullOriginMetadata.mPersisted = false;
+    fullOriginMetadata.mIsEncrypted = false;
+
+    QM_TRY_INSPECT(
+        const auto& currentFile,
+        CloneFileAndAppend(*file, nsLiteralString(METADATA_V2_FILE_NAME)));
+
+    QM_TRY_INSPECT(const bool& exists,
+                   MOZ_TO_RESULT_INVOKE_MEMBER(currentFile, Exists));
+
+    if (exists) {
+      QM_WARNONLY_TRY_UNWRAP(const auto current,
+                             ReadFullOriginMetadataFromMetadataV2File(file));
+
+      if (current) {
+        fullOriginMetadata.mPersisted = current->mPersisted;
+        fullOriginMetadata.mIsEncrypted = current->mIsEncrypted;
+      }
+    }
+  }
 
   QM_TRY(
       MOZ_TO_RESULT(file->Append(nsLiteralString(METADATA_V2_TMP_FILE_NAME))));
@@ -4178,8 +4243,8 @@ nsresult QuotaManager::CreateDirectoryMetadata2(
                  GetBinaryOutputStream(*file, FileFlag::Truncate));
   MOZ_ASSERT(stream);
 
-  QM_TRY(MOZ_TO_RESULT(
-      WriteDirectoryMetadataHeader(*stream, aFullOriginMetadata)));
+  QM_TRY(
+      MOZ_TO_RESULT(WriteDirectoryMetadataHeader(*stream, fullOriginMetadata)));
 
   // Legacy field, previously used for suffix. The value is no longer used, but
   // we continue writing the correct suffix value to preserve compatibility
@@ -4221,16 +4286,6 @@ nsresult QuotaManager::CreateDirectoryMetadata2(
 
   QM_TRY(MOZ_TO_RESULT(
       file->RenameTo(nullptr, nsLiteralString(METADATA_V2_FILE_NAME))));
-
-  // Upsert is the last step - if it fails, SettleOriginMetadata
-  // sets origin back dirty.
-  // .metadata-v2 data is only relied on when storage database is unusable:
-  // all the origins with accessed flag will be scanned regardless of the
-  // dirty flag state.
-  if (!aFullOriginMetadata.mIsPrivate) {
-    MOZ_ASSERT(mOriginUpserter, "We must have an origin upserter here");
-    QM_TRY(mOriginUpserter->Refresh(aFullOriginMetadata));
-  }
 
   return NS_OK;
 }
@@ -4558,16 +4613,41 @@ class WriteLeaseAcquisition final {
 
 }  // namespace
 
+Result<FullOriginMetadata, nsresult> QuotaManager::ReadFullOriginMetadata(
+    nsIFile& aMetadataDirectory) {
+  MOZ_ASSERT(!NS_IsMainThread());
+
+  QM_TRY_UNWRAP(FullOriginMetadata fullOriginMetadata,
+                ReadFullOriginMetadataFromMetadataV2File(&aMetadataDirectory));
+
+  QM_TRY(
+      UpdateFullOriginMetadataPrincipalProperties(*this, fullOriginMetadata));
+
+  return fullOriginMetadata;
+}
+
 Result<FullOriginMetadata, nsresult> QuotaManager::LoadFullOriginMetadata(
     nsIFile* aDirectory, PersistenceType aPersistenceType) {
   MOZ_ASSERT(!NS_IsMainThread());
   MOZ_ASSERT(aDirectory);
   MOZ_ASSERT(mStorageConnection);
 
-  QM_TRY_UNWRAP(FullOriginMetadata fullOriginMetadata,
-                ReadFullOriginMetadataFromMetadataV2File(aDirectory));
+  QM_TRY_INSPECT(const auto& metadataDirectory,
+                 GetMetadataDirectory(*aDirectory));
+
+  QM_TRY_UNWRAP(
+      FullOriginMetadata fullOriginMetadata,
+      ReadFullOriginMetadataFromMetadataV2File(metadataDirectory.first));
 
   fullOriginMetadata.mPersistenceType = aPersistenceType;
+
+  // The persisted and encrypted states in a shared metadata file are those of
+  // best-effort storage. Persistent storage is persisted and never encrypted.
+  if (metadataDirectory.second &&
+      aPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+    fullOriginMetadata.mPersisted = true;
+    fullOriginMetadata.mIsEncrypted = false;
+  }
 
   // A private browsing origin outside the private repository is a leftover
   // that the caller removes; its storage origin cannot be resolved anymore.
@@ -4651,17 +4731,10 @@ QuotaManager::LoadFullOriginMetadataWithRestore(nsIFile* aDirectory) {
 
 Result<std::pair<FullOriginMetadata, bool /* restore status */>, nsresult>
 QuotaManager::LoadFullOriginMetadataWithRestoreAndStatus(nsIFile* aDirectory) {
-  // XXX Once the persistence type is stored in the metadata file, this block
-  // for getting the persistence type from the parent directory name can be
-  // removed.
-  nsCOMPtr<nsIFile> parentDir;
-  QM_TRY(MOZ_TO_RESULT(aDirectory->GetParent(getter_AddRefs(parentDir))));
+  MOZ_ASSERT(aDirectory);
 
-  const auto maybePersistenceType =
-      PersistenceTypeFromFile(*parentDir, fallible);
-  QM_TRY(OkIf(maybePersistenceType.isSome()), Err(NS_ERROR_FAILURE));
-
-  const auto& persistenceType = maybePersistenceType.value();
+  QM_TRY_INSPECT(const PersistenceType& persistenceType,
+                 mStorageLayout->GetPersistenceType(*aDirectory));
 
   bool restored = false;
 
@@ -4678,7 +4751,8 @@ QuotaManager::LoadFullOriginMetadataWithRestoreAndStatus(nsIFile* aDirectory) {
             glean::quotamanager::restore_origin_directory_metadata_counter
                 .Add();
 
-            QM_TRY(MOZ_TO_RESULT(RestoreDirectoryMetadata2(aDirectory)));
+            QM_TRY(MOZ_TO_RESULT(
+                mStorageLayout->RestoreOriginMetadata(*aDirectory)));
 
             QM_TRY_RETURN(LoadFullOriginMetadata(aDirectory, persistenceType));
           })));
@@ -4691,52 +4765,7 @@ Result<OriginMetadata, nsresult> QuotaManager::GetOriginMetadata(
   MOZ_ASSERT(aDirectory);
   MOZ_ASSERT(mStorageConnection);
 
-  QM_TRY_INSPECT(
-      const auto& leafName,
-      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsAutoString, aDirectory, GetLeafName));
-
-  // XXX Consider using QuotaManager::ParseOrigin here.
-  nsCString spec;
-  OriginAttributes attrs;
-  nsCString originalSuffix;
-  OriginParser::ResultType result = OriginParser::ParseOrigin(
-      NS_ConvertUTF16toUTF8(leafName), spec, &attrs, originalSuffix);
-  QM_TRY(MOZ_TO_RESULT(result == OriginParser::ValidOrigin));
-
-  QM_TRY_INSPECT(
-      const auto& principal,
-      ([&spec, &attrs]() -> Result<nsCOMPtr<nsIPrincipal>, nsresult> {
-        if (spec.EqualsLiteral(kChromeOrigin)) {
-          return nsCOMPtr<nsIPrincipal>(SystemPrincipal::Get());
-        }
-
-        nsCOMPtr<nsIURI> uri;
-        QM_TRY(MOZ_TO_RESULT(NS_NewURI(getter_AddRefs(uri), spec)));
-
-        return nsCOMPtr<nsIPrincipal>(
-            BasePrincipal::CreateContentPrincipal(uri, attrs));
-      }()));
-  QM_TRY(MOZ_TO_RESULT(principal));
-
-  PrincipalInfo principalInfo;
-  QM_TRY(MOZ_TO_RESULT(PrincipalToPrincipalInfo(principal, &principalInfo)));
-
-  QM_TRY(MOZ_TO_RESULT(IsPrincipalInfoValid(principalInfo)),
-         Err(NS_ERROR_MALFORMED_URI));
-
-  QM_TRY_UNWRAP(auto principalMetadata,
-                GetInfoFromValidatedPrincipalInfo(*this, principalInfo));
-
-  QM_TRY_INSPECT(const auto& parentDirectory,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCOMPtr<nsIFile>,
-                                                   aDirectory, GetParent));
-
-  const auto maybePersistenceType =
-      PersistenceTypeFromFile(*parentDirectory, fallible);
-  QM_TRY(MOZ_TO_RESULT(maybePersistenceType.isSome()));
-
-  return OriginMetadata{std::move(principalMetadata),
-                        maybePersistenceType.value()};
+  return mStorageLayout->GetOriginMetadata(*aDirectory);
 }
 
 Result<Ok, nsresult> QuotaManager::RemoveOriginDataDirectory(
