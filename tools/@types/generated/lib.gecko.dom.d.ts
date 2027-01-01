@@ -6530,6 +6530,15 @@ interface StereoPannerOptions extends AudioNodeOptions {
     pan?: number;
 }
 
+interface StorageBucketOptions {
+    /** <!-- binding_to(idl, attribute, WEBIDL_StorageBucketOptions_expires) --> */
+    expires?: DOMHighResTimeStamp;
+    /** <!-- binding_to(idl, attribute, WEBIDL_StorageBucketOptions_persisted) --> */
+    persisted?: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_StorageBucketOptions_quota) --> */
+    quota?: number;
+}
+
 interface StorageEstimate {
     /** <!-- binding_to(idl, attribute, WEBIDL_StorageEstimate_quota) --> */
     quota?: number;
@@ -26060,7 +26069,7 @@ declare var NavigationTransition: {
 };
 
 /** <!-- binding_to(idl, class, WEBIDL_Navigator) --> */
-interface Navigator extends GlobalPrivacyControl, NavigatorAutomationInformation, NavigatorConcurrentHardware, NavigatorContentUtils, NavigatorGPU, NavigatorGeolocation, NavigatorID, NavigatorLanguage, NavigatorLocks, NavigatorOnLine, NavigatorStorage {
+interface Navigator extends GlobalPrivacyControl, NavigatorAutomationInformation, NavigatorConcurrentHardware, NavigatorContentUtils, NavigatorGPU, NavigatorGeolocation, NavigatorID, NavigatorLanguage, NavigatorLocks, NavigatorOnLine, NavigatorStorage, NavigatorStorageBuckets {
     /**
      * <!-- binding_to(idl, attribute, WEBIDL_Navigator_activeVRDisplays) -->
      * Available only in secure contexts.
@@ -26295,6 +26304,15 @@ interface NavigatorOnLine {
 interface NavigatorStorage {
     /** <!-- binding_to(idl, attribute, WEBIDL_NavigatorStorage_storage) --> */
     readonly storage: StorageManager;
+}
+
+/**
+ * <!-- binding_to(idl, class, WEBIDL_NavigatorStorageBuckets) -->
+ * Available only in secure contexts.
+ */
+interface NavigatorStorageBuckets {
+    /** <!-- binding_to(idl, attribute, WEBIDL_NavigatorStorageBuckets_storageBuckets) --> */
+    readonly storageBuckets: StorageBucketManager;
 }
 
 interface NetworkInformationEventMap {
@@ -33747,6 +33765,52 @@ declare var Storage: {
     new(): Storage;
     /** <!-- binding_to(idl, attribute, WEBIDL_Storage_isInstance) --> */
     isInstance: IsInstance<Storage>;
+};
+
+/**
+ * <!-- binding_to(idl, class, WEBIDL_StorageBucket) -->
+ * Available only in secure contexts.
+ */
+interface StorageBucket {
+    /** <!-- binding_to(idl, attribute, WEBIDL_StorageBucket_name) --> */
+    readonly name: string;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucket_estimate) --> */
+    estimate(): Promise<StorageEstimate>;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucket_expires) --> */
+    expires(): Promise<DOMHighResTimeStamp | null>;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucket_persist) --> */
+    persist(): Promise<boolean>;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucket_persisted) --> */
+    persisted(): Promise<boolean>;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucket_setExpires) --> */
+    setExpires(expires: DOMHighResTimeStamp): Promise<void>;
+}
+
+declare var StorageBucket: {
+    prototype: StorageBucket;
+    new(): StorageBucket;
+    /** <!-- binding_to(idl, attribute, WEBIDL_StorageBucket_isInstance) --> */
+    isInstance: IsInstance<StorageBucket>;
+};
+
+/**
+ * <!-- binding_to(idl, class, WEBIDL_StorageBucketManager) -->
+ * Available only in secure contexts.
+ */
+interface StorageBucketManager {
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucketManager_delete) --> */
+    delete(name: string): Promise<void>;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucketManager_keys) --> */
+    keys(): Promise<string[]>;
+    /** <!-- binding_to(idl, method, WEBIDL_StorageBucketManager_open) --> */
+    open(name: string, options?: StorageBucketOptions): Promise<StorageBucket>;
+}
+
+declare var StorageBucketManager: {
+    prototype: StorageBucketManager;
+    new(): StorageBucketManager;
+    /** <!-- binding_to(idl, attribute, WEBIDL_StorageBucketManager_isInstance) --> */
+    isInstance: IsInstance<StorageBucketManager>;
 };
 
 /** <!-- binding_to(idl, class, WEBIDL_StorageEvent) --> */

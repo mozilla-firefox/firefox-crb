@@ -35,6 +35,7 @@ class BatteryInformation;
 
 namespace dom::quota {
 
+class PQuotaChild;
 class QuotaChild;
 class QuotaManager;
 
@@ -66,6 +67,10 @@ class QuotaManagerService final : public nsIQuotaManagerService,
   static already_AddRefed<QuotaManagerService> FactoryCreate();
 
   void ClearBackgroundActor();
+
+  // Main thread only. Returns null when the actor can't be created. The
+  // returned actor is owned by the service.
+  PQuotaChild* GetOrCreateBackgroundActor();
 
   // Called when a process is being shot down. Aborts any running operations
   // for the given process.

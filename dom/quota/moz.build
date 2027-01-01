@@ -25,6 +25,8 @@ EXPORTS.mozilla += [
 
 EXPORTS.mozilla.dom += [
     "QMResult.h",
+    "StorageBucket.h",
+    "StorageBucketManager.h",
     "StorageManager.h",
 ]
 
@@ -109,6 +111,7 @@ EXPORTS.mozilla.dom.quota += [
     "RetryHelper.h",
     "ScopedLogExtraInfo.h",
     "SerializationHelpers.h",
+    "StorageBucketRequest.h",
     "StorageBucketStore.h",
     "StorageHelpers.h",
     "StorageLayout.h",
@@ -186,6 +189,8 @@ UNIFIED_SOURCES += [
     "RepositoryStorageLayout.cpp",
     "SanitizationUtils.cpp",
     "ScopedLogExtraInfo.cpp",
+    "StorageBucket.cpp",
+    "StorageBucketManager.cpp",
     "StorageBucketStore.cpp",
     "StorageHelpers.cpp",
     "StorageManager.cpp",

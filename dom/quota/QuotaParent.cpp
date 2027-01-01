@@ -1188,7 +1188,7 @@ mozilla::ipc::IPCResult Quota::RecvShutdownStoragesForClient(
 }
 
 mozilla::ipc::IPCResult Quota::RecvOpenStorageBucket(
-    const PrincipalInfo& aPrincipalInfo, const nsACString& aName,
+    Tainted<PrincipalInfo>&& aPrincipalInfo, const nsACString& aName,
     const bool& aPersisted, const Maybe<uint64_t>& aQuota,
     const Maybe<double>& aExpires, OpenStorageBucketResolver&& aResolver) {
   AssertIsOnBackgroundThread();
@@ -1200,12 +1200,13 @@ mozilla::ipc::IPCResult Quota::RecvOpenStorageBucket(
     QM_TRY(MOZ_TO_RESULT(StaticPrefs::dom_storageBuckets_enabled()),
            QM_CUF_AND_IPC_FAIL(this));
 
-    QM_TRY(MOZ_TO_RESULT(VerifyPrincipalInfo(aPrincipalInfo)),
-           QM_CUF_AND_IPC_FAIL(this));
-
     QM_TRY(MOZ_TO_RESULT(StorageBucketStore::IsValidName(aName)),
            QM_CUF_AND_IPC_FAIL(this));
   }
+
+  QM_TRY_UNWRAP(const PrincipalInfo principalInfo,
+                VerifyPrincipalInfo(std::move(aPrincipalInfo)),
+                QM_CUF_AND_IPC_FAIL(this));
 
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(),
@@ -1216,7 +1217,7 @@ mozilla::ipc::IPCResult Quota::RecvOpenStorageBucket(
          ResolveStorageBucketMetadataResponseAndReturn(aResolver));
 
   quotaManager
-      ->OpenStorageBucket(aPrincipalInfo, aName, aPersisted, aQuota, aExpires)
+      ->OpenStorageBucket(principalInfo, aName, aPersisted, aQuota, aExpires)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              StorageBucketMetadataPromiseResolveOrRejectCallback(
                  this, std::move(aResolver)));
@@ -1225,7 +1226,7 @@ mozilla::ipc::IPCResult Quota::RecvOpenStorageBucket(
 }
 
 mozilla::ipc::IPCResult Quota::RecvListStorageBuckets(
-    const PrincipalInfo& aPrincipalInfo,
+    Tainted<PrincipalInfo>&& aPrincipalInfo,
     ListStorageBucketsResolver&& aResolver) {
   AssertIsOnBackgroundThread();
 
@@ -1235,10 +1236,11 @@ mozilla::ipc::IPCResult Quota::RecvListStorageBuckets(
   if (!TrustParams()) {
     QM_TRY(MOZ_TO_RESULT(StaticPrefs::dom_storageBuckets_enabled()),
            QM_CUF_AND_IPC_FAIL(this));
-
-    QM_TRY(MOZ_TO_RESULT(VerifyPrincipalInfo(aPrincipalInfo)),
-           QM_CUF_AND_IPC_FAIL(this));
   }
+
+  QM_TRY_UNWRAP(const PrincipalInfo principalInfo,
+                VerifyPrincipalInfo(std::move(aPrincipalInfo)),
+                QM_CUF_AND_IPC_FAIL(this));
 
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(),
@@ -1248,7 +1250,7 @@ mozilla::ipc::IPCResult Quota::RecvListStorageBuckets(
              !!BucketStorageLayout::From(quotaManager->GetStorageLayout())),
          ResolveCStringArrayResponseAndReturn(aResolver));
 
-  quotaManager->ListStorageBuckets(aPrincipalInfo)
+  quotaManager->ListStorageBuckets(principalInfo)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              CStringArrayPromiseResolveOrRejectCallback(this,
                                                         std::move(aResolver)));
@@ -1257,7 +1259,7 @@ mozilla::ipc::IPCResult Quota::RecvListStorageBuckets(
 }
 
 mozilla::ipc::IPCResult Quota::RecvDeleteStorageBucket(
-    const PrincipalInfo& aPrincipalInfo, const nsACString& aName,
+    Tainted<PrincipalInfo>&& aPrincipalInfo, const nsACString& aName,
     DeleteStorageBucketResolver&& aResolver) {
   AssertIsOnBackgroundThread();
 
@@ -1268,12 +1270,13 @@ mozilla::ipc::IPCResult Quota::RecvDeleteStorageBucket(
     QM_TRY(MOZ_TO_RESULT(StaticPrefs::dom_storageBuckets_enabled()),
            QM_CUF_AND_IPC_FAIL(this));
 
-    QM_TRY(MOZ_TO_RESULT(VerifyPrincipalInfo(aPrincipalInfo)),
-           QM_CUF_AND_IPC_FAIL(this));
-
     QM_TRY(MOZ_TO_RESULT(StorageBucketStore::IsValidName(aName)),
            QM_CUF_AND_IPC_FAIL(this));
   }
+
+  QM_TRY_UNWRAP(const PrincipalInfo principalInfo,
+                VerifyPrincipalInfo(std::move(aPrincipalInfo)),
+                QM_CUF_AND_IPC_FAIL(this));
 
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(),
@@ -1283,7 +1286,7 @@ mozilla::ipc::IPCResult Quota::RecvDeleteStorageBucket(
              !!BucketStorageLayout::From(quotaManager->GetStorageLayout())),
          ResolveBoolResponseAndReturn(aResolver));
 
-  quotaManager->DeleteStorageBucket(aPrincipalInfo, aName)
+  quotaManager->DeleteStorageBucket(principalInfo, aName)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              BoolPromiseResolveOrRejectCallback(this, std::move(aResolver)));
 
@@ -1291,7 +1294,7 @@ mozilla::ipc::IPCResult Quota::RecvDeleteStorageBucket(
 }
 
 mozilla::ipc::IPCResult Quota::RecvGetStorageBucket(
-    const PrincipalInfo& aPrincipalInfo, const int64_t& aId,
+    Tainted<PrincipalInfo>&& aPrincipalInfo, const int64_t& aId,
     GetStorageBucketResolver&& aResolver) {
   AssertIsOnBackgroundThread();
 
@@ -1301,10 +1304,11 @@ mozilla::ipc::IPCResult Quota::RecvGetStorageBucket(
   if (!TrustParams()) {
     QM_TRY(MOZ_TO_RESULT(StaticPrefs::dom_storageBuckets_enabled()),
            QM_CUF_AND_IPC_FAIL(this));
-
-    QM_TRY(MOZ_TO_RESULT(VerifyPrincipalInfo(aPrincipalInfo)),
-           QM_CUF_AND_IPC_FAIL(this));
   }
+
+  QM_TRY_UNWRAP(const PrincipalInfo principalInfo,
+                VerifyPrincipalInfo(std::move(aPrincipalInfo)),
+                QM_CUF_AND_IPC_FAIL(this));
 
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(),
@@ -1314,7 +1318,7 @@ mozilla::ipc::IPCResult Quota::RecvGetStorageBucket(
              !!BucketStorageLayout::From(quotaManager->GetStorageLayout())),
          ResolveStorageBucketMetadataResponseAndReturn(aResolver));
 
-  quotaManager->GetStorageBucket(aPrincipalInfo, aId)
+  quotaManager->GetStorageBucket(principalInfo, aId)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              StorageBucketMetadataPromiseResolveOrRejectCallback(
                  this, std::move(aResolver)));
@@ -1323,7 +1327,7 @@ mozilla::ipc::IPCResult Quota::RecvGetStorageBucket(
 }
 
 mozilla::ipc::IPCResult Quota::RecvUpdateStorageBucket(
-    const PrincipalInfo& aPrincipalInfo, const int64_t& aId,
+    Tainted<PrincipalInfo>&& aPrincipalInfo, const int64_t& aId,
     const bool& aPersist, const Maybe<double>& aExpires,
     UpdateStorageBucketResolver&& aResolver) {
   AssertIsOnBackgroundThread();
@@ -1334,10 +1338,11 @@ mozilla::ipc::IPCResult Quota::RecvUpdateStorageBucket(
   if (!TrustParams()) {
     QM_TRY(MOZ_TO_RESULT(StaticPrefs::dom_storageBuckets_enabled()),
            QM_CUF_AND_IPC_FAIL(this));
-
-    QM_TRY(MOZ_TO_RESULT(VerifyPrincipalInfo(aPrincipalInfo)),
-           QM_CUF_AND_IPC_FAIL(this));
   }
+
+  QM_TRY_UNWRAP(const PrincipalInfo principalInfo,
+                VerifyPrincipalInfo(std::move(aPrincipalInfo)),
+                QM_CUF_AND_IPC_FAIL(this));
 
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(),
@@ -1347,7 +1352,7 @@ mozilla::ipc::IPCResult Quota::RecvUpdateStorageBucket(
              !!BucketStorageLayout::From(quotaManager->GetStorageLayout())),
          ResolveStorageBucketMetadataResponseAndReturn(aResolver));
 
-  quotaManager->UpdateStorageBucket(aPrincipalInfo, aId, aPersist, aExpires)
+  quotaManager->UpdateStorageBucket(principalInfo, aId, aPersist, aExpires)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              StorageBucketMetadataPromiseResolveOrRejectCallback(
                  this, std::move(aResolver)));
@@ -1356,7 +1361,7 @@ mozilla::ipc::IPCResult Quota::RecvUpdateStorageBucket(
 }
 
 mozilla::ipc::IPCResult Quota::RecvEstimateStorageBucket(
-    const PrincipalInfo& aPrincipalInfo, const int64_t& aId,
+    Tainted<PrincipalInfo>&& aPrincipalInfo, const int64_t& aId,
     EstimateStorageBucketResolver&& aResolver) {
   AssertIsOnBackgroundThread();
 
@@ -1366,10 +1371,11 @@ mozilla::ipc::IPCResult Quota::RecvEstimateStorageBucket(
   if (!TrustParams()) {
     QM_TRY(MOZ_TO_RESULT(StaticPrefs::dom_storageBuckets_enabled()),
            QM_CUF_AND_IPC_FAIL(this));
-
-    QM_TRY(MOZ_TO_RESULT(VerifyPrincipalInfo(aPrincipalInfo)),
-           QM_CUF_AND_IPC_FAIL(this));
   }
+
+  QM_TRY_UNWRAP(const PrincipalInfo principalInfo,
+                VerifyPrincipalInfo(std::move(aPrincipalInfo)),
+                QM_CUF_AND_IPC_FAIL(this));
 
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(),
@@ -1379,7 +1385,7 @@ mozilla::ipc::IPCResult Quota::RecvEstimateStorageBucket(
              !!BucketStorageLayout::From(quotaManager->GetStorageLayout())),
          ResolveStorageBucketEstimateResponseAndReturn(aResolver));
 
-  quotaManager->EstimateStorageBucket(aPrincipalInfo, aId)
+  quotaManager->EstimateStorageBucket(principalInfo, aId)
       ->Then(GetCurrentSerialEventTarget(), __func__,
              StorageBucketEstimatePromiseResolveOrRejectCallback(
                  this, std::move(aResolver)));

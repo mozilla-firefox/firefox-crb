@@ -943,6 +943,7 @@ WEBIDL_FILES = [
     "StaticRange.webidl",
     "StereoPannerNode.webidl",
     "Storage.webidl",
+    "StorageBucketManager.webidl",
     "StorageEvent.webidl",
     "StorageManager.webidl",
     "StreamFilter.webidl",

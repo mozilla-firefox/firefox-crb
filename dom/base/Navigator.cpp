@@ -60,6 +60,7 @@
 #include "mozilla/dom/Permissions.h"
 #include "mozilla/dom/PermissionsPolicyUtils.h"
 #include "mozilla/dom/ServiceWorkerContainer.h"
+#include "mozilla/dom/StorageBucketManager.h"
 #include "mozilla/dom/StorageManager.h"
 #include "mozilla/dom/TCPSocket.h"
 #include "mozilla/dom/URLSearchParams.h"
@@ -149,6 +150,7 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(Navigator)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mBatteryPromise)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mConnection)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mStorageManager)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mStorageBucketManager)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mCredentials)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mMediaDevices)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mServiceWorkerContainer)
@@ -185,6 +187,8 @@ void Navigator::Invalidate() {
     mStorageManager->Shutdown();
     mStorageManager = nullptr;
   }
+
+  mStorageBucketManager = nullptr;
 
   // If there is a page transition, make sure delete the geolocation object.
   if (mGeolocation) {
@@ -501,6 +505,16 @@ Permissions* Navigator::GetPermissions(ErrorResult& aRv) {
   }
 
   return mPermissions;
+}
+
+StorageBucketManager* Navigator::StorageBuckets() {
+  MOZ_ASSERT(mWindow);
+
+  if (!mStorageBucketManager) {
+    mStorageBucketManager = new StorageBucketManager(mWindow->AsGlobal());
+  }
+
+  return mStorageBucketManager;
 }
 
 StorageManager* Navigator::Storage() {

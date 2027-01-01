@@ -393,6 +393,16 @@ void QuotaManagerService::Destroy() {
   delete this;
 }
 
+PQuotaChild* QuotaManagerService::GetOrCreateBackgroundActor() {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  if (NS_WARN_IF(NS_FAILED(EnsureBackgroundActor()))) {
+    return nullptr;
+  }
+
+  return mBackgroundActor;
+}
+
 nsresult QuotaManagerService::EnsureBackgroundActor() {
   MOZ_ASSERT(NS_IsMainThread());
 

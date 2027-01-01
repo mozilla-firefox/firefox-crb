@@ -85,6 +85,7 @@ class LegacyMozTCPSocket;
 class VRDisplay;
 class VRServiceTest;
 class XRSystem;
+class StorageBucketManager;
 class StorageManager;
 class MediaCapabilities;
 class MediaSession;
@@ -227,6 +228,8 @@ class Navigator final : public nsISupports, public nsWrapperCache {
 
   StorageManager* Storage();
 
+  StorageBucketManager* StorageBuckets();
+
   static void GetAcceptLanguages(nsTArray<nsString>& aLanguages,
                                  const nsCString* aLanguageOverride);
 
@@ -313,6 +316,7 @@ class Navigator final : public nsISupports, public nsWrapperCache {
   RefPtr<XRSystem> mXRSystem;
   nsTArray<uint32_t> mRequestedVibrationPattern;
   RefPtr<StorageManager> mStorageManager;
+  RefPtr<StorageBucketManager> mStorageBucketManager;
   RefPtr<dom::MediaCapabilities> mMediaCapabilities;
   RefPtr<dom::MediaSession> mMediaSession;
   RefPtr<dom::AudioSession> mAudioSession;

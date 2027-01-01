@@ -15,6 +15,7 @@
 #include "mozilla/dom/Permissions.h"
 #include "mozilla/dom/Serial.h"
 #include "mozilla/dom/ServiceWorkerContainer.h"
+#include "mozilla/dom/StorageBucketManager.h"
 #include "mozilla/dom/StorageManager.h"
 #include "mozilla/dom/WorkerCommon.h"
 #include "mozilla/dom/WorkerNavigatorBinding.h"
@@ -45,6 +46,7 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(WorkerNavigator)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mStorageManager)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mStorageBucketManager)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mConnection)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mMediaCapabilities)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mWebGpu)
@@ -83,6 +85,8 @@ void WorkerNavigator::Invalidate() {
     mStorageManager->Shutdown();
     mStorageManager = nullptr;
   }
+
+  mStorageBucketManager = nullptr;
 
   mConnection = nullptr;
 
@@ -237,6 +241,20 @@ uint64_t WorkerNavigator::HardwareConcurrency() const {
           RFPTarget::NavigatorHWConcurrency),
       aWorkerPrivate->ShouldResistFingerprinting(
           RFPTarget::NavigatorHWConcurrencyTiered));
+}
+
+StorageBucketManager* WorkerNavigator::StorageBuckets() {
+  if (!mStorageBucketManager) {
+    WorkerPrivate* workerPrivate = GetCurrentThreadWorkerPrivate();
+    MOZ_ASSERT(workerPrivate);
+
+    RefPtr<nsIGlobalObject> global = workerPrivate->GlobalScope();
+    MOZ_ASSERT(global);
+
+    mStorageBucketManager = new StorageBucketManager(global);
+  }
+
+  return mStorageBucketManager;
 }
 
 StorageManager* WorkerNavigator::Storage() {

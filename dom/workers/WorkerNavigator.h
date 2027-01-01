@@ -27,6 +27,7 @@ namespace webgpu {
 class Instance;
 }  // namespace webgpu
 namespace dom {
+class StorageBucketManager;
 class StorageManager;
 class MediaCapabilities;
 class LockManager;
@@ -44,6 +45,7 @@ class WorkerNavigator final : public nsWrapperCache {
 
   NavigatorProperties mProperties;
   RefPtr<StorageManager> mStorageManager;
+  RefPtr<StorageBucketManager> mStorageBucketManager;
   RefPtr<network::Connection> mConnection;
   RefPtr<dom::MediaCapabilities> mMediaCapabilities;
   RefPtr<webgpu::Instance> mWebGpu;
@@ -110,6 +112,8 @@ class WorkerNavigator final : public nsWrapperCache {
   uint64_t HardwareConcurrency() const;
 
   StorageManager* Storage();
+
+  StorageBucketManager* StorageBuckets();
 
   network::Connection* GetConnection(ErrorResult& aRv);
 
