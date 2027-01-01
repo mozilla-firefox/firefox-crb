@@ -44,6 +44,13 @@ struct GamepadLightIndicatorTypeInformation {
   GamepadLightIndicatorType type;
 };
 
+// Updates the supported haptic effects of an already-added gamepad. Needed by
+// the macOS backend, which can only discover haptics capability (via the
+// GameController framework) after the gamepad has already been added.
+struct GamepadHapticEffectsInformation {
+  // See GamepadAdded::supported_haptic_effects.
+  uint32_t supported_haptic_effects;
+};
 
 struct GamepadTouchInformation {
   uint32_t index;
@@ -55,6 +62,7 @@ union GamepadChangeEventBody {
   GamepadRemoved;
   GamepadAxisInformation;
   GamepadButtonInformation;
+  GamepadHapticEffectsInformation;
   GamepadLightIndicatorTypeInformation;
   GamepadTouchInformation;
 };
