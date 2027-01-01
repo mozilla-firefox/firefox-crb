@@ -1386,6 +1386,7 @@ nsresult FinalizeOriginEvictionOp::DoDirectoryWork(
     aQuotaManager.OriginClearCompleted(lock->OriginMetadata(),
                                        ClientStorageScope::CreateFromNull());
     aQuotaManager.RemoveOriginFromCacheForEviction(lock->OriginMetadata());
+    aQuotaManager.NoteOriginDataDirectoryRemoved(lock->OriginMetadata());
   }
 
   return NS_OK;
@@ -1500,12 +1501,8 @@ nsresult ClearPrivateRepositoryOp::DoDirectoryWork(
 
   AUTO_PROFILER_LABEL("ClearPrivateRepositoryOp::DoDirectoryWork", OTHER);
 
-  QM_TRY_INSPECT(
-      const auto& directory,
-      QM_NewLocalFile(aQuotaManager.GetStoragePath(PERSISTENCE_TYPE_PRIVATE)));
-
-  nsresult rv = directory->Remove(true);
-  if (rv != NS_ERROR_FILE_NOT_FOUND && NS_FAILED(rv)) {
+  nsresult rv = aQuotaManager.RemovePrivateOriginDataDirectories();
+  if (NS_FAILED(rv)) {
     // This should never fail if we've closed all storage connections
     // correctly...
     MOZ_ASSERT(false, "Failed to remove directory!");
@@ -1568,19 +1565,8 @@ nsresult TraverseRepositoryHelper::TraverseRepository(
     QuotaManager& aQuotaManager, PersistenceType aPersistenceType) {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(
-      const auto& directory,
-      QM_NewLocalFile(aQuotaManager.GetStoragePath(aPersistenceType)));
-
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
-
-  if (!exists) {
-    return NS_OK;
-  }
-
-  QM_TRY(CollectEachFileAtomicCancelable(
-      *directory, GetIsCanceledFlag(),
+  QM_TRY(aQuotaManager.CollectOriginDataDirectories(
+      aPersistenceType, &GetIsCanceledFlag(),
       [this, aPersistenceType, &aQuotaManager,
        persistent = aPersistenceType == PERSISTENCE_TYPE_PERSISTENT](
           const nsCOMPtr<nsIFile>& originDir) -> Result<Ok, nsresult> {
@@ -2889,11 +2875,8 @@ void ClearRequestBase::DeleteFiles(QuotaManager& aQuotaManager,
       [this, &aQuotaManager, &aPersistenceType,
        aOriginScope](auto&& aBody) -> Result<Ok, nsresult> {
         QM_TRY_INSPECT(
-            const auto& directory,
-            QM_NewLocalFile(aQuotaManager.GetStoragePath(aPersistenceType)));
-
-        QM_TRY_INSPECT(const bool& exists,
-                       MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
+            const bool& exists,
+            aQuotaManager.DoesRepositoryDirectoryExist(aPersistenceType));
 
         if (!exists) {
           return Ok{};
@@ -2914,7 +2897,8 @@ void ClearRequestBase::DeleteFiles(QuotaManager& aQuotaManager,
                                   Some(nsIFileKind::ExistsAsDirectory)));
           }
         } else {
-          QM_TRY(CollectEachFile(*directory, aBody));
+          QM_TRY(aQuotaManager.CollectOriginDataDirectories(aPersistenceType,
+                                                            nullptr, aBody));
         }
 
         // CollectEachFile above only consulted the file-system to get a list of
