@@ -69,6 +69,9 @@ class TabCapturerWebrtc : public webrtc::DesktopCapturer {
   // Handle the result from the async callback from CaptureFrameNow.
   void OnCaptureFrameSuccess(UniquePtr<dom::ImageBitmapCloneData> aData);
   void OnCaptureFrameFailure();
+  // Disconnects all requests in flight and notifies mCallback, once, that the
+  // captured tab is gone for good.
+  void OnCaptureEnded();
 
   const uint64_t mBrowserId;
   const RefPtr<TaskQueue> mMainThreadWorker;

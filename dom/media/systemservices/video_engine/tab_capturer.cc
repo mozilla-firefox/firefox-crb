@@ -163,7 +163,11 @@ void TabCapturerWebrtc::CaptureFrame() {
                }
 
                if (aValue.IsReject()) {
-                 OnCaptureFrameFailure();
+                 if (aValue.RejectValue() == NS_ERROR_DOM_MEDIA_END_OF_STREAM) {
+                   OnCaptureEnded();
+                 } else {
+                   OnCaptureFrameFailure();
+                 }
                  return;
                }
 
@@ -200,6 +204,18 @@ void TabCapturerWebrtc::OnCaptureFrameFailure() {
   RTC_DCHECK_RUN_ON(&mCallbackChecker);
   LOG_FUNC();
   mCallback->OnCaptureResult(webrtc::DesktopCapturer::Result::ERROR_TEMPORARY,
+                             nullptr);
+}
+
+void TabCapturerWebrtc::OnCaptureEnded() {
+  RTC_DCHECK_RUN_ON(&mCallbackChecker);
+  LOG_FUNC();
+  // Other requests in flight would also find the tab gone. Disconnect them, as
+  // DesktopCaptureImpl can't handle a second ERROR_PERMANENT.
+  while (RefPtr<CaptureFrameRequest> req = mRequests.Pop()) {
+    DisconnectRequest(req);
+  }
+  mCallback->OnCaptureResult(webrtc::DesktopCapturer::Result::ERROR_PERMANENT,
                              nullptr);
 }
 
@@ -297,14 +313,18 @@ auto TabCapturerWebrtc::CaptureFrameNow() -> RefPtr<CapturePromise> {
   MOZ_ASSERT(mMainThreadWorker->IsOnCurrentThread());
   LOG_FUNCV();
 
-  WindowGlobalParent* wgp = nullptr;
   RefPtr<BrowsingContext> context =
       BrowsingContext::GetCurrentTopByBrowserId(mBrowserId);
-  if (context) {
-    wgp = context->Canonical()->GetCurrentWindowGlobal();
+  if (!context) {
+    // The tab was closed or discarded, so there will never be another frame.
+    return CapturePromise::CreateAndReject(NS_ERROR_DOM_MEDIA_END_OF_STREAM,
+                                           __func__);
   }
+
+  WindowGlobalParent* wgp = context->Canonical()->GetCurrentWindowGlobal();
   if (!wgp) {
-    // If we can't access the window, we just won't capture anything
+    // The tab is still there but has no document to capture right now. Skip
+    // this frame and keep trying.
     return CapturePromise::CreateAndReject(NS_ERROR_NOT_AVAILABLE, __func__);
   }
 
