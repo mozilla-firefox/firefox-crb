@@ -74,7 +74,8 @@ TEST_F(TestFileOutputStream, extendFileStreamWithSetEOF) {
 
       {
         auto testPathRes =
-            quotaManager->GetOrCreateTemporaryOriginDirectory(originMetadata);
+            quotaManager->GetOrCreateTemporaryOriginDataDirectory(
+                originMetadata);
 
         ASSERT_TRUE(testPathRes.isOk());
 
