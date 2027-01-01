@@ -60,7 +60,7 @@ const uint32_t kNoQuotaVersion = 0;
 //
 // The file is written together with the storage database row by
 // QuotaManager::CreateDirectoryMetadata2, which is reached from:
-// - QuotaManager::GetOrCreateTemporaryOriginDirectory and
+// - QuotaManager::GetOrCreateTemporaryOriginDataDirectory and
 //   QuotaManager::EnsurePersistentOriginIsInitializedInternal when an origin
 //   directory is created
 // - PersistOp when the persisted flag changes
