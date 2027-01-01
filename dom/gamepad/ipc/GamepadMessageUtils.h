@@ -10,11 +10,22 @@
 #include "mozilla/dom/BindingIPCUtils.h"
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadHapticActuatorBinding.h"
 #include "mozilla/dom/GamepadLightIndicatorBinding.h"
 #include "mozilla/dom/GamepadPoseState.h"
 #include "mozilla/dom/GamepadTouchState.h"
 
 namespace IPC {
+
+template <>
+struct ParamTraits<mozilla::dom::GamepadHapticEffectType>
+    : public mozilla::dom::WebIDLEnumSerializer<
+          mozilla::dom::GamepadHapticEffectType> {};
+
+template <>
+struct ParamTraits<mozilla::dom::GamepadHapticsResult>
+    : public mozilla::dom::WebIDLEnumSerializer<
+          mozilla::dom::GamepadHapticsResult> {};
 
 template <>
 struct ParamTraits<mozilla::dom::GamepadLightIndicatorType>

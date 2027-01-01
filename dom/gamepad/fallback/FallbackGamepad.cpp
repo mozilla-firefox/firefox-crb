@@ -6,6 +6,7 @@
 
 #include "mozilla/Tainting.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadPlatformService.h"
 
 namespace mozilla {
 namespace dom {
@@ -17,6 +18,26 @@ void StopGamepadMonitoring() {}
 void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>&,
                                    const Tainted<uint32_t>&, const uint8_t&,
                                    const uint8_t&, const uint8_t&) {}
+
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, GamepadHapticEffectType,
+                             uint64_t, uint64_t, double, double,
+                             uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
 
 }  // namespace dom
 }  // namespace mozilla
