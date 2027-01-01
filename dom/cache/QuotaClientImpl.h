@@ -135,6 +135,12 @@ class CacheQuotaClient final : public quota::Client {
   // Should always be accessed from QM IO thread.
   nsTHashMap<nsCStringHashKey, RefPtr<CipherKeyManager>> mCipherKeyManagers;
 
+  // The key managers of private browsing origins are kept apart from the
+  // others, so that clearing the private repository drops all of them and
+  // nothing else. Should always be accessed from QM IO thread.
+  nsTHashMap<nsCStringHashKey, RefPtr<CipherKeyManager>>
+      mPrivateCipherKeyManagers;
+
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(CacheQuotaClient, override)
 };
 

@@ -366,7 +366,10 @@ void CacheQuotaClient::OnOriginClearCompleted(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  if (auto entry = mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
+  auto& cipherKeyManagers = aOriginMetadata.mIsPrivate
+                                ? mPrivateCipherKeyManagers
+                                : mCipherKeyManagers;
+  if (auto entry = cipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
     entry.Data()->Invalidate();
     entry.Remove();
   }
@@ -375,11 +378,11 @@ void CacheQuotaClient::OnOriginClearCompleted(
 void CacheQuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
-  for (const auto& cipherKeyManager : mCipherKeyManagers.Values()) {
+  for (const auto& cipherKeyManager : mPrivateCipherKeyManagers.Values()) {
     cipherKeyManager->Invalidate();
   }
 
-  mCipherKeyManagers.Clear();
+  mPrivateCipherKeyManagers.Clear();
 }
 
 void CacheQuotaClient::ReleaseIOThreadObjects() {
@@ -523,7 +526,7 @@ CacheQuotaClient::GetOrCreateCipherKeyManager(
   const auto& origin = aMetadata.mOrigin;
   if (aMetadata.mIsPrivate) {
     return RefPtr<CipherKeyManager>(
-        mCipherKeyManagers.LookupOrInsertWith(origin, [&] {
+        mPrivateCipherKeyManagers.LookupOrInsertWith(origin, [&] {
           return CipherKeyManager::CreateEphemeral("CacheCipherKeyManager");
         }));
   }
