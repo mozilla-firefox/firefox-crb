@@ -35,6 +35,7 @@
 #include "mozilla/dom/quota/OpenClientDirectoryInfo.h"
 #include "mozilla/dom/quota/OriginOperationCallbacks.h"
 #include "mozilla/dom/quota/PersistenceType.h"
+#include "mozilla/dom/quota/StorageLayout.h"
 #include "mozilla/dom/quota/WriteLease.h"
 #include "nsCOMPtr.h"
 #include "nsClassHashtable.h"
@@ -99,7 +100,6 @@ class OriginScope;
 class OriginUpserter;
 class QuotaObject;
 class SaveOriginAccessTimeOp;
-class StorageLayout;
 class UniversalDirectoryLock;
 
 namespace test {
@@ -373,6 +373,17 @@ class QuotaManager final : public BackgroundThreadObject {
   // Removes aDirectory, or moves it aside for later removal when shutdown is
   // too far along for a recursive removal to be safe.
   Result<Ok, nsresult> RemoveOrDeferDirectoryRemoval(nsIFile& aDirectory);
+
+  Result<bool, nsresult> DoesRepositoryDirectoryExist(
+      PersistenceType aPersistenceType);
+
+  // Invokes aCallback for every entry of the repository holding origins of
+  // aPersistenceType, see StorageLayout::CollectOriginDataDirectories.
+  Result<Ok, nsresult> CollectOriginDataDirectories(
+      PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+      const StorageLayout::OriginDataDirectoryCallback& aCallback);
+
+  nsresult RemovePrivateOriginDataDirectories();
 
   Result<bool, nsresult> DoesClientDirectoryExist(
       const ClientMetadata& aClientMetadata) const;
@@ -1029,19 +1040,8 @@ class QuotaManager final : public BackgroundThreadObject {
 
   template <typename OriginFunc>
   Result<Ok, nsresult> InitializeOriginDataDirectory(
-      const nsCOMPtr<nsIFile>& aChildDirectory, const nsAutoString& aLeafName,
-      PersistenceType aPersistenceType,
-      nsTArray<struct RenameAndInitInfo>& aRenameAndInitInfos,
-      nsTArray<nsCOMPtr<nsIFile>>& aDirectoriesToRemove,
-      OriginFunc&& aOriginFunc, OriginCacheMap& aCacheMap);
-
-  // Determine the type of a repository entry (directory, file, or absent)
-  // and handle it accordingly.
-  template <typename OriginFunc>
-  Result<Ok, nsresult> ResolveRepositoryEntry(
       const nsCOMPtr<nsIFile>& aChildDirectory,
       PersistenceType aPersistenceType,
-      nsTArray<RenameAndInitInfo>& aRenameAndInitInfos,
       nsTArray<nsCOMPtr<nsIFile>>& aDirectoriesToRemove,
       OriginFunc&& aOriginFunc, OriginCacheMap& aCacheMap);
 

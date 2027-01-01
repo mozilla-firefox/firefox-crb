@@ -10,8 +10,11 @@
 #include <utility>
 
 #include "ErrorList.h"
-#include "mozilla/Maybe.h"
+#include "mozilla/Atomics.h"
+#include "mozilla/EnumSet.h"
+#include "mozilla/FunctionRef.h"
 #include "mozilla/Result.h"
+#include "mozilla/dom/quota/PersistenceType.h"
 #include "nsCOMPtr.h"
 #include "nsString.h"
 
@@ -21,6 +24,8 @@ class nsIFile;
 namespace mozilla::dom::quota {
 
 struct OriginMetadata;
+
+using PersistenceTypes = EnumSet<PersistenceType>;
 
 // Describes how origin data is laid out under the storage directory.
 // QuotaManager resolves and enumerates origin data directories through this
@@ -32,6 +37,15 @@ struct OriginMetadata;
 // storage/<persistence type>/<sanitized origin> tree.
 class StorageLayout {
  public:
+  // The callback is only invoked during the call it is passed to, so it does
+  // not need to own what it captures.
+  using OriginDataDirectoryCallback =
+      FunctionRef<Result<Ok, nsresult>(nsCOMPtr<nsIFile>&&)>;
+
+  // Receives an origin data directory and the persistence type it serves.
+  using InitQuotaCallback =
+      FunctionRef<Result<Ok, nsresult>(nsCOMPtr<nsIFile>&&, PersistenceType)>;
+
   virtual ~StorageLayout() = default;
 
   // Identifies the layout in storage.sqlite, so that data cached there for
@@ -51,11 +65,6 @@ class StorageLayout {
 
   // Must be callable from any thread.
   virtual Result<nsCOMPtr<nsIFile>, nsresult> GetOriginDataDirectory(
-      const OriginMetadata& aOriginMetadata) const = 0;
-
-  // The sanitized origin string the layout uses as the origin data directory
-  // name, Nothing when directory names carry no origin information.
-  virtual Maybe<nsString> GetSanitizedOriginDataDirectoryName(
       const OriginMetadata& aOriginMetadata) const = 0;
 
   // Called on the IO thread when a single origin is initialized. Resolves the
@@ -79,6 +88,34 @@ class StorageLayout {
   // directory is gone.
   virtual Result<Ok, nsresult> OriginDataDirectoryRemoved(
       nsIFile& aOriginDataDirectory) = 0;
+
+  // Called on the IO thread when quota is loaded from disk. Creates whatever
+  // directories the layout needs to hold the origins of the persistence types
+  // in aScope and presents every origin data directory of those types to
+  // aCallback. The layout walks its tree in the order that suits it, so the
+  // directories of different persistence types can be presented in any order.
+  virtual Result<Ok, nsresult> InitQuota(
+      PersistenceTypes aScope, const InitQuotaCallback& aCallback) = 0;
+
+  // Called during InitQuota for a directory it presented, with the metadata
+  // QuotaManager loaded for the directory. Returns false when the directory
+  // cannot be used as it is. The layout then repairs it and presents it again
+  // before InitQuota returns.
+  virtual Result<bool, nsresult> AcceptOriginDataDirectory(
+      nsIFile& aOriginDataDirectory, const OriginMetadata& aOriginMetadata) = 0;
+
+  // False when there cannot be any origin data directory of aPersistenceType.
+  virtual Result<bool, nsresult> MayHaveOriginDataDirectories(
+      PersistenceType aPersistenceType) = 0;
+
+  // Invokes aCallback for every origin data directory of aPersistenceType; a
+  // null aCanceled means the walk cannot be interrupted.
+  virtual Result<Ok, nsresult> CollectOriginDataDirectories(
+      PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+      const OriginDataDirectoryCallback& aCallback) = 0;
+
+  // Removes the origin data directories of every private browsing origin.
+  virtual nsresult RemovePrivateOriginDataDirectories() = 0;
 };
 
 }  // namespace mozilla::dom::quota
