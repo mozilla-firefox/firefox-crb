@@ -7,16 +7,26 @@
 #include "RepositoryStorageLayout.h"
 
 #include "FileUtils.h"
+#include "OriginParser.h"
 #include "SanitizationUtils.h"
+#include "mozilla/BasePrincipal.h"
+#include "mozilla/OriginAttributes.h"
 #include "mozilla/ScopeExit.h"
+#include "mozilla/SystemPrincipal.h"
 #include "mozilla/dom/quota/Assertions.h"
 #include "mozilla/dom/quota/CommonMetadata.h"
 #include "mozilla/dom/quota/Constants.h"
 #include "mozilla/dom/quota/PersistenceType.h"
+#include "mozilla/dom/quota/PrincipalUtils.h"
 #include "mozilla/dom/quota/QuotaCommon.h"
 #include "mozilla/dom/quota/QuotaManager.h"
 #include "mozilla/dom/quota/ResultExtensions.h"
+#include "mozilla/ipc/BackgroundUtils.h"
+#include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "nsIFile.h"
+#include "nsIPrincipal.h"
+#include "nsIURI.h"
+#include "nsNetUtil.h"
 
 namespace mozilla::dom::quota {
 
@@ -274,6 +284,81 @@ nsresult RepositoryStorageLayout::RemovePrivateOriginDataDirectories() {
   }
 
   return NS_OK;
+}
+
+Result<OriginMetadata, nsresult> RepositoryStorageLayout::GetOriginMetadata(
+    nsIFile& aOriginDataDirectory) {
+  QM_TRY_INSPECT(const auto& leafName,
+                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                     nsAutoString, aOriginDataDirectory, GetLeafName));
+
+  // XXX Consider using QuotaManager::ParseOrigin here.
+  nsCString spec;
+  OriginAttributes attrs;
+  nsCString originalSuffix;
+  OriginParser::ResultType result = OriginParser::ParseOrigin(
+      NS_ConvertUTF16toUTF8(leafName), spec, &attrs, originalSuffix);
+  QM_TRY(MOZ_TO_RESULT(result == OriginParser::ValidOrigin));
+
+  QM_TRY_INSPECT(
+      const auto& principal,
+      ([&spec, &attrs]() -> Result<nsCOMPtr<nsIPrincipal>, nsresult> {
+        if (spec.EqualsLiteral(kChromeOrigin)) {
+          return nsCOMPtr<nsIPrincipal>(SystemPrincipal::Get());
+        }
+
+        nsCOMPtr<nsIURI> uri;
+        QM_TRY(MOZ_TO_RESULT(NS_NewURI(getter_AddRefs(uri), spec)));
+
+        return nsCOMPtr<nsIPrincipal>(
+            BasePrincipal::CreateContentPrincipal(uri, attrs));
+      }()));
+  QM_TRY(MOZ_TO_RESULT(principal));
+
+  mozilla::ipc::PrincipalInfo principalInfo;
+  QM_TRY(MOZ_TO_RESULT(
+      mozilla::ipc::PrincipalToPrincipalInfo(principal, &principalInfo)));
+
+  QM_TRY(MOZ_TO_RESULT(IsPrincipalInfoValid(principalInfo)),
+         Err(NS_ERROR_MALFORMED_URI));
+
+  QM_TRY_UNWRAP(auto principalMetadata, GetInfoFromValidatedPrincipalInfo(
+                                            mQuotaManager, principalInfo));
+
+  QM_TRY_INSPECT(const auto& parentDirectory,
+                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                     nsCOMPtr<nsIFile>, aOriginDataDirectory, GetParent));
+
+  const auto maybePersistenceType =
+      PersistenceTypeFromFile(*parentDirectory, fallible);
+  QM_TRY(MOZ_TO_RESULT(maybePersistenceType.isSome()));
+
+  return OriginMetadata{std::move(principalMetadata),
+                        maybePersistenceType.value()};
+}
+
+Result<PersistenceType, nsresult> RepositoryStorageLayout::GetPersistenceType(
+    nsIFile& aOriginDataDirectory) {
+  QM_TRY_INSPECT(const auto& parentDirectory,
+                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                     nsCOMPtr<nsIFile>, aOriginDataDirectory, GetParent));
+
+  const auto maybePersistenceType =
+      PersistenceTypeFromFile(*parentDirectory, fallible);
+  QM_TRY(OkIf(maybePersistenceType.isSome()), Err(NS_ERROR_FAILURE));
+
+  return maybePersistenceType.value();
+}
+
+Result<nsCOMPtr<nsIFile>, nsresult>
+RepositoryStorageLayout::GetMetadataDirectory(nsIFile& aOriginDataDirectory) {
+  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCOMPtr<nsIFile>,
+                                                  aOriginDataDirectory, Clone));
+}
+
+nsresult RepositoryStorageLayout::RestoreOriginMetadata(
+    nsIFile& aOriginDataDirectory) {
+  return mQuotaManager.RestoreDirectoryMetadata2(&aOriginDataDirectory);
 }
 
 }  // namespace mozilla::dom::quota
