@@ -493,7 +493,7 @@ QuotaManagerDependencyFixture::LoadDirectoryMetadataHeader(
     QuotaManager* quotaManager = QuotaManager::Get();
     MOZ_RELEASE_ASSERT(quotaManager);
 
-    auto directoryRes = quotaManager->GetOriginDirectory(aOriginMetadata);
+    auto directoryRes = quotaManager->GetOriginDataDirectory(aOriginMetadata);
     MOZ_RELEASE_ASSERT(directoryRes.isOk());
 
     auto directory = directoryRes.unwrap();
