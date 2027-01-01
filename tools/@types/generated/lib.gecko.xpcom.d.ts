@@ -6261,6 +6261,8 @@ interface nsIQuotaManagerService extends nsISupports {
   initializeTemporaryClient(aPersistenceType: string, aPrincipal: nsIPrincipal, aClientType: string, aCreateIfNonExistent?: boolean): nsIQuotaRequest;
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_getFullOriginMetadata) --> */
   getFullOriginMetadata(aPersistenceType: string, aPrincipal: nsIPrincipal): nsIQuotaRequest;
+  /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_getOriginDataDirectoryPath) --> */
+  getOriginDataDirectoryPath(aPersistenceType: string, aPrincipal: nsIPrincipal): nsIQuotaRequest;
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_getUsage) --> */
   getUsage(aCallback: nsIQuotaUsageCallback, aGetAll?: boolean): nsIQuotaUsageRequest;
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_getUsageForPrincipal) --> */
