@@ -20,6 +20,8 @@ class RepositoryStorageLayout final : public StorageLayout {
  public:
   explicit RepositoryStorageLayout(QuotaManager& aQuotaManager);
 
+  Type GetType() const override;
+
   nsLiteralCString Name() const override;
 
   nsresult Init(mozIStorageConnection& aConnection) override;

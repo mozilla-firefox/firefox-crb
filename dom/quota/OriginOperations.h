@@ -140,6 +140,37 @@ RefPtr<QuotaRequestBase> CreateGetOriginDataDirectoryPathOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
     const GetOriginDataDirectoryPathParams& aParams);
 
+RefPtr<ResolvableNormalOriginOp<StorageBucketMetadata>>
+CreateOpenStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                          const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                          const nsACString& aName, bool aPersisted,
+                          const Maybe<uint64_t>& aQuota,
+                          const Maybe<double>& aExpires);
+
+RefPtr<ResolvableNormalOriginOp<CStringArray, /* IsExclusive */ true>>
+CreateListStorageBucketsOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                           const mozilla::ipc::PrincipalInfo& aPrincipalInfo);
+
+RefPtr<ResolvableNormalOriginOp<bool>> CreateDeleteStorageBucketOp(
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+    const mozilla::ipc::PrincipalInfo& aPrincipalInfo, const nsACString& aName);
+
+RefPtr<ResolvableNormalOriginOp<StorageBucketMetadata>>
+CreateGetStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                         const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                         int64_t aId);
+
+RefPtr<ResolvableNormalOriginOp<StorageBucketMetadata>>
+CreateUpdateStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                            const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                            int64_t aId, bool aPersist,
+                            const Maybe<double>& aExpires);
+
+RefPtr<ResolvableNormalOriginOp<StorageBucketEstimate>>
+CreateEstimateStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                              const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                              int64_t aId);
+
 RefPtr<ResolvableNormalOriginOp<uint64_t>> CreateGetCachedOriginUsageOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
     const mozilla::ipc::PrincipalInfo& aPrincipalInfo);

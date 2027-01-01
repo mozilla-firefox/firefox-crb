@@ -46,7 +46,13 @@ class StorageLayout {
   using InitQuotaCallback =
       FunctionRef<Result<Ok, nsresult>(nsCOMPtr<nsIFile>&&, PersistenceType)>;
 
+  enum class Type { Repository, Bucket };
+
   virtual ~StorageLayout() = default;
+
+  // Tells which implementation this is, for code which needs more than this
+  // interface offers.
+  virtual Type GetType() const = 0;
 
   // Identifies the layout in storage.sqlite, so that data cached there for
   // one layout is not trusted by another.

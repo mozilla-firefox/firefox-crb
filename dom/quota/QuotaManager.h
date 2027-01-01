@@ -35,6 +35,7 @@
 #include "mozilla/dom/quota/OpenClientDirectoryInfo.h"
 #include "mozilla/dom/quota/OriginOperationCallbacks.h"
 #include "mozilla/dom/quota/PersistenceType.h"
+#include "mozilla/dom/quota/StorageBucketStore.h"
 #include "mozilla/dom/quota/StorageLayout.h"
 #include "mozilla/dom/quota/WriteLease.h"
 #include "nsCOMPtr.h"
@@ -717,6 +718,32 @@ class QuotaManager final : public BackgroundThreadObject {
   RefPtr<CStringArrayPromise> ListOrigins();
 
   RefPtr<CStringArrayPromise> ListCachedOrigins();
+
+  // The following methods implement the Storage Buckets API
+  // (https://wicg.github.io/storage-buckets/) for the origin of
+  // aPrincipalInfo. Expiration times are milliseconds since the Unix epoch.
+  RefPtr<StorageBucketMetadataPromise> OpenStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, const nsACString& aName,
+      bool aPersisted, const Maybe<uint64_t>& aQuota,
+      const Maybe<double>& aExpires);
+
+  RefPtr<CStringArrayPromise> ListStorageBuckets(
+      const PrincipalInfo& aPrincipalInfo);
+
+  RefPtr<BoolPromise> DeleteStorageBucket(const PrincipalInfo& aPrincipalInfo,
+                                          const nsACString& aName);
+
+  RefPtr<StorageBucketMetadataPromise> GetStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, int64_t aId);
+
+  RefPtr<StorageBucketMetadataPromise> UpdateStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, int64_t aId, bool aPersist,
+      const Maybe<double>& aExpires);
+
+  RefPtr<StorageBucketEstimatePromise> EstimateStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, int64_t aId);
+
+  StorageLayout& GetStorageLayout() const { return *mStorageLayout; }
 
   RefPtr<BoolPromise> ClearStoragesForOrigin(
       const Maybe<PersistenceType>& aPersistenceType,

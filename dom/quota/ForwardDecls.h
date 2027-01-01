@@ -115,6 +115,21 @@ using OriginUsageMetadataArrayResponseResolver =
     std::function<void(OriginUsageMetadataArrayResponse&&)>;
 using UsageInfoResponseResolver = std::function<void(const UsageInfoResponse&)>;
 
+class StorageBucketEstimate;
+class StorageBucketEstimateResponse;
+class StorageBucketMetadata;
+class StorageBucketMetadataResponse;
+
+using StorageBucketEstimatePromise =
+    MozPromise<StorageBucketEstimate, nsresult, false>;
+using StorageBucketMetadataPromise =
+    MozPromise<StorageBucketMetadata, nsresult, false>;
+
+using StorageBucketEstimateResponseResolver =
+    std::function<void(const StorageBucketEstimateResponse&)>;
+using StorageBucketMetadataResponseResolver =
+    std::function<void(const StorageBucketMetadataResponse&)>;
+
 }  // namespace dom::quota
 
 }  // namespace mozilla
