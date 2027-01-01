@@ -460,16 +460,14 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   Type GetType() override;
 
-  Result<UsageInfo, nsresult> InitOrigin(PersistenceType aPersistenceType,
-                                         const OriginMetadata& aOriginMetadata,
+  Result<UsageInfo, nsresult> InitOrigin(const OriginMetadata& aOriginMetadata,
                                          const AtomicBool& aCanceled) override;
 
-  nsresult InitOriginWithoutTracking(PersistenceType aPersistenceType,
-                                     const OriginMetadata& aOriginMetadata,
+  nsresult InitOriginWithoutTracking(const OriginMetadata& aOriginMetadata,
                                      const AtomicBool& aCanceled) override;
 
   Result<UsageInfo, nsresult> GetUsageForOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
+      const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   void OnOriginClearCompleted(const OriginMetadata& aOriginMetadata) override;
@@ -1161,8 +1159,7 @@ nsresult OpenOp::SendToIOThread() {
   }
 
   mFileRandomAccessStream = new FileRandomAccessStream(
-      GetConnection()->GetPersistenceType(), mOriginMetadata,
-      mozilla::dom::quota::Client::SDB);
+      mOriginMetadata, mozilla::dom::quota::Client::SDB);
 
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
@@ -1664,26 +1661,22 @@ mozilla::dom::quota::Client::Type QuotaClient::GetType() {
 }
 
 Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
-  return GetUsageForOrigin(aPersistenceType, aOriginMetadata, aCanceled);
+  return GetUsageForOrigin(aOriginMetadata, aCanceled);
 }
 
 nsresult QuotaClient::InitOriginWithoutTracking(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
   return NS_OK;
 }
 
 Result<UsageInfo, nsresult> QuotaClient::GetUsageForOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
-  MOZ_ASSERT(aOriginMetadata.mPersistenceType == aPersistenceType);
 
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
