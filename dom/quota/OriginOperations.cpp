@@ -1455,7 +1455,7 @@ nsresult SaveOriginAccessTimeOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
   fullOriginMetadata.mAccessed = true;
 
   QM_TRY_INSPECT(const auto& file,
-                 aQuotaManager.GetOriginDirectory(mOriginMetadata));
+                 aQuotaManager.GetOriginDataDirectory(mOriginMetadata));
 
   // The origin directory may not exist if the origin was initialized without
   // ensuring the origin directory.
@@ -1625,7 +1625,7 @@ Result<UsageInfo, nsresult> OriginUsageHelper::GetUsageForOrigin(
   MOZ_ASSERT(aOriginMetadata.mPersistenceType == aPersistenceType);
 
   QM_TRY_INSPECT(const auto& directory,
-                 aQuotaManager.GetOriginDirectory(aOriginMetadata));
+                 aQuotaManager.GetOriginDataDirectory(aOriginMetadata));
 
   QM_TRY_INSPECT(const bool& exists,
                  MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
@@ -2872,7 +2872,7 @@ void ClearRequestBase::DeleteFiles(QuotaManager& aQuotaManager,
       OriginScope::FromOrigin(aOriginMetadata),
       [&aQuotaManager, &aOriginMetadata](auto&& aBody) -> Result<Ok, nsresult> {
         QM_TRY_UNWRAP(auto directory,
-                      aQuotaManager.GetOriginDirectory(aOriginMetadata));
+                      aQuotaManager.GetOriginDataDirectory(aOriginMetadata));
 
         // We're not checking if the origin directory actualy exists because
         // it can be a pending origin (OriginInfo does exist but the origin
@@ -2910,7 +2910,7 @@ void ClearRequestBase::DeleteFiles(QuotaManager& aQuotaManager,
 
           for (const auto& metadata : correspondingMetadataList) {
             QM_TRY_UNWRAP(auto originDirectory,
-                          aQuotaManager.GetOriginDirectory(metadata));
+                          aQuotaManager.GetOriginDataDirectory(metadata));
 
             QM_WARNONLY_TRY(aBody(originDirectory, Some(metadata),
                                   Some(nsIFileKind::ExistsAsDirectory)));
@@ -2943,8 +2943,9 @@ void ClearRequestBase::DeleteFiles(QuotaManager& aQuotaManager,
             originMetadataArray, MakeBackInserter(originDirectories),
             [&aQuotaManager](const auto& originMetadata)
                 -> Result<nsCOMPtr<nsIFile>, nsresult> {
-              QM_TRY_UNWRAP(auto originDirectory,
-                            aQuotaManager.GetOriginDirectory(originMetadata));
+              QM_TRY_UNWRAP(
+                  auto originDirectory,
+                  aQuotaManager.GetOriginDataDirectory(originMetadata));
               return originDirectory;
             }));
 
@@ -3029,7 +3030,7 @@ void ClearRequestBase::DeleteFilesInternal(
 
             // We can't guarantee that this will always succeed on Windows...
             QM_WARNONLY_TRY(
-                aQuotaManager.RemoveOriginDirectory(*file),
+                aQuotaManager.RemoveOriginDataDirectory(*file),
                 [&](const auto& aRv) {
                   if (!NS_WARN_IF(IsNonActionableFileError(aRv))) {
                     directoriesForRemovalRetry.AppendElement(std::move(file));
@@ -3131,7 +3132,7 @@ void ClearRequestBase::DeleteFilesInternal(
     for (auto&& file : std::exchange(directoriesForRemovalRetry,
                                      nsTArray<nsCOMPtr<nsIFile>>{})) {
       QM_WARNONLY_TRY(
-          aQuotaManager.RemoveOriginDirectory(*file),
+          aQuotaManager.RemoveOriginDataDirectory(*file),
           ([&directoriesForRemovalRetry, &file](const auto&) {
             directoriesForRemovalRetry.AppendElement(std::move(file));
           }));
@@ -3271,7 +3272,7 @@ Result<Ok, nsresult> ClearClientOp::DeleteFiles(
       ClientStorageScope::CreateFromClient(aClientMetadata.mClientType))));
 
   QM_TRY_INSPECT(const auto& originDirectory,
-                 mQuotaManager->GetOriginDirectory(aClientMetadata));
+                 mQuotaManager->GetOriginDataDirectory(aClientMetadata));
 
   QM_TRY_INSPECT(
       const auto& clientDirectory,
@@ -3526,7 +3527,8 @@ void ShutdownOriginOp::CollectOriginMetadata(
   AssertIsOnIOThread();
 
   QM_TRY_INSPECT(const auto& directory,
-                 mQuotaManager->GetOriginDirectory(aOriginMetadata), QM_VOID);
+                 mQuotaManager->GetOriginDataDirectory(aOriginMetadata),
+                 QM_VOID);
 
   QM_TRY_INSPECT(const bool& exists,
                  MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists), QM_VOID);
@@ -3614,7 +3616,8 @@ void ShutdownClientOp::CollectOriginMetadata(
   AssertIsOnIOThread();
 
   QM_TRY_INSPECT(const auto& directory,
-                 mQuotaManager->GetOriginDirectory(aClientMetadata), QM_VOID);
+                 mQuotaManager->GetOriginDataDirectory(aClientMetadata),
+                 QM_VOID);
 
   QM_TRY(MOZ_TO_RESULT(directory->Append(
              Client::TypeToString(aClientMetadata.mClientType))),
@@ -3727,7 +3730,7 @@ nsresult PersistedOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
   // Try to get the persisted flag from directory metadata on disk.
 
   QM_TRY_INSPECT(const auto& directory,
-                 aQuotaManager.GetOriginDirectory(originMetadata));
+                 aQuotaManager.GetOriginDataDirectory(originMetadata));
 
   QM_TRY_INSPECT(const bool& exists,
                  MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
@@ -3775,10 +3778,10 @@ nsresult PersistOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
   // originInfo if needed.
 
   QM_TRY_INSPECT(const auto& directory,
-                 aQuotaManager.GetOriginDirectory(originMetadata));
+                 aQuotaManager.GetOriginDataDirectory(originMetadata));
 
   QM_TRY_INSPECT(const bool& created,
-                 aQuotaManager.EnsureOriginDirectory(*directory));
+                 aQuotaManager.EnsureOriginDataDirectory(*directory));
 
   if (created) {
     // A new origin directory has been created.
