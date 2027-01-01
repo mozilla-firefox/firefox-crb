@@ -16,6 +16,7 @@ UNIFIED_SOURCES = [
     "Common.cpp",
     "QuotaManagerDependencyFixture.cpp",
     "QuotaManagerTestHelpers.cpp",
+    "TestBucketStorageLayout.cpp",
     "TestCheckedUnsafePtr.cpp",
     "TestCipherKeyManager.cpp",
     "TestClientDirectoryLockHandle.cpp",
