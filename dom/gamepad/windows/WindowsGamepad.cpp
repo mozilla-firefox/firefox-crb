@@ -1424,7 +1424,9 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
     const bool isSimAxis = !defaultRemapper &&
                            axisCaps[i].UsagePage == kSimUsagePage &&
                            (usage == kAcceleratorUsage || usage == kBrakeUsage);
-    if ((axisIndex < kAxesLengthCap || isSimAxis) && !axes[axisIndex].active) {
+    const bool isDesktopAxis = axisCaps[i].UsagePage == kDesktopUsagePage &&
+                               axisIndex < kAxesLengthCap;
+    if ((isDesktopAxis || isSimAxis) && !axes[axisIndex].active) {
       axes[axisIndex].caps = axisCaps[i];
       axes[axisIndex].active = true;
       numAxes = std::max(numAxes, axisIndex + 1);
