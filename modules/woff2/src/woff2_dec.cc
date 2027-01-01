@@ -17,6 +17,7 @@
 #include <vector>
 #include <map>
 #include <memory>
+#include <new>
 #include <utility>
 
 #include "./buffer.h"
@@ -1375,8 +1376,12 @@ bool ConvertWOFF2ToTTF(const uint8_t* data, size_t length,
   }
 
   const uint8_t* src_buf = data + hdr.compressed_offset;
-  std::vector<uint8_t> uncompressed_buf(hdr.uncompressed_size);
   if (PREDICT_FALSE(hdr.uncompressed_size < 1)) {
+    return FONT_COMPRESSION_FAILURE();
+  }
+  std::unique_ptr<uint8_t[]> uncompressed_buf(
+      new (std::nothrow) uint8_t[hdr.uncompressed_size]);
+  if (PREDICT_FALSE(!uncompressed_buf)) {
     return FONT_COMPRESSION_FAILURE();
   }
   if (PREDICT_FALSE(!Woff2Uncompress(&uncompressed_buf[0],
