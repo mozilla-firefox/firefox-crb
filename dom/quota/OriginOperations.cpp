@@ -670,6 +670,29 @@ class GetFullOriginMetadataOp
   void CloseDirectory() override;
 };
 
+class GetOriginDataDirectoryPathOp
+    : public OpenStorageDirectoryHelper<QuotaRequestBase> {
+  const GetOriginDataDirectoryPathParams mParams;
+  OriginMetadata mOriginMetadata;
+  nsString mPath;
+
+ public:
+  GetOriginDataDirectoryPathOp(
+      MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+      const GetOriginDataDirectoryPathParams& aParams);
+
+ private:
+  nsresult DoInit(QuotaManager& aQuotaManager) override;
+
+  RefPtr<BoolPromise> OpenDirectory() override;
+
+  nsresult DoDirectoryWork(QuotaManager& aQuotaManager) override;
+
+  void GetResponse(RequestResponse& aResponse) override;
+
+  void CloseDirectory() override;
+};
+
 class GetCachedOriginUsageOp
     : public OpenStorageDirectoryHelper<ResolvableNormalOriginOp<uint64_t>> {
   const PrincipalInfo mPrincipalInfo;
@@ -1246,6 +1269,13 @@ RefPtr<QuotaRequestBase> CreateGetFullOriginMetadataOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
     const GetFullOriginMetadataParams& aParams) {
   return MakeRefPtr<GetFullOriginMetadataOp>(std::move(aQuotaManager), aParams);
+}
+
+RefPtr<QuotaRequestBase> CreateGetOriginDataDirectoryPathOp(
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+    const GetOriginDataDirectoryPathParams& aParams) {
+  return MakeRefPtr<GetOriginDataDirectoryPathOp>(std::move(aQuotaManager),
+                                                  aParams);
 }
 
 RefPtr<ResolvableNormalOriginOp<uint64_t>> CreateGetCachedOriginUsageOp(
@@ -2636,6 +2666,67 @@ void GetFullOriginMetadataOp::GetResponse(RequestResponse& aResponse) {
 }
 
 void GetFullOriginMetadataOp::CloseDirectory() {
+  AssertIsOnOwningThread();
+
+  SafeDropDirectoryLock(mDirectoryLock);
+}
+
+GetOriginDataDirectoryPathOp::GetOriginDataDirectoryPathOp(
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+    const GetOriginDataDirectoryPathParams& aParams)
+    : OpenStorageDirectoryHelper(std::move(aQuotaManager),
+                                 "dom::quota::GetOriginDataDirectoryPathOp"),
+      mParams(aParams) {
+  AssertIsOnOwningThread();
+}
+
+nsresult GetOriginDataDirectoryPathOp::DoInit(QuotaManager& aQuotaManager) {
+  AssertIsOnOwningThread();
+
+  QM_TRY_UNWRAP(PrincipalMetadata principalMetadata,
+                GetInfoFromValidatedPrincipalInfo(aQuotaManager,
+                                                  mParams.principalInfo()));
+
+  principalMetadata.AssertInvariants();
+
+  mOriginMetadata = {std::move(principalMetadata), mParams.persistenceType()};
+
+  return NS_OK;
+}
+
+RefPtr<BoolPromise> GetOriginDataDirectoryPathOp::OpenDirectory() {
+  AssertIsOnOwningThread();
+
+  return OpenStorageDirectory(
+      PersistenceScope::CreateFromValue(mOriginMetadata.mPersistenceType),
+      OriginScope::FromOrigin(mOriginMetadata),
+      ClientStorageScope::CreateFromNull(),
+      /* aExclusive */ false);
+}
+
+nsresult GetOriginDataDirectoryPathOp::DoDirectoryWork(
+    QuotaManager& aQuotaManager) {
+  AssertIsOnIOThread();
+  aQuotaManager.AssertStorageIsInitializedInternal();
+
+  AUTO_PROFILER_LABEL("GetOriginDataDirectoryPathOp::DoDirectoryWork", OTHER);
+
+  QM_TRY_INSPECT(const auto& directory,
+                 aQuotaManager.GetOriginDataDirectory(mOriginMetadata));
+
+  QM_TRY(MOZ_TO_RESULT(directory->GetPath(mPath)));
+
+  return NS_OK;
+}
+
+void GetOriginDataDirectoryPathOp::GetResponse(RequestResponse& aResponse) {
+  AssertIsOnOwningThread();
+
+  aResponse = GetOriginDataDirectoryPathResponse();
+  aResponse.get_GetOriginDataDirectoryPathResponse().path() = std::move(mPath);
+}
+
+void GetOriginDataDirectoryPathOp::CloseDirectory() {
   AssertIsOnOwningThread();
 
   SafeDropDirectoryLock(mDirectoryLock);
