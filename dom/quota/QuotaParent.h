@@ -167,6 +167,33 @@ class Quota final : public PQuotaParent {
       Tainted<PrincipalInfo>&& aPrincipalInfo, const Type& aClientType,
       ShutdownStoragesForClientResolver&& aResolve) override;
 
+  virtual mozilla::ipc::IPCResult RecvOpenStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, const nsACString& aName,
+      const bool& aPersisted, const Maybe<uint64_t>& aQuota,
+      const Maybe<double>& aExpires,
+      OpenStorageBucketResolver&& aResolver) override;
+
+  virtual mozilla::ipc::IPCResult RecvListStorageBuckets(
+      const PrincipalInfo& aPrincipalInfo,
+      ListStorageBucketsResolver&& aResolver) override;
+
+  virtual mozilla::ipc::IPCResult RecvDeleteStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, const nsACString& aName,
+      DeleteStorageBucketResolver&& aResolver) override;
+
+  virtual mozilla::ipc::IPCResult RecvGetStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, const int64_t& aId,
+      GetStorageBucketResolver&& aResolver) override;
+
+  virtual mozilla::ipc::IPCResult RecvUpdateStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, const int64_t& aId,
+      const bool& aPersist, const Maybe<double>& aExpires,
+      UpdateStorageBucketResolver&& aResolver) override;
+
+  virtual mozilla::ipc::IPCResult RecvEstimateStorageBucket(
+      const PrincipalInfo& aPrincipalInfo, const int64_t& aId,
+      EstimateStorageBucketResolver&& aResolver) override;
+
   virtual mozilla::ipc::IPCResult RecvShutdownStorage(
       ShutdownStorageResolver&& aResolver) override;
 

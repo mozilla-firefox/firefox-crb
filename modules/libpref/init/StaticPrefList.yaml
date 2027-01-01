@@ -4539,6 +4539,13 @@
   value: false
   mirror: always
 
+# Whether the Storage Buckets API (https://wicg.github.io/storage-buckets/) is
+# exposed to content.
+- name: dom.storageBuckets.enabled
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # An upper limit for the "age" of an origin. Any origin which is older than the
 # threshold is considered as unaccessed. That doesn't necessarily mean that
 # such origins will be immediatelly archived. They will be archived only when

@@ -11,6 +11,7 @@
 #include "mozilla/Mutex.h"
 #include "mozilla/Span.h"
 #include "mozilla/dom/quota/PersistenceType.h"
+#include "mozilla/dom/quota/StorageBucketStore.h"
 #include "mozilla/dom/quota/StorageLayout.h"
 #include "nsHashKeys.h"
 #include "nsTArray.h"
@@ -45,12 +46,21 @@ class BucketStorageLayout final : public StorageLayout {
  public:
   explicit BucketStorageLayout(QuotaManager& aQuotaManager);
 
+  // Null unless aStorageLayout is a BucketStorageLayout.
+  static BucketStorageLayout* From(StorageLayout& aStorageLayout);
+
+  // The buckets content has created with the Storage Buckets API. IO thread
+  // only.
+  StorageBucketStore& StorageBuckets();
+
   static nsLiteralString ShedDirectoryName();
 
   static nsLiteralString PrivateShedDirectoryName();
 
   static nsLiteralString BucketNameFromPersistenceType(
       PersistenceType aPersistenceType);
+
+  Type GetType() const override;
 
   nsLiteralCString Name() const override;
 
@@ -188,6 +198,9 @@ class BucketStorageLayout final : public StorageLayout {
 
   // IO thread only.
   nsCOMPtr<mozIStorageConnection> mConnection;
+
+  // IO thread only.
+  StorageBucketStore mStorageBucketStore;
 
   // IO thread only. Filled by AcceptOriginDataDirectory and emptied by
   // InitQuota.

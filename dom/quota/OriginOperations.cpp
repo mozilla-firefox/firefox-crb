@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <utility>
 
+#include "BucketStorageLayout.h"
 #include "ErrorList.h"
 #include "FileUtils.h"
 #include "GroupInfo.h"
@@ -693,6 +694,111 @@ class GetOriginDataDirectoryPathOp
   void CloseDirectory() override;
 };
 
+// Runs a request of the Storage Buckets API on the IO thread, under a shared
+// directory lock for the origin of aPrincipalInfo.
+template <typename ResolveValueT, bool IsExclusive = false>
+class StorageBucketOp final
+    : public OpenStorageDirectoryHelper<
+          ResolvableNormalOriginOp<ResolveValueT, IsExclusive>> {
+  using Base = OpenStorageDirectoryHelper<
+      ResolvableNormalOriginOp<ResolveValueT, IsExclusive>>;
+
+ public:
+  using Work = std::function<Result<ResolveValueT, nsresult>(
+      QuotaManager&, StorageBucketStore&, const OriginMetadata&)>;
+
+  // aInitializeOrigins is needed by work that reads the origin's usage or
+  // limit.
+  StorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                  const PrincipalInfo& aPrincipalInfo, bool aInitializeOrigins,
+                  Work&& aWork)
+      : Base(std::move(aQuotaManager), "dom::quota::StorageBucketOp"),
+        mPrincipalInfo(aPrincipalInfo),
+        mWork(std::move(aWork)),
+        mInitializeOrigins(aInitializeOrigins) {
+    this->AssertIsOnOwningThread();
+  }
+
+ private:
+  ~StorageBucketOp() = default;
+
+  nsresult DoInit(QuotaManager& aQuotaManager) override {
+    this->AssertIsOnOwningThread();
+
+    QM_TRY_UNWRAP(
+        PrincipalMetadata principalMetadata,
+        GetInfoFromValidatedPrincipalInfo(aQuotaManager, mPrincipalInfo));
+
+    principalMetadata.AssertInvariants();
+
+    const PersistenceType persistenceType =
+        PersistenceTypeForPrincipal(principalMetadata);
+
+    mOriginMetadata = {std::move(principalMetadata), persistenceType};
+
+    return NS_OK;
+  }
+
+  RefPtr<BoolPromise> OpenDirectory() override {
+    this->AssertIsOnOwningThread();
+
+    if (mInitializeOrigins) {
+      return Base::OpenStorageDirectory(
+          PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_DEFAULT,
+                                          PERSISTENCE_TYPE_PRIVATE),
+          OriginScope::FromGroup(mOriginMetadata.mGroup),
+          ClientStorageScope::CreateFromNull(),
+          /* aExclusive */ false,
+          /* aInitializeOrigins */ true);
+    }
+
+    return Base::OpenStorageDirectory(
+        PersistenceScope::CreateFromValue(mOriginMetadata.mPersistenceType),
+        OriginScope::FromOrigin(mOriginMetadata),
+        ClientStorageScope::CreateFromNull(),
+        /* aExclusive */ false);
+  }
+
+  nsresult DoDirectoryWork(QuotaManager& aQuotaManager) override {
+    AssertIsOnIOThread();
+    aQuotaManager.AssertStorageIsInitializedInternal();
+
+    AUTO_PROFILER_LABEL("StorageBucketOp::DoDirectoryWork", OTHER);
+
+    // Only the bucket storage layout has storage buckets.
+    auto* const bucketLayout =
+        BucketStorageLayout::From(aQuotaManager.GetStorageLayout());
+    MOZ_ASSERT(bucketLayout);
+    QM_TRY(OkIf(bucketLayout), NS_ERROR_NOT_AVAILABLE);
+
+    QM_TRY_UNWRAP(
+        auto result,
+        mWork(aQuotaManager, bucketLayout->StorageBuckets(), mOriginMetadata));
+
+    mResult.emplace(std::move(result));
+
+    return NS_OK;
+  }
+
+  ResolveValueT UnwrapResolveValue() override {
+    this->AssertIsOnOwningThread();
+
+    return mResult.extract();
+  }
+
+  void CloseDirectory() override {
+    this->AssertIsOnOwningThread();
+
+    SafeDropDirectoryLock(Base::mDirectoryLock);
+  }
+
+  const PrincipalInfo mPrincipalInfo;
+  const Work mWork;
+  OriginMetadata mOriginMetadata;
+  Maybe<ResolveValueT> mResult;
+  const bool mInitializeOrigins;
+};
+
 class GetCachedOriginUsageOp
     : public OpenStorageDirectoryHelper<ResolvableNormalOriginOp<uint64_t>> {
   const PrincipalInfo mPrincipalInfo;
@@ -1278,6 +1384,106 @@ RefPtr<QuotaRequestBase> CreateGetOriginDataDirectoryPathOp(
                                                   aParams);
 }
 
+RefPtr<ResolvableNormalOriginOp<StorageBucketMetadata>>
+CreateOpenStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                          const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                          const nsACString& aName, bool aPersisted,
+                          const Maybe<uint64_t>& aQuota,
+                          const Maybe<double>& aExpires) {
+  return MakeRefPtr<StorageBucketOp<StorageBucketMetadata>>(
+      std::move(aQuotaManager), aPrincipalInfo,
+      /* aInitializeOrigins */ false,
+      [name = nsCString(aName), aPersisted, aQuota, aExpires](
+          QuotaManager& aQuotaManager, StorageBucketStore& aStorageBuckets,
+          const OriginMetadata& aOriginMetadata) {
+        return aStorageBuckets.Open(
+            aOriginMetadata, name, aPersisted, aQuota, aExpires,
+            static_cast<double>(PR_Now() / PR_USEC_PER_MSEC));
+      });
+}
+
+RefPtr<ResolvableNormalOriginOp<CStringArray, /* IsExclusive */ true>>
+CreateListStorageBucketsOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                           const mozilla::ipc::PrincipalInfo& aPrincipalInfo) {
+  return MakeRefPtr<StorageBucketOp<CStringArray, /* IsExclusive */ true>>(
+      std::move(aQuotaManager), aPrincipalInfo,
+      /* aInitializeOrigins */ false,
+      [](QuotaManager& aQuotaManager, StorageBucketStore& aStorageBuckets,
+         const OriginMetadata& aOriginMetadata) {
+        return aStorageBuckets.List(
+            aOriginMetadata, static_cast<double>(PR_Now() / PR_USEC_PER_MSEC));
+      });
+}
+
+RefPtr<ResolvableNormalOriginOp<bool>> CreateDeleteStorageBucketOp(
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+    const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+    const nsACString& aName) {
+  return MakeRefPtr<StorageBucketOp<bool>>(
+      std::move(aQuotaManager), aPrincipalInfo,
+      /* aInitializeOrigins */ false,
+      [name = nsCString(aName)](QuotaManager& aQuotaManager,
+                                StorageBucketStore& aStorageBuckets,
+                                const OriginMetadata& aOriginMetadata) {
+        return aStorageBuckets.Delete(aOriginMetadata, name);
+      });
+}
+
+RefPtr<ResolvableNormalOriginOp<StorageBucketMetadata>>
+CreateGetStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                         const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                         int64_t aId) {
+  return MakeRefPtr<StorageBucketOp<StorageBucketMetadata>>(
+      std::move(aQuotaManager), aPrincipalInfo,
+      /* aInitializeOrigins */ false,
+      [aId](QuotaManager& aQuotaManager, StorageBucketStore& aStorageBuckets,
+            const OriginMetadata& aOriginMetadata) {
+        return aStorageBuckets.Get(aOriginMetadata, aId);
+      });
+}
+
+RefPtr<ResolvableNormalOriginOp<StorageBucketMetadata>>
+CreateUpdateStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                            const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                            int64_t aId, bool aPersist,
+                            const Maybe<double>& aExpires) {
+  return MakeRefPtr<StorageBucketOp<StorageBucketMetadata>>(
+      std::move(aQuotaManager), aPrincipalInfo,
+      /* aInitializeOrigins */ false,
+      [aId, aPersist, aExpires](QuotaManager& aQuotaManager,
+                                StorageBucketStore& aStorageBuckets,
+                                const OriginMetadata& aOriginMetadata) {
+        return aStorageBuckets.Update(aOriginMetadata, aId, aPersist, aExpires);
+      });
+}
+
+RefPtr<ResolvableNormalOriginOp<StorageBucketEstimate>>
+CreateEstimateStorageBucketOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                              const mozilla::ipc::PrincipalInfo& aPrincipalInfo,
+                              int64_t aId) {
+  return MakeRefPtr<StorageBucketOp<StorageBucketEstimate>>(
+      std::move(aQuotaManager), aPrincipalInfo,
+      /* aInitializeOrigins */ true,
+      [aId](QuotaManager& aQuotaManager, StorageBucketStore& aStorageBuckets,
+            const OriginMetadata& aOriginMetadata)
+          -> Result<StorageBucketEstimate, nsresult> {
+        QM_TRY_INSPECT(const auto& bucket,
+                       aStorageBuckets.Get(aOriginMetadata, aId));
+
+        const uint64_t originQuota =
+            aQuotaManager.GetUsageAndLimitForEstimate(aOriginMetadata).second;
+
+        // A bucket quota above what the origin may use is ignored. No storage
+        // endpoint stores data in these buckets yet, so nothing is used.
+        const uint64_t quota =
+            bucket.quota().isSome() && *bucket.quota() <= originQuota
+                ? *bucket.quota()
+                : originQuota;
+
+        return StorageBucketEstimate(/* usage */ 0, quota);
+      });
+}
+
 RefPtr<ResolvableNormalOriginOp<uint64_t>> CreateGetCachedOriginUsageOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
     const mozilla::ipc::PrincipalInfo& aPrincipalInfo) {
@@ -1530,6 +1736,12 @@ nsresult ClearPrivateRepositoryOp::DoDirectoryWork(
   aQuotaManager.AssertStorageIsInitializedInternal();
 
   AUTO_PROFILER_LABEL("ClearPrivateRepositoryOp::DoDirectoryWork", OTHER);
+
+  if (auto* const bucketLayout =
+          BucketStorageLayout::From(aQuotaManager.GetStorageLayout())) {
+    QM_WARNONLY_TRY(MOZ_TO_RESULT(bucketLayout->StorageBuckets().RemoveMatching(
+        OriginScope::FromNull(), /* aPrivate */ true)));
+  }
 
   nsresult rv = aQuotaManager.RemovePrivateOriginDataDirectories();
   if (NS_FAILED(rv)) {
@@ -2917,6 +3129,11 @@ nsresult ClearStorageOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
 
   aQuotaManager.RemoveQuota();
 
+  if (auto* const bucketLayout =
+          BucketStorageLayout::From(aQuotaManager.GetStorageLayout())) {
+    bucketLayout->StorageBuckets().RemoveAll();
+  }
+
   aQuotaManager.ShutdownStorageInternal();
 
   DeleteStorageFile(aQuotaManager);
@@ -3036,6 +3253,16 @@ void ClearRequestBase::DeleteFilesInternal(
              PersistenceScope::CreateFromValue(aPersistenceType), aOriginScope,
              ClientStorageScope::CreateFromNull())),
          QM_VOID);
+
+  // The buckets content has created don't hold any data of their own yet, so
+  // they go together with the origin's best-effort data.
+  auto* const bucketLayout =
+      BucketStorageLayout::From(aQuotaManager.GetStorageLayout());
+  if (bucketLayout && (aPersistenceType == PERSISTENCE_TYPE_DEFAULT ||
+                       aPersistenceType == PERSISTENCE_TYPE_PRIVATE)) {
+    QM_WARNONLY_TRY(MOZ_TO_RESULT(bucketLayout->StorageBuckets().RemoveMatching(
+        aOriginScope, aPersistenceType == PERSISTENCE_TYPE_PRIVATE)));
+  }
 
   nsTArray<nsCOMPtr<nsIFile>> directoriesForRemovalRetry;
 

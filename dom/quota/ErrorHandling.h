@@ -41,6 +41,11 @@ using ResolveOriginUsageMetadataArrayResponseAndReturn =
 using ResolveUsageInfoResponseAndReturn =
     ResolveAndReturn<UsageInfoResponseResolver>;
 
+using ResolveStorageBucketEstimateResponseAndReturn =
+    ResolveAndReturn<StorageBucketEstimateResponseResolver>;
+using ResolveStorageBucketMetadataResponseAndReturn =
+    ResolveAndReturn<StorageBucketMetadataResponseResolver>;
+
 }  // namespace mozilla::dom::quota
 
 #endif  // DOM_QUOTA_ERRORHANDLING_H_

@@ -33,6 +33,10 @@ namespace mozilla::dom::quota {
 RepositoryStorageLayout::RepositoryStorageLayout(QuotaManager& aQuotaManager)
     : mQuotaManager(aQuotaManager) {}
 
+StorageLayout::Type RepositoryStorageLayout::GetType() const {
+  return Type::Repository;
+}
+
 nsLiteralCString RepositoryStorageLayout::Name() const {
   return "repository"_ns;
 }

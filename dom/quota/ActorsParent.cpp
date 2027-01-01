@@ -8847,6 +8847,95 @@ RefPtr<UInt64Promise> QuotaManager::GetCachedOriginUsage(
   return getCachedOriginUsageOp->OnResults();
 }
 
+RefPtr<StorageBucketMetadataPromise> QuotaManager::OpenStorageBucket(
+    const PrincipalInfo& aPrincipalInfo, const nsACString& aName,
+    bool aPersisted, const Maybe<uint64_t>& aQuota,
+    const Maybe<double>& aExpires) {
+  AssertIsOnOwningThread();
+
+  auto openStorageBucketOp = CreateOpenStorageBucketOp(
+      WrapMovingNotNullUnchecked(this), aPrincipalInfo, aName, aPersisted,
+      aQuota, aExpires);
+
+  RegisterNormalOriginOp(*openStorageBucketOp);
+
+  openStorageBucketOp->RunImmediately();
+
+  return openStorageBucketOp->OnResults();
+}
+
+RefPtr<CStringArrayPromise> QuotaManager::ListStorageBuckets(
+    const PrincipalInfo& aPrincipalInfo) {
+  AssertIsOnOwningThread();
+
+  auto listStorageBucketsOp = CreateListStorageBucketsOp(
+      WrapMovingNotNullUnchecked(this), aPrincipalInfo);
+
+  RegisterNormalOriginOp(*listStorageBucketsOp);
+
+  listStorageBucketsOp->RunImmediately();
+
+  return listStorageBucketsOp->OnResults();
+}
+
+RefPtr<BoolPromise> QuotaManager::DeleteStorageBucket(
+    const PrincipalInfo& aPrincipalInfo, const nsACString& aName) {
+  AssertIsOnOwningThread();
+
+  auto deleteStorageBucketOp = CreateDeleteStorageBucketOp(
+      WrapMovingNotNullUnchecked(this), aPrincipalInfo, aName);
+
+  RegisterNormalOriginOp(*deleteStorageBucketOp);
+
+  deleteStorageBucketOp->RunImmediately();
+
+  return deleteStorageBucketOp->OnResults();
+}
+
+RefPtr<StorageBucketMetadataPromise> QuotaManager::GetStorageBucket(
+    const PrincipalInfo& aPrincipalInfo, int64_t aId) {
+  AssertIsOnOwningThread();
+
+  auto getStorageBucketOp = CreateGetStorageBucketOp(
+      WrapMovingNotNullUnchecked(this), aPrincipalInfo, aId);
+
+  RegisterNormalOriginOp(*getStorageBucketOp);
+
+  getStorageBucketOp->RunImmediately();
+
+  return getStorageBucketOp->OnResults();
+}
+
+RefPtr<StorageBucketMetadataPromise> QuotaManager::UpdateStorageBucket(
+    const PrincipalInfo& aPrincipalInfo, int64_t aId, bool aPersist,
+    const Maybe<double>& aExpires) {
+  AssertIsOnOwningThread();
+
+  auto updateStorageBucketOp =
+      CreateUpdateStorageBucketOp(WrapMovingNotNullUnchecked(this),
+                                  aPrincipalInfo, aId, aPersist, aExpires);
+
+  RegisterNormalOriginOp(*updateStorageBucketOp);
+
+  updateStorageBucketOp->RunImmediately();
+
+  return updateStorageBucketOp->OnResults();
+}
+
+RefPtr<StorageBucketEstimatePromise> QuotaManager::EstimateStorageBucket(
+    const PrincipalInfo& aPrincipalInfo, int64_t aId) {
+  AssertIsOnOwningThread();
+
+  auto estimateStorageBucketOp = CreateEstimateStorageBucketOp(
+      WrapMovingNotNullUnchecked(this), aPrincipalInfo, aId);
+
+  RegisterNormalOriginOp(*estimateStorageBucketOp);
+
+  estimateStorageBucketOp->RunImmediately();
+
+  return estimateStorageBucketOp->OnResults();
+}
+
 RefPtr<CStringArrayPromise> QuotaManager::ListOrigins() {
   AssertIsOnOwningThread();
 

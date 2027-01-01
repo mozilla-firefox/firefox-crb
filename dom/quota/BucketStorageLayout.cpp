@@ -89,6 +89,23 @@ nsresult RemoveDirectoryIfExists(nsIFile& aDirectory) {
 BucketStorageLayout::BucketStorageLayout(QuotaManager& aQuotaManager)
     : mQuotaManager(aQuotaManager), mMutex("BucketStorageLayout::mMutex") {}
 
+StorageLayout::Type BucketStorageLayout::GetType() const {
+  return Type::Bucket;
+}
+
+// static
+BucketStorageLayout* BucketStorageLayout::From(StorageLayout& aStorageLayout) {
+  return aStorageLayout.GetType() == Type::Bucket
+             ? static_cast<BucketStorageLayout*>(&aStorageLayout)
+             : nullptr;
+}
+
+StorageBucketStore& BucketStorageLayout::StorageBuckets() {
+  AssertIsOnIOThread();
+
+  return mStorageBucketStore;
+}
+
 // static
 nsLiteralString BucketStorageLayout::ShedDirectoryName() {
   return kShedDirectoryName;
@@ -171,6 +188,8 @@ nsresult BucketStorageLayout::Init(mozIStorageConnection& aConnection) {
 
   mConnection = &aConnection;
 
+  QM_TRY(MOZ_TO_RESULT(mStorageBucketStore.Init(aConnection)));
+
   // Without this, an origin whose row is missing would be given a new shelf
   // the first time it is used, and the data in its existing shelf would be
   // unreachable from then on.
@@ -220,6 +239,8 @@ Result<Ok, nsresult> BucketStorageLayout::RecoverUnrecordedShelves() {
 
 void BucketStorageLayout::Shutdown() {
   AssertIsOnIOThread();
+
+  mStorageBucketStore.Shutdown();
 
   mConnection = nullptr;
 

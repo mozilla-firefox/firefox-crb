@@ -123,6 +123,33 @@ union RequestParams
   EstimateGroupUsageParams;
 };
 
+struct StorageBucketMetadata
+{
+  int64_t id;
+  nsCString name;
+  bool persisted;
+  uint64_t? quota;
+  double? expires;
+};
+
+union StorageBucketMetadataResponse
+{
+  nsresult;
+  StorageBucketMetadata;
+};
+
+struct StorageBucketEstimate
+{
+  uint64_t usage;
+  uint64_t quota;
+};
+
+union StorageBucketEstimateResponse
+{
+  nsresult;
+  StorageBucketEstimate;
+};
+
 [ChildImpl=virtual, ParentImpl=virtual]
 protocol PQuota
 {
@@ -242,6 +269,34 @@ parent:
 
   async ShutdownStorage()
       returns(BoolResponse response);
+
+  async OpenStorageBucket(PrincipalInfo principalInfo,
+                          nsCString name,
+                          bool persisted,
+                          uint64_t? quota,
+                          double? expires)
+      returns(StorageBucketMetadataResponse response);
+
+  async ListStorageBuckets(PrincipalInfo principalInfo)
+      returns(CStringArrayResponse response);
+
+  async DeleteStorageBucket(PrincipalInfo principalInfo,
+                            nsCString name)
+      returns(BoolResponse response);
+
+  async GetStorageBucket(PrincipalInfo principalInfo,
+                         int64_t id)
+      returns(StorageBucketMetadataResponse response);
+
+  async UpdateStorageBucket(PrincipalInfo principalInfo,
+                            int64_t id,
+                            bool persist,
+                            double? expires)
+      returns(StorageBucketMetadataResponse response);
+
+  async EstimateStorageBucket(PrincipalInfo principalInfo,
+                              int64_t id)
+      returns(StorageBucketEstimateResponse response);
 
   async StartIdleMaintenance();
 

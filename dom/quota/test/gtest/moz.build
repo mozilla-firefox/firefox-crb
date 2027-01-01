@@ -46,6 +46,7 @@ UNIFIED_SOURCES = [
     "TestQuotaReservations.cpp",
     "TestResultExtensions.cpp",
     "TestScopedLogExtraInfo.cpp",
+    "TestStorageBuckets.cpp",
     "TestStorageConnection.cpp",
     "TestStorageOriginAttributes.cpp",
     "TestStringifyUtils.cpp",
