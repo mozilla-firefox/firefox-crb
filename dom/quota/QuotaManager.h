@@ -311,16 +311,21 @@ class QuotaManager final : public BackgroundThreadObject {
   // for the given process.
   void AbortOperationsForProcess(ContentParentId aContentParentId);
 
-  Result<nsCOMPtr<nsIFile>, nsresult> GetOriginDirectory(
+  Result<nsCOMPtr<nsIFile>, nsresult> GetOriginDataDirectory(
       const OriginMetadata& aOriginMetadata) const;
 
-  Result<bool, nsresult> DoesOriginDirectoryExist(
+  Result<bool, nsresult> DoesOriginDataDirectoryExist(
       const OriginMetadata& aOriginMetadata) const;
 
-  Result<nsCOMPtr<nsIFile>, nsresult> GetOrCreateTemporaryOriginDirectory(
+  Result<nsCOMPtr<nsIFile>, nsresult> GetOrCreateTemporaryOriginDataDirectory(
       const OriginMetadata& aOriginMetadata);
 
-  Result<Ok, nsresult> EnsureTemporaryOriginDirectoryCreated(
+  // Returns the directory of an initialized origin, creating the directory
+  // first if the origin was initialized without one.
+  Result<nsCOMPtr<nsIFile>, nsresult> GetOrCreateOriginDataDirectory(
+      const OriginMetadata& aOriginMetadata);
+
+  Result<Ok, nsresult> EnsureTemporaryOriginDataDirectoryCreated(
       const OriginMetadata& aOriginMetadata);
 
   nsresult CreateDirectoryMetadata2(nsIFile& aDirectory,
@@ -354,7 +359,7 @@ class QuotaManager final : public BackgroundThreadObject {
 
   Result<OriginMetadata, nsresult> GetOriginMetadata(nsIFile* aDirectory);
 
-  Result<Ok, nsresult> RemoveOriginDirectory(nsIFile& aDirectory);
+  Result<Ok, nsresult> RemoveOriginDataDirectory(nsIFile& aDirectory);
 
   Result<bool, nsresult> DoesClientDirectoryExist(
       const ClientMetadata& aClientMetadata) const;
@@ -631,6 +636,11 @@ class QuotaManager final : public BackgroundThreadObject {
   EnsureTemporaryClientIsInitialized(const ClientMetadata& aClientMetadata,
                                      bool aCreateIfNonExistent);
 
+  // Returns a pair of an nsIFile object referring to the directory, and a bool
+  // indicating whether the directory was newly created.
+  Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+  EnsureClientIsInitialized(const ClientMetadata& aClientMetadata);
+
   RefPtr<BoolPromise> InitializeTemporaryStorage();
 
   RefPtr<BoolPromise> InitializeTemporaryStorage(
@@ -713,7 +723,7 @@ class QuotaManager final : public BackgroundThreadObject {
   void CleanupToBeRemovedDirectory();
 
   // Returns a bool indicating whether the directory was newly created.
-  Result<bool, nsresult> EnsureOriginDirectory(nsIFile& aDirectory);
+  Result<bool, nsresult> EnsureOriginDataDirectory(nsIFile& aDirectory);
 
   nsresult AboutToClearOrigins(const PersistenceScope& aPersistenceScope,
                                const OriginScope& aOriginScope,
@@ -1000,7 +1010,7 @@ class QuotaManager final : public BackgroundThreadObject {
       nsIFile& aLsArchiveFile) const;
 
   template <typename OriginFunc>
-  Result<Ok, nsresult> InitializeOriginDirectory(
+  Result<Ok, nsresult> InitializeOriginDataDirectory(
       const nsCOMPtr<nsIFile>& aChildDirectory, const nsAutoString& aLeafName,
       PersistenceType aPersistenceType,
       nsTArray<struct RenameAndInitInfo>& aRenameAndInitInfos,
@@ -1076,7 +1086,7 @@ class QuotaManager final : public BackgroundThreadObject {
 
   void RecordTemporaryStorageMetrics();
 
-  void DeleteOriginDirectory(const OriginMetadata& aOriginMetadata);
+  void DeleteOriginDataDirectory(const OriginMetadata& aOriginMetadata);
 
   void FinalizeOriginEviction(nsTArray<RefPtr<OriginDirectoryLock>>&& aLocks);
 
