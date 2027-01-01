@@ -28,14 +28,15 @@ async function testSteps() {
 
   database.close();
 
+  const idbDB = await getOriginDirectory(principal, "default");
+  idbDB.append("idb");
+  idbDB.append("2320029346mByDIdnedxe.sqlite");
+
   info("Reseting");
 
   request = reset();
   await requestFinished(request);
 
-  let idbDB = getRelativeFile(
-    "storage/default/https+++example.com./idb/2320029346mByDIdnedxe.sqlite"
-  );
   ok(idbDB.exists(), "IDB database was created successfully");
 
   // Second, ensure storage initialization works fine with the origin.

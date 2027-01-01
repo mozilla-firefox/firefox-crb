@@ -57,9 +57,11 @@ const testcases = [
       );
       await requestFinished(request);
 
-      const usageFile = getRelativeFile(
-        "storage/default/https+++example.com/ls/usage"
+      const usageFile = await getOriginDirectory(
+        getPrincipal("https://example.com")
       );
+      usageFile.append("ls");
+      usageFile.append("usage");
 
       if (!expectedInitResult) {
         usageFile.create(Ci.nsIFile.DIRECTORY_TYPE, 0o755);

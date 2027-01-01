@@ -19,6 +19,7 @@ const kFlagAccessed = 1 << 1;
 
 /**
  * Setup storage for the tests: init, put value, and return current (real) usage
+ * and the metadata file of the origin
  */
 async function setupStorage() {
   const principal = getPrincipal(testDomain);
@@ -52,22 +53,23 @@ async function setupStorage() {
 
   Assert.greater(realUsage, 0, "Real usage should be positive");
 
+  const metadataFile = await getOriginDirectory(principal);
+  metadataFile.append(".metadata-v2");
+
   info("Resetting to safely edit storage.sqlite and .metadata-v2");
 
   request = reset();
   await requestFinished(request);
 
-  return realUsage;
+  return { realUsage, metadataFile };
 }
 
 function corruptL2Cache(
+  metadataFile,
   badUsage,
   badClientUsagesText,
   clearAccessedFlag = false
 ) {
-  const metadataFile = getRelativeFile(
-    "storage/default/http+++example.com/.metadata-v2"
-  );
   const fileStream = Cc[
     "@mozilla.org/network/file-input-stream;1"
   ].createInstance(Ci.nsIFileInputStream);
@@ -159,11 +161,11 @@ async function checkUsage(realUsage) {
  * and a full rescan shall have been performed
  */
 async function testL1L2Corruption() {
-  const realUsage = await setupStorage();
+  const { realUsage, metadataFile } = await setupStorage();
   info("Injecting a underflowed usage value into L1 and L2");
 
   setCachedOriginUsage(testDomain, badUsage, badClientUsagesText);
-  corruptL2Cache(badUsage, badClientUsagesText);
+  corruptL2Cache(metadataFile, badUsage, badClientUsagesText);
 
   info("Initializing; this should detect the inconsistency and rescan");
   await initStorageAndTemporaryStorage();
@@ -178,12 +180,17 @@ async function testL1L2Corruption() {
  * of whether the the usage values are consistent or not).
  */
 async function testL1L2CorruptionUnaccessedOrigin() {
-  const realUsage = await setupStorage();
+  const { realUsage, metadataFile } = await setupStorage();
 
   info("Corrupting L1 and L2, clearing mAccessed flag in L2");
 
   setCachedOriginUsage(testDomain, badUsage, badClientUsagesText);
-  corruptL2Cache(badUsage, badClientUsagesText, /* clearAccessed */ true);
+  corruptL2Cache(
+    metadataFile,
+    badUsage,
+    badClientUsagesText,
+    /* clearAccessed */ true
+  );
 
   info("Initializing; this should detect the inconsistency and rescan");
   await initStorageAndTemporaryStorage();

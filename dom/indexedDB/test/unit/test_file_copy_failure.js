@@ -35,7 +35,8 @@ function* testSteps() {
 
   info("Creating orphaned file");
 
-  let filesDir = getChromeFilesDir();
+  getChromeFilesDir().then(grabEventAndContinueHandler);
+  let filesDir = yield undefined;
 
   let journalFile = filesDir.clone();
   journalFile.append("journals");

@@ -19,11 +19,16 @@ const { TestUtils } = ChromeUtils.importESModule(
 
 // The usage journal is written before the commit and only removed once the
 // commit succeeds, so it is left behind by a failed flush.
-function getUsageJournalFile() {
-  return getRelativeFile("storage/default/http+++example.com/ls/usage-journal");
+async function getUsageJournalFile(principal) {
+  const file = await getOriginDirectory(principal);
+  file.append("ls");
+  file.append("usage-journal");
+  return file;
 }
 
-async function addItemWithFailingFlush(storage, item) {
+async function addItemWithFailingFlush(principal, storage, item) {
+  const journalFile = await getUsageJournalFile(principal);
+
   info("Making the next flush fail");
 
   await QuotaUtils.withArtificialFailures(
@@ -35,7 +40,7 @@ async function addItemWithFailingFlush(storage, item) {
       // The journal can become visible before failure injection is consumed.
       // Missing that race only reduces coverage; persisted values are checked below.
       await TestUtils.waitForCondition(
-        () => getUsageJournalFile().exists(),
+        () => journalFile.exists(),
         "failed flush journal",
         100,
         600
@@ -50,7 +55,10 @@ async function checkPersistedItems(principal, items) {
   let request = reset();
   await requestFinished(request);
 
-  ok(!getUsageJournalFile().exists(), "No pending flush failure");
+  ok(
+    !(await getUsageJournalFile(principal)).exists(),
+    "No pending flush failure"
+  );
 
   info("Getting usage");
 
@@ -90,14 +98,14 @@ add_task(async function testRetryOnNextFlush() {
 
   const storage = getLocalStorage(principal);
 
-  await addItemWithFailingFlush(storage, items[0]);
+  await addItemWithFailingFlush(principal, storage, items[0]);
 
   info("Adding second item");
 
   storage.setItem(items[1].key, items[1].value);
   await TestUtils.waitForCondition(
     async () =>
-      !getUsageJournalFile().exists() &&
+      !(await getUsageJournalFile(principal)).exists() &&
       (await requestFinished(getCachedOriginUsage(principal))) ===
         items.reduce(
           (usage, item) => usage + item.key.length + item.value.length,
@@ -108,7 +116,7 @@ add_task(async function testRetryOnNextFlush() {
     600
   );
 
-  ok(!getUsageJournalFile().exists(), "Retry flush succeeded");
+  ok(!(await getUsageJournalFile(principal)).exists(), "Retry flush succeeded");
 
   await checkPersistedItems(principal, items);
 });
@@ -122,7 +130,7 @@ add_task(async function testRetryOnClose() {
 
   const storage = getLocalStorage(principal);
 
-  await addItemWithFailingFlush(storage, items[0]);
+  await addItemWithFailingFlush(principal, storage, items[0]);
 
   // Closing gives the pending writes a final attempt without waiting for
   // the next periodic retry.

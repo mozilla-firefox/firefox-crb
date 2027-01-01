@@ -259,6 +259,21 @@ function getRelativeFile(relativePath) {
   return file;
 }
 
+// Resolves with the directory that holds the data of the given origin,
+// wherever the storage layout in use puts it. The directory doesn't have to
+// exist.
+async function getOriginDirectory(
+  principal,
+  persistence = persistenceFor(principal)
+) {
+  let request = Services.qms.getOriginDataDirectoryPath(persistence, principal);
+  let path = await requestFinished(request);
+
+  let file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  return file;
+}
+
 function repeatChar(count, ch) {
   if (count == 0) {
     return "";

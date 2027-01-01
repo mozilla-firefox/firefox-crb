@@ -8,7 +8,6 @@
 // exception (and potentially MOZ_ASSERT under debug builds). Handling of
 // obsolete or invalid origins is handled in other test files.
 async function testSteps() {
-  const basePath = "storage/default/";
   const longExampleOriginSubstring = "a".repeat(
     255 - "https://example..com".length
   );
@@ -77,10 +76,12 @@ async function testSteps() {
   for (let origin of origins) {
     info(`Testing ${origin.url}`);
 
+    const principal = getPrincipal(origin.url);
+
     try {
       request = initTemporaryOrigin(
         "default",
-        getPrincipal(origin.url),
+        principal,
         /* createIfNonExistent */ true
       );
       await requestFinished(request);
@@ -90,7 +91,7 @@ async function testSteps() {
       ok(false, "Should not have thrown");
     }
 
-    let dir = getRelativeFile(basePath + origin.dirName);
+    let dir = await getOriginDirectory(principal, "default");
     ok(dir.exists(), "Origin was created");
     Assert.strictEqual(
       origin.dirName,

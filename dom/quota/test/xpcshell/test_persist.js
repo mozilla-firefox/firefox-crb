@@ -6,7 +6,6 @@
 function* testSteps() {
   const origin = {
     url: "http://default.test.persist",
-    path: "storage/default/http+++default.test.persist",
     persistence: "default",
   };
 
@@ -31,7 +30,20 @@ function* testSteps() {
 
   Assert.strictEqual(request.resultCode, NS_OK, "Persist() succeeded");
 
-  let originDir = getRelativeFile(origin.path);
+  request = getOriginDataDirectoryPath(
+    origin.persistence,
+    principal,
+    continueToNextStepSync
+  );
+  yield undefined;
+
+  Assert.strictEqual(
+    request.resultCode,
+    NS_OK,
+    "GetOriginDataDirectoryPath() succeeded"
+  );
+
+  let originDir = getFileForPath(request.result);
   let exists = originDir.exists();
   ok(exists, "Origin directory does exist");
 
@@ -84,6 +96,28 @@ function* testSteps() {
   yield undefined;
 
   info("Reading out contents of metadata file");
+
+  // The origin directory is not necessarily the same one as before clearing.
+  request = getOriginDataDirectoryPath(
+    origin.persistence,
+    principal,
+    continueToNextStepSync
+  );
+  yield undefined;
+
+  Assert.strictEqual(
+    request.resultCode,
+    NS_OK,
+    "GetOriginDataDirectoryPath() succeeded"
+  );
+
+  originDir = getFileForPath(request.result);
+
+  metadataFile = originDir.clone();
+  metadataFile.append(metadataFileName);
+
+  File.createFromNsIFile(metadataFile).then(grabArgAndContinueHandler);
+  file = yield undefined;
 
   fileReader = new FileReader();
   fileReader.onload = continueToNextStepSync;
@@ -175,6 +209,24 @@ function* testSteps() {
   initTemporaryStorage(continueToNextStepSync);
   yield undefined;
 
+  request = getOriginDataDirectoryPath(
+    origin.persistence,
+    principal,
+    continueToNextStepSync
+  );
+  yield undefined;
+
+  Assert.strictEqual(
+    request.resultCode,
+    NS_OK,
+    "GetOriginDataDirectoryPath() succeeded"
+  );
+
+  originDir = getFileForPath(request.result);
+
+  metadataFile = originDir.clone();
+  metadataFile.append(metadataFileName);
+
   exists = originDir.exists();
   ok(!exists, "Origin directory does not exist");
 
@@ -197,6 +249,9 @@ function* testSteps() {
   Assert.strictEqual(request.resultCode, NS_OK, "Persist() succeeded");
 
   info("Reading out contents of metadata file");
+
+  File.createFromNsIFile(metadataFile).then(grabArgAndContinueHandler);
+  file = yield undefined;
 
   fileReader = new FileReader();
   fileReader.onload = continueToNextStepSync;

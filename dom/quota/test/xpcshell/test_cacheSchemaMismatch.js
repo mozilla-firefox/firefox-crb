@@ -11,10 +11,7 @@
  */
 
 async function testSteps() {
-  const origin = "https+++www.example.com";
-  const originDirPath = "storage/default/" + origin;
-  const cacheDirPath = originDirPath + "/cache";
-  const cachesSQLitePath = cacheDirPath + "/caches.sqlite";
+  const principal = getPrincipal("https://www.example.com");
 
   Services.prefs.setBoolPref("dom.quotaManager.loadQuotaFromCache", false);
   Services.fog.initializeFOG();
@@ -27,12 +24,14 @@ async function testSteps() {
 
     info("Creating origin and cache directory structure");
 
-    let cacheDir = getRelativeFile(cacheDirPath);
+    let cacheDir = await getOriginDirectory(principal);
+    cacheDir.append("cache");
     cacheDir.create(Ci.nsIFile.DIRECTORY_TYPE, parseInt("0755", 8));
 
     info(`Creating caches.sqlite with schema version ${schemaVersion}`);
 
-    let dbFile = getRelativeFile(cachesSQLitePath);
+    let dbFile = cacheDir.clone();
+    dbFile.append("caches.sqlite");
     let conn = Services.storage.openUnsharedDatabase(dbFile);
     // Match the pragma setup that InitializeConnection does for real cache DBs,
     // so that the debug-only auto_vacuum check passes.

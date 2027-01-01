@@ -3,9 +3,6 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
-const { FileUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/dom/quota/test/modules/FileUtils.sys.mjs"
-);
 const { PrincipalUtils } = ChromeUtils.importESModule(
   "resource://testing-common/dom/quota/test/modules/PrincipalUtils.sys.mjs"
 );
@@ -60,12 +57,6 @@ async function testShutdownDuringAllTemporaryOriginsInitialization() {
   // purpose to test specific shutdown check.
   const principal1 = PrincipalUtils.createPrincipal("https://1.example.com");
   const principal2 = PrincipalUtils.createPrincipal("https://2.example.com");
-  const metadata1 = FileUtils.getFile(
-    "storage/default/https+++1.example.com/.metadata-v2"
-  );
-  const metadata2 = FileUtils.getFile(
-    "storage/default/https+++2.example.com/.metadata-v2"
-  );
 
   // Preparation phase: simulating an existing profile with pre-existing
   // storage. At least two temporary origins must already exist.
@@ -111,6 +102,12 @@ async function testShutdownDuringAllTemporaryOriginsInitialization() {
     );
     await QuotaUtils.requestFinished(request);
   }
+
+  const metadata1 = await getOriginDirectory(principal1);
+  metadata1.append(".metadata-v2");
+
+  const metadata2 = await getOriginDirectory(principal2);
+  metadata2.append(".metadata-v2");
 
   // Restore the original uninitialized state to force reinitialization of both
   // storage and temporary storage.
