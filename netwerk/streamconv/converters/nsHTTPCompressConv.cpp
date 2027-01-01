@@ -38,7 +38,6 @@
 #undef assert
 #include "assert.h"
 #include "brotli/decode.h"
-#include "dec/state.h"
 
 #define ZSTD_STATIC_LINKING_ONLY 1
 #include "zstd/zstd.h"
@@ -59,10 +58,12 @@ extern LazyLogModule gDictionaryLog;
 class BrotliWrapper {
  public:
   BrotliWrapper() = default;
-  ~BrotliWrapper() { BrotliDecoderStateCleanup(&mState); }
+  // The decoder is destroyed before mDictionary, whose memory it borrows.
+  ~BrotliWrapper() { BrotliDecoderDestroyInstance(mState); }
 
   bool Init(nsIRequest* aRequest, nsHTTPCompressConv::CompressMode aMode) {
-    if (!BrotliDecoderStateInit(&mState, nullptr, nullptr, nullptr)) {
+    mState = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
+    if (!mState) {
       return false;
     }
 
@@ -88,7 +89,7 @@ class BrotliWrapper {
       DICTIONARY_LOG(("Brotli: dictionary %zu bytes", length));
       if (length > 0) {
         BROTLI_BOOL result = BrotliDecoderAttachDictionary(
-            &mState, BROTLI_SHARED_DICTIONARY_RAW, length,
+            mState, BROTLI_SHARED_DICTIONARY_RAW, length,
             mDictionary->GetDictionary().begin());
         if (!result) {
           DICTIONARY_LOG(("Brotli: AttachDictionary failed"));
@@ -100,7 +101,7 @@ class BrotliWrapper {
     return true;
   }
 
-  BrotliDecoderState mState{};
+  BrotliDecoderState* mState = nullptr;
   Atomic<size_t, Relaxed> mTotalOut{0};
   nsresult mStatus = NS_OK;
   Atomic<bool, Relaxed> mBrotliStateIsStreamEnd{false};
@@ -567,13 +568,13 @@ nsresult nsHTTPCompressConv::BrotliHandler(nsIInputStream* stream,
     LOG(("nsHttpCompresssConv %p brotlihandler decompress %zu\n", self, avail));
     size_t totalOut = self->mBrotli->mTotalOut;
     res = ::BrotliDecoderDecompressStream(
-        &self->mBrotli->mState, &avail,
+        self->mBrotli->mState, &avail,
         reinterpret_cast<const unsigned char**>(&dataIn), &outSize, &outPtr,
         &totalOut);
     outSize = kOutSize - outSize;
     self->mBrotli->mTotalOut = totalOut;
     self->mBrotli->mBrotliStateIsStreamEnd =
-        BrotliDecoderIsFinished(&self->mBrotli->mState);
+        BrotliDecoderIsFinished(self->mBrotli->mState);
     LOG(("nsHttpCompressConv %p brotlihandler decompress rv=%" PRIx32
          " out=%zu\n",
          self, static_cast<uint32_t>(res), outSize));
@@ -624,10 +625,10 @@ nsresult nsHTTPCompressConv::BrotliHandler(nsIInputStream* stream,
     }
 
     // See bug 1759745. If the decoder has more output data, take it.
-    while (::BrotliDecoderHasMoreOutput(&self->mBrotli->mState)) {
+    while (::BrotliDecoderHasMoreOutput(self->mBrotli->mState)) {
       outSize = kOutSize;
       const uint8_t* buffer =
-          ::BrotliDecoderTakeOutput(&self->mBrotli->mState, &outSize);
+          ::BrotliDecoderTakeOutput(self->mBrotli->mState, &outSize);
       if (NS_FAILED(callOnDataAvailable(self->mBrotli->mSourceOffset,
                                         reinterpret_cast<const char*>(buffer),
                                         outSize))) {
@@ -953,6 +954,7 @@ nsHTTPCompressConv::OnDataAvailable(nsIRequest* request, nsIInputStream* iStr,
       if (!mBrotli) {
         mBrotli = std::make_unique<BrotliWrapper>();
         if (!mBrotli->Init(request, mMode)) {
+          mBrotli = nullptr;
           return NS_ERROR_FAILURE;
         }
       }
