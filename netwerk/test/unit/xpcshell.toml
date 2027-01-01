@@ -661,6 +661,9 @@ prefs = [
 
 ["test_ddr_verification.js"]
 
+["test_decoder_window_cache.js"]
+support-files = ["data/brotli-perf-q5.br"]
+
 ["test_defaultURI.js"]
 
 ["test_dictionary_built_in_root.js"]
