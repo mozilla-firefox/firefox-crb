@@ -4,12 +4,23 @@
 
 #include <woff2/decode.h>
 #include <cassert>
+#include <cstdlib>
 #include "RLBoxWOFF2Sandbox.h"
 
 bool RLBoxConvertWOFF2ToTTF(const char* aData, unsigned long aLength,
                             unsigned long aDecompressedSize,
                             unsigned long* aResultSize, void** aResultOwningStr,
                             char** aResultData) {
+  // The allocations below are infallible. Check first that there is room for
+  // the two large ones, the output and the uncompressed tables, so that we
+  // reject the font instead of crashing. The sandbox keeps the memory once it
+  // is freed. volatile prevents the compiler from removing the allocation.
+  void* volatile probe = malloc(2 * size_t(aDecompressedSize));
+  if (!probe) {
+    return false;
+  }
+  free(probe);
+
   auto buf = std::make_unique<std::string>(aDecompressedSize, 0);
   woff2::WOFF2StringOut out(buf.get());
   out.SetMaxSize(std::max(size_t(aDecompressedSize), woff2::kDefaultMaxSize));
