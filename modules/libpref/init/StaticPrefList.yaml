@@ -4532,7 +4532,8 @@
 # generated UUID instead of the origin. The value is read once when
 # QuotaManager is created, so it takes effect at the next startup. There is no
 # migration: data stored with the other value is left in place and is not
-# visible.
+# visible. A profile which only holds data of the repository layout keeps using
+# that layout when this is true.
 - name: dom.quotaManager.shelfBucketLayout.enabled
   type: RelaxedAtomicBool
   value: false

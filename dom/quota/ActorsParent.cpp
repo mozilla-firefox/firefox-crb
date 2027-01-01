@@ -6,6 +6,7 @@
 
 // Local includes
 #include "Assertions.h"
+#include "BucketStorageLayout.h"
 #include "CanonicalQuotaObject.h"
 #include "ClientUsageArray.h"
 #include "DirectoryMetadata.h"
@@ -622,6 +623,40 @@ Result<bool, nsresult> UpdateStorageLayoutName(
   QM_TRY(MOZ_TO_RESULT(insertStmt->Execute()));
 
   QM_TRY(MOZ_TO_RESULT(transaction.Commit()));
+
+  return true;
+}
+
+// The bucket layout doesn't migrate data, so a profile which only holds data of
+// the repository layout keeps using that layout even when the bucket layout is
+// asked for. Once there are shelves the bucket layout is used, whatever else
+// the profile holds.
+Result<bool, nsresult> CanUseBucketStorageLayout(
+    const nsAString& aStoragePath, const nsAString& aPermanentStoragePath,
+    const nsAString& aDefaultStoragePath) {
+  QM_TRY_INSPECT(const auto& shedDirectory, QM_NewLocalFile(aStoragePath));
+
+  QM_TRY(MOZ_TO_RESULT(
+      shedDirectory->Append(BucketStorageLayout::ShedDirectoryName())));
+
+  QM_TRY_INSPECT(const bool& hasShelves,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(shedDirectory, Exists));
+
+  if (hasShelves) {
+    return true;
+  }
+
+  for (const auto* const path :
+       {&aPermanentStoragePath, &aDefaultStoragePath}) {
+    QM_TRY_INSPECT(const auto& repositoryDirectory, QM_NewLocalFile(*path));
+
+    QM_TRY_INSPECT(const bool& hasRepository,
+                   MOZ_TO_RESULT_INVOKE_MEMBER(repositoryDirectory, Exists));
+
+    if (hasRepository) {
+      return false;
+    }
+  }
 
   return true;
 }
@@ -2435,7 +2470,24 @@ nsresult QuotaManager::Init() {
       do_Init(mToBeRemovedStoragePath),
       GetPathForStorage(*baseDir, nsLiteralString(TOBEREMOVED_DIRECTORY_NAME)));
 
-  mStorageLayout = std::make_unique<RepositoryStorageLayout>(*this);
+  bool useBucketLayout = false;
+
+  if (StaticPrefs::dom_quotaManager_shelfBucketLayout_enabled()) {
+    QM_TRY_UNWRAP(useBucketLayout, CanUseBucketStorageLayout(
+                                       *mStoragePath, *mPermanentStoragePath,
+                                       *mDefaultStoragePath));
+
+    if (!useBucketLayout) {
+      QM_WARNING(
+          "Keeping the repository storage layout, the profile holds its data!");
+    }
+  }
+
+  if (useBucketLayout) {
+    mStorageLayout = std::make_unique<BucketStorageLayout>(*this);
+  } else {
+    mStorageLayout = std::make_unique<RepositoryStorageLayout>(*this);
+  }
 
   QM_TRY_UNWRAP(do_Init(mIOThread),
                 MOZ_TO_RESULT_INVOKE_TYPED(
