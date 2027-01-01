@@ -427,6 +427,25 @@ function useResearchCommand() {
 }
 
 /**
+ * Picks /research from the open command palette and waits for it to complete
+ * the input.
+ *
+ * @param {MozBrowser} browser
+ * @param {Function} [pick] - Picks the palette's first command in `browser`.
+ */
+async function pickResearchCommand(browser, pick = clickFirstPanelItem) {
+  const { smartbar } = AIWindowUI.findAiWindow(browser);
+  const completed = BrowserTestUtils.waitForEvent(
+    smartbar.inputField,
+    "input",
+    false,
+    () => smartbar.value.startsWith("/research ")
+  );
+  await pick(browser);
+  await completed;
+}
+
+/**
  * Reads the command panel's groups
  *
  * @param {MozBrowser} browser

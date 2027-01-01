@@ -103,15 +103,7 @@ describe("Monitor panel create view", () => {
     const panel = (await shown).target;
     Assert.equal(panel.id, PANEL_ID, "showMonitorCreateForm opens the panel");
     const contents = panel.querySelector("agent-monitor-panel");
-    await waitForAttribute(
-      contents,
-      "view",
-      () => contents.view === "create",
-      "Panel opens straight to the create view"
-    );
-    await contents.updateComplete;
-    const form = contents.shadowRoot.querySelector("agent-monitor-item");
-    await form.updateComplete;
+    const form = await waitForCreateForm(contents);
     Assert.deepEqual(
       form.pageUrls,
       ["https://example.com/"],
@@ -128,14 +120,10 @@ describe("Monitor panel create view", () => {
     MonitorPanel.showCreateForm(win, { condition: "The price drops" });
 
     const contents = (await shown).target.querySelector("agent-monitor-panel");
-    await TestUtils.waitForCondition(
-      () => contents.view === "create",
-      "Panel opens straight to the create view"
-    );
-    await contents.updateComplete;
-    const form = contents.shadowRoot.querySelector("agent-monitor-item");
-    await TestUtils.waitForCondition(
-      () => form.alertDescription === "The price drops",
+    const form = await waitForCreateForm(contents);
+    Assert.equal(
+      form.alertDescription,
+      "The price drops",
       "The create form suggests the condition"
     );
   });
@@ -154,22 +142,13 @@ describe("Monitor panel create view", () => {
       source: "suggestions_bar",
     });
     const contents = (await shown).target.querySelector("agent-monitor-panel");
-    const create = await TestUtils.waitForCondition(
-      () =>
-        contents.shadowRoot
-          .querySelector("agent-monitor-item")
-          ?.shadowRoot.querySelector(
-            '[data-l10n-id="smartwindow-tasks-form-create-button"]'
-          ),
-      "Waiting for the create button"
-    );
+    const form = await waitForCreateForm(contents);
 
-    create.click();
+    form.shadowRoot
+      .querySelector('[data-l10n-id="smartwindow-tasks-form-create-button"]')
+      .click();
 
-    await TestUtils.waitForCondition(
-      () => createMonitor.calledOnce,
-      "Waiting for the task to be created"
-    );
+    await waitForCall(createMonitor, "Waiting for the task to be created");
     const { pageTitle, source } = createMonitor.firstCall.args[0];
     Assert.equal(
       pageTitle,
@@ -194,10 +173,7 @@ describe("Monitor panel create view", () => {
     MonitorPanel.showCreateForm(win, { source: "suggestions_bar" });
     const panel = (await shown).target;
     const contents = panel.querySelector("agent-monitor-panel");
-    const form = await TestUtils.waitForCondition(
-      () => contents.shadowRoot.querySelector("agent-monitor-item"),
-      "Waiting for the create form"
-    );
+    const form = await waitForCreateForm(contents);
     form.dispatchEvent(
       new win.CustomEvent("agent-monitor-item:draft-change", {
         bubbles: true,
@@ -215,10 +191,7 @@ describe("Monitor panel create view", () => {
       .querySelector('[data-l10n-id="smartwindow-tasks-form-create-button"]')
       .click();
 
-    await TestUtils.waitForCondition(
-      () => createMonitor.calledOnce,
-      "Waiting for the task to be created"
-    );
+    await waitForCall(createMonitor, "Waiting for the task to be created");
     const { prompt, source } = createMonitor.firstCall.args[0];
     Assert.equal(prompt, "The price halves", "The draft fills in the form");
     Assert.equal(source, "suggestions_bar", "It's still the toolbar's task");

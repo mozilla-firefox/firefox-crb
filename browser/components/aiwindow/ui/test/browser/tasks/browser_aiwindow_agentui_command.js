@@ -363,7 +363,7 @@ describe("the /watch command", () => {
       sandbox
         .stub(MonitorUIUtils, "resolveWatchUrlTitles")
         .callsFake(async () => {
-          await TestUtils.waitForCondition(
+          await pollFor(
             () => draftsSeen.length,
             "Waiting for the monitor observer to re-render the card"
           );
@@ -372,10 +372,7 @@ describe("the /watch command", () => {
 
       AgentUI.observeMonitorChanges(conversation);
       try {
-        await TestUtils.waitForCondition(
-          () => draftsSeen.length,
-          "Waiting for the initial sync"
-        );
+        await pollFor(() => draftsSeen.length, "Waiting for the initial sync");
         draftsSeen.length = 0;
 
         const handled = await AgentUI.handleUpdate(
@@ -841,8 +838,8 @@ describe("the /research command", () => {
         window,
       });
       if (handled) {
-        await TestUtils.waitForCondition(
-          () => updateConversation.called,
+        await waitForCall(
+          updateConversation,
           "Waiting for the research reply to be saved"
         );
       }

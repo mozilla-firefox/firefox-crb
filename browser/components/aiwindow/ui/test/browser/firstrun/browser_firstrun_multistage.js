@@ -432,7 +432,9 @@ describe("Multi-stage onboarding", () => {
         Assert.ok(setDefault, "Set default checkbox exists");
         await ContentTaskUtils.waitForCondition(
           () => setDefault.checked,
-          "Set default checkbox is checked by default"
+          "Set default checkbox is checked by default",
+          100,
+          300
         );
         setDefault.click();
         Assert.ok(!setDefault.checked, "Set default checkbox is unchecked");

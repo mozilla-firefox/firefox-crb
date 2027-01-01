@@ -79,7 +79,7 @@ describe("Auto Tab Grouping toolbar button", () => {
       const accService = Cc["@mozilla.org/accessibilityService;1"].getService(
         Ci.nsIAccessibilityService
       );
-      await TestUtils.waitForCondition(
+      await pollFor(
         () => accService.getAccessibleFor(row)?.name?.includes(`${duplicates}`),
         "The row's label reports that count"
       );
@@ -159,7 +159,7 @@ describe("Auto Tab Grouping toolbar button", () => {
       const accService = Cc["@mozilla.org/accessibilityService;1"].getService(
         Ci.nsIAccessibilityService
       );
-      await TestUtils.waitForCondition(
+      await pollFor(
         () =>
           accService.getAccessibleFor(
             panel._flyoutPanel.querySelector(".swgt-flyout-list")

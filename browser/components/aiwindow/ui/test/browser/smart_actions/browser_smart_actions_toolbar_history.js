@@ -60,7 +60,7 @@ describe("Smart actions toolbar history", () => {
       "actions-history.json.lz4"
     );
     let saved;
-    await TestUtils.waitForCondition(async () => {
+    await pollFor(async () => {
       // There's no file before the first save.
       const data = await IOUtils.readJSON(file, { decompress: true }).catch(
         () => ({})
@@ -125,7 +125,7 @@ describe("Smart actions toolbar history", () => {
     await visitRecipe();
     clickAction(page.win, JUMP);
 
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => share.jump.testGetValue() == 19 && share.smart_page.testGetValue(),
       "Waiting for the click to be reported"
     );

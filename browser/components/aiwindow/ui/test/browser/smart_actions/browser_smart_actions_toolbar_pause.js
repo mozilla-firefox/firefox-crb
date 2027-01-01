@@ -119,7 +119,7 @@ describe("Smart actions toolbar pauses", () => {
     await SimpleTest.promiseFocus(win);
     await ask.updateComplete;
     ask.focus();
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => win.document.activeElement === ask,
       "The Ask button has keyboard focus"
     );

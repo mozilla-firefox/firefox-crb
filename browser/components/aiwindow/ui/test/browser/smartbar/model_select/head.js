@@ -162,15 +162,21 @@ async function getActionLogs(browser, reply) {
     [reply],
     async expectedReply => {
       const { shadowRoot } = content.document.querySelector("ai-chat-content");
-      await ContentTaskUtils.waitForCondition(
+      // A reply's footer is added in the render that completes it.
+      await ContentTaskUtils.waitForMutationCondition(
+        shadowRoot,
+        { childList: true, subtree: true },
         () =>
           Array.from(shadowRoot.querySelectorAll("ai-chat-message")).some(
-            el => el.wrappedJSObject.message === expectedReply
-          ),
-        "The reply is rendered"
+            ({ wrappedJSObject: { complete, message } }) =>
+              complete && message === expectedReply
+          )
       );
       const actionLogs = Array.from(
         shadowRoot.querySelectorAll("ai-action-result")
+      );
+      await Promise.all(
+        actionLogs.map(log => log.wrappedJSObject.updateComplete)
       );
       await ContentTaskUtils.waitForMutationCondition(
         shadowRoot,
@@ -226,8 +232,8 @@ async function getToolTurnSteps(browser, engineManager, tabModelChoice) {
   });
   await engineManager.respondTo({ purpose: "chat", response: "Done." });
   const [{ steps }] = await getActionLogs(browser, "Done.");
-  await TestUtils.waitForCondition(
-    () => Glean.smartWindow.timeToFirstActionLog.testGetValue()?.length,
+  await waitForGleanEvents(
+    Glean.smartWindow.timeToFirstActionLog,
     "The action log records its latency"
   );
   Assert.equal(

@@ -180,13 +180,11 @@ describe("Monitor panel task row", () => {
       );
 
       const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
+      const grouped = BrowserTestUtils.waitForEvent(win, "TabGroupCreate");
       contents.shadowRoot.querySelector(".monitor-row").click();
       await hidden;
+      await grouped;
 
-      await TestUtils.waitForCondition(
-        () => win.gBrowser.tabGroups.length,
-        "Waiting for the task's tab group"
-      );
       Assert.equal(
         win.gBrowser.tabGroups[0].label,
         defaultName,

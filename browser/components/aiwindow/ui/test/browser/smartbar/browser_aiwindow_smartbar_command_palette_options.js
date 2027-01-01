@@ -127,15 +127,18 @@ describe("Smartbar command palette options", () => {
         await waitForPanelOpen(sidebarBrowser);
         await trackSmartbarCommits(sidebarBrowser);
 
-        await pick(sidebarBrowser);
+        await pickResearchCommand(sidebarBrowser, pick);
 
         await SpecialPowers.spawn(sidebarBrowser, [], async () => {
           const smartbar = content.document.querySelector("ai-window").smartbar;
-          await ContentTaskUtils.waitForCondition(
-            () =>
-              smartbar.value === "/research " &&
-              !smartbar.inputField.isHandlingCommands,
-            "Picking /research completes the input and closes the palette"
+          Assert.equal(
+            smartbar.value,
+            "/research ",
+            "Picking /research completes the input"
+          );
+          Assert.ok(
+            !smartbar.inputField.isHandlingCommands,
+            "Picking /research closes the palette"
           );
           Assert.equal(
             smartbar.inputField.selectionStart,
@@ -173,14 +176,10 @@ describe("Smartbar command palette options", () => {
       await typeInSmartbar(sidebarBrowser, "/res");
       await waitForPanelOpen(sidebarBrowser);
 
-      await pressEnterInSmartbar(sidebarBrowser);
+      await pickResearchCommand(sidebarBrowser, pressEnterInSmartbar);
 
       await SpecialPowers.spawn(sidebarBrowser, [], async () => {
         const smartbar = content.document.querySelector("ai-window").smartbar;
-        await ContentTaskUtils.waitForCondition(
-          () => smartbar.value.startsWith("/research"),
-          "Picking /research completes the typed command"
-        );
         Assert.equal(
           smartbar.value,
           "/research solar panels",
@@ -197,14 +196,7 @@ describe("Smartbar command palette options", () => {
     it("submits the completed /research, not the typed query, on a second Enter", async () => {
       await typeInSmartbar(sidebarBrowser, "/r");
       await waitForPanelOpen(sidebarBrowser);
-      await pressEnterInSmartbar(sidebarBrowser);
-      await SpecialPowers.spawn(sidebarBrowser, [], async () => {
-        const smartbar = content.document.querySelector("ai-window").smartbar;
-        await ContentTaskUtils.waitForCondition(
-          () => smartbar.value === "/research ",
-          "Picking /research completes the input"
-        );
-      });
+      await pickResearchCommand(sidebarBrowser, pressEnterInSmartbar);
       const committed = promiseSmartbarCommit(sidebarBrowser);
 
       await pressEnterInSmartbar(sidebarBrowser);

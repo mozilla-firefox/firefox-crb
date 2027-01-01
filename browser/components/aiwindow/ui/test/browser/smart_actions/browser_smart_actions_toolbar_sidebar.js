@@ -103,11 +103,8 @@ describe("Suggestions toolbar and the sidebar", () => {
 
       await openSidebar(page.win);
 
-      const shown = await TestUtils.waitForCondition(
-        () =>
-          recorded("actionsToolbarShown").find(
-            ({ surface }) => surface == "sidebar"
-          ),
+      const shown = await waitForSidebarView(
+        1,
         "Waiting for the chat to be recorded"
       );
       Assert.equal(shown.cached, "false", "It's from this view's request");
@@ -116,10 +113,7 @@ describe("Suggestions toolbar and the sidebar", () => {
     it("records the bar without the chats the sidebar takes", async () => {
       await openAndAnswer(ANSWER);
 
-      await TestUtils.waitForCondition(
-        () => sidebarCounts().length,
-        "Waiting for the chats to be recorded"
-      );
+      await waitForSidebarView(1, "Waiting for the chats to be recorded");
       Assert.deepEqual(
         recorded("actionsToolbarShown")
           .filter(({ surface }) => surface == "bar")
@@ -451,10 +445,7 @@ describe("Suggestions toolbar and the sidebar", () => {
       await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
         content.location.hash = "section";
       });
-      await TestUtils.waitForCondition(
-        () => load.called,
-        "Waiting for the sidebar to follow the page"
-      );
+      await waitForCall(load, "Waiting for the sidebar to follow the page");
       await load.lastCall.returnValue;
 
       Assert.ok(getStarters.notCalled, "It doesn't load them again");
@@ -554,28 +545,18 @@ describe("Suggestions toolbar and the sidebar", () => {
     });
 
     it("records opening the sidebar again as another view", async () => {
-      const sidebarShown = () =>
-        recorded("actionsToolbarShown").filter(
-          ({ surface }) => surface == "sidebar"
-        );
       const aiWindow = await openSidebar(page.win);
       const { respond } = await page.engine.captureRequest({ purpose: "chat" });
       respond(chatActions("Compare prices"));
       await waitForSettledStarters(aiWindow);
-      await TestUtils.waitForCondition(
-        () => sidebarShown().length == 1,
-        "Waiting for the chat to be recorded"
-      );
+      await waitForSidebarView(1, "Waiting for the chat to be recorded");
 
       AIWindowUI.closeSidebar(page.win);
       await openSidebar(page.win);
 
-      const shown = await TestUtils.waitForCondition(
-        () => sidebarShown().length == 2 && sidebarShown(),
-        "Waiting for the chat to be recorded again"
-      );
+      await waitForSidebarView(2, "Waiting for the chat to be recorded again");
       Assert.deepEqual(
-        shown.map(({ same_page }) => same_page),
+        sidebarShown().map(({ same_page }) => same_page),
         ["false", "false"],
         "Each opening is a view"
       );
@@ -594,16 +575,10 @@ describe("Suggestions toolbar and the sidebar", () => {
       };
       const aiWindow = await openSidebar(page.win);
       await answer("Compare prices", "Find reviews");
-      await TestUtils.waitForCondition(
-        () => sidebarCounts().join() == "2",
-        "Waiting for the first tab's chats"
-      );
+      await waitForSidebarCounts("2", "Waiting for the first tab's chats");
       const otherTab = await page.openTab(newPageUrl());
       await answer("Summarize it");
-      await TestUtils.waitForCondition(
-        () => sidebarCounts().join() == "2,1",
-        "Waiting for the second tab's chat"
-      );
+      await waitForSidebarCounts("2,1", "Waiting for the second tab's chat");
 
       // The first time back loads them again, and later ones don't.
       for (const [tab, counts] of [
@@ -612,8 +587,8 @@ describe("Suggestions toolbar and the sidebar", () => {
         [page.tab, "2,1,2,1,2"],
       ]) {
         await BrowserTestUtils.switchTab(page.win.gBrowser, tab);
-        await TestUtils.waitForCondition(
-          () => sidebarCounts().join() == counts,
+        await waitForSidebarCounts(
+          counts,
           `Waiting for the views to be ${counts}`
         );
       }
@@ -631,10 +606,7 @@ describe("Suggestions toolbar and the sidebar", () => {
       await openSidebar(page.win);
       const first = await page.engine.captureRequest({ purpose: "chat" });
       first.respond(chatActions("Compare prices", "Find reviews"));
-      await TestUtils.waitForCondition(
-        () => sidebarCounts().join() == "2",
-        "Waiting for the first page's chats"
-      );
+      await waitForSidebarCounts("2", "Waiting for the first page's chats");
       await page.openTab("about:blank");
       await loadInTab(page.tab, newPageUrl());
 
@@ -642,10 +614,7 @@ describe("Suggestions toolbar and the sidebar", () => {
 
       const second = await page.engine.captureRequest({ purpose: "chat" });
       second.respond(chatActions("Summarize it"));
-      await TestUtils.waitForCondition(
-        () => sidebarCounts().length > 1,
-        "Waiting for the second page's chat"
-      );
+      await waitForSidebarView(2, "Waiting for the second page's chat");
       Assert.equal(
         sidebarCounts().join(),
         "2,1",
@@ -714,10 +683,7 @@ describe("Suggestions toolbar and the sidebar", () => {
 
       respond(chatActions("Compare prices"));
 
-      await TestUtils.waitForCondition(
-        () => recorded("actionsToolbarRequest").length,
-        "Waiting for the answer"
-      );
+      await waitForRecorded("actionsToolbarRequest", "Waiting for the answer");
       await SmartActionsToolbar.startersForSidebar(page.win, page.tab);
       Assert.deepEqual(
         recorded("actionsToolbarShown").filter(
@@ -745,12 +711,13 @@ describe("Suggestions toolbar and the sidebar", () => {
 
       // The bar of the last test's page can still be recorded in this one.
       const { flow_id: flowId } = recorded("actionsToolbarRequest").at(-1);
-      const shown = await TestUtils.waitForCondition(
-        () =>
-          recorded("actionsToolbarShown").find(
+      const shown = await waitForRecorded(
+        "actionsToolbarShown",
+        "Waiting for the bar to be recorded",
+        sets =>
+          sets.find(
             ({ flow_id, surface }) => flow_id == flowId && surface == "bar"
-          ),
-        "Waiting for the bar to be recorded"
+          )
       );
       Assert.equal(shown.cached, "false", "It's from this view's request");
     });
@@ -799,12 +766,14 @@ describe("Suggestions toolbar and the sidebar", () => {
         root.querySelector(".history-menu-button").click()
       );
       (
-        await TestUtils.waitForCondition(
+        await waitForChange(
+          root,
           () => root.querySelector('[data-l10n-id="smart-actions-placement"]'),
           "Waiting for the Suggestions item"
         )
       ).click();
-      await TestUtils.waitForCondition(
+      await waitForChange(
+        root,
         () =>
           root.querySelector(
             '[data-l10n-id="smart-actions-placement-sidebar"]'
@@ -953,12 +922,44 @@ function startersEngines(page) {
 }
 
 /**
+ * @returns {object[]} The extras of each recorded view of the sidebar.
+ */
+function sidebarShown() {
+  return recorded("actionsToolbarShown").filter(
+    ({ surface }) => surface == "sidebar"
+  );
+}
+
+/**
  * @returns {string[]} How many buttons each recorded view of the sidebar had.
  */
 function sidebarCounts() {
-  return recorded("actionsToolbarShown")
-    .filter(({ surface }) => surface == "sidebar")
-    .map(({ count }) => count);
+  return sidebarShown().map(({ count }) => count);
+}
+
+/**
+ * @param {number} number - Which of the sidebar's views, from 1.
+ * @param {string} msg - What is being waited for.
+ * @returns {Promise<object>} The view's extras, once recorded.
+ */
+function waitForSidebarView(number, msg) {
+  return waitForRecorded(
+    "actionsToolbarShown",
+    msg,
+    () => sidebarShown()[number - 1]
+  );
+}
+
+/**
+ * @param {string} counts - What sidebarCounts() should have, joined.
+ * @param {string} msg - What is being waited for.
+ */
+async function waitForSidebarCounts(counts, msg) {
+  await waitForRecorded(
+    "actionsToolbarShown",
+    msg,
+    () => sidebarCounts().join() == counts
+  );
 }
 
 /**

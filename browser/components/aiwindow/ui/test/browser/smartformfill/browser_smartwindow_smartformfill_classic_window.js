@@ -51,8 +51,8 @@ describe("Smart Form Fill in a Classic Window", () => {
 
   it("records the request's window on a response that arrives after a switch", async () => {
     await openLoadingAutocomplete(win, "#email");
-    await TestUtils.waitForCondition(
-      () => recordedExtras("formFillClassifyRequest").length,
+    await waitForGleanEvents(
+      Glean.smartWindow.formFillClassifyRequest,
       "Waiting for the classification request"
     );
 
@@ -61,8 +61,8 @@ describe("Smart Form Fill in a Classic Window", () => {
       expectedSchemas: [FIELD_CLASSIFICATION_SCHEMA],
       ignoreOtherSchemas: true,
     });
-    await TestUtils.waitForCondition(
-      () => recordedExtras("formFillClassifyResponse").length,
+    await waitForGleanEvents(
+      Glean.smartWindow.formFillClassifyResponse,
       "Waiting for the classification response"
     );
 
@@ -218,7 +218,8 @@ async function openSavedLoginPopup(win) {
   const browser = win.gBrowser.selectedBrowser;
   await focusField(browser, "#email");
   const popup = await openFocusedFieldPopup(browser);
-  await TestUtils.waitForCondition(
+  await waitForChange(
+    popup.richlistbox,
     () => popup.querySelector('[originaltype^="login"]'),
     "Waiting for the saved login entry"
   );

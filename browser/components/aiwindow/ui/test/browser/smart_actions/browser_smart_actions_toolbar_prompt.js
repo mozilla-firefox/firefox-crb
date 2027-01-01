@@ -401,7 +401,9 @@ describe("Smart actions toolbar prompt", () => {
       "Waiting for the suggestion"
     );
     // The reused button keeps its last tooltip until Fluent translates this one.
-    await TestUtils.waitForCondition(
+    await waitForAttribute(
+      button,
+      "tooltiptext",
       () => button.tooltipText == `Ask Smart Window: ${label}`,
       "Waiting for the tooltip to show the whole suggestion"
     );
@@ -704,9 +706,10 @@ async function assertNotSentAfter(page, { leave, release }) {
 
   release();
 
-  const request = await TestUtils.waitForCondition(
-    () => recorded("actionsToolbarRequest")[count],
-    "Waiting for the request to end"
+  const request = await waitForRecorded(
+    "actionsToolbarRequest",
+    "Waiting for the request to end",
+    requests => requests[count]
   );
   Assert.equal(request.result, "aborted", "The request ends");
   Assert.equal(request.flow_id, undefined, "It never reached the model");
@@ -767,22 +770,4 @@ async function clickSearch(page, sandbox, modifiers) {
   Assert.equal(performSearch.callCount, 1, "The click starts one search");
   const { where, inBackground } = performSearch.firstCall?.args[3] ?? {};
   return { where, inBackground };
-}
-
-/**
- * Waits for the page to scroll below the top after a jump action.
- *
- * @param {MozBrowser} browser - The tab receiving the jump.
- * @returns {Promise<string>}
- */
-function waitForPageScroll(browser) {
-  return BrowserTestUtils.waitForContentEvent(
-    browser,
-    "scroll",
-    true,
-    event => {
-      const doc = event.target;
-      return !!doc.defaultView && doc.defaultView.scrollY > 0;
-    }
-  );
 }

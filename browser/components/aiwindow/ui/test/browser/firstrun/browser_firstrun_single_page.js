@@ -305,12 +305,11 @@ describe("Single-page onboarding", () => {
           ["AI_WINDOW_SINGLE_PAGE_1_SETUP"],
           "Only the setup impression is recorded"
         );
-        await TestUtils.waitForCondition(
-          () =>
-            !Services.prefs.getBoolPref(
-              "messaging-system-action.smartwindow.skipFirstRunIntro",
-              false
-            ),
+        Assert.ok(
+          !Services.prefs.getBoolPref(
+            "messaging-system-action.smartwindow.skipFirstRunIntro",
+            false
+          ),
           "The pref is cleared once setup is shown, so the welcome isn't skipped next time"
         );
       });

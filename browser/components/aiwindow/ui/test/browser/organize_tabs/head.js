@@ -187,8 +187,7 @@ useFilePrefs([
   ["browser.tabs.groups.smart.enabled", true],
   ["browser.tabs.groups.smart.userEnabled", true],
   ["browser.tabs.groups.smart.optin", true],
-  // Navigating a Smart Window off about:aiwindow opens the sidebar, whose
-  // composer then takes focus out of the panel a test has just opened.
+  // The sidebar's first layout can close a panel a test has just opened.
   ["browser.smartwindow.sidebar.openByDefault", false],
 ]);
 

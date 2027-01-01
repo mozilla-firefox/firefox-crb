@@ -51,11 +51,39 @@ const RUNNING_REPORT = {
  */
 async function openTasksPage() {
   const tab = await useTabs().open("about:smartwindowtasks");
-  await TestUtils.waitForCondition(
-    () => ResearchAgent.listReports.called,
+  await waitForCall(
+    ResearchAgent.listReports,
     "Waiting for the page to ask for research reports"
   );
   return tab.linkedBrowser;
+}
+
+/**
+ * Waits for the Tasks page to render the research group and its cards.
+ *
+ * @param {MozBrowser} browser
+ */
+function waitForResearchGroup(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    const { shadowRoot } = content.document.querySelector("ai-tasks");
+    await ContentTaskUtils.waitForMutationCondition(
+      shadowRoot,
+      { childList: true, subtree: true },
+      () => shadowRoot.querySelector("research-display")
+    );
+    const display = shadowRoot.querySelector("research-display");
+    await ContentTaskUtils.waitForMutationCondition(
+      display.shadowRoot,
+      { childList: true, subtree: true },
+      () => display.shadowRoot.querySelector("ai-tasks-group.research-group")
+    );
+    await Promise.all(
+      Array.from(
+        display.shadowRoot.querySelectorAll("research-report-item"),
+        item => item.wrappedJSObject.updateComplete
+      )
+    );
+  });
 }
 
 /**
@@ -64,22 +92,18 @@ async function openTasksPage() {
  * @param {MozBrowser} browser
  * @returns {Promise<object>} The group heading and count, and each card
  */
-function readResearchGroup(browser) {
+async function readResearchGroup(browser) {
+  await waitForResearchGroup(browser);
   return SpecialPowers.spawn(browser, [], async () => {
-    const tasks = content.document.querySelector("ai-tasks");
-    const group = await ContentTaskUtils.waitForCondition(
-      () =>
-        tasks.shadowRoot
-          ?.querySelector("research-display")
-          ?.shadowRoot?.querySelector("ai-tasks-group.research-group"),
-      "Waiting for the research group"
-    );
+    const group = content.document
+      .querySelector("ai-tasks")
+      .shadowRoot.querySelector("research-display")
+      .shadowRoot.querySelector("ai-tasks-group.research-group");
     const items = Array.from(group.querySelectorAll("research-report-item"));
     const cards = [];
     for (const item of items) {
-      await item.updateComplete;
       item.shadowRoot.querySelector(".chev").click();
-      await item.updateComplete;
+      await item.wrappedJSObject.updateComplete;
       const root = item.shadowRoot;
       const sources = root.querySelector(".sources [data-l10n-id]");
       cards.push({
@@ -128,7 +152,9 @@ function hasResearchGroup(browser, reportCount) {
       () =>
         Object.isFrozen(tasks._constants) &&
         tasks.researchReports.length === count,
-      "Waiting for the page to load its constants and reports"
+      "Waiting for the page to load its constants and reports",
+      100,
+      300
     );
     await tasks.updateComplete;
     const display = tasks.shadowRoot.querySelector("research-display");
@@ -145,23 +171,28 @@ function hasResearchGroup(browser, reportCount) {
  */
 function waitForResearchCards(browser, titles) {
   return SpecialPowers.spawn(browser, [titles], async expected => {
-    const tasks = content.document.querySelector("ai-tasks");
-    await ContentTaskUtils.waitForCondition(
-      () => {
-        const items = Array.from(
-          tasks.shadowRoot
-            ?.querySelector("research-display")
-            ?.shadowRoot?.querySelectorAll("research-report-item") ?? []
-        );
-        return (
-          JSON.stringify(
-            items.map(item =>
-              item.shadowRoot?.querySelector(".title")?.textContent.trim()
-            )
-          ) === JSON.stringify(expected)
-        );
-      },
-      `Waiting for the research cards ${JSON.stringify(expected)}`
+    const { shadowRoot } = content.document
+      .querySelector("ai-tasks")
+      .shadowRoot.querySelector("research-display");
+    const getItems = () =>
+      Array.from(shadowRoot.querySelectorAll("research-report-item"));
+    await ContentTaskUtils.waitForMutationCondition(
+      shadowRoot,
+      { childList: true, subtree: true },
+      () =>
+        JSON.stringify(
+          getItems().map(item => item.wrappedJSObject.report.shortTitle)
+        ) === JSON.stringify(expected)
+    );
+    await Promise.all(
+      getItems().map(item => item.wrappedJSObject.updateComplete)
+    );
+    Assert.deepEqual(
+      getItems().map(item =>
+        item.shadowRoot.querySelector(".title").textContent.trim()
+      ),
+      expected,
+      "The research cards show their titles"
     );
   });
 }
@@ -380,16 +411,11 @@ describe("the research section on the Tasks page", () => {
 
       it("shows each report's status, collapsed and expanded", async () => {
         const browser = await openTasksPage();
+        await waitForResearchGroup(browser);
         const statuses = await SpecialPowers.spawn(browser, [], async () => {
-          const tasks = content.document.querySelector("ai-tasks");
-          const display = await ContentTaskUtils.waitForCondition(
-            () =>
-              tasks.shadowRoot
-                ?.querySelector("research-display")
-                ?.shadowRoot?.querySelector("ai-tasks-group") &&
-              tasks.shadowRoot.querySelector("research-display"),
-            "Waiting for the research group"
-          );
+          const display = content.document
+            .querySelector("ai-tasks")
+            .shadowRoot.querySelector("research-display");
           const items = Array.from(
             display.shadowRoot.querySelectorAll("research-report-item")
           );
@@ -400,12 +426,13 @@ describe("the research section on the Tasks page", () => {
                   .querySelector(".status")
                   ?.getAttribute("data-l10n-id") ?? null
             );
-          await Promise.all(items.map(item => item.updateComplete));
           const collapsed = read();
           for (const item of items) {
             item.shadowRoot.querySelector(".chev").click();
           }
-          await Promise.all(items.map(item => item.updateComplete));
+          await Promise.all(
+            items.map(item => item.wrappedJSObject.updateComplete)
+          );
           const buttons = items.map(item =>
             Array.from(
               item.shadowRoot.querySelectorAll(".actions moz-button"),
@@ -568,12 +595,14 @@ describe("the research section on the Tasks page", () => {
         await readResearchGroup(browser);
         const tasksTab = gBrowser.getTabForBrowser(browser);
         await useTabs().open("about:blank");
-        await SpecialPowers.spawn(browser, [], () =>
-          ContentTaskUtils.waitForCondition(
-            () => content.document.visibilityState === "hidden",
-            "Waiting for the Tasks page to be hidden"
-          )
-        );
+        await SpecialPowers.spawn(browser, [], async () => {
+          if (content.document.visibilityState !== "hidden") {
+            await ContentTaskUtils.waitForEvent(
+              content.document,
+              "visibilitychange"
+            );
+          }
+        });
         const callsBefore = ResearchAgent.listReports.callCount;
         const updateReachedPage = BrowserTestUtils.waitForContentEvent(
           browser,
@@ -607,7 +636,7 @@ describe("the research section on the Tasks page", () => {
 
         BrowserTestUtils.removeTab(gBrowser.getTabForBrowser(browser));
 
-        await TestUtils.waitForCondition(
+        await pollFor(
           () => ResearchAgent.off.calledWith("research:update", listener),
           "Waiting for the page to stop listening"
         );

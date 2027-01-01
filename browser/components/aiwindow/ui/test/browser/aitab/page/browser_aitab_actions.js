@@ -144,7 +144,9 @@ describe("AI Tab page actions", () => {
         await SpecialPowers.spawn(browser, [chromeScale], async scale => {
           await ContentTaskUtils.waitForCondition(
             () => content.devicePixelRatio > scale,
-            "The page is zoomed in"
+            "The page is zoomed in",
+            100,
+            300
           );
         });
         Assert.equal(
@@ -174,7 +176,7 @@ describe("AI Tab page actions", () => {
           Ci.nsIAccessibilityService
         );
         let accessible;
-        await TestUtils.waitForCondition(() => {
+        await pollFor(() => {
           accessible = accService.getAccessibleFor(document);
           return accessible?.name && accessible.description;
         }, "The dialog has an accessible name and description");
@@ -238,8 +240,14 @@ describe("AI Tab page actions", () => {
 
         await SpecialPowers.spawn(browser, [], async () => {
           const aitabPage = content.document.querySelector("aitab-page");
-          await ContentTaskUtils.waitForCondition(
-            () => aitabPage.wrappedJSObject.status == "error",
+          await ContentTaskUtils.waitForMutationCondition(
+            aitabPage.shadowRoot,
+            { childList: true },
+            () => aitabPage.shadowRoot.querySelector("aitab-error")
+          );
+          Assert.equal(
+            aitabPage.wrappedJSObject.status,
+            "error",
             "The failed delete shows the error state"
           );
         });

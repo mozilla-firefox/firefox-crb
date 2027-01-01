@@ -83,10 +83,11 @@ describe("Token telemetry across a search handoff", () => {
  * @returns {Promise<GleanEventRecord[]>}
  */
 function getGleanModelResponses(eventCount) {
-  return TestUtils.waitForCondition(() => {
-    const events = Glean.smartWindow.modelResponse.testGetValue();
-    return events?.length === eventCount && events;
-  }, `Wait for ${eventCount} model_response events`);
+  return waitForGleanEvents(
+    Glean.smartWindow.modelResponse,
+    `Wait for ${eventCount} model_response events`,
+    events => events.length === eventCount && events
+  );
 }
 
 /**

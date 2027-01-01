@@ -108,7 +108,7 @@ describe("Suggestions toolbar journeys", () => {
         ),
       "Waiting for the journey preview"
     );
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => preview.checkVisibility(),
       "The favicon cluster is visible in the button"
     );
@@ -210,7 +210,7 @@ describe("Suggestions toolbar journeys", () => {
 
     await waitForLocalActions(win, [[RESUME_ID, RESUME_ARGS]]);
     const replacement = await waitForSuggestButton(win);
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => win.document.activeElement === replacement,
       "Focus follows Ask to its new position"
     );
@@ -231,10 +231,7 @@ describe("Suggestions toolbar journeys", () => {
 
     await loadInTab(page.tab, OTHER_URL);
 
-    await TestUtils.waitForCondition(
-      () => match.called,
-      "The page is matched against the journeys"
-    );
+    await waitForCall(match, "The page is matched against the journeys");
     await match.lastCall.returnValue;
     await waitForSuggestButton(page.win);
     Assert.ok(
@@ -249,12 +246,10 @@ describe("Suggestions toolbar journeys", () => {
     await loadInTab(page.tab, JOURNEY_URL);
 
     await waitForLocalActions(page.win, [[RESUME_ID, RESUME_ARGS]]);
-    const shown = await TestUtils.waitForCondition(
-      () =>
-        recorded("actionsToolbarShown").find(({ types }) =>
-          types.includes("resume")
-        ),
-      "Waiting for the journey to be recorded"
+    const shown = await waitForRecorded(
+      "actionsToolbarShown",
+      "Waiting for the journey to be recorded",
+      sets => sets.find(({ types }) => types.includes("resume"))
     );
     Assert.ok(shown, "The journey is recorded as shown");
     Assert.equal(
@@ -317,10 +312,10 @@ describe("Suggestions toolbar journeys", () => {
 
     clickAction(page.win, RESUME_ID);
 
-    const [failure] = await TestUtils.waitForCondition(() => {
-      const failures = recorded("actionsToolbarClickFailed");
-      return failures.length && failures;
-    }, "Waiting for the failure to be recorded");
+    const failure = await waitForRecorded(
+      "actionsToolbarClickFailed",
+      "Waiting for the failure to be recorded"
+    );
     Assert.equal(failure.type, "resume", "The journey's button");
     Assert.equal(failure.error, "TypeError", "The error's name");
     Assert.equal(failure.lineno, String(error.lineNumber), "Its line");
@@ -342,10 +337,7 @@ describe("Suggestions toolbar journeys", () => {
     clickAction(page.win, RESUME_ID);
     let ready = false;
     const resumed = resume.firstCall.returnValue.then(() => (ready = true));
-    await TestUtils.waitForCondition(
-      () => construct.called,
-      "Waiting for the chat to be built"
-    );
+    await waitForCall(construct, "Waiting for the chat to be built");
 
     Assert.ok(
       !ready,
@@ -489,12 +481,10 @@ describe("Suggestions toolbar journeys", () => {
           starters.some(({ type }) => type == "resume")
         );
 
-        const shown = await TestUtils.waitForCondition(
-          () =>
-            recorded("actionsToolbarShown").find(
-              ({ types }) => types == "resume,chat,chat"
-            ),
-          "Waiting for the journey starter to be recorded with the chats"
+        const shown = await waitForRecorded(
+          "actionsToolbarShown",
+          "Waiting for the journey starter to be recorded with the chats",
+          sets => sets.find(({ types }) => types == "resume,chat,chat")
         );
         Assert.deepEqual(
           shown,
@@ -545,10 +535,7 @@ describe("Suggestions toolbar journeys", () => {
         sandbox.stub(JourneyManager, "matchJourneyForUrls").resolves(null);
 
         sidebarPrompt(aiWindow, RESUME_HEADLINE).click();
-        await TestUtils.waitForCondition(
-          () => recorded("actionsToolbarShown").at(-1).types == "chat,chat",
-          "Waiting for the chats to be recorded without the journey"
-        );
+        await waitForShown("chat,chat");
         sidebarPrompt(aiWindow, "One").click();
 
         const click = await waitForClick("chat");

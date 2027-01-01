@@ -632,7 +632,7 @@ describe("Auto Tab Grouping toolbar button", () => {
       const accService = Cc["@mozilla.org/accessibilityService;1"].getService(
         Ci.nsIAccessibilityService
       );
-      await TestUtils.waitForCondition(() => {
+      await pollFor(() => {
         const acc = accService.getAccessibleFor(suggestionRow);
         return acc && acc.name && acc.name.trim();
       }, "Suggestion row exposes a non-empty accessible name");
@@ -659,7 +659,7 @@ describe("Auto Tab Grouping toolbar button", () => {
         "smartwindow-group-tabs-flyout-list",
         "Flyout's accessible name is localized via Fluent"
       );
-      await TestUtils.waitForCondition(
+      await pollFor(
         () =>
           accService.getAccessibleFor(flyoutList)?.role ===
           Ci.nsIAccessibleRole.ROLE_MENUPOPUP,

@@ -145,14 +145,7 @@ describe("Smartbar agent command telemetry", () => {
     it("records agent_command_select once when /research is picked and then submitted", async () => {
       await typeInSmartbar(browser, "/res");
       await waitForPanelItem(browser);
-      await clickFirstPanelItem(browser);
-      await SpecialPowers.spawn(browser, [], async () => {
-        const smartbar = content.document.querySelector("ai-window").smartbar;
-        await ContentTaskUtils.waitForCondition(
-          () => smartbar.value === "/research ",
-          "Picking /research completes the input"
-        );
-      });
+      await pickResearchCommand(browser);
       await typeInSmartbar(browser, "solar panels");
 
       await submitSmartbar(browser);
@@ -300,20 +293,15 @@ describe("Smartbar agent command telemetry across sidebar tabs", () => {
  * @returns {Promise<MozBrowser>} The sidebar browser
  */
 async function switchToTabWithInput(win, tab, expectedValue) {
-  if (win.gBrowser.selectedTab != tab) {
-    await BrowserTestUtils.switchTab(win.gBrowser, tab);
-  }
   const sidebarBrowser = await waitForSidebarReady(win);
-  await SpecialPowers.spawn(sidebarBrowser, [expectedValue], async value => {
-    const smartbar = await ContentTaskUtils.waitForCondition(
-      () => content.document.querySelector("ai-window")?.smartbar,
-      "Wait for the sidebar smartbar"
-    );
-    await ContentTaskUtils.waitForCondition(
-      () => smartbar.value.trim() === value,
-      `The sidebar restores the tab's input "${value}"`
-    );
-  });
+  if (win.gBrowser.selectedTab != tab) {
+    await switchSidebarTab(win, tab);
+  }
+  Assert.equal(
+    getSidebarSmartbar(win).value.trim(),
+    expectedValue,
+    `The sidebar restores the tab's input "${expectedValue}"`
+  );
   return sidebarBrowser;
 }
 
@@ -325,12 +313,5 @@ async function switchToTabWithInput(win, tab, expectedValue) {
 async function pickResearchFromPalette(browser) {
   await typeInSmartbar(browser, "/res");
   await waitForPanelItem(browser);
-  await clickFirstPanelItem(browser);
-  await SpecialPowers.spawn(browser, [], async () => {
-    const smartbar = content.document.querySelector("ai-window").smartbar;
-    await ContentTaskUtils.waitForCondition(
-      () => smartbar.value === "/research ",
-      "Picking /research completes the input"
-    );
-  });
+  await pickResearchCommand(browser);
 }

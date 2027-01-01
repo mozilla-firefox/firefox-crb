@@ -193,7 +193,7 @@ describe("Auto Tab Grouping toolbar button", () => {
       const accService = Cc["@mozilla.org/accessibilityService;1"].getService(
         Ci.nsIAccessibilityService
       );
-      await TestUtils.waitForCondition(
+      await pollFor(
         () => accService.getAccessibleFor(row)?.name === entry.label,
         "The row is announced by the name of the group it made"
       );

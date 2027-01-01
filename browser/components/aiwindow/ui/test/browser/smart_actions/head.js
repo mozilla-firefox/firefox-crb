@@ -277,13 +277,27 @@ function recorded(name) {
 }
 
 /**
+ * @param {string} name - The smart_window event, like actionsToolbarShown.
+ * @param {string} msg - What is being waited for.
+ * @param {Function} [check] - Gets what recorded() returns, and returns a truthy
+ *   value once done. Defaults to returning the first event's extras.
+ * @returns {Promise<any>} The value `check` returned.
+ */
+function waitForRecorded(name, msg, check = extras => extras[0]) {
+  return waitForGleanEvents(Glean.smartWindow[name], msg, () =>
+    check(recorded(name))
+  );
+}
+
+/**
  * @param {string} type - The clicked button's type.
  * @returns {Promise<object>} The extras of its last click, once recorded.
  */
 function waitForClick(type) {
-  return TestUtils.waitForCondition(
-    () => recorded("actionsToolbarClick").findLast(click => click.type == type),
-    `Waiting for the ${type} click to be recorded`
+  return waitForRecorded(
+    "actionsToolbarClick",
+    `Waiting for the ${type} click to be recorded`,
+    clicks => clicks.findLast(click => click.type == type)
   );
 }
 
@@ -293,10 +307,29 @@ function waitForClick(type) {
  *   it's of these. The bar measures its buttons first.
  */
 function waitForShown(types) {
-  return TestUtils.waitForCondition(() => {
-    const shown = recorded("actionsToolbarShown").at(-1);
-    return shown?.types == types && shown;
-  }, `Waiting for ${types} to be recorded as shown`);
+  return waitForRecorded(
+    "actionsToolbarShown",
+    `Waiting for ${types} to be recorded as shown`,
+    sets => sets.at(-1)?.types == types && sets.at(-1)
+  );
+}
+
+/**
+ * Waits for the page to scroll below the top after a jump action.
+ *
+ * @param {MozBrowser} browser - The tab receiving the jump.
+ * @returns {Promise<string>}
+ */
+function waitForPageScroll(browser) {
+  return BrowserTestUtils.waitForContentEvent(
+    browser,
+    "scroll",
+    true,
+    event => {
+      const doc = event.target;
+      return !!doc.defaultView && doc.defaultView.scrollY > 0;
+    }
+  );
 }
 
 function loadInTab(tab, uriString) {

@@ -44,22 +44,43 @@ function getBar(reportId, win = window) {
   );
 }
 
+/**
+ * @param {string} reportId
+ * @param {Function} [check] - Tests the bar for what it should show.
+ * @param {ChromeWindow} [win]
+ * @returns {Promise<Element>} The bar
+ */
 function waitForBar(reportId, check = () => true, win = window) {
-  return TestUtils.waitForCondition(() => {
-    const bar = getBar(reportId, win);
-    return bar && check(bar) && bar;
-  }, `Waiting for the bar of ${reportId}`);
+  return waitForInfobar(
+    win,
+    `research-report-${reportId}`,
+    `Waiting for the bar of ${reportId}`,
+    check
+  );
 }
 
 function getButton(bar, l10nId) {
   return bar.querySelector(`[data-l10n-id="${l10nId}"]`);
 }
 
-async function clickButton(bar, l10nId) {
-  await TestUtils.waitForCondition(
-    () => !bar._clickjackingDelayActive,
+/**
+ * Waits for the bar's click delay to end, which enables its link and button
+ * together.
+ *
+ * @param {Element} bar
+ */
+function waitForBarClickable(bar) {
+  const button = bar.buttonContainer.querySelector("moz-button");
+  return waitForAttribute(
+    button,
+    "disabled",
+    () => !button.disabled,
     "Wait for the bar buttons to accept clicks"
   );
+}
+
+async function clickButton(bar, l10nId) {
+  await waitForBarClickable(bar);
   getButton(bar, l10nId).click();
 }
 
@@ -311,9 +332,13 @@ describe("ResearchNotifications", () => {
       },
       "The confirmation asks about deleting the report"
     );
-    await TestUtils.waitForCondition(
-      () => ResearchAgent.deleteReport.calledOnceWith(RUNNING_REPORT.reportId),
+    await waitForCall(
+      ResearchAgent.deleteReport,
       "Waiting for the report to be deleted"
+    );
+    Assert.ok(
+      ResearchAgent.deleteReport.calledOnceWith(RUNNING_REPORT.reportId),
+      "The report is deleted"
     );
     Assert.ok(!getBar(RUNNING_REPORT.reportId), "The bar closes");
   });
@@ -338,7 +363,8 @@ describe("ResearchNotifications", () => {
     sendUpdate({ ...RUNNING_REPORT, status: "stopped" });
     sendUpdate({ ...OTHER_REPORT, deleted: true });
 
-    await TestUtils.waitForCondition(
+    await waitForChange(
+      gNotificationBox.stack,
       () => !getBar(RUNNING_REPORT.reportId) && !getBar(OTHER_REPORT.reportId),
       "Waiting for both bars to close"
     );
@@ -417,10 +443,7 @@ describe("ResearchNotifications", () => {
       gReports.set(report.reportId, report);
       ResearchNotifications.track(gWindow, report.reportId);
       const bar = await waitForBar(report.reportId, undefined, gWindow);
-      await TestUtils.waitForCondition(
-        () => !bar._clickjackingDelayActive,
-        "Waiting for the bar to accept clicks"
-      );
+      await waitForBarClickable(bar);
       const field = browser.contentDocument.getElementById("searchInput");
       if (!field.matches(":focus-within")) {
         const focused = BrowserTestUtils.waitForEvent(field, "focusin");

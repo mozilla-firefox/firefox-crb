@@ -414,7 +414,7 @@ describe("SmartWindowSwitcherTelemetry", () => {
       win = await openAIWindow();
       const openedAt = Date.now();
 
-      await TestUtils.waitForCondition(
+      await pollFor(
         () => Date.now() > openedAt,
         "Wait for the clock to pass the window's activation time"
       );

@@ -232,6 +232,46 @@ describe("Smart Window sidebar", () => {
   });
 });
 
+describe("Smart Window sidebar the first time a window loads it", () => {
+  const page = useAIWindowPerTest({ engine: true });
+
+  it("leaves the focus in the page when it opens by itself", async () => {
+    const { browser } = page;
+    await SimpleTest.promiseFocus(browser);
+
+    await promiseNavigateAndLoad(browser, "https://example.com/");
+    await waitForSidebarOpen(page.win);
+    await waitForSidebarReady(page.win);
+
+    Assert.equal(
+      page.win.document.activeElement,
+      browser,
+      "The page keeps the focus"
+    );
+  });
+
+  it("focuses its Smartbar when opened with the keyboard", async () => {
+    const { browser } = page;
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.smartwindow.sidebar.openByDefault", false]],
+    });
+    onTestFinished(() => SpecialPowers.popPrefEnv());
+    await promiseNavigateAndLoad(browser, "https://example.com/");
+    Assert.ok(
+      !page.win.document.getElementById(AIWindowUI.BROWSER_ID),
+      "The sidebar hasn't loaded yet"
+    );
+
+    triggerSidebarToggleKeybind(page.win);
+
+    await waitForSidebarOpen(page.win);
+    await AIWindowTestUtils.assertSidebarSmartbarFocused(
+      page.win,
+      "Opening the sidebar with the keyboard"
+    );
+  });
+});
+
 /**
  * Presses the Smart Window sidebar's toggle shortcut.
  *

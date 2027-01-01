@@ -476,9 +476,16 @@ describe("Smart Form Fill tab selector", () => {
     );
 
     await BrowserTestUtils.synthesizeKey("VK_DOWN", {}, browser);
-    await TestUtils.waitForCondition(() => row.selected);
+    await waitForAttribute(
+      row,
+      "selected",
+      () => row.selected,
+      "Down selects the Smart Form Fill row"
+    );
     await BrowserTestUtils.synthesizeKey("VK_TAB", {}, browser);
-    await TestUtils.waitForCondition(
+    await waitForAttribute(
+      row,
+      "subfocused",
       () => row.subfocused,
       "Tab moves the selection to Edit Sources"
     );

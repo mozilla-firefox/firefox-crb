@@ -193,7 +193,7 @@ async function createFromCard(chat, schedule = null) {
   await SpecialPowers.spawn(chat.aichatBrowser, [schedule], async pick => {
     const chatContent = content.document.querySelector("ai-chat-content");
     const card = chatContent.shadowRoot.querySelector("agent-monitor-item");
-    await card.updateComplete;
+    await card.wrappedJSObject.updateComplete;
     if (pick) {
       // Frequency, then weekday for weekly schedules, then time.
       const selects = () =>
@@ -203,7 +203,7 @@ async function createFromCard(chat, schedule = null) {
         // moz-select's own property.
         select.wrappedJSObject.value = String(value);
         select.dispatchEvent(new content.Event("change", { bubbles: true }));
-        await card.updateComplete;
+        await card.wrappedJSObject.updateComplete;
       };
       await choose(selects()[0], pick.frequency);
       if (pick.weekday !== undefined) {

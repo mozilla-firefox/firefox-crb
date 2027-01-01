@@ -110,10 +110,7 @@ describe("Smart actions toolbar suggested features", () => {
 
     clickSuggestion(page.win, "Make a packing list");
 
-    await TestUtils.waitForCondition(
-      () => createAITab.calledOnce,
-      "Waiting for the Smart Page"
-    );
+    await waitForCall(createAITab, "Waiting for the Smart Page");
     Assert.deepEqual(
       createAITab.firstCall.args,
       [
@@ -235,7 +232,8 @@ describe("Smart actions toolbar suggested features", () => {
       suggestionButtons(page.win).map(button =>
         button.getAttribute("tooltiptext")
       );
-    await TestUtils.waitForCondition(
+    await waitForToolbar(
+      page.win,
       () => tooltips().every(Boolean),
       "The suggestions' tooltips are localized"
     );

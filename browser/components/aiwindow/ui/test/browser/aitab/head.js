@@ -326,14 +326,17 @@ async function waitForDeleteDialog(browser) {
   const manager = browser.documentGlobal.gBrowser
     .getTabDialogBox(browser)
     .getContentDialogManager();
-  await TestUtils.waitForCondition(
-    () => manager._dialogs.length == 1,
-    "The delete confirmation opens"
-  );
-  const dialog = manager._dialogs[0];
+  let [dialog] = manager._dialogs;
+  if (!dialog) {
+    const { detail } = await BrowserTestUtils.waitForEvent(
+      manager._dialogStack,
+      "dialogopen"
+    );
+    dialog = detail.dialog;
+  }
   await dialog._dialogReady;
   const dialogWindow = dialog._frame.contentWindow;
-  await TestUtils.waitForCondition(
+  await pollFor(
     () => !dialogWindow.windowUtils.paintingSuppressed,
     "The delete confirmation can be clicked"
   );
@@ -353,14 +356,15 @@ async function answerDeleteDialog(browser, { confirm }) {
   const button = dialogWindow.document.querySelector(
     confirm ? ".aitab-delete-confirm" : ".aitab-delete-cancel"
   );
-  EventUtils.synthesizeMouseAtCenter(button, {}, dialogWindow);
   const manager = browser.documentGlobal.gBrowser
     .getTabDialogBox(browser)
     .getContentDialogManager();
-  await TestUtils.waitForCondition(
-    () => !manager._dialogs.length,
-    "The delete confirmation closes"
+  const closed = BrowserTestUtils.waitForEvent(
+    manager._dialogStack,
+    "dialogclose"
   );
+  EventUtils.synthesizeMouseAtCenter(button, {}, dialogWindow);
+  await closed;
 }
 
 /**

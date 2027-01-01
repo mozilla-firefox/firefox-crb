@@ -23,24 +23,26 @@ add_setup(async function () {
  *   Whether the results view is expected to be open.
  */
 async function assertSmartbarA11yTree(browser, viewOpen) {
+  await AIWindowUI.waitForAiWindowReady(browser);
   await SpecialPowers.spawn(browser, [viewOpen], async expectViewOpen => {
     const accService = Cc["@mozilla.org/accessibilityService;1"].getService(
       Ci.nsIAccessibilityService
     );
-    const aiWindow = content.document.querySelector("ai-window");
-    const smartbar = await ContentTaskUtils.waitForCondition(
-      () => aiWindow.shadowRoot?.querySelector("#ai-window-smartbar"),
-      "Wait for Smartbar to be rendered"
-    );
+    const { smartbar } = content.document.querySelector("ai-window");
     const combobox =
       smartbar.inputField.shadowRoot.querySelector("[role=combobox]");
 
     let smartbarAcc, comboboxAcc;
-    await ContentTaskUtils.waitForCondition(() => {
-      smartbarAcc = accService.getAccessibleFor(smartbar);
-      comboboxAcc = accService.getAccessibleFor(combobox);
-      return smartbarAcc && comboboxAcc;
-    }, "Wait for the Smartbar and its input to be accessible");
+    await ContentTaskUtils.waitForCondition(
+      () => {
+        smartbarAcc = accService.getAccessibleFor(smartbar);
+        comboboxAcc = accService.getAccessibleFor(combobox);
+        return smartbarAcc && comboboxAcc;
+      },
+      "Wait for the Smartbar and its input to be accessible",
+      100,
+      300
+    );
 
     Assert.equal(
       smartbarAcc.role,

@@ -615,7 +615,7 @@ async function readConfirmationCard(browser) {
       () => root.querySelector("ai-website-confirmation")
     );
     const card = root.querySelector("ai-website-confirmation");
-    await card.updateComplete;
+    await card.wrappedJSObject.updateComplete;
     return {
       tabCount: card.shadowRoot.querySelectorAll("ai-website-select").length,
       hasConfirmButton: !!card.shadowRoot.querySelector(

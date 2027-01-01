@@ -122,21 +122,21 @@ describe("Smart actions toolbar", () => {
 
     EventUtils.synthesizeKey("KEY_Tab", {}, win);
 
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => !toolbar.contains(doc.activeElement),
       "Tab leaves the toolbar"
     );
 
     EventUtils.synthesizeKey("KEY_Tab", { shiftKey: true }, win);
 
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => doc.activeElement == first,
       "Shift+Tab enters the toolbar on the first action"
     );
 
     EventUtils.synthesizeKey("KEY_Tab", { shiftKey: true }, win);
 
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => !toolbar.contains(doc.activeElement),
       "Shift+Tab leaves the toolbar"
     );
@@ -390,17 +390,11 @@ describe("Smart actions toolbar", () => {
       () => {}
     );
     const ask = sandbox.stub().resolves([]);
-    let settled = false;
-    requests.ask(pageUrl, page.tab, ask, 60_000).then(() => {
-      settled = true;
-    });
+    const settled = requests.ask(pageUrl, page.tab, ask, 60_000);
 
     requests.dropWaiting(OTHER_URL);
 
-    await TestUtils.waitForCondition(
-      () => settled,
-      "Dropping a delayed request settles its completion"
-    );
+    await settled;
     Assert.ok(ask.notCalled, "The dropped request never reaches the model");
     Assert.equal(requests.get(pageUrl), null, "The cache dropped the request");
   });
@@ -494,13 +488,7 @@ async function focusFirstSuggestion(page) {
     },
     "Waiting for two suggestions"
   );
-  await TestUtils.waitForCondition(
-    () =>
-      buttons.every(
-        button => win.windowUtils.getBoundsWithoutFlushing(button).width > 0
-      ),
-    "The suggestion buttons have been laid out"
-  );
+  await Promise.all(buttons.map(waitForRenderedWidth));
 
   const [first] = buttons;
   first.focus();

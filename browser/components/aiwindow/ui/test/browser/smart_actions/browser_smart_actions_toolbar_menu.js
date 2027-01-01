@@ -747,7 +747,9 @@ async function openPromptMenu(win, target) {
   const promptMenu = menu.querySelector(
     '[data-l10n-id="smart-actions-menu-prompt"]'
   );
-  await TestUtils.waitForCondition(
+  await waitForAttribute(
+    promptMenu,
+    "hidden",
     () => !promptMenu.hidden,
     "Waiting for the prompt's parts"
   );

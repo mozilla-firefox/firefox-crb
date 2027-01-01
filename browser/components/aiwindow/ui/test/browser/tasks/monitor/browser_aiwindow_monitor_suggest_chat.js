@@ -175,7 +175,7 @@ async function pressMemoriesSwitch(browser) {
   const before = aiWindow.memoriesEnabled;
   memoriesButton.shadowRoot.querySelector("moz-button").click();
   // Chat takes the press after an async read, with no event to wait for
-  await TestUtils.waitForCondition(
+  await pollFor(
     () => aiWindow.memoriesEnabled !== before,
     "Wait for chat to take the press"
   );

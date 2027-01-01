@@ -164,10 +164,7 @@ describe("ai-chat-message", () => {
       Assert.ok(chip, "smartwindow-chip should be rendered");
 
       // Validate via rendered DOM (stable, avoids Xray property visibility)
-      await ContentTaskUtils.waitForCondition(
-        () => !!chip.shadowRoot,
-        "chip should have a shadowRoot"
-      );
+      await chip.wrappedJSObject.updateComplete;
       const link = chip.shadowRoot.querySelector("a.chip");
       Assert.ok(link, "chip should render <a class='chip'>");
       Assert.ok(
@@ -201,11 +198,17 @@ describe("ai-chat-message", () => {
       );
       await SpecialPowers.spawn(browser, [], async () => {
         const el = content.document.querySelector("ai-chat-message");
-        await ContentTaskUtils.waitForCondition(
-          () =>
-            el.shadowRoot
-              ?.querySelector(".message-user smartwindow-chip")
-              ?.shadowRoot?.querySelector(".chip-label"),
+        const findChip = () =>
+          el.shadowRoot.querySelector(".message-user smartwindow-chip");
+        await ContentTaskUtils.waitForMutationCondition(
+          el.shadowRoot,
+          { childList: true, subtree: true },
+          findChip
+        );
+        const chip = findChip();
+        await chip.wrappedJSObject.updateComplete;
+        Assert.ok(
+          chip.shadowRoot.querySelector(".chip-label"),
           "the tab group mention should become a chip"
         );
       });
