@@ -250,6 +250,29 @@ already_AddRefed<Promise> GamepadHapticActuator::Reset(ErrorResult& aRv) {
   return promise.forget();
 }
 
+// https://w3c.github.io/gamepad/#handling-visibility-change
+void GamepadHapticActuator::HandleVisibilityHidden() {
+  // Step 1. If actuator.[[playingEffectPromise]] is null, abort these steps.
+  if (!mPlayingEffectPromise) {
+    return;
+  }
+  // Step 2. Queue a global task on the gamepad task source with the relevant
+  //   global object of actuator to run the following steps:
+  // Step 2.1. If actuator.[[playingEffectPromise]] is null, abort these steps.
+  // Step 2.2. Resolve actuator.[[playingEffectPromise]] with "preempted".
+  // Step 2.3. Set actuator.[[playingEffectPromise]] to null.
+  //
+  // NOTE: this deliberately differs from the spec: the promise is moved out
+  // now, as playEffect() step 4 does when preempting, so the task resolves the
+  // effect that was playing when the document was hidden rather than whatever
+  // is playing when the task runs.  See w3c/gamepad#200.
+  QueueResolvePreempted(mPlayingEffectPromise.forget());
+  // Step 3. Stop haptic effects on actuator.
+  if (RefPtr<GamepadManager> gamepadManager = GamepadManager::GetService()) {
+    gamepadManager->StopHaptics(mGamepadHandle);
+  }
+}
+
 GamepadHapticActuatorType GamepadHapticActuator::Type() const { return mType; }
 
 void GamepadHapticActuator::Set(const GamepadHapticActuator* aOther) {
