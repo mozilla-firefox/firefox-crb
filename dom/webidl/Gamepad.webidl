@@ -90,8 +90,19 @@ interface Gamepad {
   readonly attribute GamepadPose? pose;
 
   /**
+   * The gamepad's primary vibration actuator. Always present; if the
+   * gamepad has no haptic capability, its effects list is empty.
+   * https://w3c.github.io/gamepad/#dom-gamepad-vibrationactuator
+   */
+  [SameObject, Pref="dom.gamepad.haptic_feedback.enabled"]
+  readonly attribute GamepadHapticActuator vibrationActuator;
+
+  /**
    * The current haptic actuator of the device, an array of
    * GamepadHapticActuator.
+   *
+   * Non-standard and deprecated in favor of vibrationActuator: no backend
+   * reports more than one actuator, and no other engine ships this.
    */
   [Constant, Cached, Frozen, Pref="dom.gamepad.haptic_actuators.enabled", Deprecated=GamepadHapticActuators]
   readonly attribute sequence<GamepadHapticActuator> hapticActuators;

@@ -31,7 +31,7 @@ async function promiseObserverNotification() {
 
       is(
         gamepads[1],
-        `["test gamepad 2","",10,4,2,0,0]`,
+        `["test gamepad 2","",10,4,1,0,0]`,
         "The second gamepads metrics is expected."
       );
     },
@@ -68,7 +68,7 @@ add_task(async function test() {
           GamepadService.standardMapping,
           10, // buttons
           4, // axes
-          2, // haptics
+          1, // haptics
           0, // lights
           0 // touches
         );
