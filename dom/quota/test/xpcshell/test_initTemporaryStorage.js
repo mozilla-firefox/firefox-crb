@@ -11,7 +11,7 @@
  */
 
 async function testSteps() {
-  const originDirPath = "storage/default/https+++foo.example.com";
+  const principal = getPrincipal("https://foo.example.com");
   const metadataFileName = ".metadata-v2";
 
   info("Setting prefs");
@@ -29,7 +29,7 @@ async function testSteps() {
 
   info("Creating an empty directory");
 
-  let originDir = getRelativeFile(originDirPath);
+  let originDir = await getOriginDirectory(principal, "default");
   originDir.create(Ci.nsIFile.DIRECTORY_TYPE, parseInt("0755", 8));
 
   info("Initializing the temporary storage");

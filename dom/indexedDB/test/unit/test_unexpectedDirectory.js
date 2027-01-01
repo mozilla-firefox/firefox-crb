@@ -3,9 +3,10 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
-function getTestingFiles() {
+async function getTestingFiles() {
   const filenameBase = "unexpectedDirectory";
-  let baseDir = getRelativeFile("storage/permanent/chrome/idb");
+  let baseDir = await getOriginDirectory(getSystemPrincipal(), "persistent");
+  baseDir.append("idb");
 
   let unexpectedDirWithoutSuffix = baseDir.clone();
   unexpectedDirWithoutSuffix.append(filenameBase);
@@ -16,8 +17,8 @@ function getTestingFiles() {
   return { unexpectedDirWithoutSuffix, unexpectedDir };
 }
 
-function createTestingEnvironment() {
-  let testingFiles = getTestingFiles();
+async function createTestingEnvironment() {
+  let testingFiles = await getTestingFiles();
   testingFiles.unexpectedDir.create(
     Ci.nsIFile.DIRECTORY_TYPE,
     parseInt("0755", 8)
@@ -37,7 +38,7 @@ function createTestingEnvironment() {
 async function testSteps() {
   info("Verifying open shouldn't be blocked by unexpected files");
 
-  createTestingEnvironment();
+  await createTestingEnvironment();
 
   let request = indexedDB.open(
     this.window ? window.location.pathname : "Splendid Test",
@@ -48,7 +49,7 @@ async function testSteps() {
   // Waiting for a success event for indexedDB.open()
   let event = await expectingSuccess(request);
 
-  let testingFiles = getTestingFiles();
+  let testingFiles = await getTestingFiles();
   ok(
     !testingFiles.unexpectedDir.exists(),
     "The unexpected directory doesn't exist"

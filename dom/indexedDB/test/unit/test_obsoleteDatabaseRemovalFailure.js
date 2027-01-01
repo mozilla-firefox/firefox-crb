@@ -69,9 +69,8 @@ async function testSteps() {
 
   info("Marking database as obsolete");
 
-  const idbDirectory = getRelativeFile(
-    "storage/default/https+++example.com/idb"
-  );
+  const idbDirectory = await getOriginDirectory(principal, "default");
+  idbDirectory.append("idb");
   const filenameBase = getDatabaseFilenameBase(idbDirectory);
   Assert.ok(filenameBase, "Found database file");
 

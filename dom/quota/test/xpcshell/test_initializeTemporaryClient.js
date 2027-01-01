@@ -14,7 +14,6 @@ async function testSteps() {
     persistence: "default",
     principal: getPrincipal("https://foo.example.com"),
     client: "sdb",
-    file: getRelativeFile("storage/default/https+++foo.example.com/sdb"),
   };
 
   info("Clearing");
@@ -31,6 +30,12 @@ async function testSteps() {
 
   request = initTemporaryStorage();
   await requestFinished(request);
+
+  clientMetadata.file = await getOriginDirectory(
+    clientMetadata.principal,
+    clientMetadata.persistence
+  );
+  clientMetadata.file.append(clientMetadata.client);
 
   info("Initializing temporary client");
 

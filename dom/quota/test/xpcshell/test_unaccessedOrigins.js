@@ -14,8 +14,12 @@ async function testUnaccessedOrigins() {
     return "https://" + getHostname(index);
   }
 
+  // Looked up while the origins exist, a removed origin isn't guaranteed to
+  // get the same directory again.
+  const originDirs = [];
+
   function getOriginDir(index) {
-    return getRelativeFile("storage/default/https+++" + getHostname(index));
+    return originDirs[index];
   }
 
   // Access times accumulate as a maximum, so an origin only looks unaccessed
@@ -78,6 +82,10 @@ async function testUnaccessedOrigins() {
       /* createIfNonExistent */ true
     );
     await requestFinished(request);
+
+    originDirs[index] = await getOriginDirectory(
+      getPrincipal(getOrigin(index))
+    );
   }
 
   info("Resetting");

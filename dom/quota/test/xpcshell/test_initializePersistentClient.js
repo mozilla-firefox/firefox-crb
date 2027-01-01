@@ -13,7 +13,6 @@ async function testSteps() {
   const clientMetadata = {
     principal: getPrincipal("https://foo.example.com"),
     client: "sdb",
-    file: getRelativeFile("storage/permanent/https+++foo.example.com/sdb"),
   };
 
   info("Clearing");
@@ -30,6 +29,12 @@ async function testSteps() {
 
   request = initPersistentOrigin(clientMetadata.principal);
   await requestFinished(request);
+
+  clientMetadata.file = await getOriginDirectory(
+    clientMetadata.principal,
+    "persistent"
+  );
+  clientMetadata.file.append(clientMetadata.client);
 
   ok(!clientMetadata.file.exists(), "Client directory does not exist");
 

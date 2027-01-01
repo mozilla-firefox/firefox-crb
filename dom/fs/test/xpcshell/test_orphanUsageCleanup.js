@@ -12,9 +12,6 @@
 // This test directly manipulates metadata.sqlite and therefore cannot use the
 // shared module loader; it runs as a standalone privileged xpcshell test.
 
-const { FileUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/dom/quota/test/modules/FileUtils.sys.mjs"
-);
 const { PrincipalUtils } = ChromeUtils.importESModule(
   "resource://testing-common/dom/quota/test/modules/PrincipalUtils.sys.mjs"
 );
@@ -27,7 +24,6 @@ const { clearStoragesForOrigin, getCachedUsageForOrigin, resetStorage } =
   );
 
 const ORIGIN = "https://example.com";
-const DB_PATH = "storage/default/https+++example.com/fs/metadata.sqlite";
 // Usage recorded in the metadata.sqlite attached to bug 2034086 comment 0.
 const PHANTOM_USAGE = 9_674_162_224;
 
@@ -41,6 +37,15 @@ async function evalInOPFSSandbox(principal, script) {
     sandbox.reject = reject;
     Cu.evalInSandbox(script, sandbox);
   });
+}
+
+// The origin directory can change when the origin is cleared, so this must be
+// called again after clearing.
+async function getDatabaseFile(principal) {
+  const file = await getOriginDirectory(principal);
+  file.append("fs");
+  file.append("metadata.sqlite");
+  return file;
 }
 
 function openOPFS(principal) {
@@ -81,7 +86,7 @@ add_task(async function test_orphan_usages_self_heal() {
 
   {
     info("Injecting leftover FileIds/Usages rows");
-    const dbFile = FileUtils.getFile(DB_PATH);
+    const dbFile = await getDatabaseFile(principal);
     Assert.ok(dbFile.exists(), "metadata.sqlite exists after OPFS use");
 
     const db = Services.storage.openUnsharedDatabase(dbFile);
@@ -122,7 +127,7 @@ add_task(async function test_orphan_usages_self_heal() {
   await QuotaUtils.requestFinished(Services.qms.init());
   await QuotaUtils.requestFinished(Services.qms.initTemporaryStorage());
   Assert.ok(
-    FileUtils.getFile(DB_PATH).exists(),
+    (await getDatabaseFile(principal)).exists(),
     "The origin survives temporary storage initialization"
   );
 
@@ -134,7 +139,7 @@ add_task(async function test_orphan_usages_self_heal() {
 
   {
     info("Verifying leftover rows were removed");
-    const dbFile = FileUtils.getFile(DB_PATH);
+    const dbFile = await getDatabaseFile(principal);
     const db = Services.storage.openUnsharedDatabase(dbFile);
 
     const remaining = queryInt(
@@ -177,7 +182,7 @@ add_task(async function test_usages_without_fileids_self_heal() {
 
   {
     info("Injecting a bare Usages row with no FileIds parent");
-    const dbFile = FileUtils.getFile(DB_PATH);
+    const dbFile = await getDatabaseFile(principal);
     Assert.ok(dbFile.exists(), "metadata.sqlite exists after OPFS use");
 
     const db = Services.storage.openUnsharedDatabase(dbFile);
@@ -203,12 +208,12 @@ add_task(async function test_usages_without_fileids_self_heal() {
   await QuotaUtils.requestFinished(Services.qms.init());
   await QuotaUtils.requestFinished(Services.qms.initTemporaryStorage());
   Assert.ok(
-    FileUtils.getFile(DB_PATH).exists(),
+    (await getDatabaseFile(principal)).exists(),
     "The origin survives temporary storage initialization"
   );
   {
     const db = Services.storage.openUnsharedDatabase(
-      FileUtils.getFile(DB_PATH)
+      await getDatabaseFile(principal)
     );
     Assert.equal(
       queryInt(db, "SELECT count(*) FROM Files"),
@@ -233,7 +238,7 @@ add_task(async function test_usages_without_fileids_self_heal() {
 
   {
     info("Verifying bare Usages row was removed");
-    const dbFile = FileUtils.getFile(DB_PATH);
+    const dbFile = await getDatabaseFile(principal);
     const db = Services.storage.openUnsharedDatabase(dbFile);
 
     const orphanedUsages = queryInt(
@@ -281,7 +286,7 @@ async function testOrphanCleanup(cleanupOnOpen) {
     },
     { hex: "FF".repeat(32), name: "7".repeat(51) + "Q", hasFileId: false },
   ];
-  const dbFile = FileUtils.getFile(DB_PATH);
+  const dbFile = await getDatabaseFile(principal);
   {
     const db = Services.storage.openUnsharedDatabase(dbFile);
     for (const [index, candidate] of candidates.entries()) {

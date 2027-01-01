@@ -6,7 +6,6 @@
 async function testSteps() {
   const origins = [
     {
-      path: "storage/default/file+++UNIVERSAL_FILE_URI_ORIGIN",
       url: "file:///Test/test.html",
       persistence: "default",
     },
@@ -24,7 +23,10 @@ async function testSteps() {
   info("Creating origin directories");
 
   for (let origin of origins) {
-    let originDir = getRelativeFile(origin.path);
+    let originDir = await getOriginDirectory(
+      getPrincipal(origin.url),
+      origin.persistence
+    );
     originDir.create(Ci.nsIFile.DIRECTORY_TYPE, parseInt("0755", 8));
   }
 

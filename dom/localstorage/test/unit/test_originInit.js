@@ -4,35 +4,22 @@
  */
 
 async function testSteps() {
-  const storageDirName = "storage";
-  const persistenceTypeDefaultDirName = "default";
-  const persistenceTypePersistentDirName = "permanent";
-
   const principal = getPrincipal("http://example.com");
-
-  const originDirName = "http+++example.com";
 
   const clientLSDirName = "ls";
 
-  const dataFile = getRelativeFile(
-    `${storageDirName}/${persistenceTypeDefaultDirName}/${originDirName}/` +
-      `${clientLSDirName}/data.sqlite`
-  );
+  // The origin directory can change every time the origin is cleared, so the
+  // files are looked up again whenever the test origin is created.
+  let dataFile;
+  let usageJournalFile;
+  let usageFile;
+  let persistentLSDir;
 
-  const usageJournalFile = getRelativeFile(
-    `${storageDirName}/${persistenceTypeDefaultDirName}/${originDirName}/` +
-      `${clientLSDirName}/usage-journal`
-  );
-
-  const usageFile = getRelativeFile(
-    `${storageDirName}/${persistenceTypeDefaultDirName}/${originDirName}/` +
-      `${clientLSDirName}/usage`
-  );
-
-  const persistentLSDir = getRelativeFile(
-    `${storageDirName}/${persistenceTypePersistentDirName}/${originDirName}/` +
-      `${clientLSDirName}`
-  );
+  async function getLSDirectory(persistence) {
+    const lsDir = await getOriginDirectory(principal, persistence);
+    lsDir.append(clientLSDirName);
+    return lsDir;
+  }
 
   const data = {};
   data.key = "key1";
@@ -48,6 +35,17 @@ async function testSteps() {
 
     let request = reset();
     await requestFinished(request);
+
+    const lsDir = await getLSDirectory("default");
+
+    dataFile = lsDir.clone();
+    dataFile.append("data.sqlite");
+
+    usageJournalFile = lsDir.clone();
+    usageJournalFile.append("usage-journal");
+
+    usageFile = lsDir.clone();
+    usageFile.append("usage");
   }
 
   async function createPersistentTestOrigin() {
@@ -58,6 +56,8 @@ async function testSteps() {
 
     request = reset();
     await requestFinished(request);
+
+    persistentLSDir = await getLSDirectory("persistent");
   }
 
   function removeFile(file) {

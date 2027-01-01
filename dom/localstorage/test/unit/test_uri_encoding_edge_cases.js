@@ -14,17 +14,14 @@
 add_task(async function testSteps() {
   /**
    * The edge cases are specified in this array of origins. Each edge case must
-   * contain two properties uri and path (origin directory path relative to the
-   * profile directory).
+   * contain the property uri.
    */
   const origins = [
     {
       uri: "file:///test'.html",
-      path: "storage/default/file++++test'.html",
     },
     {
       uri: "file:///test>.html",
-      path: "storage/default/file++++test%3E.html",
     },
   ];
 
@@ -38,13 +35,13 @@ add_task(async function testSteps() {
   for (let origin of origins) {
     const principal = getPrincipal(origin.uri);
 
-    let originDir = getRelativeFile(origin.path);
+    let originDir = await getOriginDirectory(principal);
 
     info("Checking the origin directory existence");
 
     ok(
       !originDir.exists(),
-      `The origin directory ${origin.path} should not exists`
+      `The origin directory ${originDir.path} should not exists`
     );
 
     info("Getting storage");
@@ -64,6 +61,11 @@ add_task(async function testSteps() {
 
     info("Checking the origin directory existence");
 
-    ok(originDir.exists(), `The origin directory ${origin.path} should exist`);
+    originDir = await getOriginDirectory(principal);
+
+    ok(
+      originDir.exists(),
+      `The origin directory ${originDir.path} should exist`
+    );
   }
 });

@@ -13,7 +13,6 @@ async function testSteps() {
   const originMetadata = {
     persistence: "default",
     principal: getPrincipal("https://foo.example.com"),
-    file: getRelativeFile("storage/default/https+++foo.example.com"),
   };
 
   info("Clearing");
@@ -32,6 +31,11 @@ async function testSteps() {
   await requestFinished(request);
 
   info("Initializing temporary origin");
+
+  originMetadata.file = await getOriginDirectory(
+    originMetadata.principal,
+    originMetadata.persistence
+  );
 
   ok(!originMetadata.file.exists(), "Origin directory does not exist");
 
