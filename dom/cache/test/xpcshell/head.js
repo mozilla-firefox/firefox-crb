@@ -161,14 +161,35 @@ function create_test_profile(zipFileName) {
   zipReader.close();
 }
 
+// Resolves with the directory that holds the data of the given origin,
+// wherever the storage layout in use puts it. The directory doesn't have to
+// exist.
+async function getOriginDirectory(principal, persistence = defaultPersistence) {
+  const request = Services.qms.getOriginDataDirectoryPath(
+    persistence,
+    principal
+  );
+  const path = await requestFinished(request);
+
+  const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  return file;
+}
+
+async function getCacheDirForPrincipal(principal, persistence) {
+  const cacheDir = await getOriginDirectory(principal, persistence);
+  cacheDir.append(cacheClientDirName());
+  return cacheDir;
+}
+
 function getCacheDir() {
   return getRelativeFile(
     `${storageDirName}/${defaultPersistenceDirName}/chrome/${cacheClientDirName()}`
   );
 }
 
-function getMorgueDir() {
-  const morgueDir = getCacheDir();
+function getMorgueDir(cacheDir = getCacheDir()) {
+  const morgueDir = cacheDir.clone();
   morgueDir.append("morgue");
   return morgueDir;
 }
@@ -188,9 +209,9 @@ async function getTrackedTotalDiskUsage(conn) {
   return row.getResultByIndex(0);
 }
 
-function getBodyFiles() {
+function getBodyFiles(cacheDir = getCacheDir()) {
   const files = [];
-  for (const dir of getMorgueDir().directoryEntries) {
+  for (const dir of getMorgueDir(cacheDir).directoryEntries) {
     let entries;
     try {
       entries = dir.directoryEntries;

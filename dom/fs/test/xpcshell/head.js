@@ -56,6 +56,25 @@ async function run_test_in_worker(script) {
   await runTestInWorker(script, base, listener);
 }
 
+// Resolves with the directory that holds the data of the given origin,
+// wherever the storage layout in use puts it. The directory doesn't have to
+// exist.
+async function getOriginDirectory(principal, persistence = "default") {
+  const { QuotaUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/dom/quota/test/modules/QuotaUtils.sys.mjs"
+  );
+
+  const request = Services.qms.getOriginDataDirectoryPath(
+    persistence,
+    principal
+  );
+  const path = await QuotaUtils.requestFinished(request);
+
+  const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  return file;
+}
+
 add_setup(async function () {
   const {
     setStoragePrefs,

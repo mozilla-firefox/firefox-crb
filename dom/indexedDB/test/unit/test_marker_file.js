@@ -3,9 +3,10 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
-function getTestingFiles() {
+async function getTestingFiles() {
   const filenameBase = "3128029391StpsleeTn+ddi";
-  let baseDir = getRelativeFile("storage/permanent/chrome/idb");
+  let baseDir = await getOriginDirectory(getSystemPrincipal(), "persistent");
+  baseDir.append("idb");
 
   let dbFile = baseDir.clone();
   dbFile.append(filenameBase + ".sqlite");
@@ -19,8 +20,8 @@ function getTestingFiles() {
   return { dbFile, dir, markerFile };
 }
 
-function createTestingEnvironment(markerFileOnly = false) {
-  let testingFiles = getTestingFiles();
+async function createTestingEnvironment(markerFileOnly = false) {
+  let testingFiles = await getTestingFiles();
 
   if (!markerFileOnly) {
     testingFiles.dbFile.create(
@@ -58,19 +59,19 @@ async function testSteps() {
   let request = initStorage();
   await requestFinished(request);
 
-  createTestingEnvironment();
+  await createTestingEnvironment();
 
   request = initPersistentOrigin(getSystemPrincipal());
   await requestFinished(request);
 
-  let testingFiles = getTestingFiles();
+  let testingFiles = await getTestingFiles();
   ok(!testingFiles.dbFile.exists(), "The obsolete database file doesn't exist");
   ok(!testingFiles.dir.exists(), "The obsolete directory doesn't exist");
   ok(!testingFiles.markerFile.exists(), "The marker file doesn't exist");
 
   info("Verifying open shouldn't be blocked by unexpected files");
 
-  createTestingEnvironment();
+  await createTestingEnvironment();
 
   request = indexedDB.open(name);
   await expectingUpgrade(request);
@@ -81,7 +82,7 @@ async function testSteps() {
 
   info("Verifying deleteDatabase isn't blocked by unexpected files");
 
-  createTestingEnvironment(true);
+  await createTestingEnvironment(true);
 
   request = indexedDB.deleteDatabase(name);
   await expectingSuccess(request);

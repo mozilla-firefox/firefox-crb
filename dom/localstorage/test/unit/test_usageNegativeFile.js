@@ -16,15 +16,6 @@ add_task(async function testSteps() {
   const expectedUsage = key.length + value.length;
 
   const principal = getDefaultPrincipal();
-  const usageFile = getRelativeFile(
-    "storage/default/http+++example.com/ls/usage"
-  );
-  const usageJournalFile = getRelativeFile(
-    "storage/default/http+++example.com/ls/usage-journal"
-  );
-  const databaseFile = getRelativeFile(
-    "storage/default/http+++example.com/ls/data.sqlite"
-  );
 
   info("Setting prefs");
   // Make origin initialization go through QuotaClient::InitOrigin (which reads
@@ -49,6 +40,18 @@ add_task(async function testSteps() {
 
   request = reset();
   await requestFinished(request);
+
+  const lsDir = await getOriginDirectory(principal);
+  lsDir.append("ls");
+
+  const usageFile = lsDir.clone();
+  usageFile.append("usage");
+
+  const usageJournalFile = lsDir.clone();
+  usageJournalFile.append("usage-journal");
+
+  const databaseFile = lsDir.clone();
+  databaseFile.append("data.sqlite");
 
   ok(usageFile.exists(), "Usage file exists");
   ok(!usageJournalFile.exists(), "No usage journal");

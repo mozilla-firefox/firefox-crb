@@ -4,42 +4,36 @@
  */
 
 async function testSteps() {
-  const baseRelativePath = "storage/default";
   const userContextForRemoval = 2;
 
   const origins = [
     {
       userContextId: 1,
-      baseDirName: "https+++example.com",
+      url: "https://example.com",
     },
 
     {
       userContextId: userContextForRemoval,
-      baseDirName: "https+++example.com",
+      url: "https://example.com",
     },
 
     // TODO: Uncomment this once bug 1638831 is fixed.
     /*
     {
       userContextId: userContextForRemoval,
-      baseDirName: "https+++example.org",
+      url: "https://example.org",
     },
     */
   ];
-
-  function getOriginDirectory(origin) {
-    return getRelativeFile(
-      `${baseRelativePath}/${origin.baseDirName}^userContextId=` +
-        `${origin.userContextId}`
-    );
-  }
 
   let request = init();
   await requestFinished(request);
 
   for (const origin of origins) {
-    const directory = getOriginDirectory(origin);
-    directory.create(Ci.nsIFile.DIRECTORY_TYPE, parseInt("0755", 8));
+    origin.directory = await getOriginDirectory(
+      getPrincipal(origin.url, { userContextId: origin.userContextId })
+    );
+    origin.directory.create(Ci.nsIFile.DIRECTORY_TYPE, parseInt("0755", 8));
   }
 
   request = Services.qms.clearStoragesForOriginAttributesPattern(
@@ -48,7 +42,7 @@ async function testSteps() {
   await requestFinished(request);
 
   for (const origin of origins) {
-    const directory = getOriginDirectory(origin);
+    const directory = origin.directory;
     if (origin.userContextId === userContextForRemoval) {
       ok(!directory.exists(), "Origin directory should have been removed");
     } else {

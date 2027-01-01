@@ -11,7 +11,7 @@
  */
 
 async function testSteps() {
-  const originDirPath = "storage/permanent/https+++foo.example.com";
+  const principal = getPrincipal("https://foo.example.com");
   const metadataFileName = ".metadata-v2";
 
   info("Initializing");
@@ -25,7 +25,7 @@ async function testSteps() {
 
   info("Creating an empty directory");
 
-  let originDir = getRelativeFile(originDirPath);
+  let originDir = await getOriginDirectory(principal, "persistent");
   originDir.create(Ci.nsIFile.DIRECTORY_TYPE, parseInt("0755", 8));
 
   info("Initializing persistent storage");

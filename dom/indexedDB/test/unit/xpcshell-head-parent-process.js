@@ -343,13 +343,20 @@ function installPackagedProfile(packageName) {
   zipReader.close();
 }
 
-function getChromeFilesDir() {
-  let profileDir = Services.dirsvc.get("ProfD", Ci.nsIFile);
+// Resolves with the directory that holds the data of the given origin,
+// wherever the storage layout in use puts it. The directory doesn't have to
+// exist.
+async function getOriginDirectory(principal, persistence) {
+  let request = Services.qms.getOriginDataDirectoryPath(persistence, principal);
+  let path = await requestFinished(request);
 
-  let idbDir = profileDir.clone();
-  idbDir.append("storage");
-  idbDir.append("permanent");
-  idbDir.append("chrome");
+  let file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  return file;
+}
+
+async function getChromeFilesDir() {
+  let idbDir = await getOriginDirectory(getSystemPrincipal(), "persistent");
   idbDir.append("idb");
 
   let idbEntries = idbDir.directoryEntries;

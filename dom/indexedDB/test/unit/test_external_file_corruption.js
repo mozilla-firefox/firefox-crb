@@ -41,7 +41,7 @@ async function storeLargeData() {
   }
 
   info("Verifying external file was created");
-  const filesDir = getChromeFilesDir();
+  const filesDir = await getChromeFilesDir();
   let externalFile = null;
   let entries = filesDir.directoryEntries;
   while (entries.hasMoreElements()) {

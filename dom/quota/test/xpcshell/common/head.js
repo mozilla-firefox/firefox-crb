@@ -267,6 +267,32 @@ function getFullOriginMetadata(persistence, principal, callback) {
   return request;
 }
 
+function getOriginDataDirectoryPath(persistence, principal, callback) {
+  const request = SpecialPowers._getQuotaManager().getOriginDataDirectoryPath(
+    persistence,
+    principal
+  );
+  request.callback = callback;
+
+  return request;
+}
+
+function getFileForPath(path) {
+  const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  return file;
+}
+
+// Resolves with the directory that holds the data of the given origin,
+// wherever the storage layout in use puts it. The directory doesn't have to
+// exist.
+async function getOriginDirectory(principal, persistence = "default") {
+  const request = getOriginDataDirectoryPath(persistence, principal);
+  const path = await requestFinished(request);
+
+  return getFileForPath(path);
+}
+
 function clearClient(principal, client, persistence, callback) {
   let request = SpecialPowers._getQuotaManager().clearStoragesForClient(
     principal,

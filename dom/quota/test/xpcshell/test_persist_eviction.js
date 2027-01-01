@@ -25,14 +25,8 @@ async function testSteps() {
 
   const nonEvictableOrigins = [
     // Just a fake moz-extension origin to mock an extension origin.
-    {
-      spec: "moz-extension://20445ca5-75f9-420e-a1d4-9cccccb5e891",
-      path: "storage/default/moz-extension+++20445ca5-75f9-420e-a1d4-9cccccb5e891",
-    },
-    {
-      spec: "ai://cookie-recipes",
-      path: "storage/default/ai+++cookie-recipes",
-    },
+    "moz-extension://20445ca5-75f9-420e-a1d4-9cccccb5e891",
+    "ai://cookie-recipes",
   ];
 
   for (const nonEvictableOrigin of nonEvictableOrigins) {
@@ -44,12 +38,12 @@ async function testSteps() {
       );
 
       info(
-        `Step 0: Filling ${nonEvictableOrigin.spec} as the oldest origin with non-persisted data`
+        `Step 0: Filling ${nonEvictableOrigin} as the oldest origin with non-persisted data`
       );
 
-      await fillOrigin(
-        getPrincipal(nonEvictableOrigin.spec),
-        groupLimitKB * 1024
+      await fillOrigin(getPrincipal(nonEvictableOrigin), groupLimitKB * 1024);
+      const nonEvictableFile = await getOriginDirectory(
+        getPrincipal(nonEvictableOrigin)
       );
 
       info(
@@ -57,6 +51,9 @@ async function testSteps() {
           "and trigger eviction"
       );
 
+      // Each directory is looked up before its origin can be evicted, an
+      // evicted origin isn't guaranteed to get the same directory again.
+      let files = [];
       for (let index = 1; index <= 5; index++) {
         let spec = "http://example" + index + ".com";
         if (index == 1 && persistOldestOrigin) {
@@ -64,13 +61,14 @@ async function testSteps() {
           await requestFinished(request);
         }
         await fillOrigin(getPrincipal(spec), groupLimitKB * 1024);
+        files[index] = await getOriginDirectory(getPrincipal(spec));
       }
 
       info("Step 2: Verifying origin directories");
 
       for (let index = 1; index <= 5; index++) {
-        let path = "storage/default/http+++example" + index + ".com";
-        let file = getRelativeFile(path);
+        let file = files[index];
+        let path = file.path;
         if (index == (persistOldestOrigin ? 2 : 1)) {
           ok(!file.exists(), "The origin directory " + path + " doesn't exist");
 
@@ -78,6 +76,8 @@ async function testSteps() {
           request = initTemporaryOrigin("default", getPrincipal(spec));
           await requestFinished(request);
 
+          file = await getOriginDirectory(getPrincipal(spec));
+          path = file.path;
           ok(file.exists(), "The origin directory " + path + " does exist");
         } else {
           ok(file.exists(), "The origin directory " + path + " does exist");
@@ -86,10 +86,9 @@ async function testSteps() {
 
       // Verify that the non-evictable storage data has not been evicted (even if
       // it wasn't marked as persisted and it was the less recently used origin).
-      let file = getRelativeFile(nonEvictableOrigin.path);
       ok(
-        file.exists(),
-        "The origin directory " + nonEvictableOrigin.path + " does exist"
+        nonEvictableFile.exists(),
+        "The origin directory " + nonEvictableFile.path + " does exist"
       );
 
       request = clear();

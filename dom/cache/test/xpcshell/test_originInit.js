@@ -4,37 +4,15 @@
  */
 
 async function testSteps() {
-  // ToDo: Replace storage and default with a getter function once we expose the
-  // filenames of them to a IDL file.
-  const basePath = `${storageDirName}/${defaultPersistenceDirName}/`;
   const principal = getPrincipal("https://example.com");
-  const originDirName = "https+++example.com";
 
-  // ToDo: Replace caches.sqlite with a getter function once we expose the
-  // filename of it to a IDL file.
-  const cachesDatabase = getRelativeFile(
-    `${basePath}/${originDirName}/${cacheClientDirName()}/caches.sqlite`
-  );
-  // ToDo: Replace .padding with a getter function once we expose the filename
-  // of it to a IDL file.
-  const paddingFile = getRelativeFile(
-    `${basePath}/${originDirName}/${cacheClientDirName()}/.padding`
-  );
-  // ToDo: Replace .padding-tmp with a getter function once we expose the
-  // filename of it to a IDL file.
-  const paddingTempFile = getRelativeFile(
-    `${basePath}/${originDirName}/${cacheClientDirName()}/.padding-tmp`
-  );
-  // ToDo: Replace morgue with a getter function once we expose the
-  // filename of it to a IDL file.
-  const morgueDir = getRelativeFile(
-    `${basePath}/${originDirName}/${cacheClientDirName()}/morgue`
-  );
-
-  const persistentCacheDir = getRelativeFile(
-    `${storageDirName}/${persistentPersistenceDirName}/${originDirName}/` +
-      `${cacheClientDirName()}`
-  );
+  // The origin directory can change every time the origin is cleared, so the
+  // files are looked up again whenever the test origin is created.
+  let cachesDatabase;
+  let paddingFile;
+  let paddingTempFile;
+  let morgueDir;
+  let persistentCacheDir;
 
   async function createNormalCacheOrigin() {
     async function sandboxScript() {
@@ -61,6 +39,28 @@ async function testSteps() {
 
     let request = reset();
     await requestFinished(request);
+
+    const cacheDir = await getCacheDirForPrincipal(principal);
+
+    // ToDo: Replace caches.sqlite with a getter function once we expose the
+    // filename of it to a IDL file.
+    cachesDatabase = cacheDir.clone();
+    cachesDatabase.append("caches.sqlite");
+
+    // ToDo: Replace .padding with a getter function once we expose the filename
+    // of it to a IDL file.
+    paddingFile = cacheDir.clone();
+    paddingFile.append(".padding");
+
+    // ToDo: Replace .padding-tmp with a getter function once we expose the
+    // filename of it to a IDL file.
+    paddingTempFile = cacheDir.clone();
+    paddingTempFile.append(".padding-tmp");
+
+    // ToDo: Replace morgue with a getter function once we expose the
+    // filename of it to a IDL file.
+    morgueDir = cacheDir.clone();
+    morgueDir.append("morgue");
   }
 
   async function createPersistentTestOrigin() {
@@ -71,6 +71,11 @@ async function testSteps() {
 
     request = reset();
     await requestFinished(request);
+
+    persistentCacheDir = await getCacheDirForPrincipal(
+      principal,
+      persistentPersistence
+    );
   }
 
   function removeFile(file) {

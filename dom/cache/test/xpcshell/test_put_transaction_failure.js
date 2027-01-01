@@ -27,7 +27,10 @@ add_task(async function testSteps() {
 
   info("Holding the database write lock from another connection");
 
-  const dbFile = getCacheDir();
+  const cacheDir = await getCacheDirForPrincipal(
+    Services.scriptSecurityManager.getSystemPrincipal()
+  );
+  const dbFile = cacheDir.clone();
   dbFile.append("caches.sqlite");
   const conn = await Sqlite.openConnection({ path: dbFile.path });
   try {
@@ -45,7 +48,7 @@ add_task(async function testSteps() {
     await conn.close();
   }
 
-  Assert.equal(getBodyFiles().length, 0, "Body files were removed");
+  Assert.equal(getBodyFiles(cacheDir).length, 0, "Body files were removed");
   Assert.equal(await getCachedUsage(), usageBefore, "Usage is unchanged");
   Assert.equal((await cache.keys()).length, 0, "No entry was stored");
 
