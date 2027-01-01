@@ -182,6 +182,12 @@ class nsIGlobalObject : public nsISupports {
       const std::function<void(mozilla::GlobalTeardownObserver*,
                                bool* aDoneOut)>& aFunc) const;
 
+  // Same as above, but without copying the list first. aFunc must not add or
+  // remove observers.
+  void ForEachGlobalTeardownObserverReadOnly(
+      const std::function<void(mozilla::GlobalTeardownObserver*,
+                               bool* aDoneOut)>& aFunc) const;
+
   // GlobalFreezeObservers must register themselves on the global too for
   // FreezeCallback and optionally ThawCallback.
   void AddGlobalFreezeObserver(mozilla::GlobalFreezeObserver* aObserver);

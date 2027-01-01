@@ -955,7 +955,7 @@ WorkerGlobalScope::GetServiceWorkerContainer() {
 RefPtr<ServiceWorker> WorkerGlobalScope::GetOrCreateServiceWorker(
     const ServiceWorkerDescriptor& aDescriptor) {
   RefPtr<ServiceWorker> ref;
-  ForEachGlobalTeardownObserver(
+  ForEachGlobalTeardownObserverReadOnly(
       [&](GlobalTeardownObserver* aObserver, bool* aDoneOut) {
         RefPtr<ServiceWorker> sw = do_QueryObject(aObserver);
         if (!sw || !sw->Descriptor().Matches(aDescriptor)) {
@@ -978,7 +978,7 @@ WorkerGlobalScope::GetServiceWorkerRegistration(
     const ServiceWorkerRegistrationDescriptor& aDescriptor) const {
   AssertIsOnWorkerThread();
   RefPtr<ServiceWorkerRegistration> ref;
-  ForEachGlobalTeardownObserver(
+  ForEachGlobalTeardownObserverReadOnly(
       [&](GlobalTeardownObserver* aObserver, bool* aDoneOut) {
         RefPtr<ServiceWorkerRegistration> swr = do_QueryObject(aObserver);
         if (!swr || !swr->MatchesDescriptor(aDescriptor)) {

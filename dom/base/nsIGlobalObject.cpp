@@ -237,6 +237,18 @@ void nsIGlobalObject::ForEachGlobalTeardownObserver(
   }
 }
 
+void nsIGlobalObject::ForEachGlobalTeardownObserverReadOnly(
+    const std::function<void(GlobalTeardownObserver*, bool* aDoneOut)>& aFunc)
+    const {
+  bool done = false;
+  for (const GlobalTeardownObserver* observer : mGlobalTeardownObservers) {
+    aFunc(const_cast<GlobalTeardownObserver*>(observer), &done);
+    if (done) {
+      break;
+    }
+  }
+}
+
 void nsIGlobalObject::DisconnectGlobalTeardownObservers() {
   ForEachGlobalTeardownObserver(
       [&](GlobalTeardownObserver* aTarget, bool* aDoneOut) {

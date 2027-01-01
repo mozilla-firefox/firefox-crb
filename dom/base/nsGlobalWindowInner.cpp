@@ -6169,7 +6169,7 @@ RefPtr<ServiceWorker> nsGlobalWindowInner::GetOrCreateServiceWorker(
     const ServiceWorkerDescriptor& aDescriptor) {
   MOZ_ASSERT(NS_IsMainThread());
   RefPtr<ServiceWorker> ref;
-  ForEachGlobalTeardownObserver(
+  ForEachGlobalTeardownObserverReadOnly(
       [&](GlobalTeardownObserver* aObserver, bool* aDoneOut) {
         RefPtr<ServiceWorker> sw = do_QueryObject(aObserver);
         if (!sw || !sw->Descriptor().Matches(aDescriptor)) {
@@ -6193,7 +6193,7 @@ nsGlobalWindowInner::GetServiceWorkerRegistration(
     const {
   MOZ_ASSERT(NS_IsMainThread());
   RefPtr<ServiceWorkerRegistration> ref;
-  ForEachGlobalTeardownObserver(
+  ForEachGlobalTeardownObserverReadOnly(
       [&](GlobalTeardownObserver* aObserver, bool* aDoneOut) {
         RefPtr<ServiceWorkerRegistration> swr = do_QueryObject(aObserver);
         if (!swr || !swr->MatchesDescriptor(aDescriptor)) {
@@ -6960,8 +6960,8 @@ void nsGlobalWindowInner::AddSizeOfIncludingThis(
         mNavigator->SizeOfIncludingThis(aWindowSizes.mState.mMallocSizeOf);
   }
 
-  ForEachGlobalTeardownObserver([&](GlobalTeardownObserver* et,
-                                    bool* aDoneOut) {
+  ForEachGlobalTeardownObserverReadOnly([&](GlobalTeardownObserver* et,
+                                            bool* aDoneOut) {
     if (nsCOMPtr<nsISizeOfEventTarget> iSizeOf = do_QueryObject(et)) {
       aWindowSizes.mDOMSizes.mDOMEventTargetsSize +=
           iSizeOf->SizeOfEventTargetIncludingThis(
