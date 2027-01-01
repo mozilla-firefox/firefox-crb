@@ -109,6 +109,7 @@ class GTEST_CLASS(TestQuotaManagerAndShutdownFixture,
 }  // namespace test
 
 class QuotaManager final : public BackgroundThreadObject {
+  friend class BucketStorageLayout;
   friend class CanonicalQuotaObject;
   friend class ClearDataOp;
   friend class ClearRequestBase;
