@@ -13,7 +13,6 @@
 #include <IOKit/hid/IOHIDManager.h>
 
 #include <algorithm>
-#include <vector>
 
 #include "CFTypeRefPtr.h"
 #include "mozilla/Atomics.h"
@@ -1374,7 +1373,7 @@ void DarwinGamepadService::SetLightIndicatorColor(
   // We get aControllerIdx from GamepadPlatformService::AddGamepad(),
   // It begins from 1 and is stored at Gamepad.id.
   IOHIDDeviceRef device = nullptr;
-  std::vector<uint8_t> report;
+  nsTArray<uint8_t> report;
   {
     MutexAutoLock lock(mGamepadsMutex);
     // the tainting macro confuses clang
@@ -1401,7 +1400,7 @@ void DarwinGamepadService::SetLightIndicatorColor(
   if (device) {
     IOReturn success =
         IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, report[0],
-                             report.data(), report.size());
+                             report.Elements(), report.Length());
     MOZ_ASSERT(success == kIOReturnSuccess);
     (void)success;
   }
