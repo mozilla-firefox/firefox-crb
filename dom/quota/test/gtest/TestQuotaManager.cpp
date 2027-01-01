@@ -946,8 +946,8 @@ TEST_F(TestQuotaManagerDirtyTracking,
     EXPECT_TRUE(IsDirtyInMemory(mOriginMetadata));
 
     PerformOnIOThread([this]() {
-      auto directory =
-          mQuotaManager->GetOrCreateTemporaryOriginDirectory(mOriginMetadata);
+      auto directory = mQuotaManager->GetOrCreateTemporaryOriginDataDirectory(
+          mOriginMetadata);
       EXPECT_TRUE(directory.isOk());
     });
 
@@ -983,8 +983,8 @@ TEST_F(TestQuotaManagerDirtyTracking,
       ASSERT_TRUE(lease);
 
       PerformOnIOThread([this]() {
-        auto directory =
-            mQuotaManager->GetOrCreateTemporaryOriginDirectory(mOriginMetadata);
+        auto directory = mQuotaManager->GetOrCreateTemporaryOriginDataDirectory(
+            mOriginMetadata);
         ASSERT_TRUE(directory.isErr());
         EXPECT_EQ(directory.unwrapErr(), NS_ERROR_FAILURE);
       });
@@ -3568,7 +3568,8 @@ TEST_F(TestQuotaManager, ClearStoragesForClient_OriginNotInMemory) {
   // Create the SDB client directory on the IO thread without going through QM
   // so it does not record an access (Accessed stays 0).
   PerformOnIOThread([originMetadata]() {
-    auto directoryRes = QuotaManager::Get()->GetOriginDirectory(originMetadata);
+    auto directoryRes =
+        QuotaManager::Get()->GetOriginDataDirectory(originMetadata);
     MOZ_RELEASE_ASSERT(directoryRes.isOk());
     auto directory = directoryRes.unwrap();
     MOZ_RELEASE_ASSERT(NS_SUCCEEDED(directory->Append(u"sdb"_ns)));
@@ -4605,7 +4606,7 @@ TEST_F(TestQuotaManagerAndClearStorage,
     QuotaManager* quotaManager = QuotaManager::Get();
     ASSERT_TRUE(quotaManager);
 
-    auto directoryRes = quotaManager->GetOriginDirectory(origin2);
+    auto directoryRes = quotaManager->GetOriginDataDirectory(origin2);
     ASSERT_TRUE(directoryRes.isOk());
 
     nsCOMPtr<nsIFile> metadataFile = directoryRes.unwrap();

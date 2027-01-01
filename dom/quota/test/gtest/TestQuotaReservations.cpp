@@ -114,7 +114,7 @@ class TestQuotaReservations : public QuotaManagerDependencyFixture {
 
   RefPtr<QuotaObject> GetTestQuotaObject(const OriginMetadata& aOriginMetadata,
                                          const nsAString& aFileName) {
-    auto directory = mQuotaManager->GetOriginDirectory(aOriginMetadata);
+    auto directory = mQuotaManager->GetOriginDataDirectory(aOriginMetadata);
     if (directory.isErr()) {
       return nullptr;
     }

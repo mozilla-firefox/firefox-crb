@@ -317,7 +317,7 @@ bool CanonicalQuotaObject::LockedEvictAndRetry(
     DirtyTrackingAutoLock::PauseLock pauseLock(aProofOfLock);
 
     for (const auto& lock : locks) {
-      quotaManager->DeleteOriginDirectory(lock->OriginMetadata());
+      quotaManager->DeleteOriginDataDirectory(lock->OriginMetadata());
     }
   }
 
