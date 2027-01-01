@@ -38,9 +38,6 @@ static const PersistenceType kBestEffortPersistenceTypes[] = {
     PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT,
     PERSISTENCE_TYPE_PRIVATE};
 
-static const PersistenceType kInitializableBestEffortPersistenceTypes[] = {
-    PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT};
-
 static const PersistenceType kTemporaryPersistenceTypes[] = {
     PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT,
     PERSISTENCE_TYPE_PRIVATE};

@@ -22,15 +22,6 @@ function* testSteps() {
 
     {
       oldPath:
-        "storage/temporary/moz-extension+++8ea6d31b-917c-431f-a204-15b95e904d4f^addonId=indexedDB-test%40kmaglione.mozilla.com",
-      newPath:
-        "storage/temporary/moz-extension+++8ea6d31b-917c-431f-a204-15b95e904d4f",
-      url: "moz-extension://8ea6d31b-917c-431f-a204-15b95e904d4f",
-      persistence: "temporary",
-    },
-
-    {
-      oldPath:
         "storage/default/moz-extension+++8ea6d31b-917c-431f-a204-15b95e904d4f^addonId=indexedDB-test%40kmaglione.mozilla.com",
       newPath:
         "storage/default/moz-extension+++8ea6d31b-917c-431f-a204-15b95e904d4f",
@@ -120,7 +111,6 @@ function* testSteps() {
   // TODO: Remove this block once temporary storage initialization is able to
   //       ignore unknown directories.
   getRelativeFile("storage/default/invalid+++example.com").remove(false);
-  getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
 
   info("Checking origin directories");
 
