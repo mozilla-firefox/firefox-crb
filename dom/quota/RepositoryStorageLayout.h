@@ -60,6 +60,18 @@ class RepositoryStorageLayout final : public StorageLayout {
 
   nsresult RemovePrivateOriginDataDirectories() override;
 
+  Result<OriginMetadata, nsresult> GetOriginMetadata(
+      nsIFile& aOriginDataDirectory) override;
+
+  Result<PersistenceType, nsresult> GetPersistenceType(
+      nsIFile& aOriginDataDirectory) override;
+
+  // The origin data directory itself.
+  Result<nsCOMPtr<nsIFile>, nsresult> GetMetadataDirectory(
+      nsIFile& aOriginDataDirectory) override;
+
+  nsresult RestoreOriginMetadata(nsIFile& aOriginDataDirectory) override;
+
  private:
   // Creates aOriginDataDirectory and whatever bookkeeping the layout needs for
   // it. Returns true when the directory was newly created.
