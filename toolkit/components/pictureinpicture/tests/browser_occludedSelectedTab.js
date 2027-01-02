@@ -84,18 +84,16 @@ add_task(async function no_autopip_when_pref_disabled() {
   });
   let { win } = await openWindowWithPlayingVideo();
   try {
-    let opened = BrowserTestUtils.domWindowOpenedAndLoaded(null).then(
-      () => true
-    );
+    let opened = false;
+    BrowserTestUtils.domWindowOpenedAndLoaded(null).then(() => {
+      opened = true;
+    });
     await minimize(win);
     ok(win.document.hidden, "The minimized window is hidden");
-    let didOpen = await Promise.race([
-      opened,
-      // Leave time for a wrong auto-open.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      new Promise(resolve => setTimeout(() => resolve(false), 1000)),
-    ]);
-    ok(!didOpen, "No player opened when enable-when-occluded is off");
+    await TestUtils.ensureConditionHolds(
+      () => !opened,
+      "No player opened when enable-when-occluded is off"
+    );
   } finally {
     await closeWindowAndPlayers(win);
     await SpecialPowers.popPrefEnv();
@@ -116,9 +114,10 @@ add_task(async function no_reopen_after_deliberate_close_while_minimized() {
     let pipWin = await pipOpened;
     ok(win.document.hidden, "The minimized window is hidden");
 
-    let reopened = BrowserTestUtils.domWindowOpenedAndLoaded(null).then(
-      () => true
-    );
+    let reopened = false;
+    BrowserTestUtils.domWindowOpenedAndLoaded(null).then(() => {
+      reopened = true;
+    });
     let pipClosed = BrowserTestUtils.domWindowClosed(pipWin);
     EventUtils.synthesizeMouseAtCenter(
       pipWin.document.getElementById("close"),
@@ -126,12 +125,11 @@ add_task(async function no_reopen_after_deliberate_close_while_minimized() {
       pipWin
     );
     await pipClosed;
-    let didReopen = await Promise.race([
-      reopened,
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      new Promise(resolve => setTimeout(() => resolve(false), 2000)),
-    ]);
-    ok(!didReopen, "Closing the player on purpose does not reopen it");
+    await TestUtils.ensureConditionHolds(
+      () => !reopened,
+      "Closing the player on purpose does not reopen it",
+      2000
+    );
 
     // The suppression ends once the window is shown, so minimizing again
     // reopens the player.
