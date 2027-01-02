@@ -11,7 +11,7 @@ const COLLAPSED_CARD_COUNT = 2;
 let gSharedDoc;
 
 add_setup(async function () {
-  const win = await openSharedAIWindow();
+  const win = await openSharedAIWindow({ keepTabs: true });
   gSharedDoc = win.gBrowser.selectedBrowser.contentDocument;
 });
 

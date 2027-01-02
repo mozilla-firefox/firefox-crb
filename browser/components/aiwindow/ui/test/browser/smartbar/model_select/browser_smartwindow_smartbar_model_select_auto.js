@@ -15,7 +15,7 @@ useFilePrefs([
 
 add_setup(async function () {
   _clearModelsDataCacheForTesting();
-  win = await withMockedEngines(openSharedAIWindow);
+  win = await openSharedAIWindow();
 });
 
 describe("Auto in the Smartbar model select", () => {

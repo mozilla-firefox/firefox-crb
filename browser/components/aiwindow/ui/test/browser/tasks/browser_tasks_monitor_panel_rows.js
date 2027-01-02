@@ -13,7 +13,7 @@ let win;
 
 add_setup(async function () {
   await setupMonitorButton();
-  win = await openSharedAIWindow();
+  win = await openSharedAIWindow({ keepTabs: true });
 });
 
 describe("Monitor panel task row", () => {

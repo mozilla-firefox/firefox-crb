@@ -342,21 +342,19 @@ const MOCK_RS_RECORDS = [
 // Cleanup functions run in the order they were registered, so registering this
 // first closes the shared windows before the test search engine is removed:
 // a window left open would query the restored default engine.
-const gSharedWindows = new Set();
+const gSharedWindows = new Map();
+// Shared windows the running test may have changed.
+const gWindowsToReset = new Set();
 // The one that `useSharedAIWindow()` gives every `describe` of the file.
 let gSharedWindow = null;
 
 const gTestCleanups = [];
 let gInTest = false;
-// True while the test file loads and its describe callbacks register hooks.
-let gCollectingTests = true;
 
 /**
- * Runs `cleanup` after the running test, once the `afterEach` hooks of its
- * `describe`s are done, or with `useSharedAIWindow()`, the ones declared after
- * it, before it closes the test's pages. Cleanups run in reverse order, and a
- * failing one doesn't stop the rest. For setup in an `add_setup`, use
- * `registerCleanupFunction` instead.
+ * Runs `cleanup` after the running test, even when it fails. Cleanups run in
+ * reverse order, those of `afterEach` included, and a failing one doesn't stop
+ * the rest. For setup in an `add_setup`, use `registerCleanupFunction` instead.
  *
  * @param {Function} cleanup - May return a promise.
  */
@@ -383,35 +381,71 @@ function cleanupAfterScope(cleanup) {
   }
 }
 
-async function runTestCleanups() {
-  while (gTestCleanups.length) {
+/**
+ * @param {number} [from] - Leaves the cleanups registered before this many.
+ */
+async function runTestCleanups(from = 0) {
+  // First, since a pref or tab going away changes the UI under an open popup.
+  for (const win of gSharedWindows.keys()) {
+    onTestFinished(() => closeOpenPopups(win));
+  }
+  while (gTestCleanups.length > from) {
     const cleanup = gTestCleanups.pop();
     try {
       await cleanup();
     } catch (error) {
+      info(error?.stack ?? "No stack");
       Assert.ok(false, `Test cleanup failed: ${error}`);
     }
   }
 }
 
+const { afterEach: mochiaAfterEach } = this;
+
 // Every describe inherits hooks registered outside of one: this beforeEach
 // runs first and this afterEach last.
 beforeEach(() => {
   gInTest = true;
+  for (const win of gSharedWindows.keys()) {
+    gWindowsToReset.add(win);
+  }
+  onTestFinished(resetSharedWindows);
 });
 
-afterEach(async () => {
+mochiaAfterEach(async () => {
   await runTestCleanups();
   gInTest = false;
 });
 
+/**
+ * Mochia's `afterEach`, in one order with `onTestFinished`: each hook undoes
+ * what was set up before it, after what was set up later is undone. Hooks that
+ * a failed setup didn't get to still run, first.
+ *
+ * @param {Function} hook - May return a promise.
+ */
+this.afterEach = hook => {
+  let registered = false;
+  beforeEach(() => {
+    registered = true;
+    onTestFinished(hook);
+  });
+  mochiaAfterEach(async () => {
+    if (!registered) {
+      const from = gTestCleanups.length;
+      onTestFinished(hook);
+      await runTestCleanups(from);
+    }
+    registered = false;
+  });
+};
+
 add_setup(async function () {
-  gCollectingTests = false;
   // Glean drops stored events once 500 pile up, which test-verify's repeated
   // runs in one browser reach.
   Services.fog.testResetFOG();
   registerCleanupFunction(async () => {
-    for (const win of gSharedWindows) {
+    for (const win of gSharedWindows.keys()) {
       await BrowserTestUtils.closeWindow(win);
     }
     gSharedWindows.clear();
@@ -644,7 +678,14 @@ async function waitForSidebarOpen(win) {
  */
 async function openAIWindowWithSidebar(url = "about:blank") {
   const win = await openAIWindow();
-  return openAIWindowSidebar(win, url);
+  try {
+    return await openAIWindowSidebar(win, url);
+  } catch (error) {
+    if (!win.closed) {
+      await BrowserTestUtils.closeWindow(win);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -679,14 +720,75 @@ function clearSmartWindowUsagePrefs() {
 }
 
 /**
- * Opens the Smart Window that a file's tests share, closed after them.
+ * Opens the Smart Window that a file's tests share, closed after them. After
+ * each test, even when it fails, the window's menus, panels, infobars, sidebar
+ * and pages close and it is a Smart Window again. In an `add_setup`, model
+ * requests the window makes while it opens are mocked.
  *
+ * @param {object} [options]
+ * @param {boolean} [options.keepTabs] - Leaves the tabs open between tests, for
+ *   files whose tests share a page or reset the tabs themselves.
  * @returns {Promise<ChromeWindow>}
  */
-async function openSharedAIWindow() {
-  const win = await openAIWindow();
-  gSharedWindows.add(win);
+async function openSharedAIWindow({ keepTabs = false } = {}) {
+  const win = gInTest
+    ? await openAIWindow()
+    : await withMockedEngines(() => openAIWindow());
+  gSharedWindows.set(win, { keepTabs });
+  if (gInTest) {
+    gWindowsToReset.add(win);
+    onTestFinished(resetSharedWindows);
+  }
   return win;
+}
+
+/**
+ * Has the next cleanups bring the shared windows back to how a test expects
+ * them, once per test. They run last to first.
+ */
+function resetSharedWindows() {
+  for (const win of gWindowsToReset) {
+    // Becoming a Smart Window and selecting a tab both open the sidebar.
+    onTestFinished(() => resetSidebar(win));
+    if (!gSharedWindows.get(win).keepTabs) {
+      onTestFinished(() => openOnlyTab(win, "about:blank"));
+    }
+    onTestFinished(() => AIWindow.toggleAIWindow(win, true));
+    onTestFinished(() => win.gNotificationBox.removeAllNotifications(true));
+  }
+  gWindowsToReset.clear();
+}
+
+/**
+ * Closes a window's sidebar, which keeps its page loaded. Removes the page if it
+ * has a chat or a draft. Its tab still has them, and can bring them back where
+ * `keepTabs` leaves it open.
+ *
+ * @param {ChromeWindow} win
+ */
+async function resetSidebar(win) {
+  const sidebar = win.document.getElementById(AIWindowUI.BROWSER_ID);
+  const aiWindow = AIWindowUI.findAiWindow(sidebar);
+  AIWindowUI.closeSidebar(win);
+  if (!aiWindow?.conversation?.messageCount && !aiWindow?.smartbar?.value) {
+    return;
+  }
+  const destroyed = promisePageDestroyed(
+    sidebar.browsingContext.currentWindowGlobal
+  );
+  sidebar.remove();
+  await destroyed;
+}
+
+/**
+ * @param {WindowGlobalParent} windowGlobal
+ * @returns {Promise<void>}
+ */
+function promisePageDestroyed(windowGlobal) {
+  return TestUtils.topicObserved(
+    "window-global-destroyed",
+    subject => subject === windowGlobal
+  );
 }
 
 /**
@@ -757,12 +859,7 @@ async function openOnlyTab(win, url) {
       // An unloaded tab has no page.
       const windowGlobal =
         other.linkedBrowser.browsingContext?.currentWindowGlobal;
-      const pageDestroyed =
-        windowGlobal &&
-        TestUtils.topicObserved(
-          "window-global-destroyed",
-          subject => subject === windowGlobal
-        );
+      const pageDestroyed = windowGlobal && promisePageDestroyed(windowGlobal);
       BrowserTestUtils.removeTab(other, { skipSessionStore: true });
       return pageDestroyed;
     });
@@ -789,8 +886,8 @@ async function openOnlyAIWindowTab(win) {
  * Shares one Smart Window among the tests of the enclosing `describe`, opened
  * before the file's tests with its model requests mocked. Other `describe`s in
  * the file that call this get the same window. Each test starts on a fresh
- * Smart Window tab in the focused window. After it, even when it fails, its
- * menus, panels and pages close and the window is a Smart Window again.
+ * Smart Window tab in the focused window, and is cleaned up after as in
+ * `openSharedAIWindow()`.
  *
  * The window opens in an `add_setup`, so a file's own `add_setup` that must
  * run first, such as one pushing prefs the window reads, has to come before
@@ -811,10 +908,11 @@ function useSharedAIWindow({ engine, blankTab = false } = {}) {
   );
 
   add_setup(async () => {
-    gSharedWindow ??= await withMockedEngines(openSharedAIWindow);
+    gSharedWindow ??= await openSharedAIWindow();
     context.win = gSharedWindow;
   });
 
+  afterEach(resetSharedWindows);
   beforeEach(async () => {
     await SimpleTest.promiseFocus(context.win);
     if (blankTab) {
@@ -823,15 +921,6 @@ function useSharedAIWindow({ engine, blankTab = false } = {}) {
       await openOnlyAIWindowTab(context.win);
     }
     context.browser = context.win.gBrowser.selectedBrowser;
-  });
-
-  // These run last to first, each even when the one before it failed.
-  afterEach(() => AIWindow.toggleAIWindow(context.win, true));
-  afterEach(() => openOnlyTab(context.win, "about:blank"));
-  afterEach(runTestCleanups);
-  afterEach(async () => {
-    await closeOpenPopups(context.win);
-    context.win.gNotificationBox.removeAllNotifications(true);
   });
 
   return context;
@@ -1003,10 +1092,8 @@ class AIWindowTestPage {
 }
 
 /**
- * Opens tabs that are removed without session history, unless the test already
- * closed them. Called in a `describe`, it removes them in an `afterEach` at
- * that point among the describe's hooks; called in a test or hook, once the
- * test is done.
+ * Opens tabs that are removed without session history after the test, unless it
+ * already closed them.
  *
  * @returns {{open: Function, track: Function}}
  */
@@ -1017,17 +1104,7 @@ function useTabs() {
       BrowserTestUtils.removeTab(tab, { skipSessionStore: true });
     }
   };
-  let opened = null;
-  if (gCollectingTests) {
-    opened = [];
-    afterEach(() => {
-      for (const tab of opened.splice(0).reverse()) {
-        remove(tab);
-      }
-    });
-  }
-  const removeAfter = tab =>
-    opened ? opened.push(tab) : cleanupAfterScope(() => remove(tab));
+  const removeAfter = tab => cleanupAfterScope(() => remove(tab));
   return {
     /**
      * @param {string} url
@@ -1706,7 +1783,8 @@ function prefEnv(prefs) {
 
 /**
  * Gives each test in the enclosing `describe` its own MockEngineManager, and
- * skips sign-in, undoing both once the test ends.
+ * skips sign-in, undoing both once the test ends. Shared windows are reset
+ * first, so their pages close before their mock goes away.
  *
  * @param {object} [options]
  * @param {boolean} [options.signIn] - Leaves sign-in alone, for tests that
@@ -1730,6 +1808,7 @@ function useMockEngine({ signIn = false } = {}) {
     await mock.engine?.cleanupMocks();
     mock.engine = null;
   });
+  afterEach(resetSharedWindows);
 
   return mock;
 }

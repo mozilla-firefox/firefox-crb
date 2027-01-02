@@ -124,21 +124,9 @@ const WATCHABLE_PAGE = "https://example.com/";
  *   aichatBrowser: ?MozBrowser}} The running test's window and its chat.
  */
 function useWatchableChat() {
-  let prefsPushed = false;
-
-  beforeEach(async () => {
-    await SpecialPowers.pushPrefEnv({ set: [[PREF_AGENT_ENABLED, true]] });
-    prefsPushed = true;
-    await MonitorAgent._resetForTesting();
-  });
-
-  afterEach(async () => {
-    await MonitorAgent._resetForTesting();
-    if (prefsPushed) {
-      await SpecialPowers.popPrefEnv();
-      prefsPushed = false;
-    }
-  });
+  usePrefs([[PREF_AGENT_ENABLED, true]]);
+  beforeEach(() => MonitorAgent._resetForTesting());
+  afterEach(() => MonitorAgent._resetForTesting());
 
   const page = useAIWindowPerTest({ engine: true });
   page.sidebarBrowser = null;

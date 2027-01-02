@@ -25,25 +25,19 @@ add_setup(async function () {
 });
 
 describe("chat tool broker", () => {
-  let context;
-
-  beforeEach(async () => {
-    context = await setupToolBrokerTest();
-  });
-
-  afterEach(async () => {
-    await cleanupToolBrokerTest(context);
-    context = null;
+  afterEach(() => {
     Services.prefs.clearUserPref(AITAB_ENABLED_PREF);
     Services.prefs.clearUserPref(AITAB_REGIONS_PREF);
   });
+
+  const context = useToolBrokerTest();
 
   it("offers generate_page while AI tabs are available", async () => {
     setAITabAvailable(true);
 
     await sendChatMessage(context, "Make me a page");
 
-    const { request } = await context.mockEngineManager.captureRequest({
+    const { request } = await context.engine.captureRequest({
       purpose: "chat",
     });
     Assert.ok(
@@ -57,7 +51,7 @@ describe("chat tool broker", () => {
 
     await sendChatMessage(context, "Make me a page");
 
-    const { request } = await context.mockEngineManager.captureRequest({
+    const { request } = await context.engine.captureRequest({
       purpose: "chat",
     });
     const offered = offeredToolNames(request);
@@ -73,7 +67,7 @@ describe("chat tool broker", () => {
 
   it("refuses a call to a tool it did not offer", async () => {
     setAITabAvailable(false);
-    const { mockEngineManager, win } = context;
+    const { engine: mockEngineManager, win } = context;
     const tabCount = win.gBrowser.tabs.length;
     const conversation = await sendChatMessage(context, "Make me a page");
 
@@ -122,7 +116,7 @@ describe("chat tool broker", () => {
   });
 
   it("runs a call to an offered tool and returns its result", async () => {
-    const { mockEngineManager, openTab } = context;
+    const { brokeredTab, engine: mockEngineManager } = context;
     const conversation = await sendChatMessage(context, "What tabs are open?");
 
     await mockEngineManager.respondToWithToolCall({
@@ -133,7 +127,7 @@ describe("chat tool broker", () => {
     const { request } = await mockEngineManager.captureRequest({
       purpose: "chat",
     });
-    const token = conversation.urlToToken.get(openTab.url);
+    const token = conversation.urlToToken.get(brokeredTab.url);
     Assert.ok(
       token && JSON.stringify(request.args).includes(token),
       "The open tab from get_open_tabs reaches the model"
@@ -142,33 +136,37 @@ describe("chat tool broker", () => {
 });
 
 /**
- * Opens a Smart Window with the model mocked, and a served tab besides the
- * chat tab, which stays selected.
- */
-async function setupToolBrokerTest() {
-  const mockEngineManager = new MockEngineManager();
-  const win = await openAIWindow();
-  const chatTab = win.gBrowser.selectedTab;
-  const server = await MLTestUtils.serveSharedHTMLInTab({
-    browser: win.gBrowser,
-  });
-  const openTab = await server.openTab({ title: "Brokered tab" });
-  win.gBrowser.selectedTab = chatTab;
-  return { mockEngineManager, win, chatTab, server, openTab };
-}
-
-/**
- * Tears down whatever `setupToolBrokerTest` got to set up.
+ * Gives each test a Smart Window with the model mocked, and a served tab
+ * besides the chat tab, which stays selected.
  *
- * @param {?object} context
+ * @returns {AIWindowTestPage & {chatTab: ?MozTabbrowserTab, brokeredTab: ?object}}
  */
-async function cleanupToolBrokerTest(context) {
-  if (!context) {
-    return;
-  }
-  await context.mockEngineManager.cleanupMocks();
-  await context.server.cleanup();
-  await BrowserTestUtils.closeWindow(context.win);
+function useToolBrokerTest() {
+  const page = Object.assign(useAIWindowPerTest({ engine: true }), {
+    brokeredTab: null,
+    chatTab: null,
+  });
+
+  let server = null;
+
+  beforeEach(async () => {
+    const { gBrowser } = page.win;
+    page.chatTab = gBrowser.selectedTab;
+    server = await MLTestUtils.serveSharedHTMLInTab({
+      browser: gBrowser,
+    });
+    page.brokeredTab = await server.openTab({ title: "Brokered tab" });
+    gBrowser.selectedTab = page.chatTab;
+  });
+
+  afterEach(async () => {
+    await server?.cleanup();
+    server = null;
+    page.chatTab = null;
+    page.brokeredTab = null;
+  });
+
+  return page;
 }
 
 /**

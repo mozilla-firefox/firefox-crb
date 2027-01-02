@@ -316,9 +316,7 @@ function holdChatPage() {
   const { prototype } = AIChatContentParent;
   const { dispatchMessageToChatContent, receiveMessage } = prototype;
   let isReleased = false;
-  // A page replaced while it loads is gone by the release, and the page that
-  // replaces it reports for itself.
-  let reportLatestReady = null;
+  const reportReady = [];
   const stubs = [
     sinon
       .stub(prototype, "dispatchMessageToChatContent")
@@ -329,11 +327,12 @@ function holdChatPage() {
       }),
     sinon.stub(prototype, "receiveMessage").callsFake(function (message) {
       if (message.name === "AIChatContent:Ready" && !isReleased) {
-        reportLatestReady = () => {
+        reportReady.push(() => {
+          // A page replaced while it loads is gone by the release.
           if (this.manager) {
             receiveMessage.call(this, message);
           }
-        };
+        });
         return undefined;
       }
       return receiveMessage.call(this, message);
@@ -342,6 +341,6 @@ function holdChatPage() {
   onTestFinished(() => stubs.forEach(stub => stub.restore()));
   return () => {
     isReleased = true;
-    reportLatestReady?.();
+    reportReady.forEach(report => report());
   };
 }

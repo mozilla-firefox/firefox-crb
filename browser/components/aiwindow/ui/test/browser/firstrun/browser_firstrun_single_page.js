@@ -102,6 +102,7 @@ describe("Single-page onboarding", () => {
       ["browser.smartwindow.isDefaultWindow", true],
       ["browser.smartwindow.memories.generateFromConversation", true],
       ["browser.smartwindow.memories.generateFromHistory", true],
+      ["browser.smartwindow.sidebar.openByDefault", false],
     ]);
 
     beforeEach(() => {

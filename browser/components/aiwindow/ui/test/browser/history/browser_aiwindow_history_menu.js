@@ -11,7 +11,7 @@ const { ChatStore, ChatConversation, MESSAGE_ROLE } =
 let win;
 
 add_setup(async function () {
-  win = await withMockedEngines(openSharedAIWindow);
+  win = await openSharedAIWindow();
 });
 
 describe("Fullpage history menu", () => {

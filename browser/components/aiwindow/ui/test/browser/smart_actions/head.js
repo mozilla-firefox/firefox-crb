@@ -121,15 +121,8 @@ function useToolbarWindow() {
   page.tab = null;
 
   add_setup(async () => {
-    page.win = await withMockedEngines(openSharedAIWindow);
+    page.win = await openSharedAIWindow({ keepTabs: true });
     page.tab = page.win.gBrowser.selectedTab;
-  });
-
-  afterEach(async () => {
-    await closeOpenPopups(page.win);
-    if (AIWindowUI.isSidebarOpen(page.win)) {
-      AIWindowUI.closeSidebar(page.win);
-    }
   });
 
   return page;

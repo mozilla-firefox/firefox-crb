@@ -54,8 +54,7 @@ describe("Smartbar tab state input tracking", () => {
       sidebarBrowser = await waitForSidebarReady(win);
     });
 
-    afterEach(async () => {
-      await BrowserTestUtils.removeTab(tab, { skipSessionStore: true });
+    afterEach(() => {
       win = null;
       browser = null;
       tab = null;
@@ -197,8 +196,7 @@ describe("Smartbar tab state input tracking", () => {
       tab = win.gBrowser.selectedTab;
     });
 
-    afterEach(async () => {
-      await BrowserTestUtils.removeTab(tab, { skipSessionStore: true });
+    afterEach(() => {
       win = null;
       browser = null;
       tab = null;

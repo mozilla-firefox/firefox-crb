@@ -405,7 +405,7 @@ function useWatchCommand() {
  */
 function useResearchCommand() {
   usePrefs([["browser.smartwindow.research.enabled", true]]);
-  let sandbox;
+  const sandbox = useSandbox();
 
   beforeEach(() => {
     const { ResearchAgent } = ChromeUtils.importESModule(
@@ -414,15 +414,10 @@ function useResearchCommand() {
     const { ResearchNotifications } = ChromeUtils.importESModule(
       "moz-src:///browser/components/aiwindow/ui/modules/ResearchNotifications.sys.mjs"
     );
-    sandbox = sinon.createSandbox();
     sandbox
       .stub(ResearchAgent, "startReport")
       .resolves({ reportId: "report-1", id: "report-1" });
     sandbox.stub(ResearchNotifications, "track");
-  });
-
-  afterEach(() => {
-    sandbox.restore();
   });
 }
 

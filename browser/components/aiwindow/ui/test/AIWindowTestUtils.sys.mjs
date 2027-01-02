@@ -1092,14 +1092,21 @@ export const AIWindowTestUtils = {
       aiWindow: true,
       waitForTabURL,
     });
-    info("Waiting for AI window attr");
-    await BrowserTestUtils.waitForMutationCondition(
-      win.document.documentElement,
-      { attributes: true },
-      () => win.document.documentElement.hasAttribute("ai-window")
-    );
-    info("Promising focus");
-    await SimpleTest.promiseFocus(win);
+    try {
+      info("Waiting for AI window attr");
+      await BrowserTestUtils.waitForMutationCondition(
+        win.document.documentElement,
+        { attributes: true },
+        () => win.document.documentElement.hasAttribute("ai-window")
+      );
+      info("Promising focus");
+      await SimpleTest.promiseFocus(win);
+    } catch (error) {
+      if (!win.closed) {
+        await BrowserTestUtils.closeWindow(win);
+      }
+      throw error;
+    }
     return win;
   },
 

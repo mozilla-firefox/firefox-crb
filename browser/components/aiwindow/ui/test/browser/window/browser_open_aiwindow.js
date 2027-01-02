@@ -208,7 +208,7 @@ describe("Opening Smart and Classic Windows", () => {
 
     beforeEach(async () => {
       if (!win) {
-        win = await openSharedAIWindow();
+        win = await openSharedAIWindow({ keepTabs: true });
         await promiseNavigateAndLoad(
           win.gBrowser.selectedBrowser,
           "https://example.com/"

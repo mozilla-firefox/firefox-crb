@@ -53,7 +53,7 @@ add_setup(async function () {
     providerStub.restore();
   });
 
-  win = await withMockedEngines(openSharedAIWindow);
+  win = await openSharedAIWindow();
 });
 
 describe("Smartbar context chips in the full page", () => {

@@ -16,7 +16,7 @@
 let browser;
 
 add_setup(async function () {
-  const win = await openSharedAIWindow();
+  const win = await openSharedAIWindow({ keepTabs: true });
   browser = win.gBrowser.selectedBrowser;
 });
 

@@ -13,7 +13,7 @@ let gWin;
 
 add_setup(async function open_a_smart_window() {
   await setupMonitorSuggest();
-  gWin = await openSharedAIWindow();
+  gWin = await openSharedAIWindow({ keepTabs: true });
 });
 
 describe("Write it for me in the toolbar panel's create form", () => {

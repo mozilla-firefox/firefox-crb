@@ -618,6 +618,7 @@ describe("Multi-stage onboarding", () => {
   });
 
   describe("when launched in a Smart Window", () => {
+    usePrefs([["browser.smartwindow.sidebar.openByDefault", false]]);
     useSkipSignIn();
 
     afterEach(() => {

@@ -195,18 +195,10 @@ describe("Digest starters on the Smart Window page", () => {
   });
 
   describe("with memories off", () => {
-    beforeEach(async () => {
-      await SpecialPowers.pushPrefEnv({
-        set: [
-          ["browser.smartwindow.memories.generateFromConversation", false],
-          ["browser.smartwindow.memories.generateFromHistory", false],
-        ],
-      });
-    });
-
-    afterEach(async () => {
-      await SpecialPowers.popPrefEnv();
-    });
+    usePrefs([
+      ["browser.smartwindow.memories.generateFromConversation", false],
+      ["browser.smartwindow.memories.generateFromHistory", false],
+    ]);
 
     it("leaves digests out", async () => {
       await DigestManager.createDigest(digestFields("Tennis"), {
@@ -224,15 +216,7 @@ describe("Digest starters on the Smart Window page", () => {
   });
 
   describe("with the pref off", () => {
-    beforeEach(async () => {
-      await SpecialPowers.pushPrefEnv({
-        set: [["browser.smartwindow.memories.dailyDigest.enabled", false]],
-      });
-    });
-
-    afterEach(async () => {
-      await SpecialPowers.popPrefEnv();
-    });
+    usePrefs([["browser.smartwindow.memories.dailyDigest.enabled", false]]);
 
     it("leaves digests out", async () => {
       await DigestManager.createDigest(digestFields("Tennis"), {

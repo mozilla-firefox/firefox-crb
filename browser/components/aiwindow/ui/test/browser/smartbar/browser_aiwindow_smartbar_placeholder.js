@@ -10,14 +10,12 @@
 let win;
 
 add_setup(async function () {
-  const mockEngineManager = new MockEngineManager();
-  registerCleanupFunction(async () => {
-    await mockEngineManager.cleanupMocks();
-  });
   win = await openSharedAIWindow();
 });
 
 describe("Smartbar placeholder animation", () => {
+  useMockEngine();
+
   beforeEach(async () => {
     await openOnlyAIWindowTab(win);
   });

@@ -31,8 +31,8 @@ let otherWin;
 useFilePrefs([["dom.security.https_first", false]]);
 
 add_setup(async function () {
-  otherWin = await withMockedEngines(openSharedAIWindow);
-  win = await withMockedEngines(openSharedAIWindow);
+  otherWin = await openSharedAIWindow();
+  win = await openSharedAIWindow();
 });
 
 describe("manage_tabs tool", () => {

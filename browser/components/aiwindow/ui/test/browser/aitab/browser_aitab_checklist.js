@@ -3,9 +3,6 @@
 
 "use strict";
 
-const { MockEngineManager } = ChromeUtils.importESModule(
-  "resource://testing-common/AIWindowTestUtils.sys.mjs"
-);
 const { AITabStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs"
 );
@@ -20,15 +17,15 @@ const FLIGHTS_ID = "f1a2b3c4";
 const PASSPORT_ID = "d5e6f7a8";
 
 describe("AITab checklists", () => {
-  let context;
+  afterEach(() => AITabStore.deleteBySlug(PAGE_SLUG));
 
-  beforeEach(async () => {
-    context = await setupChecklistTest();
-  });
-
-  afterEach(async () => {
-    await cleanupChecklistTest(context);
-    context = null;
+  const context = useAIWindowPerTest({
+    engine: true,
+    prefs: [
+      ["browser.smartwindow.aitab.enabled", true],
+      ["browser.smartwindow.memories.generateFromConversation", false],
+      ["browser.smartwindow.memories.generateFromHistory", false],
+    ],
   });
 
   it("saves a check without adding a version", async () => {
@@ -248,46 +245,6 @@ describe("AITab checklists", () => {
     );
   });
 });
-
-/**
- * Prefs, sign-in and model mocks for a test, and the Smart Window it runs in.
- *
- * @returns {Promise<object>} State for cleanupChecklistTest.
- */
-async function setupChecklistTest() {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.smartwindow.aitab.enabled", true],
-      ["browser.smartwindow.memories.generateFromConversation", false],
-      ["browser.smartwindow.memories.generateFromHistory", false],
-    ],
-  });
-  const context = {
-    restoreSignIn: skipSignIn(),
-    mockEngineManager: new MockEngineManager(),
-    win: null,
-  };
-  context.win = await openAIWindow();
-  return context;
-}
-
-/**
- * Undoes setupChecklistTest, and deletes the stored page.
- *
- * @param {object} context
- */
-async function cleanupChecklistTest(context) {
-  try {
-    if (context.win && !context.win.closed) {
-      await BrowserTestUtils.closeWindow(context.win);
-    }
-  } finally {
-    await context.mockEngineManager.cleanupMocks();
-    context.restoreSignIn();
-    await AITabStore.deleteBySlug(PAGE_SLUG);
-    await SpecialPowers.popPrefEnv();
-  }
-}
 
 /**
  * Stores a page with a checklist, whose first item the model pre-checked, and

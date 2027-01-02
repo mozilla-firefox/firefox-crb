@@ -37,8 +37,7 @@ describe("Smartbar tab state input tracking", () => {
       await AIWindowUI.openSidebar(win, conversationB);
     });
 
-    afterEach(async () => {
-      await BrowserTestUtils.removeTab(tabA, { skipSessionStore: true });
+    afterEach(() => {
       win = null;
       tabA = null;
       tabB = null;

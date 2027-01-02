@@ -6,7 +6,7 @@
 let win;
 
 add_setup(async function () {
-  win = await openSharedAIWindow();
+  win = await openSharedAIWindow({ keepTabs: true });
 });
 
 describe("History commands", () => {

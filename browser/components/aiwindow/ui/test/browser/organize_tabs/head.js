@@ -230,7 +230,7 @@ async function openSharedGroupingWindow() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.smartwindow.autoTabGrouping.enabled", true]],
   });
-  return openSharedAIWindow();
+  return openSharedAIWindow({ keepTabs: true });
 }
 
 const WEB_TAB_URLS = ["a", "b", "c", "d"].map(

@@ -99,12 +99,12 @@ that exercise production code to assert a behavioral outcome.
   registers its own hooks and undoes its setup: after each test, or when the
   file ends for file-wide setup such as `useFilePrefs`. Other helpers say in
   their JSDoc when they undo what they open, as `page.openTab` does.
-- Mochia runs `beforeEach` hooks in declaration order and `afterEach` hooks in
-  reverse, inner `describe` first, even when a `beforeEach` threw. Undo what a
+- Mochia runs `beforeEach` hooks in declaration order. Undo what a
   `beforeEach` sets up for every test in an `afterEach`, or let a `use*` helper
   do it (stubs through `useSandbox()`). Undo what one test creates in its body
-  with `onTestFinished(fn)` right after creating it; it runs after the
-  `afterEach` hooks. In `add_setup`, use `registerCleanupFunction`.
+  with `onTestFinished(fn)` right after creating it. Both run in one order, the
+  reverse of setup, even when a hook or the test threw. In `add_setup`, use
+  `registerCleanupFunction`, which runs in registration order.
 - Failed `Assert.*` calls let browser mochitests continue, so throw a clear
   error or guard dependent steps when a required precondition fails.
 - Pop the prefs a test pushed: `flushPrefEnv` also drops `head-common.js`'s
