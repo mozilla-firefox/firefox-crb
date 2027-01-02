@@ -255,19 +255,13 @@ async function classifyOnce(browser) {
       EventUtils.sendString(text.slice(-1), content);
       // Fail fast if the results never arrive, instead of hanging until the
       // file-level timeout.
-      let timer;
       try {
-        await Promise.race([
+        await ContentTaskUtils.promiseWithTimeout(
           intentShown,
-          new Promise((resolve, reject) => {
-            timer = content.setTimeout(
-              () => reject(new Error("Timed out waiting for the intent")),
-              timeoutMs
-            );
-          }),
-        ]);
+          "Waiting for the intent",
+          timeoutMs
+        );
       } finally {
-        content.clearTimeout(timer);
         bar.controller.removeListener(listener);
       }
       const end = content.performance.now();
