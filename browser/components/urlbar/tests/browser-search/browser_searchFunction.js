@@ -174,11 +174,10 @@ add_task(async function searchIME() {
   );
 
   gURLBar.search("test");
-  // Unfortunately there's no other way to check we don't open the view than to
-  // wait for it.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 1000));
-  ok(!UrlbarTestUtils.isPopupOpen(window), "The panel should still be closed");
+  await TestUtils.ensureConditionHolds(
+    () => !UrlbarTestUtils.isPopupOpen(window),
+    "The panel should still be closed"
+  );
 
   await UrlbarTestUtils.promisePopupOpen(window, () =>
     EventUtils.synthesizeComposition({ type: "compositioncommitasis" })

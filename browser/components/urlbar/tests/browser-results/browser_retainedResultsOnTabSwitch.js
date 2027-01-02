@@ -152,10 +152,11 @@ add_task(async function test_tabSwitch() {
   Assert.equal(win.gURLBar.value, "e", "The value should be the typed one");
   win.document.getElementById("Browser:OpenLocation").doCommand();
   // A search should not run here, so there's nothing to wait for.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 300));
-  Assert.ok(win.gURLBar.view.isOpen, "The view should be open");
-  Assert.equal(win.gURLBar.value, "e", "The value should not change");
+  await TestUtils.ensureConditionHolds(
+    () => win.gURLBar.view.isOpen && win.gURLBar.value == "e",
+    "The view should stay open with the same value",
+    300
+  );
 
   info(
     "Tab switch from an empty search tab with unfocused urlbar to a tab with a search string and a focused urlbar"

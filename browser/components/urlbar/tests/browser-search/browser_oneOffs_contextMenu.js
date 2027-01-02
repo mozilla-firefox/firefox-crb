@@ -55,11 +55,10 @@ add_task(async function contextMenu_not_shown() {
     button: 2,
   });
   let timeout = 500;
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, timeout));
-  Assert.ok(
-    !popupshownFired,
-    "popupshown should not be fired on a remote one-off"
+  await TestUtils.ensureConditionHolds(
+    () => !popupshownFired,
+    "popupshown should not be fired on a remote one-off",
+    timeout
   );
 
   // Now try to open the context menu on a local one-off.
@@ -73,11 +72,10 @@ add_task(async function contextMenu_not_shown() {
     type: "contextmenu",
     button: 2,
   });
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, timeout));
-  Assert.ok(
-    !popupshownFired,
-    "popupshown should not be fired on a local one-off"
+  await TestUtils.ensureConditionHolds(
+    () => !popupshownFired,
+    "popupshown should not be fired on a local one-off",
+    timeout
   );
 
   contextMenu.removeEventListener("popupshown", onPopupshown);

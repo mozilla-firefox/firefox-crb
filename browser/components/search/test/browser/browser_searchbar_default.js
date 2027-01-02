@@ -156,13 +156,12 @@ add_task(async function test_form_history() {
     .fill("a")
     .join("");
   await doSearch(window, tab, "MozSearch1", templateNormal, gLongString);
-  // There's nothing we can wait for, since addition should not be happening.
-  /* eslint-disable mozilla/no-arbitrary-setTimeout */
-  await new Promise(resolve => setTimeout(resolve, 500));
-  entries = (await FormHistoryTestUtils.search("searchbar-history")).map(
-    entry => entry.value
+  await TestUtils.ensureConditionHolds(
+    async () =>
+      !(await FormHistoryTestUtils.search("searchbar-history")).length,
+    "Should not find form history",
+    500
   );
-  Assert.deepEqual(entries, [], "Should not find form history");
 
   await FormHistoryTestUtils.clear("searchbar-history");
   BrowserTestUtils.removeTab(tab);
