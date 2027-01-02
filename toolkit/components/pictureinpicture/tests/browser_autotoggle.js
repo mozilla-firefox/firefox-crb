@@ -178,9 +178,11 @@ add_task(async function autopip_interference() {
       await BrowserTestUtils.switchTab(gBrowser, firstTab);
 
       // We will check if the PiP window remains still open, waiting for 2 seconds
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      ok(!pipWin.closed, "PiP window should still be open.");
+      await TestUtils.ensureConditionHolds(
+        () => !pipWin.closed,
+        "PiP window should still be open.",
+        2000
+      );
 
       // Switch back to the video tab and check if the PiP window is still open
       await BrowserTestUtils.switchTab(gBrowser, secondTab);
@@ -334,17 +336,19 @@ add_task(async function autopip_suppress_on_deliberate_close() {
   ok(pipWin, "PiP window automatically opened.");
 
   // Close the PiP window deliberately while the tab is backgrounded and check that it doesn't reopen
-  domWindowOpened = BrowserTestUtils.domWindowOpenedAndLoaded(null);
+  let reopened = false;
+  BrowserTestUtils.domWindowOpenedAndLoaded(null).then(() => {
+    reopened = true;
+  });
   // A short delay is needed to make the test more robust
   // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
   await new Promise(resolve => setTimeout(resolve, 2000));
   EventUtils.synthesizeKey("KEY_Escape", { shiftKey: true }, pipWin);
-  let reopened = await Promise.race([
-    domWindowOpened.then(() => true),
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    new Promise(resolve => setTimeout(() => resolve(false), 2000)),
-  ]);
-  ok(!reopened, "PiP window should not reopen after deliberate close");
+  await TestUtils.ensureConditionHolds(
+    () => !reopened,
+    "PiP window should not reopen after deliberate close",
+    2000
+  );
 
   // Switch to the video tab and back to the first tab, which should automatically open the PiP window
   domWindowOpened = BrowserTestUtils.domWindowOpenedAndLoaded(null);
