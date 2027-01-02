@@ -356,38 +356,44 @@ add_task(async function test_parallel_starts() {
 
   // Start off the iterator.
   let count = 0;
+  let pausedAfterBatch = Promise.withResolvers();
   let whenDone = finderIterator.start({
     caseSensitive: false,
     entireWord: false,
     finder: gMockFinder,
     listener: {
       onIteratorRangeFound() {
-        ++count;
+        if (++count === 2 * finderIterator.kIterationSizeMax) {
+          pausedAfterBatch.resolve();
+        }
       },
     },
     matchDiacritics: false,
     word: findText,
   });
 
-  await new Promise(resolve => gMockWindow.setTimeout(resolve, 100));
+  await pausedAfterBatch.promise;
   Assert.ok(finderIterator.running, "We ought to be running here");
 
   let count2 = 0;
+  let caughtUp = Promise.withResolvers();
   let whenDone2 = finderIterator.start({
     caseSensitive: false,
     entireWord: false,
     finder: gMockFinder,
     listener: {
       onIteratorRangeFound() {
-        ++count2;
+        if (++count2 === count) {
+          caughtUp.resolve();
+        }
       },
     },
     matchDiacritics: false,
     word: findText,
   });
 
-  // Let the iterator run for a little while longer before we assert the world.
-  await new Promise(resolve => gMockWindow.setTimeout(resolve, 10));
+  // Let the second start catch up before we assert the world.
+  await caughtUp.promise;
   finderIterator.stop();
 
   Assert.ok(!finderIterator.running, "Stop means stop");

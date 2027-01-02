@@ -350,16 +350,13 @@ add_task(
     BrowserTestUtils.removeTab(containerTab);
 
     // Wait a bit to make sure no clearing happens.
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(r => setTimeout(r, 2000));
-
-    let cookies = Services.cookies.getCookiesFromHost("example.com", {
-      userContextId: persistent.userContextId,
-    });
-    Assert.greater(
-      cookies.length,
-      0,
-      "Cookie persists after closing non-ephemeral container tab"
+    await TestUtils.ensureConditionHolds(
+      () =>
+        Services.cookies.getCookiesFromHost("example.com", {
+          userContextId: persistent.userContextId,
+        }).length,
+      "Cookie persists after closing non-ephemeral container tab",
+      2000
     );
 
     BrowserTestUtils.removeTab(sourceTab);

@@ -35,11 +35,10 @@ add_task(async function ctrl_f5_does_not_reload_when_prevented() {
     EventUtils.synthesizeKey("KEY_F5", { ctrlKey: true });
 
     // Wait briefly to confirm no reload occurs.
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    ok(
-      !reloaded,
-      "Ctrl+F5 should not reload the page when content calls preventDefault()"
+    await TestUtils.ensureConditionHolds(
+      () => !reloaded,
+      "Ctrl+F5 should not reload the page when content calls preventDefault()",
+      1500
     );
   });
 });

@@ -59,14 +59,9 @@ add_task(async function () {
 
   // On Ubuntu `window.restore` doesn't seem to work, use a timer to make the
   // test fail faster and more cleanly than with a test timeout.
-  await Promise.race([
+  await TestUtils.promiseWithTimeout(
     Promise.all([promiseSizeModeChange, promiseBrowserActive]),
-    new Promise((resolve, reject) =>
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      setTimeout(() => {
-        reject("timed out waiting for sizemodechange event");
-      }, 5000)
-    ),
-  ]);
+    "Waiting for sizemodechange event"
+  );
   ok(!document.hidden, "Top level window should be visible");
 });

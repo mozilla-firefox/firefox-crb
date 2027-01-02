@@ -155,20 +155,12 @@ async function expectRegeneration(taskFn, msg) {
 
   await taskFn();
 
-  // We'll wait for 1 second before considering the regeneration a bust.
-  let timeoutPromise = new Promise((resolve, reject) =>
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    setTimeout(() => {
-      reject();
-    }, 1000)
+  await TestUtils.promiseWithTimeout(
+    createBackupDeferred.promise,
+    "Waiting for regeneration",
+    1000
   );
-
-  try {
-    await Promise.race([createBackupDeferred.promise, timeoutPromise]);
-    Assert.ok(true, msg);
-  } catch (e) {
-    Assert.ok(false, "Timed out waiting for regeneration.");
-  }
+  Assert.ok(true, msg);
 
   bs.uninitBackupScheduler();
   Services.prefs.clearUserPref("browser.backup.scheduled.enabled");

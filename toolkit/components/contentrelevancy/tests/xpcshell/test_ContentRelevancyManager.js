@@ -12,7 +12,6 @@ ChromeUtils.defineESModuleGetters(this, {
   exposedForTesting:
     "moz-src:///toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs",
   TestUtils: "resource://testing-common/TestUtils.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });
 
@@ -104,11 +103,10 @@ add_task(async function test_feature_toggling() {
   Services.prefs.setIntPref(PREF_TIMER_INTERVAL, 0);
   gSandbox.spy(ContentRelevancyManager, "notify");
 
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 1100));
-  Assert.ok(
-    ContentRelevancyManager.notify.notCalled,
-    "Timer should not be registered if disabled"
+  await TestUtils.ensureConditionHolds(
+    () => ContentRelevancyManager.notify.notCalled,
+    "Timer should not be registered if disabled",
+    1100
   );
 
   // Toggle the pref again should re-enable the feature.
