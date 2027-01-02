@@ -11,8 +11,8 @@ const { createParserState } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/TokenStreamParser.sys.mjs"
 );
 
-const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+const { TestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/TestUtils.sys.mjs"
 );
 
 // Must stay above STREAM_PERSIST_INTERVAL_MS in ChatStore.sys.mjs, so a
@@ -215,12 +215,10 @@ add_atomic_task(async function test_delete_cancels_a_coalesced_write() {
 
   // What is under test is that no write remains scheduled, so there is no
   // event to listen for; the interval has to be allowed to elapse.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, PAST_PERSIST_INTERVAL_MS));
-  Assert.equal(
-    await ChatStore.findConversationById(turn.conversation.id),
-    null,
-    "No coalesced write fires afterwards to resurrect it"
+  await TestUtils.ensureConditionHolds(
+    async () => !(await ChatStore.findConversationById(turn.conversation.id)),
+    "No coalesced write fires afterwards to resurrect it",
+    PAST_PERSIST_INTERVAL_MS
   );
 });
 
