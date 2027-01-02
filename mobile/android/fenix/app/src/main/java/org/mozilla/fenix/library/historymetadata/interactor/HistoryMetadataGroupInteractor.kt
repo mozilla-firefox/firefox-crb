@@ -20,6 +20,13 @@ interface HistoryMetadataGroupInteractor : SelectionInteractor<History.Metadata>
     fun onBackPressed(items: Set<History.Metadata>): Boolean
 
     /**
+     * Called when a user clicks on the navigate up button.
+     *
+     * @param items The set of selected [History]s.
+     */
+    fun onNavigateUp(items: Set<History.Metadata>)
+
+    /**
      * Deletes the given set of history metadata [items]. Called when a user clicks on the "Delete" menu item or the "x"
      * button associated with a history metadata item.
      *
@@ -67,6 +74,10 @@ class DefaultHistoryMetadataGroupInteractor(private val controller: HistoryMetad
 
     override fun onBackPressed(items: Set<History.Metadata>): Boolean {
         return controller.handleBackPressed(items)
+    }
+
+    override fun onNavigateUp(items: Set<History.Metadata>) {
+        controller.handleNavigateUp(items)
     }
 
     override fun onDelete(items: Set<History.Metadata>) {

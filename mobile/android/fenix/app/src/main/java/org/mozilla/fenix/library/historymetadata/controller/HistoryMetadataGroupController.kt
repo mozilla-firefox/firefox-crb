@@ -70,6 +70,13 @@ interface HistoryMetadataGroupController {
     fun handleBackPressed(items: Set<History.Metadata>): Boolean
 
     /**
+     * Deselects all the given [items] if there are any, otherwise navigates up from the screen.
+     *
+     * @param items The set of selected [History]s.
+     */
+    fun handleNavigateUp(items: Set<History.Metadata>)
+
+    /**
      * Opens the selected history items in new tabs and shows the tabs tray. Requests the user to authenticate first if
      * [mode] is private and private browsing is locked.
      *
@@ -153,6 +160,12 @@ class DefaultHistoryMetadataGroupController(
             true
         } else {
             false
+        }
+    }
+
+    override fun handleNavigateUp(items: Set<History.Metadata>) {
+        if (!handleBackPressed(items)) {
+            navController.popBackStack()
         }
     }
 

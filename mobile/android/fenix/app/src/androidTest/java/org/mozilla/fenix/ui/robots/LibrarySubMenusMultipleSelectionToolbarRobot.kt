@@ -150,6 +150,17 @@ class LibrarySubMenusMultipleSelectionToolbarRobot {
         )
     }
 
+    fun clickMultiSelectShareButton(composeTestRule: ComposeTestRule) {
+        Log.i(TAG, "clickMultiSelectShareButton: Trying to click the multi-selection share button")
+        composeTestRule.onNodeWithContentDescription(getStringResource(R.string.browser_menu_share)).performClick()
+        Log.i(TAG, "clickMultiSelectShareButton: Clicked the multi-selection share button")
+
+        mDevice.waitNotNull(
+            Until.findObject(By.text("ALL ACTIONS")),
+            waitingTime,
+        )
+    }
+
     fun clickMultiSelectionDelete() {
         Log.i(TAG, "clickMultiSelectionDelete: Trying to click the multi-selection delete button")
         deleteButton().click()
@@ -202,6 +213,20 @@ class LibrarySubMenusMultipleSelectionToolbarRobot {
             Log.i(TAG, "clickOpenInNewTabButton: Trying to verify that the tabs tray exists")
             composeTestRule.onNodeWithTag(TabsTrayTestTag.TABS_TRAY).assertExists()
             Log.i(TAG, "clickOpenInNewTabButton: Verified that the tabs tray exists")
+
+            TabDrawerRobot(composeTestRule).interact()
+            return TabDrawerRobot.Transition(composeTestRule)
+        }
+
+        fun clickOpenInPrivateTabButton(interact: TabDrawerRobot.() -> Unit): TabDrawerRobot.Transition {
+            Log.i(
+                TAG,
+                "clickOpenInPrivateTabButton: Trying to click the multi-select \"Open in private tab\" menu button",
+            )
+            composeTestRule
+                .onNodeWithText(getStringResource(R.string.bookmark_menu_open_in_private_tab_button))
+                .performClick()
+            Log.i(TAG, "clickOpenInPrivateTabButton: Clicked the multi-select \"Open in private tab\" menu button")
 
             TabDrawerRobot(composeTestRule).interact()
             return TabDrawerRobot.Transition(composeTestRule)
