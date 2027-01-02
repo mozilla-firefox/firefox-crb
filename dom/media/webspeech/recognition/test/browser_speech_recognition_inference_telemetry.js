@@ -97,6 +97,7 @@ add_task(async function test_inference_metrics() {
           };
           recognition.onerror = e => resolve(`error: ${e.error}`);
           recognition.onend = () => resolve(finals.join(" ").trim());
+          // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
           timer = content.setTimeout(() => recognition.stop(), LISTEN_MS);
         }).finally(() => content.clearTimeout(timer));
 
