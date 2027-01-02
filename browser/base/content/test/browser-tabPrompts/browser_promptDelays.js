@@ -63,12 +63,10 @@ add_task(async function test_promptWhileNotForeground() {
     let button = dialog.getButton("accept");
     is(button.getAttribute("disabled"), "true", "Button should be disabled");
 
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(r => setTimeout(r, 500));
-    is(
-      button.getAttribute("disabled"),
-      "true",
-      "Button should still be disabled while the dialog is in the background"
+    await TestUtils.ensureConditionHolds(
+      () => button.getAttribute("disabled") == "true",
+      "Button should still be disabled while the dialog is in the background",
+      500
     );
 
     let buttonGetsEnabled = BrowserTestUtils.waitForMutationCondition(

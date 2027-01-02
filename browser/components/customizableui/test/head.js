@@ -336,17 +336,11 @@ function promiseOverflowShown(win) {
 }
 
 function promisePanelElementShown(win, aPanel) {
-  return new Promise((resolve, reject) => {
-    let timeoutId = win.setTimeout(() => {
-      reject("Panel did not show within 20 seconds.");
-    }, 20000);
-    function onPanelOpen() {
-      aPanel.removeEventListener("popupshown", onPanelOpen);
-      win.clearTimeout(timeoutId);
-      resolve();
-    }
-    aPanel.addEventListener("popupshown", onPanelOpen);
-  });
+  return TestUtils.promiseWithTimeout(
+    BrowserTestUtils.waitForEvent(aPanel, "popupshown"),
+    "Waiting for the panel to show",
+    20000
+  );
 }
 
 function promiseOverflowHidden(win) {
@@ -361,17 +355,11 @@ function hideOverflow() {
 }
 
 function promisePanelElementHidden(win, aPanel) {
-  return new Promise((resolve, reject) => {
-    let timeoutId = win.setTimeout(() => {
-      reject("Panel did not hide within 20 seconds.");
-    }, 20000);
-    function onPanelClose() {
-      aPanel.removeEventListener("popuphidden", onPanelClose);
-      win.clearTimeout(timeoutId);
-      executeSoon(resolve);
-    }
-    aPanel.addEventListener("popuphidden", onPanelClose);
-  });
+  return TestUtils.promiseWithTimeout(
+    BrowserTestUtils.waitForEvent(aPanel, "popuphidden"),
+    "Waiting for the panel to hide",
+    20000
+  );
 }
 
 function isPanelUIOpen() {
@@ -384,33 +372,19 @@ function isOverflowOpen() {
 }
 
 function subviewShown(aSubview) {
-  return new Promise((resolve, reject) => {
-    let win = aSubview.documentGlobal;
-    let timeoutId = win.setTimeout(() => {
-      reject("Subview (" + aSubview.id + ") did not show within 20 seconds.");
-    }, 20000);
-    function onViewShown() {
-      aSubview.removeEventListener("ViewShown", onViewShown);
-      win.clearTimeout(timeoutId);
-      resolve();
-    }
-    aSubview.addEventListener("ViewShown", onViewShown);
-  });
+  return TestUtils.promiseWithTimeout(
+    BrowserTestUtils.waitForEvent(aSubview, "ViewShown"),
+    `Waiting for subview ${aSubview.id} to show`,
+    20000
+  );
 }
 
 function subviewHidden(aSubview) {
-  return new Promise((resolve, reject) => {
-    let win = aSubview.documentGlobal;
-    let timeoutId = win.setTimeout(() => {
-      reject("Subview (" + aSubview.id + ") did not hide within 20 seconds.");
-    }, 20000);
-    function onViewHiding() {
-      aSubview.removeEventListener("ViewHiding", onViewHiding);
-      win.clearTimeout(timeoutId);
-      resolve();
-    }
-    aSubview.addEventListener("ViewHiding", onViewHiding);
-  });
+  return TestUtils.promiseWithTimeout(
+    BrowserTestUtils.waitForEvent(aSubview, "ViewHiding"),
+    `Waiting for subview ${aSubview.id} to hide`,
+    20000
+  );
 }
 
 function waitFor(aTimeout = 100) {

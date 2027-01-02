@@ -45,11 +45,9 @@ add_task(async function test_downloads_library() {
   );
 
   // there is no event to wait for in some cases, we need to wait for the keypress to potentially propagate
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(r => setTimeout(r, 500));
-  is(
-    listbox.scrollTop,
-    0,
-    "All downloads view did not scroll when spacebar event fired on a selected download"
+  await TestUtils.ensureConditionHolds(
+    () => listbox.scrollTop === 0,
+    "All downloads view did not scroll when spacebar event fired on a selected download",
+    500
   );
 });

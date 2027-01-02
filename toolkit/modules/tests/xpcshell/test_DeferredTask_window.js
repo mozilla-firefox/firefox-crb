@@ -47,6 +47,7 @@ add_task(async function test_deferred_task_past_unload() {
 
   // The DeferredTask in test_iframe.js have short deadlines. Wait a little bit
   // more to see if the script would run and notify us.
+  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
   await new Promise(r => document.defaultView.setTimeout(r, 100));
 
   // Sanity check: the iframe was removed.

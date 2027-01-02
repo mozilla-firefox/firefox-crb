@@ -143,11 +143,10 @@ async function test_mouse_xbuttons(url) {
       await waitForDefaultAction;
     } else {
       // Wait a bit of time to be sure that the default action wasn't run.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(r => setTimeout(r, 100));
-      ok(
-        !didDefaultAction,
-        `If ${preventDefault} is default prevented, the default ${command} action should not happen.`
+      await TestUtils.ensureConditionHolds(
+        () => !didDefaultAction,
+        `If ${preventDefault} is default prevented, the default ${command} action should not happen.`,
+        100
       );
     }
   }
