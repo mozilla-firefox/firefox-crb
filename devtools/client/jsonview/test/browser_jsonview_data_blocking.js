@@ -35,19 +35,11 @@ add_task(async function test_blocked_data_exposure() {
         "Should not have created a JSON View object"
       );
       // We need to wait for the JSON view machinery to actually have a chance to run.
-      // We have no way to detect that it has or hasn't, so a setTimeout is the best we
-      // can do, unfortunately.
-      return new Promise(resolve => {
-        content.setTimeout(function () {
-          // Putting the resolve before the check to avoid JS errors potentially causing
-          // the test to time out.
-          resolve();
-          ok(
-            !Cu.waiveXrays(content.w).JSONView,
-            "Should still not have a JSON View object"
-          );
-        }, 1000);
-      });
+      // We have no way to detect that it has or hasn't.
+      return ContentTaskUtils.ensureConditionHolds(
+        () => !Cu.waiveXrays(content.w).JSONView,
+        "Should still not have a JSON View object"
+      );
     });
     // Without this, if somehow the data: protocol blocker stops working, the
     // test would just keep passing.
