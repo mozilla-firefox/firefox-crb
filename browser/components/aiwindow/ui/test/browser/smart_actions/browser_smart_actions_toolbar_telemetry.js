@@ -111,11 +111,10 @@ describe("Smart actions toolbar telemetry", () => {
 
     EventUtils.synthesizeMouseAtCenter(button, {}, page.win);
     await page.engine.captureRequest({ purpose: "chat" });
-    const recordedClicks = await TestUtils.waitForCondition(
-      () =>
-        recorded("actionsToolbarClick").length == 2 &&
-        recorded("actionsToolbarClick"),
-      "Waiting for the chat's click to be recorded"
+    const recordedClicks = await waitForRecorded(
+      "actionsToolbarClick",
+      "Waiting for the chat's click to be recorded",
+      extras => extras.length == 2 && extras
     );
     const clicks = recordedClicks.map(({ shown_ms, ...click }) => {
       Assert.greaterOrEqual(Number(shown_ms), 0, "How long it showed");
@@ -177,6 +176,7 @@ describe("Smart actions toolbar telemetry", () => {
   it("records suggestions kept from an earlier view as cached", async () => {
     await loadInTab(page.tab, newPageUrl());
     await respondWithSuggestion(page);
+    await waitForShown("chat");
     await page.openTab(newPageUrl());
     await waitForSuggestButton(page.win);
     await waitForShown("suggest");
@@ -409,9 +409,10 @@ describe("Smart actions toolbar telemetry", () => {
     BrowserTestUtils.removeTab(tab);
     reject(new Error("The page is gone"));
 
-    const request = await TestUtils.waitForCondition(
-      () => recorded("actionsToolbarRequest").at(-1),
-      "Waiting for the request to be recorded"
+    const request = await waitForRecorded(
+      "actionsToolbarRequest",
+      "Waiting for the request to be recorded",
+      requests => requests.at(-1)
     );
     Assert.equal(request.result, "aborted", "Closing the tab isn't an error");
     Assert.ok(!("error_type" in request), "Nor does it have an error's type");
@@ -467,9 +468,10 @@ describe("Smart actions toolbar telemetry", () => {
       })
     );
 
-    const { answered, suggestions } = await TestUtils.waitForCondition(
-      () => recorded("actionsToolbarRequest").at(-1),
-      "Waiting for the request to be recorded"
+    const { answered, suggestions } = await waitForRecorded(
+      "actionsToolbarRequest",
+      "Waiting for the request to be recorded",
+      requests => requests.at(-1)
     );
     Assert.deepEqual(
       { answered, suggestions },
@@ -487,11 +489,11 @@ describe("Smart actions toolbar telemetry", () => {
 
       respond(answer);
 
-      await TestUtils.waitForCondition(
-        () => recorded("actionsToolbarRequest").length > count,
-        "Waiting for the request to be recorded"
+      const { answered, result } = await waitForRecorded(
+        "actionsToolbarRequest",
+        "Waiting for the request to be recorded",
+        requests => requests[count]
       );
-      const { answered, result } = recorded("actionsToolbarRequest").at(-1);
       answers.push({ answered, result });
     }
     Assert.deepEqual(
@@ -575,11 +577,10 @@ describe("Smart actions toolbar telemetry", () => {
     await TestUtils.waitForTick();
     clickAction(page.win, "smart-actions-jump-recipe");
 
-    await TestUtils.waitForCondition(
-      () =>
-        recorded("actionsToolbarClick").filter(({ type }) => type == "jump")
-          .length == 2,
-      "Waiting for both jumps to be recorded"
+    await waitForRecorded(
+      "actionsToolbarClick",
+      "Waiting for both jumps to be recorded",
+      clicks => clicks.filter(({ type }) => type == "jump").length == 2
     );
   });
 
@@ -638,12 +639,12 @@ describe("Smart actions toolbar telemetry", () => {
         "smart-actions-group-recipes"
       ).smartAction.telemetry.tab_count = 3;
 
+      const created = BrowserTestUtils.waitForEvent(page.win, "TabGroupCreate");
+
       clickAction(page.win, "smart-actions-group-recipes");
 
-      const group = await TestUtils.waitForCondition(
-        () => tab.group,
-        "Waiting for the tabs to be grouped"
-      );
+      await created;
+      const { group } = tab;
       onTestFinished(() => group.isConnected && group.ungroupTabs());
       const click = await waitForClick("group");
       Assert.equal(
@@ -653,7 +654,9 @@ describe("Smart actions toolbar telemetry", () => {
       );
       Assert.equal(click.group_id, group.id, "As in the group's own events");
       named.resolve("Recipes");
-      await TestUtils.waitForCondition(
+      await waitForAttribute(
+        group,
+        "label",
         () => group.label == "Recipes",
         "Waiting for the model's name"
       );
@@ -670,10 +673,10 @@ describe("Smart actions toolbar telemetry", () => {
 
       const click = await waitForClick("group");
       Assert.ok(!("group_id" in click), "It made none");
-      const [failure] = await TestUtils.waitForCondition(() => {
-        const failures = recorded("actionsToolbarClickFailed");
-        return failures.length && failures;
-      }, "Waiting for the failure to be recorded");
+      const failure = await waitForRecorded(
+        "actionsToolbarClickFailed",
+        "Waiting for the failure to be recorded"
+      );
       Assert.deepEqual(
         failure,
         {
@@ -701,7 +704,9 @@ describe("Smart actions toolbar telemetry", () => {
       ]);
       const shown = BrowserTestUtils.waitForEvent(
         page.win.document.getElementById("mainPopupSet"),
-        "popupshown"
+        "popupshown",
+        false,
+        ({ target }) => target.querySelector("agent-monitor-panel")
       );
 
       button.click();
@@ -709,20 +714,15 @@ describe("Smart actions toolbar telemetry", () => {
       const contents = (await shown).target.querySelector(
         "agent-monitor-panel"
       );
-      const create = await TestUtils.waitForCondition(
-        () =>
-          contents.shadowRoot
-            .querySelector("agent-monitor-item")
-            ?.shadowRoot.querySelector(
-              '[data-l10n-id="smartwindow-tasks-form-create-button"]'
-            ),
-        "Waiting for the create button"
+      const form = await waitForCreateForm(contents);
+      const create = form.shadowRoot.querySelector(
+        '[data-l10n-id="smartwindow-tasks-form-create-button"]'
       );
       await waitForClick("watch");
       Assert.deepEqual(recorded("actionsToolbarCreated"), [], "None made yet");
       create.click();
-      const created = await TestUtils.waitForCondition(
-        () => recorded("actionsToolbarCreated").at(-1),
+      const created = await waitForRecorded(
+        "actionsToolbarCreated",
         "Waiting for the watch to be recorded"
       );
       Assert.deepEqual(
@@ -745,8 +745,8 @@ describe("Smart actions toolbar telemetry", () => {
 
       clickAction(page.win, "smart-actions-smart-page-recipe");
 
-      const created = await TestUtils.waitForCondition(
-        () => recorded("actionsToolbarCreated").at(-1),
+      const created = await waitForRecorded(
+        "actionsToolbarCreated",
         "Waiting for the Smart Page to be recorded"
       );
       Assert.deepEqual(
@@ -853,12 +853,14 @@ describe("Smart actions toolbar telemetry", () => {
 
       button.click();
 
-      const chats = await TestUtils.waitForCondition(() => {
-        const found = recorded("actionsToolbarClick").filter(
-          ({ type }) => type == "chat"
-        );
-        return found.length == 2 && found;
-      }, "Waiting for the second chat's click");
+      const chats = await waitForRecorded(
+        "actionsToolbarClick",
+        "Waiting for the second chat's click",
+        clicks => {
+          const found = clicks.filter(({ type }) => type == "chat");
+          return found.length == 2 && found;
+        }
+      );
       Assert.deepEqual(
         chats.map(({ repeated }) => repeated),
         ["false", "true"],
@@ -979,9 +981,10 @@ describe("Smart actions toolbar telemetry", () => {
       const second = await page.engine.captureRequest({ purpose: "chat" });
       second.respond(chatActions("What to serve with it"));
 
-      await TestUtils.waitForCondition(
-        () => recorded("actionsToolbarShown").length > count,
-        "Waiting for the new suggestion to be recorded"
+      await waitForRecorded(
+        "actionsToolbarShown",
+        "Waiting for the new suggestion to be recorded",
+        sets => sets[count]
       );
       Assert.equal(
         recorded("actionsToolbarShown")[count].types,
@@ -993,10 +996,8 @@ describe("Smart actions toolbar telemetry", () => {
     it("records not asking about a page that looks sensitive", async () => {
       await loadInTab(page.tab, `${PAGE_URL}?diagnosis-${++pageCount}`);
 
-      const [request] = await TestUtils.waitForCondition(
-        () =>
-          recorded("actionsToolbarRequest").length &&
-          recorded("actionsToolbarRequest"),
+      const request = await waitForRecorded(
+        "actionsToolbarRequest",
         "Waiting for the request to be recorded"
       );
       Assert.deepEqual(
@@ -1016,10 +1017,8 @@ describe("Smart actions toolbar telemetry", () => {
     it("records not asking about an error page", async () => {
       await loadInTab(page.tab, `${kindUrl("live")}&check=${uniqueName()}`);
 
-      const [request] = await TestUtils.waitForCondition(
-        () =>
-          recorded("actionsToolbarRequest").length &&
-          recorded("actionsToolbarRequest"),
+      const request = await waitForRecorded(
+        "actionsToolbarRequest",
         "Waiting for the request to be recorded"
       );
       Assert.equal(request.result, "skipped", "It doesn't ask");

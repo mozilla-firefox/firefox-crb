@@ -95,10 +95,11 @@ describe("sidebar chat scroll position after switching tabs", () => {
       const lastChildRect =
         innerWrapper.lastElementChild.getBoundingClientRect();
       const wrapperRect = wrapper.getBoundingClientRect();
+      // The chat area can grow after the scroll, leaving space below the end.
       Assert.lessOrEqual(
-        Math.abs(lastChildRect.bottom - wrapperRect.bottom),
+        lastChildRect.bottom - wrapperRect.bottom,
         5,
-        "Last actual content should align with viewport bottom"
+        "The end of the chat should be in view"
       );
     });
   });

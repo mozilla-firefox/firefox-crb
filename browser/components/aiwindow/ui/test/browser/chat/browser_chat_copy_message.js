@@ -40,11 +40,15 @@ describe("when the user copies an assistant message", () => {
 
       await SpecialPowers.spawn(gAichatBrowser, [], async () => {
         const chatContent = content.document.querySelector("ai-chat-content");
-        const card = await ContentTaskUtils.waitForCondition(
-          () => chatContent.shadowRoot?.querySelector("agent-monitor-item"),
-          "Waiting for the watch task card"
+        const findCard = () =>
+          chatContent.shadowRoot.querySelector("agent-monitor-item");
+        await ContentTaskUtils.waitForMutationCondition(
+          chatContent.shadowRoot,
+          { childList: true, subtree: true },
+          findCard
         );
-        await card.updateComplete;
+        const card = findCard();
+        await card.wrappedJSObject.updateComplete;
         card.shadowRoot.querySelector("#cancel-create-button").click();
       });
 
@@ -57,18 +61,23 @@ describe("when the user copies an assistant message", () => {
         shownText => {
           const root =
             content.document.querySelector("ai-chat-content").shadowRoot;
-          return ContentTaskUtils.waitForCondition(() => {
-            const reply = [
-              ...root.querySelectorAll(
-                'ai-chat-message[data-message-role="assistant"]'
-              ),
-            ].at(-1);
-            return (
-              reply?.shadowRoot
-                ?.querySelector(".message-assistant")
-                ?.innerText.trim() === shownText && reply.dataset.messageId
-            );
-          }, "Wait for the existing message to show the localized cancellation");
+          return ContentTaskUtils.waitForCondition(
+            () => {
+              const reply = [
+                ...root.querySelectorAll(
+                  'ai-chat-message[data-message-role="assistant"]'
+                ),
+              ].at(-1);
+              return (
+                reply?.shadowRoot
+                  ?.querySelector(".message-assistant")
+                  ?.innerText.trim() === shownText && reply.dataset.messageId
+              );
+            },
+            "Wait for the existing message to show the localized cancellation",
+            100,
+            300
+          );
         }
       );
       await assertAssistantMessageCopied(gAichatBrowser, messageId, expected);

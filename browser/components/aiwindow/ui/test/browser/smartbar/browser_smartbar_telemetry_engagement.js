@@ -129,15 +129,18 @@ describe("Smartbar engagement telemetry", () => {
         EventUtils.synthesizeKey("KEY_Delete", { shiftKey: true }, content);
       });
 
-      const events = await TestUtils.waitForCondition(() => {
-        const dismissals = (
-          Glean.urlbar.engagement.testGetValue() ?? []
-        ).filter(
-          e =>
-            e.extra.sap === "smartbar" && e.extra.engagement_type === "dismiss"
-        );
-        return dismissals.length && dismissals;
-      }, "Wait for the dismissal engagement");
+      const events = await waitForGleanEvents(
+        Glean.urlbar.engagement,
+        "Wait for the dismissal engagement",
+        recorded => {
+          const dismissals = recorded.filter(
+            e =>
+              e.extra.sap === "smartbar" &&
+              e.extra.engagement_type === "dismiss"
+          );
+          return dismissals.length && dismissals;
+        }
+      );
       Assert.equal(events.length, 1, "One dismissal engagement was recorded");
       Assert.equal(
         events[0].extra.location,

@@ -17,12 +17,13 @@ describe("--ai-background-color in the chat content", () => {
   beforeEach(async () => {
     aichatBrowser = await getAichatBrowser(page.browser);
     await SpecialPowers.spawn(aichatBrowser, [], async () => {
-      await ContentTaskUtils.waitForCondition(
+      await ContentTaskUtils.waitForMutationCondition(
+        content.document.documentElement,
+        { attributeFilter: ["style"], attributes: true },
         () =>
           content.window
             .getComputedStyle(content.document.documentElement)
-            .getPropertyValue("--ai-background-color") !== "",
-        "Wait for --ai-background-color to be set on the root element"
+            .getPropertyValue("--ai-background-color") !== ""
       );
     });
   });

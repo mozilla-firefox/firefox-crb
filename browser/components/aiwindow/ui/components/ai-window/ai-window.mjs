@@ -2257,9 +2257,9 @@ export class AIWindow extends MozLitElement {
         () => {
           this.#resolveSmartbarReady();
           if (
-            this.mode !== MODE.FULLPAGE ||
-            !this.#topChromeWindow?.gURLBar?.focused ||
-            Services.prefs.getBoolPref(PREF_NEW_TAB_FOCUS_SMARTBAR)
+            this.mode === MODE.FULLPAGE &&
+            (!this.#topChromeWindow?.gURLBar?.focused ||
+              Services.prefs.getBoolPref(PREF_NEW_TAB_FOCUS_SMARTBAR))
           ) {
             smartbar.focus();
           }

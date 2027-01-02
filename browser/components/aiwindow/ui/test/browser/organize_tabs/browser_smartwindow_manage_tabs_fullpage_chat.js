@@ -112,7 +112,7 @@ describe("manage_tabs from a full-page chat", () => {
         () => root.querySelector("ai-website-confirmation")
       );
       const card = root.querySelector("ai-website-confirmation");
-      await card.updateComplete;
+      await card.wrappedJSObject.updateComplete;
       return Array.from(
         card.shadowRoot.querySelectorAll("ai-website-select"),
         ({ wrappedJSObject: row }) => ({ url: row.url, checked: row.checked })
@@ -323,14 +323,16 @@ describe("manage_tabs from a full-page chat", () => {
 
     const aichatBrowser = await getAichatBrowser(browser);
     const rows = await SpecialPowers.spawn(aichatBrowser, [], async () => {
-      const card = await ContentTaskUtils.waitForCondition(
-        () =>
-          content.document
-            .querySelector("ai-chat-content")
-            ?.shadowRoot?.querySelector("ai-website-confirmation"),
-        "Wait for the close card"
+      const { shadowRoot } = content.document.querySelector("ai-chat-content");
+      const findCard = () =>
+        shadowRoot.querySelector("ai-website-confirmation");
+      await ContentTaskUtils.waitForMutationCondition(
+        shadowRoot,
+        { childList: true, subtree: true },
+        findCard
       );
-      await card.updateComplete;
+      const card = findCard();
+      await card.wrappedJSObject.updateComplete;
       return Array.from(
         card.shadowRoot.querySelectorAll("ai-website-select"),
         ({ wrappedJSObject: row }) => row.url
@@ -709,7 +711,7 @@ async function confirmTabGroup(aichatBrowser, { chatTab = null } = {}) {
         () => root.querySelector("ai-website-confirmation")
       );
       const card = root.querySelector("ai-website-confirmation");
-      await card.updateComplete;
+      await card.wrappedJSObject.updateComplete;
       if (chatUrl) {
         const chatRow = Array.from(
           card.shadowRoot.querySelectorAll("ai-website-select")
@@ -723,7 +725,7 @@ async function confirmTabGroup(aichatBrowser, { chatTab = null } = {}) {
           { attributes: true, attributeFilter: ["checked"] },
           () => chatRow.hasAttribute("checked")
         );
-        await card.updateComplete;
+        await card.wrappedJSObject.updateComplete;
       }
       card.shadowRoot.querySelector("moz-button[type='primary']").click();
     }
@@ -744,7 +746,7 @@ async function undoTabGroup(aichatBrowser) {
       () => root.querySelector("ai-action-confirmation")
     );
     const card = root.querySelector("ai-action-confirmation");
-    await card.updateComplete;
+    await card.wrappedJSObject.updateComplete;
     card.shadowRoot.querySelector(".action-confirmation-undo").click();
   });
 }

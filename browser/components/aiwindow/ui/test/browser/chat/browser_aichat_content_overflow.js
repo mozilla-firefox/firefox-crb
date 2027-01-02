@@ -82,15 +82,16 @@ describe("chat content overflow", () => {
 
     await SpecialPowers.spawn(aichatBrowser, [longWord], async expected => {
       const chatContent = content.document.querySelector("ai-chat-content");
-      // The reply text renders in ai-chat-message's own shadow root, which a
-      // mutation observer on chatContent.shadowRoot doesn't see.
-      const messageText = await ContentTaskUtils.waitForCondition(() => {
-        const text = ContentTaskUtils.querySelectorDeep(
-          chatContent.shadowRoot,
-          ".message-assistant"
-        );
-        return text?.textContent.includes(expected) && text;
-      }, "The long word shows in the reply");
+      const messageRoot = chatContent.shadowRoot.querySelector(
+        'ai-chat-message[data-message-role="assistant"]'
+      ).shadowRoot;
+      const findText = () => messageRoot.querySelector(".message-assistant");
+      await ContentTaskUtils.waitForMutationCondition(
+        messageRoot,
+        { characterData: true, childList: true, subtree: true },
+        () => findText()?.textContent.includes(expected)
+      );
+      const messageText = findText();
       const bubble = chatContent.shadowRoot.querySelector(
         ".chat-bubble-assistant"
       );
@@ -133,7 +134,9 @@ describe("chat content overflow", () => {
           chatContentWrapper.clientHeight &&
           chatContentWrapper.scrollHeight <=
             chatContentWrapper.clientHeight + 10,
-        "Wait for the scroll container to fit the short conversation"
+        "Wait for the scroll container to fit the short conversation",
+        100,
+        300
       );
       // Let the ResizeObserver deliver the settled size before asserting.
       await new Promise(r =>

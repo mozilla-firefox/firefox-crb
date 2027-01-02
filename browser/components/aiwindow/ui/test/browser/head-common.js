@@ -838,6 +838,28 @@ function useSharedAIWindow({ engine, blankTab = false } = {}) {
 }
 
 /**
+ * Waits for an infobar to be shown. The notification box gives a new one a
+ * fixed position until then.
+ *
+ * @param {ChromeWindow} win
+ * @param {string} value - The notification's value.
+ * @param {string} msg - What is being waited for.
+ * @param {Function} [check] - Tests the infobar for what it should show.
+ * @returns {Promise<Element>} The infobar.
+ */
+function waitForInfobar(win, value, msg, check = () => true) {
+  const { gNotificationBox } = win;
+  return waitForChange(
+    gNotificationBox.stack,
+    () => {
+      const bar = gNotificationBox.getNotificationWithValue(value);
+      return bar && !bar.style.position && check(bar) && bar;
+    },
+    msg
+  );
+}
+
+/**
  * Clicks an infobar's button once the infobar accepts clicks.
  *
  * @param {Element} notification
@@ -1076,6 +1098,70 @@ function waitForAttribute(element, name, condition, msg) {
     condition,
     { msg }
   );
+}
+
+/**
+ * Polls for something no event or mutation announces, such as layout or a call
+ * to a stub, for long enough for slow test machines.
+ *
+ * @param {Function} condition - Returns a truthy value once done, or a promise
+ *   of one.
+ * @param {string} msg - What is being waited for.
+ * @returns {Promise<any>} The value `condition` returned.
+ */
+function pollFor(condition, msg) {
+  return TestUtils.waitForCondition(condition, msg, 100, 300);
+}
+
+/**
+ * @param {sinon.SinonSpy} spy
+ * @param {string} msg - What the call means.
+ * @returns {Promise<sinon.SinonSpyCall>} The spy's first call.
+ */
+function waitForCall(spy, msg) {
+  return pollFor(() => spy.firstCall, msg);
+}
+
+/**
+ * Waits for a Glean event metric's recordings to satisfy `check`. Glean doesn't
+ * announce them. A timeout reports what was recorded.
+ *
+ * @param {object} metric - Such as `Glean.smartWindow.modelResponse`.
+ * @param {string} msg - What is being waited for.
+ * @param {Function} [check] - Gets the recorded events, an empty list before
+ *   the first, and returns a truthy value once done. Defaults to any event.
+ * @returns {Promise<any>} The value `check` returned.
+ */
+async function waitForGleanEvents(
+  metric,
+  msg,
+  check = events => events.length && events
+) {
+  try {
+    return await pollFor(() => check(metric.testGetValue() ?? []), msg);
+  } catch (error) {
+    const extras = (metric.testGetValue() ?? []).map(({ extra }) => extra);
+    throw new Error(`${error} Recorded: ${JSON.stringify(extras)}`);
+  }
+}
+
+/**
+ * Waits for a Monitor panel opened straight to the create view to render its form.
+ *
+ * @param {HTMLElement} contents - The panel's agent-monitor-panel element.
+ * @returns {Promise<HTMLElement>} The rendered agent-monitor-item form.
+ */
+async function waitForCreateForm(contents) {
+  await waitForAttribute(
+    contents,
+    "view",
+    () => contents.view === "create",
+    "Panel opens straight to the create view"
+  );
+  await contents.updateComplete;
+  const form = contents.shadowRoot.querySelector("agent-monitor-item");
+  await form.updateComplete;
+  return form;
 }
 
 /**
@@ -2153,7 +2239,7 @@ async function getSidebarChatMessages(sidebarBrowser) {
   const aichatBrowser = await getAichatBrowser(sidebarBrowser);
   return SpecialPowers.spawn(aichatBrowser, [], async () => {
     const contentEl = content.document.querySelector("ai-chat-content");
-    await contentEl.updateComplete;
+    await contentEl.wrappedJSObject.updateComplete;
     const messageEls = contentEl.shadowRoot.querySelectorAll("ai-chat-message");
     return Array.from(messageEls, el => {
       const elJS = el.wrappedJSObject || el;

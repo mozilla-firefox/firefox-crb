@@ -41,7 +41,11 @@ not be refactored to Mochia unless explicitly asked to refactor to Mochia.
   `SpecialPowers.spawn`. Inside a spawn into a content process, such as the
   chat, use `ContentTaskUtils.waitForMutationCondition`. For an unreflected
   property or nested shadow roots, prefer a lifecycle event or the component's
-  update promise. Use `waitForCondition` only if no signal covers the change.
+  update promise. In a content process that's
+  `element.wrappedJSObject.updateComplete`: without `wrappedJSObject` it's
+  undefined, and awaiting it waits for nothing. Use `pollFor` only if no signal
+  covers the change, or in a spawn `ContentTaskUtils.waitForCondition` with
+  `100, 300`, since by default it gives up after 5 seconds.
 - Assert on Fluent IDs, not English text. Cover edge cases such as empty,
   very long and malformed input.
 
@@ -69,6 +73,7 @@ event's tab with the one the action opened.
   `ai-window:*` event names there, with a production listener.
 
 To prove something didn't happen, let the turn finish and check its outcome.
+Then make it happen once, to see the test fail.
 
 ### Test design
 

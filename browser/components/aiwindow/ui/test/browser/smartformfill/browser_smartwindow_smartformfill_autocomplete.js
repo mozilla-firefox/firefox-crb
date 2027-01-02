@@ -258,7 +258,6 @@ describe("Smart Form Fill autocomplete row item menu", () => {
   });
 
   describe("with a saved address", () => {
-    let getAddresses;
     usePrefs([
       ["extensions.formautofill.addresses.supported", "on"],
       ["extensions.formautofill.addresses.enabled", true],
@@ -269,38 +268,33 @@ describe("Smart Form Fill autocomplete row item menu", () => {
     });
 
     afterEach(async () => {
-      getAddresses?.restore();
-      getAddresses = null;
       await formAutofillStorage.addresses.removeAll();
     });
 
     it("reuses the saved address lookup until the popup closes", async () => {
       const addresses = formAutofillStorage.addresses;
       const guid = await addresses.add(TEST_ADDRESS);
-      getAddresses = sinon.spy(addresses, "getAll");
 
       const { browser, popup } = await openLoadingAutocomplete(win, "#email");
-      const initialReadCount = getAddresses.callCount;
-      Assert.ok(initialReadCount, "Opening the popup reads the address store");
 
-      await waitForMetadataAndUpdatedRow(
+      await addresses.remove(guid);
+      let { row } = await waitForMetadataAndUpdatedRow(
         popup,
         engine,
         [FIELD_CLASSIFICATION_SCHEMA, RELEVANT_TABS_SCHEMA],
         null,
         []
       );
-      Assert.equal(
-        getAddresses.callCount,
-        initialReadCount,
+
+      Assert.ok(
+        row.renderRoot.getElementById("secondary-action-button"),
         "Refreshing the open popup reuses the address lookup"
       );
       await closeAutocomplete(browser);
 
-      await addresses.remove(guid);
-      const { row } = await openAutocomplete(win, "#email", engine, {
+      ({ row } = await openAutocomplete(win, "#email", engine, {
         expectedSchemas: [],
-      });
+      }));
       Assert.ok(
         !row.renderRoot.getElementById("secondary-action-button"),
         "Reopening the popup reflects the removed address"

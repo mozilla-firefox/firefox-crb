@@ -117,10 +117,11 @@ describe("Token telemetry for a sidebar chat", () => {
  * @returns {Promise<GleanEventRecord[]>} The recorded model_response events.
  */
 function getGleanModelResponses(eventCount) {
-  return TestUtils.waitForCondition(() => {
-    const events = Glean.smartWindow.modelResponse.testGetValue();
-    return events?.length === eventCount && events;
-  }, `Wait for ${eventCount} model_response events`);
+  return waitForGleanEvents(
+    Glean.smartWindow.modelResponse,
+    `Wait for ${eventCount} model_response events`,
+    events => events.length === eventCount && events
+  );
 }
 
 /**

@@ -37,7 +37,7 @@ describe("Suggestions toolbar chats", () => {
     const aiWindow = await AIWindowUI.waitForAiWindow(
       page.win.document.getElementById(AIWindowUI.BROWSER_ID)
     );
-    await TestUtils.waitForCondition(
+    await pollFor(
       () => userMessages(aiWindow).at(-1)?.content.body == label,
       `Waiting for "${label}" in the chat`
     );
@@ -77,7 +77,7 @@ describe("Suggestions toolbar chats", () => {
           );
         return bubble.getBoundingClientRect().top / content.innerHeight;
       });
-    await TestUtils.waitForCondition(
+    await pollFor(
       async () => (await questionTop()) < 0,
       "Waiting for the first question to scroll away"
     );
@@ -85,7 +85,7 @@ describe("Suggestions toolbar chats", () => {
     suggestionButtons(page.win)
       .find(button => button.label == "Make it vegan")
       .click();
-    await TestUtils.waitForCondition(async () => {
+    await pollFor(async () => {
       const top = await questionTop();
       return top >= 0 && top < 0.5;
     }, "Waiting for the chat to scroll back to the question");

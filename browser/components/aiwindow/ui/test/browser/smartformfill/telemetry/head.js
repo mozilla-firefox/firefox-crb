@@ -139,9 +139,10 @@ async function generateEveryValue(request, { onDispatch } = {}) {
  * @returns {Promise<Array<object>>} The extras, once count events landed.
  */
 async function waitForEvents(name, count) {
-  await TestUtils.waitForCondition(
-    () => Glean.smartWindow[name].testGetValue()?.length >= count,
-    `${name} should have recorded ${count} events`
+  await waitForGleanEvents(
+    Glean.smartWindow[name],
+    `${name} should have recorded ${count} events`,
+    events => events.length >= count
   );
 
   return recordedExtras(name);

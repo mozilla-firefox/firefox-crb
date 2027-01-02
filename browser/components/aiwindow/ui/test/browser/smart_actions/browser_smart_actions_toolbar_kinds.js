@@ -50,10 +50,7 @@ describe("Smart actions toolbar local actions", () => {
 
     clickAction(page.win, "smart-actions-smart-page-recipe");
 
-    await TestUtils.waitForCondition(
-      () => createAITab.calledOnce,
-      "Waiting for the Smart Page"
-    );
+    await waitForCall(createAITab, "Waiting for the Smart Page");
     const { l10n } = page.win.document;
     const [button] = await l10n.formatMessages([
       { id: "smart-actions-smart-page-recipe" },
@@ -85,7 +82,7 @@ describe("Smart actions toolbar local actions", () => {
       "smart-actions-jump-recipe",
     ]);
     clickAction(page.win, "smart-actions-smart-page-recipe");
-    await TestUtils.waitForCondition(() => createAITab.calledOnce);
+    await waitForCall(createAITab, "Waiting for the Smart Page");
 
     // Another tab loading redraws the toolbar with new actions.
     await page.openTab(newPageUrl(), { background: true });
@@ -106,13 +103,14 @@ describe("Smart actions toolbar local actions", () => {
       "smart-actions-smart-page-recipe",
       "smart-actions-jump-recipe",
     ]);
+    const jumped = BrowserTestUtils.waitForLocationChange(
+      page.win.gBrowser,
+      `${kindUrl("recipe")}#steps`
+    );
 
     clickAction(page.win, "smart-actions-jump-recipe");
 
-    await TestUtils.waitForCondition(
-      () => page.tab.linkedBrowser.currentURI.ref == "steps",
-      "Waiting to jump to the recipe's first step"
-    );
+    await jumped;
     Assert.equal(
       page.win.document.activeElement,
       page.tab.linkedBrowser,
@@ -123,18 +121,16 @@ describe("Smart actions toolbar local actions", () => {
   it("makes a Smart Page from the page after jumping within it", async () => {
     await loadInTab(page.tab, kindUrl("recipe"));
     await waitForLocalActions(page.win, ["smart-actions-jump-recipe"]);
-    clickAction(page.win, "smart-actions-jump-recipe");
-    await TestUtils.waitForCondition(
-      () => page.tab.linkedBrowser.currentURI.ref == "steps",
-      "Waiting to jump to the recipe's first step"
+    const jumped = BrowserTestUtils.waitForLocationChange(
+      page.win.gBrowser,
+      `${kindUrl("recipe")}#steps`
     );
+    clickAction(page.win, "smart-actions-jump-recipe");
+    await jumped;
 
     clickAction(page.win, "smart-actions-smart-page-recipe");
 
-    await TestUtils.waitForCondition(
-      () => createAITab.calledOnce,
-      "Waiting for the Smart Page"
-    );
+    await waitForCall(createAITab, "Waiting for the Smart Page");
     Assert.deepEqual(
       createAITab.firstCall.args[1],
       [`${kindUrl("recipe")}#steps`],
@@ -145,13 +141,14 @@ describe("Smart actions toolbar local actions", () => {
   it("jumps to a how-to's first step", async () => {
     await loadInTab(page.tab, kindUrl("how-to"));
     await waitForLocalActions(page.win, ["smart-actions-jump-steps"]);
+    const jumped = BrowserTestUtils.waitForLocationChange(
+      page.win.gBrowser,
+      `${kindUrl("how-to")}#steps`
+    );
 
     clickAction(page.win, "smart-actions-jump-steps");
 
-    await TestUtils.waitForCondition(
-      () => page.tab.linkedBrowser.currentURI.ref == "steps",
-      "Waiting to jump to the how-to's first step"
-    );
+    await jumped;
   });
 
   it("jumps to an ingredient the page shows when a recipe's steps have no anchor", async () => {
@@ -160,15 +157,11 @@ describe("Smart actions toolbar local actions", () => {
       "smart-actions-smart-page-recipe",
       "smart-actions-jump-recipe",
     ]);
+    const scrolled = waitForPageScroll(page.tab.linkedBrowser);
 
     clickAction(page.win, "smart-actions-jump-recipe");
 
-    await SpecialPowers.spawn(page.tab.linkedBrowser, [], () =>
-      ContentTaskUtils.waitForCondition(
-        () => content.scrollY > 0,
-        "Waiting to scroll to the ingredient"
-      )
-    );
+    await scrolled;
   });
 
   it("watches live coverage with the condition filled in", async () => {
@@ -184,10 +177,7 @@ describe("Smart actions toolbar local actions", () => {
 
     clickAction(page.win, "smart-actions-watch-live");
 
-    await TestUtils.waitForCondition(
-      () => showCreateForm.calledOnce,
-      "Waiting for the create form"
-    );
+    await waitForCall(showCreateForm, "Waiting for the create form");
     Assert.deepEqual(
       showCreateForm.firstCall.args,
       [
@@ -213,10 +203,7 @@ describe("Smart actions toolbar local actions", () => {
 
     clickAction(page.win, "smart-actions-watch-price");
 
-    await TestUtils.waitForCondition(
-      () => showCreateForm.calledOnce,
-      "Waiting for the create form"
-    );
+    await waitForCall(showCreateForm, "Waiting for the create form");
     Assert.deepEqual(
       showCreateForm.firstCall.args,
       [
@@ -273,10 +260,7 @@ describe("Smart actions toolbar local actions", () => {
 
     clickAction(page.win, "smart-actions-watch-sizes");
 
-    await TestUtils.waitForCondition(
-      () => showCreateForm.calledOnce,
-      "Waiting for the create form"
-    );
+    await waitForCall(showCreateForm, "Waiting for the create form");
     Assert.equal(
       showCreateForm.firstCall.args[1].condition,
       "Size S or L is back in stock",
@@ -529,7 +513,7 @@ describe("Smart actions toolbar local actions", () => {
 
     it("asks about a page only once it takes the place of a check for bots", async () => {
       await loadInTab(page.tab, `${kindUrl("live")}&check=${uniqueName()}`);
-      await TestUtils.waitForCondition(
+      await pollFor(
         () =>
           page.tab.linkedBrowser.currentURI.spec.endsWith("&checking") &&
           SmartActionsToolbar.debugDetails(page.win).request?.skipped,
@@ -565,7 +549,7 @@ describe("Smart actions toolbar local actions", () => {
       );
       await failed;
 
-      await TestUtils.waitForCondition(
+      await pollFor(
         () => SmartActionsToolbar.debugDetails(page.win).request?.skipped,
         "Waiting for the page to be skipped"
       );
@@ -578,7 +562,7 @@ describe("Smart actions toolbar local actions", () => {
 
     it("asks about a page the site shows without loading it after an error", async () => {
       await loadInTab(page.tab, `${kindUrl("live")}&check=${uniqueName()}`);
-      await TestUtils.waitForCondition(
+      await pollFor(
         () =>
           SmartActionsToolbar.debugDetails(page.win).request?.skipped ==
           "error_page",
@@ -806,10 +790,7 @@ describe("Smart actions toolbar local actions", () => {
       const update = sandbox.spy(SmartActionsToolbar, "update");
 
       await declareProduct(page.tab);
-      await TestUtils.waitForCondition(
-        () => update.called,
-        "Waiting for the product to be found"
-      );
+      await waitForCall(update, "Waiting for the product to be found");
       await update.lastCall.returnValue;
 
       Assert.deepEqual(

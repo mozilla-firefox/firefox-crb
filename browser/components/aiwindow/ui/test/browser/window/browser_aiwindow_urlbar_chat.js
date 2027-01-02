@@ -83,7 +83,6 @@ describe("Ask result in the urlbar of a Smart Window", () => {
     beforeEach(async () => {
       await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE_URL);
       await PlacesTestUtils.addVisits(Services.io.newURI(VISITED_URL));
-      // Close the sidebar so it doesn't interfere with urlbar focus.
       AIWindowUI.closeSidebar(win);
       await waitForSidebarClosed(win);
     });

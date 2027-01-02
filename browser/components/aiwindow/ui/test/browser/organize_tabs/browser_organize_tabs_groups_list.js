@@ -126,7 +126,7 @@ describe("Auto Tab Grouping toolbar button", () => {
         Ci.nsIAccessibilityService
       );
       const list = panel._flyoutPanel.querySelector(".swgt-flyout-list");
-      await TestUtils.waitForCondition(
+      await pollFor(
         () =>
           accService.getAccessibleFor(list)?.role ===
           Ci.nsIAccessibleRole.ROLE_MENUPOPUP,
@@ -138,7 +138,7 @@ describe("Auto Tab Grouping toolbar button", () => {
       ]) {
         // The row's label text can reach the accessibility tree after the row
         // itself, so wait for the name instead of reading it right away.
-        await TestUtils.waitForCondition(
+        await pollFor(
           () => accService.getAccessibleFor(groupRow)?.name === name,
           `${name} gets its accessible name`
         );

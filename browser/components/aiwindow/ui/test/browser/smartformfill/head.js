@@ -403,7 +403,7 @@ async function waitForMetadataAndUpdatedRow(
  */
 async function pointerSelectSmartFormFillRow(win, popup) {
   let row;
-  await TestUtils.waitForCondition(() => {
+  await pollFor(() => {
     const item = popup.querySelector(
       '[originaltype="smartFormFill"]:not([collapsed="true"])'
     );
@@ -573,21 +573,6 @@ async function waitForFocusedForm(browser, selector, check, message) {
 }
 
 /**
- * Focuses the form's browser once the sidebar has loaded, since the sidebar's
- * Smartbar takes focus while it does.
- *
- * @param {MozBrowser} browser Browser containing the form.
- */
-async function focusFormBrowser(browser) {
-  if (AIWindow.isAIWindowActive(browser.documentGlobal)) {
-    await getAichatBrowser(
-      browser.documentGlobal.document.getElementById("ai-window-browser")
-    );
-  }
-  await SimpleTest.promiseFocus(browser);
-}
-
-/**
  * Waits for Smart Form Fill to register for a field and optionally focuses it.
  *
  * @param {MozBrowser} browser Browser containing the field.
@@ -617,7 +602,7 @@ async function waitForSmartFormFillProvider(
     );
   }
 
-  await focusFormBrowser(browser);
+  await SimpleTest.promiseFocus(browser);
   return SpecialPowers.spawn(browser, [selector], fieldSelector => {
     const input = content.document.querySelector(fieldSelector);
     input.focus();
@@ -795,32 +780,32 @@ async function openFocusedFieldPopup(browser) {
   if (!popup.popupOpen) {
     await BrowserTestUtils.synthesizeKey("VK_DOWN", {}, browser);
   }
-  await TestUtils.waitForCondition(
-    () => popup.popupOpen,
+  await pollFor(
+    () => popup.state == "open",
     "Waiting for the autocomplete popup to open"
   );
   return popup;
 }
 
 /**
- * Focuses a field, retrying until its document actually holds focus. Use it
- * for fields Smart Form Fill doesn't register, where
- * `waitForSmartFormFillProvider` can't focus them.
+ * Focuses a field Smart Form Fill doesn't register, which
+ * `waitForSmartFormFillProvider` can't focus.
  *
  * @param {MozBrowser} browser Browser containing the field.
  * @param {string} selector Selector for the field.
  */
 async function focusField(browser, selector) {
-  await TestUtils.waitForCondition(async () => {
-    await focusFormBrowser(browser);
-    return SpecialPowers.spawn(browser, [selector], fieldSelector => {
-      const input = content.document.querySelector(fieldSelector);
-      input.focus();
-      return (
-        content.document.hasFocus() && content.document.activeElement === input
-      );
-    });
-  }, "Waiting for the field to hold focus");
+  await SimpleTest.promiseFocus(browser);
+  await SpecialPowers.spawn(browser, [selector], fieldSelector => {
+    const input = content.document.querySelector(fieldSelector);
+    input.focus();
+    if (
+      !content.document.hasFocus() ||
+      content.document.activeElement !== input
+    ) {
+      throw new Error(`The form field ${fieldSelector} did not receive focus`);
+    }
+  });
 }
 
 /**

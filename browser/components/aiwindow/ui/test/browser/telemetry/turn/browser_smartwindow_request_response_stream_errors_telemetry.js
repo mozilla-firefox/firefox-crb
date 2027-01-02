@@ -96,11 +96,9 @@ describe("SmartWindowRequestResponseTelemetry", () => {
     const browser = win.gBrowser.selectedBrowser;
 
     await typeInSmartbar(browser, "trigger an unknown error");
+    const finished = promiseTelemetryTurnFinished(browser);
     await submitSmartbar(browser);
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length,
-      "Wait for model_response event with an unknown error"
-    );
+    await finished;
     return Glean.smartWindow.modelResponse.testGetValue()[0].extra;
   }
 

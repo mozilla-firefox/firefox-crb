@@ -17,6 +17,10 @@ function getNotification(win) {
   return win.gNotificationBox.getNotificationWithValue(NOTIFICATION_VALUE);
 }
 
+function waitForNotification(win, msg = "The infobar shows") {
+  return waitForInfobar(win, NOTIFICATION_VALUE, msg);
+}
+
 /**
  * Switches from guest to account sign-in, like a rejected guest token does.
  *
@@ -55,11 +59,13 @@ describe("guests disabled notification", () => {
   it("shows in Smart Window windows when guest access is turned off", async () => {
     await switchFromGuest("guests_disabled");
 
-    const notification = await TestUtils.waitForCondition(
-      () => getNotification(page.win),
+    const notification = await waitForNotification(
+      page.win,
       "The infobar shows in the Smart Window window"
     );
-    await TestUtils.waitForCondition(
+    await waitForAttribute(
+      notification,
+      "heading",
       () => notification.getAttribute("heading"),
       "The infobar is localized"
     );
@@ -72,12 +78,12 @@ describe("guests disabled notification", () => {
 
   it("shows in Smart Windows opened while guest access is off", async () => {
     await switchFromGuest("guests_disabled");
-    await TestUtils.waitForCondition(() => getNotification(page.win));
+    await waitForNotification(page.win);
 
     const newWin = closeAfterTest(await openAIWindow());
 
-    await TestUtils.waitForCondition(
-      () => getNotification(newWin),
+    await waitForNotification(
+      newWin,
       "The infobar shows in the new Smart Window"
     );
   });
@@ -88,8 +94,8 @@ describe("guests disabled notification", () => {
 
     AIWindow.toggleAIWindow(window, true);
     try {
-      await TestUtils.waitForCondition(
-        () => getNotification(window),
+      await waitForNotification(
+        window,
         "The infobar shows once the window is a Smart Window"
       );
     } finally {
@@ -120,7 +126,7 @@ describe("guests disabled notification", () => {
 
   it("is removed on uninit", async () => {
     await switchFromGuest("guests_disabled");
-    await TestUtils.waitForCondition(() => getNotification(page.win));
+    await waitForNotification(page.win);
 
     GuestsDisabledNotification.uninit();
     try {
@@ -135,9 +141,7 @@ describe("guests disabled notification", () => {
       .stub(AuthProvider, "promptMozillaAccountSignIn")
       .resolves(false);
     await switchFromGuest("guests_disabled");
-    const notification = await TestUtils.waitForCondition(() =>
-      getNotification(page.win)
-    );
+    const notification = await waitForNotification(page.win);
 
     notification.buttonContainer.querySelector(".notification-button").click();
 
@@ -153,14 +157,16 @@ describe("guests disabled notification", () => {
   it("stays closed in every window once dismissed", async () => {
     await switchFromGuest("guests_disabled");
     const newWin = closeAfterTest(await openAIWindow());
-    await TestUtils.waitForCondition(
-      () => getNotification(page.win) && getNotification(newWin),
+    await waitForNotification(page.win);
+    await waitForNotification(
+      newWin,
       "The infobar shows in both Smart Window windows"
     );
 
     getNotification(page.win).dismiss();
 
-    await TestUtils.waitForCondition(
+    await waitForChange(
+      newWin.gNotificationBox.stack,
       () => !getNotification(newWin),
       "Dismissing closes the infobar in the other window too"
     );
@@ -175,15 +181,15 @@ describe("guests disabled notification", () => {
       })
     );
     GuestsDisabledNotification.maybeShow(page.win);
-    await TestUtils.waitForCondition(
-      () => getNotification(page.win),
+    await waitForNotification(
+      page.win,
       "The infobar shows again once access came back and was lost again"
     );
   });
 
   it("goes away once Smart Window can be used again", async () => {
     await switchFromGuest("guests_disabled");
-    await TestUtils.waitForCondition(() => getNotification(page.win));
+    await waitForNotification(page.win);
 
     GuestsDisabledNotification.handleEvent(
       new CustomEvent("AccessService:StateChanged", {
@@ -191,7 +197,8 @@ describe("guests disabled notification", () => {
       })
     );
 
-    await TestUtils.waitForCondition(
+    await waitForChange(
+      page.win.gNotificationBox.stack,
       () => !getNotification(page.win),
       "The infobar is removed"
     );

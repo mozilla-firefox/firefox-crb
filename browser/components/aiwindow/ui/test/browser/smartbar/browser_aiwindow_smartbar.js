@@ -54,9 +54,16 @@ describe("Smartbar in the Smart Window", () => {
     it("does not chat for an empty commit", async () => {
       await AIWindowTestUtils.dispatchSmartbarCommit(browser, "", "chat");
 
-      Assert.ok(
-        !mock.engine.fetchWithHistory.called,
-        "fetchWithHistory should not be called for empty prompts"
+      await AIWindowTestUtils.dispatchSmartbarCommit(browser, "Hi", "chat");
+      await mock.engine.captureRequest({ purpose: "chat" });
+      const { conversation } = mock.engine.fetchWithHistory.firstCall.args[0];
+      Assert.deepEqual(
+        conversation
+          .getMessagesInChatCompletionsFormat()
+          .filter(({ role }) => role === "user")
+          .map(({ content }) => content),
+        ["Hi"],
+        "Only the prompt after the empty one is sent"
       );
     });
 

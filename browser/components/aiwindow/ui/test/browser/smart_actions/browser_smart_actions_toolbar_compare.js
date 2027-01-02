@@ -45,17 +45,19 @@ describe("Smart actions toolbar compare", () => {
         "smart-actions-group-recipes",
       ]);
 
+      const created = BrowserTestUtils.waitForEvent(page.win, "TabGroupCreate");
+
       clickAction(page.win, "smart-actions-group-recipes");
 
-      const group = await TestUtils.waitForCondition(
-        () => stew.group,
-        "The current tab is grouped"
-      );
+      await created;
+      const { group } = stew;
       onTestFinished(() => group.isConnected && group.ungroupTabs());
       const name = await page.win.document.l10n.formatValue(
         "smart-actions-group-name"
       );
-      await TestUtils.waitForCondition(
+      await waitForAttribute(
+        group,
+        "label",
         () => group.label == name,
         "Gives it the generic name"
       );
@@ -88,7 +90,9 @@ describe("Smart actions toolbar compare", () => {
       const { target: group } = await created;
       Assert.equal(firstLabel, "", "Starts without a name");
       onTestFinished(() => group.isConnected && group.ungroupTabs());
-      await TestUtils.waitForCondition(
+      await waitForAttribute(
+        group,
+        "label",
         () => group.label == "City and road bikes",
         "The model names the group"
       );
@@ -124,7 +128,9 @@ describe("Smart actions toolbar compare", () => {
       onTestFinished(() => group.isConnected && group.ungroupTabs());
       Assert.equal(group.label, "", "The model hasn't answered yet");
       named.resolve("Dinner ideas");
-      await TestUtils.waitForCondition(
+      await waitForAttribute(
+        group,
+        "label",
         () => group.label == "Dinner ideas",
         "Waiting for the model's name"
       );
@@ -175,13 +181,19 @@ describe("Smart actions toolbar compare", () => {
         ["smart-actions-group-named", { name: "Example" }],
       ]);
 
+      const created = BrowserTestUtils.waitForEvent(page.win, "TabGroupCreate");
+
       clickAction(page.win, "smart-actions-group-named");
 
-      const group = await TestUtils.waitForCondition(
-        () => stockpot.group?.label && stockpot.group,
+      await created;
+      const { group } = stockpot;
+      onTestFinished(() => group.isConnected && group.ungroupTabs());
+      await waitForAttribute(
+        group,
+        "label",
+        () => group.label,
         "Waiting for the named group"
       );
-      onTestFinished(() => group.isConnected && group.ungroupTabs());
       Assert.equal(group.label, "Example", "Names it for the brand");
     });
   });
@@ -222,10 +234,7 @@ describe("Smart actions toolbar compare", () => {
 
     clickAction(page.win, "smart-actions-compare");
 
-    await TestUtils.waitForCondition(
-      () => createAITab.calledOnce,
-      "Waiting for the Smart Page"
-    );
+    await waitForCall(createAITab, "Waiting for the Smart Page");
     Assert.deepEqual(
       createAITab.firstCall.args[1].toSorted(),
       [kindUrl("recipe"), kindUrl("recipe-without-anchors")].toSorted(),
