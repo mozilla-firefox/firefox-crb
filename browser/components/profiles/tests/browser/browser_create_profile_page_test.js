@@ -230,8 +230,10 @@ add_task(async function test_new_profile_avatar() {
           "Waiting for new avatar to be selected"
         );
 
-        // Sometimes the async message takes a bit longer to arrive.
-        await new Promise(resolve => content.setTimeout(resolve, 200));
+        await ContentTaskUtils.waitForCondition(
+          () => newProfileCard.profile.avatar === expected,
+          "Waiting for the new avatar to be saved"
+        );
       });
 
       let curProfile = await SelectableProfileService.getProfile(profile.id);
@@ -324,18 +326,12 @@ add_task(async function test_new_profile_theme() {
           () => defaultThemeCard.checked,
           "Waiting for the new theme chip to be selected"
         );
-
-        // Sometimes the theme takes a little longer to update.
-        await new Promise(resolve => content.setTimeout(resolve, 100));
       });
 
-      let curProfile = await SelectableProfileService.getProfile(profile.id);
-
-      Assert.equal(
-        curProfile.theme.themeId,
-        expectedThemeId,
-        "Profile theme was updated in database"
-      );
+      await TestUtils.waitForCondition(async () => {
+        let curProfile = await SelectableProfileService.getProfile(profile.id);
+        return curProfile.theme.themeId === expectedThemeId;
+      }, "Waiting for the new theme to be saved in the database");
 
       Assert.equal(
         SelectableProfileService.currentProfile.theme.themeId,
