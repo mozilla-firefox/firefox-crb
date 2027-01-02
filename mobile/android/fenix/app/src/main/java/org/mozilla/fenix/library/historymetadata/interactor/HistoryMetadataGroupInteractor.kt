@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.library.historymetadata.interactor
 
+import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.library.history.History
 import org.mozilla.fenix.library.historymetadata.controller.HistoryMetadataGroupController
 import org.mozilla.fenix.selection.SelectionInteractor
@@ -17,6 +18,13 @@ interface HistoryMetadataGroupInteractor : SelectionInteractor<History.Metadata>
      * @param items The set of [History]s to deselect.
      */
     fun onBackPressed(items: Set<History.Metadata>): Boolean
+
+    /**
+     * Called when a user clicks on the navigate up button.
+     *
+     * @param items The set of selected [History]s.
+     */
+    fun onNavigateUp(items: Set<History.Metadata>)
 
     /**
      * Deletes the given set of history metadata [items]. Called when a user clicks on the "Delete" menu item or the "x"
@@ -38,6 +46,15 @@ interface HistoryMetadataGroupInteractor : SelectionInteractor<History.Metadata>
      * @param items The set of [History]s to share.
      */
     fun onShareMenuItem(items: Set<History.Metadata>)
+
+    /**
+     * Opens a set of history [items] in new tabs. Called when a user clicks on the "Open in new tab" or "Open in
+     * private tab" menu item.
+     *
+     * @param items The set of [History]s to open.
+     * @param mode The [BrowsingMode] to open the [items] in.
+     */
+    fun onOpenInNewTabs(items: Set<History.Metadata>, mode: BrowsingMode)
 }
 
 /** The default implementation of [HistoryMetadataGroupInteractor]. */
@@ -60,6 +77,10 @@ class DefaultHistoryMetadataGroupInteractor(private val controller: HistoryMetad
         return controller.handleBackPressed(items)
     }
 
+    override fun onNavigateUp(items: Set<History.Metadata>) {
+        controller.handleNavigateUp(items)
+    }
+
     override fun onDelete(items: Set<History.Metadata>) {
         controller.handleDelete(items)
     }
@@ -74,5 +95,9 @@ class DefaultHistoryMetadataGroupInteractor(private val controller: HistoryMetad
 
     override fun onShareMenuItem(items: Set<History.Metadata>) {
         controller.handleShare(items)
+    }
+
+    override fun onOpenInNewTabs(items: Set<History.Metadata>, mode: BrowsingMode) {
+        controller.handleOpenInNewTabs(items, mode)
     }
 }

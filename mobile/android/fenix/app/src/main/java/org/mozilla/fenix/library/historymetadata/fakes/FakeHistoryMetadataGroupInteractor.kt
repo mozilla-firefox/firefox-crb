@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.library.historymetadata.fakes
 
+import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.library.history.History
 import org.mozilla.fenix.library.historymetadata.interactor.HistoryMetadataGroupInteractor
 
@@ -13,6 +14,12 @@ internal class FakeHistoryMetadataGroupInteractor : HistoryMetadataGroupInteract
     val selected = mutableListOf<History.Metadata>()
     val deselected = mutableListOf<History.Metadata>()
     val deleted = mutableListOf<Set<History.Metadata>>()
+    val navigatedUp = mutableListOf<Set<History.Metadata>>()
+    val shared = mutableListOf<Set<History.Metadata>>()
+    val openedInNewTabs = mutableListOf<Pair<Set<History.Metadata>, BrowsingMode>>()
+
+    var deleteAllCount = 0
+        private set
 
     override fun open(item: History.Metadata) {
         opened.add(item)
@@ -28,13 +35,25 @@ internal class FakeHistoryMetadataGroupInteractor : HistoryMetadataGroupInteract
 
     override fun onBackPressed(items: Set<History.Metadata>): Boolean = false
 
+    override fun onNavigateUp(items: Set<History.Metadata>) {
+        navigatedUp.add(items)
+    }
+
     override fun onDelete(items: Set<History.Metadata>) {
         deleted.add(items)
     }
 
-    override fun onDeleteAll() = Unit
+    override fun onDeleteAll() {
+        deleteAllCount++
+    }
 
     override fun onDeleteAllConfirmed() = Unit
 
-    override fun onShareMenuItem(items: Set<History.Metadata>) = Unit
+    override fun onShareMenuItem(items: Set<History.Metadata>) {
+        shared.add(items)
+    }
+
+    override fun onOpenInNewTabs(items: Set<History.Metadata>, mode: BrowsingMode) {
+        openedInNewTabs.add(items to mode)
+    }
 }
