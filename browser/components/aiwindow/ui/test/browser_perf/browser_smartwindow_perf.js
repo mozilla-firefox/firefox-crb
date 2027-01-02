@@ -217,21 +217,11 @@ async function runTurn(browser, text) {
       bar.inputField.focus();
       EventUtils.sendString(prompt.slice(-1), content);
       // This promise never rejects on its own, so it needs a timeout.
-      let timer;
-      try {
-        await Promise.race([
-          bar.lastQueryContextPromise,
-          new Promise((resolve, reject) => {
-            timer = content.setTimeout(
-              () =>
-                reject(new Error("Timed out waiting for the query context")),
-              timeoutMs
-            );
-          }),
-        ]);
-      } finally {
-        content.clearTimeout(timer);
-      }
+      await ContentTaskUtils.promiseWithTimeout(
+        bar.lastQueryContextPromise,
+        "Waiting for the query context",
+        timeoutMs
+      );
     }
   );
 

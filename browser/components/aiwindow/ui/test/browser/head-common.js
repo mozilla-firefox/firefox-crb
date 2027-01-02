@@ -2241,20 +2241,11 @@ function spawnBounded(
   label,
   timeoutMs = RENDER_TIMEOUT_MS
 ) {
-  const spawned = SpecialPowers.spawn(browser, args, task);
-  // If the timeout wins, the spawn promise is abandoned; handle its eventual
-  // rejection (the actor is torn down at cleanup) so it isn't surfaced as an
-  // unhandled rejection. A real task error still propagates through the race.
-  spawned.catch(() => {});
-
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`Timed out waiting for: ${label}`)),
-      timeoutMs
-    );
-  });
-  return Promise.race([spawned, timeout]).finally(() => clearTimeout(timer));
+  return TestUtils.promiseWithTimeout(
+    SpecialPowers.spawn(browser, args, task),
+    label,
+    timeoutMs
+  );
 }
 
 /**
