@@ -162,10 +162,8 @@ add_task(async function test_web_audio_resume_blocked_during_interrupt() {
       await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
         const page = content.wrappedJSObject;
         // A wrong restart would arrive asynchronously; give it time to show.
-        await new Promise(resolve => content.setTimeout(resolve, 1000));
-        is(
-          page.audioContextState(),
-          "suspended",
+        await ContentTaskUtils.ensureConditionHolds(
+          () => page.audioContextState() == "suspended",
           "neither a window thaw nor the gain restarts Web Audio"
         );
         is(
@@ -236,9 +234,8 @@ add_task(async function test_web_speech_speak_blocked_during_interrupt() {
       controller.resume();
       await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
         // A wrong resume would arrive asynchronously; give it time to show.
-        await new Promise(resolve => content.setTimeout(resolve, 1000));
-        ok(
-          content.speechSynthesis.paused,
+        await ContentTaskUtils.ensureConditionHolds(
+          () => content.speechSynthesis.paused,
           "the gain does not resume the speech"
         );
         content.speechSynthesis.resume();
