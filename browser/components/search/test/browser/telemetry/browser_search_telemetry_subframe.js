@@ -112,12 +112,11 @@ add_task(async function test_sponsored_subframe_no_regexp_inspection() {
   );
 
   info("Wait for ads to potentially be recorded in telemery.");
-  /* eslint-disable-next-line mozilla/no-arbitrary-setTimeout */
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  let scalars = Services.telemetry.getSnapshotForKeyedScalars("main", false);
-  Assert.ok(
-    !scalars.parent.hasOwnProperty("browser.search.withads.unknown"),
+  await TestUtils.ensureConditionHolds(
+    () =>
+      !Services.telemetry
+        .getSnapshotForKeyedScalars("main", false)
+        .parent.hasOwnProperty("browser.search.withads.unknown"),
     "Ads weren't found on page."
   );
 

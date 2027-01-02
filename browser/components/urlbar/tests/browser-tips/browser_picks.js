@@ -71,9 +71,11 @@ add_task(async function mouse_insideTipButNotOnButtons() {
   AccessibilityUtils.setEnv({ labelRule: false });
   EventUtils.synthesizeMouseAtCenter(row, {});
   AccessibilityUtils.resetEnv();
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(r => setTimeout(r, 500));
-  Assert.ok(gURLBar.view.isOpen, "The view should remain open");
+  await TestUtils.ensureConditionHolds(
+    () => gURLBar.view.isOpen,
+    "The view should remain open",
+    500
+  );
   Assert.equal(
     UrlbarTestUtils.getSelectedElementIndex(window),
     0,
