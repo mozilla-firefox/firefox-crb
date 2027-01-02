@@ -106,6 +106,7 @@ add_task(async function () {
       const img = content.document.getElementById("img");
 
       SpecialPowers.wrap(img).addObserver(gObserver);
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
       await new Promise(resolve => content.window.setTimeout(resolve, time));
       SpecialPowers.wrap(img).removeObserver(gObserver);
 
@@ -133,8 +134,9 @@ add_task(async function () {
     // Scroll the iframe into view.
     await SpecialPowers.spawn(browser, [], async () => {
       const scroller = content.document.getElementById("scroller");
+      const scrollEnd = ContentTaskUtils.waitForEvent(scroller, "scrollend");
       scroller.scrollTo({ left: 0, top: 9800, behavior: "smooth" });
-      await new Promise(resolve => content.window.setTimeout(resolve, 1000));
+      await scrollEnd;
     });
 
     await new Promise(resolve => requestAnimationFrame(resolve));

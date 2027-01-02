@@ -48,12 +48,10 @@ add_task(async function test_hidden_tab_defers_then_runs_on_visible() {
     "Newly opened background tab is inactive (document hidden)."
   );
 
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 500));
-  Assert.equal(
-    tracker.observed.length,
-    0,
-    "No prefetch is issued while the document is hidden."
+  await TestUtils.ensureConditionHolds(
+    () => !tracker.observed.length,
+    "No prefetch is issued while the document is hidden.",
+    500
   );
 
   const requested = TestUtils.topicObserved(
@@ -99,12 +97,10 @@ add_task(async function test_deferred_hover_enactment_retried_on_visible() {
     tab.linkedBrowser
   );
 
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 500));
-  Assert.equal(
-    tracker.observed.length,
-    0,
-    "No prefetch is issued while the hover timer fires in a hidden document."
+  await TestUtils.ensureConditionHolds(
+    () => !tracker.observed.length,
+    "No prefetch is issued while the hover timer fires in a hidden document.",
+    500
   );
 
   const requested = TestUtils.topicObserved(
@@ -142,12 +138,10 @@ add_task(async function test_candidates_removed_while_hidden_not_enacted() {
 
   await BrowserTestUtils.switchTab(gBrowser, tab);
 
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 500));
-  Assert.equal(
-    tracker.observed.length,
-    0,
-    "A candidate whose rule set was removed while hidden is not enacted."
+  await TestUtils.ensureConditionHolds(
+    () => !tracker.observed.length,
+    "A candidate whose rule set was removed while hidden is not enacted.",
+    500
   );
 
   BrowserTestUtils.removeTab(tab);

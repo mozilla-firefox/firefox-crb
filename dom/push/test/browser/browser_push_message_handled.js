@@ -65,12 +65,10 @@ add_task(async function test_push_message_handled_after_push_event_settles() {
   );
 
   // Give a wrongly early notification a chance to arrive
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 100));
-
-  ok(
-    !handledMessages.includes("message-1"),
-    "The message should not be handled while its push event is pending"
+  await TestUtils.ensureConditionHolds(
+    () => !handledMessages.includes("message-1"),
+    "The message should not be handled while its push event is pending",
+    100
   );
 
   await SpecialPowers.spawn(helperTab.linkedBrowser, [CHANNEL_NAME], name =>
