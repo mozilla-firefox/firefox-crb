@@ -59,10 +59,6 @@ async function openMediaTab(url) {
       });
     };
 
-    content.sleep = ms => {
-      return new Promise(resolve => content.setTimeout(resolve, ms));
-    };
-
     content.assertAttributeDefined = (videoChrome, checkType) => {
       Assert.notEqual(videoChrome[checkType], undefined, `${checkType} exists`);
     };
@@ -87,10 +83,8 @@ async function openMediaTab(url) {
     content.assertValueKeptUnchanged = async (videoChrome, checkType) => {
       content.assertAttributeDefined(videoChrome, checkType);
       const valueSnapshot = videoChrome[checkType];
-      await content.sleep(1000);
-      Assert.equal(
-        videoChrome[checkType],
-        valueSnapshot,
+      await ContentTaskUtils.ensureConditionHolds(
+        () => videoChrome[checkType] === valueSnapshot,
         `${checkType} keeps unchanged`
       );
     };
