@@ -10,6 +10,14 @@ import helpers from "../helpers.mjs";
 
 var testTypes = new Set(["browser", "xpcshell"]);
 
+function isTimer({ callee, arguments: [firstArg] }) {
+  // nsISocketTransport.setTimeout(type, value) sets a limit on the socket.
+  return (
+    helpers.maybeGetMemberPropertyName(callee) === "setTimeout" &&
+    firstArg?.object?.property?.name !== "nsISocketTransport"
+  );
+}
+
 export default {
   meta: {
     docs: {
@@ -34,20 +42,7 @@ export default {
 
     return {
       CallExpression(node) {
-        let callee = node.callee;
-        if (callee.type === "MemberExpression") {
-          if (
-            callee.property.name !== "setTimeout" ||
-            callee.object.name !== "window" ||
-            node.arguments.length < 2
-          ) {
-            return;
-          }
-        } else if (callee.type === "Identifier") {
-          if (callee.name !== "setTimeout" || node.arguments.length < 2) {
-            return;
-          }
-        } else {
+        if (!isTimer(node) || node.arguments.length < 2) {
           return;
         }
 
