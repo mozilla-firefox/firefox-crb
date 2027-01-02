@@ -388,20 +388,21 @@ async function sleep(ms = 500) {
 }
 
 async function ensureNoAutocompletePopup(browser) {
-  await new Promise(resolve =>
-    setTimeout(resolve, TIMEOUT_ENSURE_AUTOCOMPLETE_NOT_SHOWN)
+  await TestUtils.ensureConditionHolds(
+    () => !getDisplayedPopupItems(browser).length,
+    "Should not find autocomplete items",
+    TIMEOUT_ENSURE_AUTOCOMPLETE_NOT_SHOWN
   );
-  const items = getDisplayedPopupItems(browser);
-  ok(!items.length, "Should not find autocomplete items");
+  ok(true, "Did not find autocomplete items");
 }
 
 async function ensureNoDoorhanger() {
-  await new Promise(resolve =>
-    setTimeout(resolve, TIMEOUT_ENSURE_DOORHANGER_NOT_SHOWN)
+  await TestUtils.ensureConditionHolds(
+    () => !PopupNotifications.panel.childNodes.length,
+    "Should not find a doorhanger",
+    TIMEOUT_ENSURE_DOORHANGER_NOT_SHOWN
   );
-
-  let notifications = PopupNotifications.panel.childNodes;
-  ok(!notifications.length, "Should not find a doorhanger");
+  ok(true, "Did not find a doorhanger");
 }
 
 /**
@@ -834,11 +835,12 @@ function getAddresses() {
 }
 
 async function ensureNoAddressSaved() {
-  await new Promise(resolve =>
-    setTimeout(resolve, TIMEOUT_ENSURE_PROFILE_NOT_SAVED)
+  await TestUtils.ensureConditionHolds(
+    async () => !(await getAddresses()).length,
+    "No address was saved",
+    TIMEOUT_ENSURE_PROFILE_NOT_SAVED
   );
-  const addresses = await getAddresses();
-  is(addresses.length, 0, "No address was saved");
+  ok(true, "No address was saved");
 }
 
 function getCreditCards() {
