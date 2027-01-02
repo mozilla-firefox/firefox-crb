@@ -120,16 +120,12 @@ add_task(async function () {
   await populateAndOpenPopup(popup);
 
   info("Check that Arrow Left + Shift does not close the popup");
-  const timeoutRes = "TIMED_OUT";
-  const onRaceEnded = Promise.race([
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(res => setTimeout(() => res(timeoutRes), 500)),
-    popup.once("popup-closed"),
-  ]);
   EventUtils.synthesizeKey("KEY_ArrowLeft", { shiftKey: true });
-  const raceResult = await onRaceEnded;
-  is(raceResult, timeoutRes, "popup wasn't closed");
-  ok(popup.isOpen, "popup is still open");
+  await TestUtils.ensureConditionHolds(
+    () => popup.isOpen,
+    "popup is still open",
+    500
+  );
   is(input.selectionEnd - input.selectionStart, 1, "text was selected");
   ok(hasFocus(input), "input still has the focus");
 

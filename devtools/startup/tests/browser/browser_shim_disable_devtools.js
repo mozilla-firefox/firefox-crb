@@ -65,11 +65,10 @@ add_task(async function () {
   );
   synthesizeToggleToolboxKey(win);
 
-  // There is no event to wait for here as this shortcut should have no effect.
-  /* eslint-disable mozilla/no-arbitrary-setTimeout */
-  await new Promise(r => setTimeout(r, 1000));
-
-  is(gDevTools.toolboxesPerCommands.size, 0, "No toolbox has been opened");
+  await TestUtils.ensureConditionHolds(
+    () => gDevTools.toolboxesPerCommands.size === 0,
+    "No toolbox has been opened"
+  );
 
   info("Open the context menu for the content page.");
   const contextMenu = win.document.getElementById("contentAreaContextMenu");

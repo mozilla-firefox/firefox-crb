@@ -75,8 +75,8 @@ add_task(async function () {
 
 async function logMessages() {
   await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
     const wait = () =>
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
       new Promise(res => content.wrappedJSObject.setTimeout(res, 100));
 
     content.wrappedJSObject.console.log("log Bazzle");
