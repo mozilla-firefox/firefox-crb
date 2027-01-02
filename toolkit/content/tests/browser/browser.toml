@@ -235,6 +235,7 @@ fail-if = [
 ]
 skip-if = [
   "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && debug", # Bug 2062699
+  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && a11y_checks && swgl", # Bug 2062699
 ]
 
 ["browser_suspend_videos_outside_viewport.js"]
