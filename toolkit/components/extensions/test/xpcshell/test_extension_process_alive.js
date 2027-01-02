@@ -97,10 +97,11 @@ class ProcessWatcher {
     // verifying that the process is still around.
     info(`Waiting for ${this.deadDeadline} ms and process ${childID}`);
 
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(r => setTimeout(r, this.deadDeadline));
-
-    Assert.ok(this.isProcessAlive(childID), `Process ${childID} still alive`);
+    await TestUtils.ensureConditionHolds(
+      () => this.isProcessAlive(childID),
+      `Process ${childID} still alive`,
+      this.deadDeadline
+    );
   }
 }
 

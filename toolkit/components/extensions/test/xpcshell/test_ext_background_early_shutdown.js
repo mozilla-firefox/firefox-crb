@@ -765,9 +765,11 @@ add_task(
     async function assertStillStoppedAfterTimeout(timeout = 100) {
       // Confirm that the state is still stopped and the background page
       // was not actually in the process of being restarted.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(resolve => setTimeout(resolve, timeout));
-      assertBackgroundState("stopped", "Background should still be stopped");
+      await TestUtils.ensureConditionHolds(
+        () => extension.extension.backgroundState == "stopped",
+        "Background should still be stopped",
+        timeout
+      );
     }
 
     async function mockCrashOnAndroidAppInBackground() {
