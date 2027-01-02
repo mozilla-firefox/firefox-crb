@@ -12,8 +12,11 @@ const { AITabCreationNotification } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AITabCreationNotification.sys.mjs"
 );
 
+const ENGLISH_REASON = "The pages only have a notice about cookies.";
+const FRENCH_REASON = "Les pages ne contiennent qu'un avis sur les cookies.";
 const TEST_URL = "https://example.com/";
 const OTHER_URL = "https://example.org/";
+const SIMPLIFIED_CHINESE_REASON = "该页面只有 Cookie 提示，没有内容。";
 const VIEWER_URL = "about:smartpage?page=lisbon_hotels";
 
 async function navigate(tab, url) {
@@ -42,7 +45,10 @@ describe("AITabCreationNotification", () => {
 
     beforeEach(async () => {
       gStopCount = 0;
-      await gNotification.showCreating({ onStop: () => gStopCount++ });
+      await gNotification.showCreating({
+        onStop: () => gStopCount++,
+        title: "Hotels",
+      });
     });
 
     it("shows a dismissable info bar with a Stop button", () => {
@@ -51,8 +57,13 @@ describe("AITabCreationNotification", () => {
       Assert.equal(bar.getAttribute("type"), "info", "It is an info bar");
       Assert.equal(
         bar.messageL10nId,
-        "smartwindow-aitab-creating-notification",
+        "smartwindow-aitab-creating-titled-notification",
         "It says the page is being created"
+      );
+      Assert.deepEqual(
+        bar.messageL10nArgs,
+        { title: "Hotels" },
+        "It says what the page is for"
       );
       Assert.ok(bar.dismissable, "It can be dismissed");
       Assert.ok(
@@ -106,9 +117,27 @@ describe("AITabCreationNotification", () => {
     });
   });
 
+  it("shortens a long title while the page is created and if it fails", async () => {
+    const title = `${"🏨".repeat(60)}…`;
+
+    await gNotification.showCreating({ onStop() {}, title: "🏨".repeat(61) });
+    Assert.deepEqual(
+      getAITabNotification(window, "aitab-creating").messageL10nArgs,
+      { title },
+      "The creating bar shows the start of the title"
+    );
+
+    await gNotification.showFailed();
+    Assert.deepEqual(
+      JSON.parse(getAITabNotification(window, "aitab-failed").dataset.l10nArgs),
+      { title },
+      "The failed bar shows the start of the title"
+    );
+  });
+
   describe("once the page is ready", () => {
     beforeEach(async () => {
-      await gNotification.showCreating({ onStop() {} });
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
       await gNotification.showReady({
         title: "Lisbon hotels",
         viewerURL: VIEWER_URL,
@@ -226,7 +255,7 @@ describe("AITabCreationNotification", () => {
 
   describe("once the page could not be created", () => {
     beforeEach(async () => {
-      await gNotification.showCreating({ onStop() {} });
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
       await gNotification.showFailed();
     });
 
@@ -240,8 +269,13 @@ describe("AITabCreationNotification", () => {
       Assert.equal(bar.getAttribute("type"), "warning", "It is a warning bar");
       Assert.equal(
         bar.dataset.l10nId,
-        "smartwindow-aitab-failed-notification",
+        "smartwindow-aitab-failed-titled-notification",
         "It says the page could not be created"
+      );
+      Assert.deepEqual(
+        JSON.parse(bar.dataset.l10nArgs),
+        { title: "Hotels" },
+        "It says what the page was for"
       );
       Assert.ok(bar.heading, "It has a heading");
       Assert.ok(bar.message, "It has a message");
@@ -254,11 +288,12 @@ describe("AITabCreationNotification", () => {
       );
     });
 
-    it("closes when Dismiss is clicked", async () => {
-      await clickNotificationButton(
-        getAITabNotification(window, "aitab-failed"),
-        "smartwindow-aitab-failed-notification-dismiss"
+    it("closes when its close button is clicked", () => {
+      EventUtils.synthesizeMouseAtCenter(
+        getAITabNotification(window, "aitab-failed").closeButton,
+        {}
       );
+
       Assert.ok(
         !getAITabNotification(window, "aitab-failed"),
         "The bar closes"
@@ -272,7 +307,7 @@ describe("AITabCreationNotification", () => {
 
     it("closes when the window asks for another page", async () => {
       const next = new AITabCreationNotification(window);
-      await next.showCreating({ onStop() {} });
+      await next.showCreating({ onStop() {}, title: "Hotels" });
       Assert.ok(
         !getAITabNotification(window, "aitab-failed"),
         "The bar closes"
@@ -285,9 +320,11 @@ describe("AITabCreationNotification", () => {
 
     it("closes every failed bar when the window asks for another page", async () => {
       const other = new AITabCreationNotification(window);
+      await other.showCreating({ onStop() {}, title: "Flights" });
+      await gNotification.showFailed();
       await other.showFailed();
       const next = new AITabCreationNotification(window);
-      await next.showCreating({ onStop() {} });
+      await next.showCreating({ onStop() {}, title: "Hotels" });
       Assert.ok(
         !getAITabNotification(window, "aitab-failed"),
         "No failed bar is left"
@@ -297,8 +334,8 @@ describe("AITabCreationNotification", () => {
 
   describe("once the model declined to make the page", () => {
     beforeEach(async () => {
-      await gNotification.showCreating({ onStop() {} });
-      await gNotification.showDeclined(2);
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
+      await gNotification.showDeclined(2, ENGLISH_REASON);
     });
 
     it("replaces the creating bar with a dismissable warning bar", () => {
@@ -310,8 +347,13 @@ describe("AITabCreationNotification", () => {
       Assert.equal(bar.getAttribute("type"), "warning", "It is a warning bar");
       Assert.equal(
         bar.dataset.l10nId,
-        "smartwindow-aitab-declined-notification",
+        "smartwindow-aitab-declined-reason-notification",
         "It says the pages can't be used"
+      );
+      Assert.deepEqual(
+        JSON.parse(bar.dataset.l10nArgs),
+        { reason: ENGLISH_REASON, title: "Hotels" },
+        "It says what the page was for and why it can't be made"
       );
       Assert.ok(bar.heading, "It has a heading");
       Assert.ok(bar.message, "It has a message");
@@ -320,7 +362,7 @@ describe("AITabCreationNotification", () => {
 
     it("closes when the window asks for another page", async () => {
       const next = new AITabCreationNotification(window);
-      await next.showCreating({ onStop() {} });
+      await next.showCreating({ onStop() {}, title: "Hotels" });
       Assert.ok(
         !getAITabNotification(window, "aitab-failed"),
         "The bar closes"
@@ -328,8 +370,103 @@ describe("AITabCreationNotification", () => {
     });
   });
 
+  it("suggests other pages when the model declined without a reason", async () => {
+    await gNotification.showCreating({ onStop() {}, title: "Hotels" });
+
+    await gNotification.showDeclined(1);
+
+    const bar = getAITabNotification(window, "aitab-failed");
+    Assert.equal(
+      bar.dataset.l10nId,
+      "smartwindow-aitab-declined-titled-notification",
+      "It says the page can't be used"
+    );
+    Assert.deepEqual(
+      JSON.parse(bar.dataset.l10nArgs),
+      { sourceCount: 1, title: "Hotels" },
+      "It says what the page was for and is about one page"
+    );
+  });
+
+  it("leaves out a reason in a language other than Firefox's", async () => {
+    await gNotification.showCreating({ onStop() {}, title: "Hotels" });
+
+    await gNotification.showDeclined(1, FRENCH_REASON);
+
+    Assert.equal(
+      getAITabNotification(window, "aitab-failed").dataset.l10nId,
+      "smartwindow-aitab-declined-titled-notification",
+      "It only says the page can't be used"
+    );
+  });
+
+  it("shortens a long reason", async () => {
+    const reason = `${ENGLISH_REASON} `.repeat(10);
+    await gNotification.showCreating({ onStop() {}, title: "Hotels" });
+
+    await gNotification.showDeclined(1, reason);
+
+    Assert.deepEqual(
+      JSON.parse(getAITabNotification(window, "aitab-failed").dataset.l10nArgs),
+      { reason: `${reason.slice(0, 200).trimEnd()}…`, title: "Hotels" },
+      "The bar shows the start of the reason"
+    );
+  });
+
+  describe("when Firefox is in Traditional Chinese", () => {
+    useLocale("zh-TW");
+
+    it("leaves out a Simplified Chinese reason", async () => {
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
+
+      await gNotification.showDeclined(1, SIMPLIFIED_CHINESE_REASON);
+
+      Assert.equal(
+        getAITabNotification(window, "aitab-failed").dataset.l10nId,
+        "smartwindow-aitab-declined-titled-notification",
+        "It only says the page can't be used"
+      );
+    });
+  });
+
+  describe("when Firefox is in French", () => {
+    useLocale("fr");
+
+    beforeEach(async () => {
+      await gNotification.showCreating({ onStop() {}, title: "Hotels" });
+    });
+
+    it("leaves out an English reason", async () => {
+      await gNotification.showDeclined(2, ENGLISH_REASON);
+
+      const bar = getAITabNotification(window, "aitab-failed");
+      Assert.equal(
+        bar.dataset.l10nId,
+        "smartwindow-aitab-declined-titled-notification",
+        "It only says the pages can't be used"
+      );
+      Assert.deepEqual(
+        JSON.parse(bar.dataset.l10nArgs),
+        { sourceCount: 2, title: "Hotels" },
+        "It says what the page was for and is about two pages"
+      );
+    });
+
+    it("gives a French reason", async () => {
+      await gNotification.showDeclined(2, FRENCH_REASON);
+
+      Assert.deepEqual(
+        JSON.parse(
+          getAITabNotification(window, "aitab-failed").dataset.l10nArgs
+        ),
+        { reason: FRENCH_REASON, title: "Hotels" },
+        "It says what the page was for and why it can't be made"
+      );
+    });
+  });
+
   it("shows the ready bar after the tab is closed", async () => {
-    await gNotification.showCreating({ onStop() {} });
+    await gNotification.showCreating({ onStop() {}, title: "Hotels" });
 
     BrowserTestUtils.removeTab(gTab, { skipSessionStore: true });
     await gNotification.showReady({
@@ -343,3 +480,31 @@ describe("AITabCreationNotification", () => {
     );
   });
 });
+
+/**
+ * Puts Firefox in another locale for each test of the enclosing `describe`.
+ *
+ * @param {string} locale
+ */
+function useLocale(locale) {
+  let available;
+  let hadRequestedPref;
+  let requested;
+
+  beforeEach(() => {
+    hadRequestedPref = Services.prefs.prefHasUserValue("intl.locale.requested");
+    ({ availableLocales: available, requestedLocales: requested } =
+      Services.locale);
+    Services.locale.availableLocales = ["en-US", locale];
+    Services.locale.requestedLocales = [locale];
+  });
+
+  afterEach(() => {
+    Services.locale.availableLocales = available;
+    Services.locale.requestedLocales = requested;
+    // Setting requestedLocales leaves a user value even when restoring one.
+    if (!hadRequestedPref) {
+      Services.prefs.clearUserPref("intl.locale.requested");
+    }
+  });
+}

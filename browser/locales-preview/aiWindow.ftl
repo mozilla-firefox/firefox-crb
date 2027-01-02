@@ -223,9 +223,14 @@ smartwindow-aitab-open-current =
 smartwindow-aitab-open-new =
     .label = Open in new tab
 
-# When the user asked for a Smart Page, this is displayed on the tab while
-# the Smart Page is created.
-smartwindow-aitab-creating-notification = Creating your page. We’ll let you know when it’s ready.
+# Displayed in an infobar while the Smart Page the user asked for is created. The
+# infobar stays visible when the user switches tabs. If the user asks for several
+# Smart Pages, the window shows an infobar for each of them, one above the other.
+# Variables:
+#   $title (String) - What the page is created for: the button the user clicked,
+#   like "Packing list for this trip", the name of the tab group it uses, or the
+#   title of the web page it uses.
+smartwindow-aitab-creating-titled-notification = Creating your page for “{ $title }”. We’ll let you know when it’s ready.
 smartwindow-aitab-creating-notification-stop =
     .label = Stop
 # Replaces the infobar above once the page has been created.
@@ -236,23 +241,46 @@ smartwindow-aitab-ready-notification-open-current =
     .label = Open in this tab
 smartwindow-aitab-ready-notification-open-new =
     .label = Open in new tab
-# Displayed on the tab when the Smart Page could not be created.
-smartwindow-aitab-failed-notification =
-    .heading = Something went wrong
-    .message = Try again later
+# Displayed in the window when the Smart Page could not be created.
+# Variables:
+#   $title (String) - What the page was created for, as in the infobar above that
+#   says it is being created.
+smartwindow-aitab-failed-titled-notification =
+    .heading = Can’t create a { -smart-page-brand-name } for “{ $title }”
+    .message = Something went wrong. Try again later.
 # Displayed instead of the message above when nothing went wrong, but a Smart
 # Page can't be made from these pages.
 # Variables:
 #   $sourceCount (Number) - The number of pages it would be made from.
-smartwindow-aitab-declined-notification =
-    .heading = Can’t create this { -smart-page-brand-name }
+#   $title (String) - What the page was created for.
+smartwindow-aitab-declined-titled-notification =
+    .heading = Can’t create a { -smart-page-brand-name } for “{ $title }”
     .message =
         { $sourceCount ->
-            [1] Try a different page
-           *[other] Try different pages
+            [1] Try a different page.
+           *[other] Try different pages.
         }
-smartwindow-aitab-failed-notification-dismiss =
-    .label = Dismiss
+# Displayed instead of the message above when the AI model gave a reason in the
+# language Firefox is in.
+# Variables:
+#   $reason (String) - A sentence written by the AI model that says why, such as
+#   "The page only has a cookie notice".
+#   $title (String) - What the page was created for.
+smartwindow-aitab-declined-reason-notification =
+    .heading = Can’t create a { -smart-page-brand-name } for “{ $title }”
+    .message = { $reason }
+# Displayed instead of the messages above when no text could be read from any
+# of the pages, such as a page that only has a video or has not loaded.
+# Variables:
+#   $sourceCount (Number) - The number of pages it would be made from.
+#   $title (String) - What the page was created for.
+smartwindow-aitab-unreadable-notification =
+    .heading = Can’t create a { -smart-page-brand-name } for “{ $title }”
+    .message =
+        { $sourceCount ->
+            [1] This page couldn’t be read. Reload it or try a different page.
+           *[other] These pages couldn’t be read. Reload them or try different pages.
+        }
 
 smartwindow-aitab-response-card-title = Your { -smart-page-brand-name } is ready
 # Replaces the title above once the page has been deleted.

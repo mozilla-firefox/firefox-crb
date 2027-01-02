@@ -30,6 +30,8 @@ const PREF_SEMANTIC_HISTORY_SMARTWINDOW_FEATURE_GATE =
 const PREF_FIRSTRUN_HAS_COMPLETED = "browser.smartwindow.firstrun.hasCompleted";
 
 const lazy = XPCOMUtils.declareLazy({
+  addSmartPageToHistory:
+    "moz-src:///browser/components/aiwindow/ui/actors/AITabParent.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   AITabCreationNotification:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabCreationNotification.sys.mjs",
@@ -685,7 +687,8 @@ export const AIWindow = {
    * @param {string} [options.focus] - What the page focuses on, like "Plan a
    *   weekend in Lisbon".
    * @param {string} [options.title] - What to call the page while it is
-   *   created. Defaults to the title of the most recently used source page.
+   *   created. Defaults to the name of the tab group it's made from, or the
+   *   title of the most recently used source page.
    * @returns {Promise<?string>} The id of the conversation of its own that the
    *   page keeps, or null when none was made.
    */
@@ -699,11 +702,12 @@ export const AIWindow = {
     const stop = () => generation.abort();
     win.addEventListener("unload", stop);
 
+    if (source == "tab_group") {
+      title ||= win.gBrowser.tabGroupMenu.activeGroup?.label;
+    }
+    title ||= lazy.getTabWithURL(pageUrls[0])?.label || pageUrls[0];
     const notification = new lazy.AITabCreationNotification(win);
-    await notification.showCreating({
-      onStop: stop,
-      title: title ?? lazy.getTabWithURL(pageUrls[0])?.label,
-    });
+    await notification.showCreating({ onStop: stop, title });
 
     // A conversation of its own, so the page is built from these tabs alone
     // and none of the user's chats ends up owning it.
@@ -726,7 +730,11 @@ export const AIWindow = {
       return null;
     }
     if (result?.errorCode == "content_related") {
-      await notification.showDeclined(pageUrls.length);
+      await notification.showDeclined(pageUrls.length, result.errorReason);
+      return null;
+    }
+    if (result?.errorCode == "pages_unreadable") {
+      await notification.showUnreadable(pageUrls.length);
       return null;
     }
     if (!result?.uiData) {
@@ -734,6 +742,11 @@ export const AIWindow = {
       return null;
     }
     await notification.showReady(result.uiData.properties);
+    if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+      await lazy
+        .addSmartPageToHistory(result.uiData.properties)
+        .catch(console.error);
+    }
     return conversation.id;
   },
 

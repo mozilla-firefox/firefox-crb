@@ -12,6 +12,8 @@ ChromeUtils.defineESModuleGetters(this, {
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
 });
 
+const EMPTY_URL =
+  "https://example.com/document-builder.sjs?html=%3Ctitle%3EVideo%3C/title%3E";
 const TEST_URL = "https://example.com/";
 const OTHER_URL = "https://example.org/";
 
@@ -119,6 +121,97 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       await created;
     });
 
+    describe("history", () => {
+      beforeEach(async () => {
+        await PlacesUtils.history.clear();
+      });
+
+      afterEach(async () => {
+        await PlacesUtils.history.clear();
+      });
+
+      it("has the page with its icon before the page is opened", async () => {
+        const created = AIWindow.createAITab(page.win, [TEST_URL], "tab_list");
+        await page.engine.respondTo({
+          purpose: "aitab",
+          response: JSON.stringify(makeAITabSurface("Page from tabs")),
+        });
+        await created;
+
+        const url = AITab.buildViewerURL(
+          (await gCreate.firstCall.returnValue).slug
+        );
+        const entry = await PlacesUtils.history.fetch(url);
+        Assert.equal(
+          entry?.title,
+          "Page from tabs",
+          "The page is in history under its title"
+        );
+        const icon = await PlacesUtils.favicons.getFaviconForPage(
+          Services.io.newURI(url)
+        );
+        Assert.equal(
+          icon?.uri.spec,
+          "chrome://browser/content/aiwindow/assets/smart-page-16.svg",
+          "The page has the Smart Page icon"
+        );
+      });
+
+      it("leaves out a page made in a private window", async () => {
+        const win = await BrowserTestUtils.openNewBrowserWindow({
+          private: true,
+        });
+        onTestFinished(() => BrowserTestUtils.closeWindow(win));
+        const created = AIWindow.createAITab(win, [TEST_URL], "tab_list");
+        await page.engine.respondTo({
+          purpose: "aitab",
+          response: JSON.stringify(makeAITabSurface("Page from tabs")),
+        });
+        await created;
+
+        const url = AITab.buildViewerURL(
+          (await gCreate.firstCall.returnValue).slug
+        );
+        Assert.ok(
+          !(await PlacesUtils.history.hasVisits(url)),
+          "The page is not in history"
+        );
+        Assert.ok(
+          getAITabNotification(win, "aitab-ready"),
+          "The ready infobar appears"
+        );
+      });
+
+      describe("when Firefox doesn't remember it", () => {
+        usePrefs([["places.history.enabled", false]]);
+
+        it("stays empty, and the infobar still offers the page", async () => {
+          const created = AIWindow.createAITab(
+            page.win,
+            [TEST_URL],
+            "tab_list"
+          );
+          await page.engine.respondTo({
+            purpose: "aitab",
+            response: JSON.stringify(makeAITabSurface("Page from tabs")),
+          });
+          await created;
+
+          const url = AITab.buildViewerURL(
+            (await gCreate.firstCall.returnValue).slug
+          );
+          Assert.ok(
+            !(await PlacesUtils.history.hasVisits(url)),
+            "The page is not in history"
+          );
+          Assert.ok(
+            getAITabNotification(page.win, "aitab-ready"),
+            "The ready infobar appears"
+          );
+        });
+      });
+    });
+
     it("stops when Stop is clicked", async () => {
       const created = AIWindow.createAITab(page.win, [TEST_URL], "tab_list");
       await page.engine.captureRequest({ purpose: "aitab" });
@@ -172,7 +265,7 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       );
       Assert.equal(
         getAITabNotification(page.win, "aitab-failed").dataset.l10nId,
-        "smartwindow-aitab-failed-notification",
+        "smartwindow-aitab-failed-titled-notification",
         "The failed infobar appears"
       );
       Assert.ok(
@@ -195,15 +288,37 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
         "The creating infobar closes"
       );
       const bar = getAITabNotification(page.win, "aitab-failed");
+      Assert.ok(
+        bar.dataset.l10nId.startsWith("smartwindow-aitab-declined-"),
+        `The infobar says the page can't be used: ${bar.dataset.l10nId}`
+      );
+      Assert.equal(
+        JSON.parse(bar.dataset.l10nArgs).title,
+        gTab.label,
+        "The infobar is about the source page"
+      );
+      Assert.ok(gCreate.notCalled, "No page is saved");
+    });
+
+    it("says the page couldn't be read in the infobar when it has no text", async () => {
+      const tab = await page.openTab(EMPTY_URL);
+
+      await AIWindow.createAITab(page.win, [EMPTY_URL], "tab_list");
+
+      Assert.ok(
+        !getAITabNotification(page.win, "aitab-creating"),
+        "The creating infobar closes"
+      );
+      const bar = getAITabNotification(page.win, "aitab-failed");
       Assert.equal(
         bar.dataset.l10nId,
-        "smartwindow-aitab-declined-notification",
-        "The infobar says a Smart Page can't be made from the page"
+        "smartwindow-aitab-unreadable-notification",
+        "The infobar says the page couldn't be read"
       );
       Assert.deepEqual(
         JSON.parse(bar.dataset.l10nArgs),
-        { sourceCount: 1 },
-        "The infobar is about one page"
+        { sourceCount: 1, title: tab.label },
+        "The infobar is about the source page"
       );
       Assert.ok(gCreate.notCalled, "No page is saved");
     });

@@ -113,6 +113,7 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       let gPanel;
 
       beforeEach(async () => {
+        await page.openTab(TEST_URL2);
         const tab1 = await BrowserTestUtils.openNewForegroundTab(
           page.win.gBrowser,
           TEST_URL
@@ -121,7 +122,9 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
           page.win.gBrowser,
           TEST_URL2
         );
-        const group = page.win.gBrowser.addTabGroup([tab1, tab2]);
+        const group = page.win.gBrowser.addTabGroup([tab1, tab2], {
+          label: "Lisbon trip",
+        });
         gPanel = await openTabGroupMenu(page.win, group);
       });
 
@@ -141,6 +144,11 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
             page.win.document.getElementById("tabGroupEditor_createAITab"),
             page.win
           )
+        );
+        Assert.deepEqual(
+          getAITabNotification(page.win, "aitab-creating").messageL10nArgs,
+          { title: "Lisbon trip" },
+          "The creating infobar gets the group's name"
         );
         await assertAITabCreatedFrom(
           page.win,
