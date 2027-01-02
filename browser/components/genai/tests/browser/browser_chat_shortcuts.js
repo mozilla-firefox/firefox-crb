@@ -1226,7 +1226,7 @@ add_task(async function test_page_made_selection() {
       await SpecialPowers.spawn(
         browser,
         [],
-        () => new Promise(resolve => content.setTimeout(resolve, 100))
+        () => new Promise(resolve => content.setTimeout(resolve, 0))
       );
       Assert.equal(
         showCalls().length,
