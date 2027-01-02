@@ -86,10 +86,8 @@ add_task(async function testSetVolume() {
 
   await SpecialPowers.spawn(tab.linkedBrowser, [testVideoId], async Id => {
     const video = content.document.getElementById(Id);
-    await new Promise(r => content.window.setTimeout(r, 100));
-    is(
-      video.volume,
-      0.0,
+    await ContentTaskUtils.waitForCondition(
+      () => video.volume === 0.0,
       "Volume should be 0.0 (clamped because setvolume < 0.0)"
     );
   });
@@ -99,10 +97,8 @@ add_task(async function testSetVolume() {
 
   await SpecialPowers.spawn(tab.linkedBrowser, [testVideoId], async Id => {
     const video = content.document.getElementById(Id);
-    await new Promise(r => content.window.setTimeout(r, 100));
-    is(
-      video.volume,
-      1.0,
+    await ContentTaskUtils.waitForCondition(
+      () => video.volume === 1.0,
       "Volume should be 1.0 (clamped because setvolume > 1.0)"
     );
   });
