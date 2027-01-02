@@ -205,8 +205,10 @@ add_task(async function test_edit_profile_avatar() {
           "Waiting for new avatar to be selected"
         );
 
-        // Sometimes the async message takes a bit longer to arrive.
-        await new Promise(resolve => content.setTimeout(resolve, 100));
+        await ContentTaskUtils.waitForCondition(
+          () => editProfileCard.profile.avatar === expected,
+          "Waiting for the new avatar to be saved"
+        );
       });
 
       let curProfile = await SelectableProfileService.getProfile(profile.id);

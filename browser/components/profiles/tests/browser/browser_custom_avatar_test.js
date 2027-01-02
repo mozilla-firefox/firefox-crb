@@ -242,8 +242,10 @@ add_task(async function test_edit_profile_custom_avatar_upload() {
             content
           );
 
-          // Sometimes the async message takes a bit longer to arrive.
-          await new Promise(resolve => content.setTimeout(resolve, 500));
+          await ContentTaskUtils.waitForCondition(
+            () => editProfileCard.profile.hasCustomAvatar,
+            "Waiting for the custom avatar to be saved"
+          );
 
           return { region, cropClientHeight, cropClientWidth };
         }
@@ -590,8 +592,10 @@ add_task(async function test_edit_profile_custom_avatar_crop() {
             content
           );
 
-          // Sometimes the async message takes a bit longer to arrive.
-          await new Promise(resolve => content.setTimeout(resolve, 500));
+          await ContentTaskUtils.waitForCondition(
+            () => editProfileCard.profile.hasCustomAvatar,
+            "Waiting for the custom avatar to be saved"
+          );
 
           return { region, cropClientHeight, cropClientWidth };
         }
@@ -843,8 +847,10 @@ add_task(async function test_edit_profile_custom_avatar_keyboard_crop() {
             content
           );
 
-          // Sometimes the async message takes a bit longer to arrive.
-          await new Promise(resolve => content.setTimeout(resolve, 500));
+          await ContentTaskUtils.waitForCondition(
+            () => editProfileCard.profile.hasCustomAvatar,
+            "Waiting for the custom avatar to be saved"
+          );
 
           return { region, cropClientHeight, cropClientWidth };
         }
