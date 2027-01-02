@@ -47,33 +47,16 @@ add_task(async function test() {
       async function (button) {
         let fm = Services.focus;
 
-        let attempts = 10;
-        await new Promise(resolve => {
-          function check() {
-            if (
-              attempts > 0 &&
-              content.document.activeElement.id != "willBeFocused"
-            ) {
-              attempts--;
-              content.window.setTimeout(check, 100);
-              return;
-            }
-
-            Assert.equal(
-              content.document.activeElement.id,
-              "willBeFocused",
-              "The input element isn't active element: button=" + button
-            );
-            Assert.equal(
-              fm.focusedElement,
-              content.document.activeElement,
-              "The active element isn't focused element in App level: button=" +
-                button
-            );
-            resolve();
-          }
-          check();
-        });
+        await ContentTaskUtils.waitForCondition(
+          () => content.document.activeElement.id == "willBeFocused",
+          "Waiting for the input element to be active: button=" + button
+        );
+        Assert.equal(
+          fm.focusedElement,
+          content.document.activeElement,
+          "The active element isn't focused element in App level: button=" +
+            button
+        );
       }
     );
   }

@@ -47,13 +47,10 @@ add_task(async function test_showPicker_alreadyOpen() {
       });
 
       // Wait some time for potential (unwanted) closing.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(resolve => setTimeout(resolve, 100));
-
-      is(
-        selectPopup.state,
-        "open",
-        "select popup is still open after calling showPicker"
+      await TestUtils.ensureConditionHolds(
+        () => selectPopup.state == "open",
+        "select popup is still open after calling showPicker",
+        100
       );
     }
   );

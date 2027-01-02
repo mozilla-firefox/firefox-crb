@@ -114,15 +114,14 @@ add_task(async function test_prevented_touchmove_does_not_leave_a_long_press() {
 
     await SpecialPowers.spawn(browser, [longPressDelay], async delay => {
       // Wait beyond the long-press deadline to catch an uncanceled timer.
-      await new Promise(resolve => content.setTimeout(resolve, delay * 2));
+      await ContentTaskUtils.ensureConditionHolds(
+        () => content.wrappedJSObject.contextMenus === 0,
+        "No contextmenu fires after the finger is lifted",
+        delay * 2
+      );
       ok(
         content.wrappedJSObject.movePrevented,
         "The page prevents the first touchmove"
-      );
-      is(
-        content.wrappedJSObject.contextMenus,
-        0,
-        "No contextmenu fires after the finger is lifted"
       );
     });
   }

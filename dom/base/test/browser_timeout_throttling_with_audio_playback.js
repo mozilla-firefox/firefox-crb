@@ -43,6 +43,7 @@ async function runTest(url) {
     function (delay) {
       return new Promise(resolve => {
         let before = new Date();
+        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
         content.window.setTimeout(function () {
           let after = new Date();
           resolve(after - before);
