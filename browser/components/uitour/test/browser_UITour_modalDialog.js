@@ -91,6 +91,7 @@ var tests = [
     handleDialog = doc => {
       popup = document.getElementById("UITourTooltip");
       gContentAPI.showInfo("appMenu", "test title", "test text");
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
       doc.defaultView.setTimeout(function () {
         is(
           popup.state,
