@@ -30,20 +30,19 @@ function assertNotShown(task) {
   return BrowserTestUtils.withNewTab(
     PERMISSIONS_PAGE,
     async function (browser) {
-      let popupshown = BrowserTestUtils.waitForEvent(
-        PopupNotifications.panel,
-        "popupshown"
-      );
+      let shown = false;
+      let onShown = () => {
+        shown = true;
+      };
+      PopupNotifications.panel.addEventListener("popupshown", onShown);
 
       await SpecialPowers.spawn(browser, [], task);
 
-      let sawPrompt = await Promise.race([
-        popupshown.then(() => true),
-        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-        new Promise(c => setTimeout(() => c(false), 1000)),
-      ]);
-
-      is(sawPrompt, false, "Notification permission prompt was not shown");
+      await TestUtils.ensureConditionHolds(
+        () => !shown,
+        "Notification permission prompt was not shown"
+      );
+      PopupNotifications.panel.removeEventListener("popupshown", onShown);
     }
   );
 }

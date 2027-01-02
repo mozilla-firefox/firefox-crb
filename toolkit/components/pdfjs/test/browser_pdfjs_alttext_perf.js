@@ -190,19 +190,13 @@ async function guessAltTextOnce() {
             const { end, altText } = await shown;
             return { latency: end - start, altText };
           })();
-          let timer;
           try {
-            return await Promise.race([
+            return await ContentTaskUtils.promiseWithTimeout(
               guess,
-              new Promise((resolve, reject) => {
-                timer = content.setTimeout(
-                  () => reject(new Error("Timed out waiting for the alt text")),
-                  timeoutMs
-                );
-              }),
-            ]);
+              "Waiting for the alt text",
+              timeoutMs
+            );
           } finally {
-            content.clearTimeout(timer);
             observer.disconnect();
           }
         }

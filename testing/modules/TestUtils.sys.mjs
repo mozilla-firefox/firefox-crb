@@ -355,6 +355,79 @@ export var TestUtils = {
     });
   },
 
+  /**
+   * Checks that a condition stays true for a while, to test that something
+   * doesn't happen. To wait for something that does happen, use an event or
+   * `waitForCondition`. This doesn't count as an assertion, so a test without
+   * any needs an `Assert.ok(true, ...)` after it.
+   *
+   * @param {Function} condition
+   *        A condition function that must keep returning true. The function can
+   *        be an async function.
+   * @param {string} msg
+   *        A message describing what should stay true, used to reject the
+   *        promise.
+   * @param {number} [duration]
+   *        How long the condition has to stay true, in milliseconds.
+   * @returns {Promise<void>}
+   *        Resolves once the duration has passed. Rejects as soon as the
+   *        condition returns false or throws.
+   */
+  async ensureConditionHolds(condition, msg, duration = 1000) {
+    let startTime = ChromeUtils.now();
+    try {
+      while (true) {
+        let elapsed = ChromeUtils.now() - startTime;
+        if (!(await condition())) {
+          throw new Error(`${msg} - changed after ${Math.round(elapsed)}ms`);
+        }
+        if (elapsed >= duration) {
+          return;
+        }
+        await new Promise(resolve =>
+          setTimeout(resolve, Math.min(100, duration - elapsed))
+        );
+      }
+    } finally {
+      ChromeUtils.addProfilerMarker(
+        "TestUtils",
+        { startTime, category: "Test" },
+        `ensureConditionHolds - ${msg}`
+      );
+    }
+  },
+
+  /**
+   * Waits for a promise, but not for longer than a timeout, so that a test
+   * fails with a message instead of running into its own time limit.
+   *
+   * @template T
+   * @param {Promise<T>} promise
+   * @param {string} msg
+   *        A message describing what is being waited for, used to reject the
+   *        returned promise.
+   * @param {number} [timeout]
+   *        How long to wait, in milliseconds.
+   * @returns {Promise<T>}
+   *        Settles like the given promise, or rejects after the timeout.
+   */
+  async promiseWithTimeout(promise, msg, timeout = 5000) {
+    let timer;
+    let timedOut = new Promise((resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`${msg} - timed out after ${timeout}ms`)),
+        timeout
+      );
+    });
+    // Don't let a call that wasn't awaited fail a later test.
+    TestUtils.promiseTestFinished?.then(() => clearTimeout(timer));
+    try {
+      return await Promise.race([promise, timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
   shuffle(array) {
     let results = [];
     for (let i = 0; i < array.length; ++i) {

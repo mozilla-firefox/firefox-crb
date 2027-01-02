@@ -62,19 +62,13 @@ async function checkAudioFlowing(browser) {
       (testFreq * analyser.fftSize) / audioContext.sampleRate
     );
 
-    // Wait up to 5 seconds for audio to be detected
-    const startTime = Date.now();
-    while (Date.now() - startTime < 5000) {
+    const detected = await ContentTaskUtils.waitForCondition(() => {
       analyser.getByteFrequencyData(frequencyData);
-      if (frequencyData[binIndex] > 100) {
-        audioContext.close();
-        return true;
-      }
-      await new Promise(r => content.setTimeout(r, 100));
-    }
+      return frequencyData[binIndex] > 100;
+    }, "Waiting for audio to be detected").catch(() => false);
 
     audioContext.close();
-    return false;
+    return detected;
   });
 }
 

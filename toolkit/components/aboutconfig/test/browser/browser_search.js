@@ -146,9 +146,11 @@ add_task(async function test_search_delayed() {
     // nothing happens when entering a short string.
     EventUtils.synthesizeKey("t");
     EventUtils.synthesizeKey("e");
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(resolve => setTimeout(resolve, 500));
-    Assert.equal(this.rows.length, 0);
+    await TestUtils.ensureConditionHolds(
+      () => !this.rows.length,
+      "A short string should not start a search",
+      500
+    );
 
     // Pressing Enter will force a search to occur anyways.
     EventUtils.sendKey("return");
