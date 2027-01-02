@@ -37,8 +37,9 @@ add_task(async function runTests() {
     }${aPopupEventTarget.getAttribute("id") !== null ? ` id="${aPopupEventTarget.getAttribute("id")}"` : ""}>`;
   }
   function onPopupShown(aEvent) {
-    // Don't warn after timed out.
-    if (!runningTests) {
+    // Don't warn after timed out. Ignore popups outside the menubar, such as the
+    // tab preview that opens when the mouse pointer happens to be over a tab.
+    if (!runningTests || !menubar.contains(aEvent.target)) {
       return;
     }
     popupEvents++;
@@ -50,7 +51,7 @@ add_task(async function runTests() {
   }
   function onPopupHidden(aEvent) {
     // Don't warn after timed out.
-    if (!runningTests) {
+    if (!runningTests || !menubar.contains(aEvent.target)) {
       return;
     }
     if (popupEvents === 0) {
@@ -115,6 +116,9 @@ add_task(async function runTests() {
         );
         EventUtils.synthesizeKey("KEY_Escape", {}, window);
         await waitForMenuBarInactive;
+        // The page gets this Escape as well. Once it replies, the browser stops
+        // loading the selected tab, so wait for that before opening the next one.
+        await SpecialPowers.spawn(gBrowser.selectedBrowser, [], () => {});
         await TestUtils.waitForCondition(() => {
           return popupEvents === 0;
         }, `${aTest.description}: Waiting for closing all popups`);
@@ -222,11 +226,10 @@ add_task(async function runTests() {
               );
             } else {
               // Wait some ticks to verify not receiving "DOMMenuBarActive" event.
-              // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-              await new Promise(resolve => setTimeout(resolve, 500));
-              ok(
-                !menubarActivated,
-                `${aTest.description}: Menubar should not have been activated by the synthesized Alt key press`
+              await TestUtils.ensureConditionHolds(
+                () => !menubarActivated,
+                `${aTest.description}: Menubar should not have been activated by the synthesized Alt key press`,
+                500
               );
             }
           }
