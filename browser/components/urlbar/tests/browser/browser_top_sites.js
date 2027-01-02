@@ -57,17 +57,21 @@ async function checkDoesNotOpenOnFocus(win = window) {
   // Check the keyboard shortcut.
   win.document.getElementById("Browser:OpenLocation").doCommand();
   // Because the panel opening may not be immediate, we must wait a bit.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 500));
-  Assert.ok(!win.gURLBar.view.isOpen, "check urlbar panel is not open");
+  await TestUtils.ensureConditionHolds(
+    () => !win.gURLBar.view.isOpen,
+    "check urlbar panel is not open",
+    500
+  );
   win.gURLBar.blur();
 
   // Focus with the mouse.
   EventUtils.synthesizeMouseAtCenter(win.gURLBar.inputField, {}, win);
   // Because the panel opening may not be immediate, we must wait a bit.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 500));
-  Assert.ok(!win.gURLBar.view.isOpen, "check urlbar panel is not open");
+  await TestUtils.ensureConditionHolds(
+    () => !win.gURLBar.view.isOpen,
+    "check urlbar panel is not open",
+    500
+  );
   win.gURLBar.blur();
 }
 

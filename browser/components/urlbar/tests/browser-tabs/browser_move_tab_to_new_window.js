@@ -113,14 +113,10 @@ add_task(async function move_tab_into_new_window_and_open_new_tab() {
 
   // To be certain autoOpen isn't triggered, wait a brief amount of time
   // following the tab switch event.
-  /* eslint-disable mozilla/no-arbitrary-setTimeout */
-  await new Promise(resolve => setTimeout(resolve, 100));
-
-  Assert.equal(newWindow.gURLBar.value, "", "Urlbar should be empty.");
-  Assert.equal(
-    newWindow.gURLBar.view.isOpen,
-    false,
-    "Urlbar view should be closed."
+  await TestUtils.ensureConditionHolds(
+    () => newWindow.gURLBar.value == "" && !newWindow.gURLBar.view.isOpen,
+    "Urlbar should be empty and its view closed.",
+    100
   );
 
   await BrowserTestUtils.removeTab(tab2);

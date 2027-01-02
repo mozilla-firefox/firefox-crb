@@ -205,11 +205,8 @@ async function doDelayedUpdatePlaceholderTest({ defaultEngine }) {
     );
     Assert.ok(true, "Placeholder should be updated");
   } else {
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(r => setTimeout(r, 1000));
-    Assert.equal(
-      newWin.gURLBar.placeholder,
-      noEngineString,
+    await TestUtils.ensureConditionHolds(
+      () => newWin.gURLBar.placeholder == noEngineString,
       "Placeholder should be unchanged."
     );
   }
