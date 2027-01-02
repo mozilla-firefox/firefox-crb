@@ -103,15 +103,10 @@ add_task(async function bug1793829() {
         content.document.getElementById("link-2").click();
       });
 
-      // We need to test that nothing happened, which is hard without an
-      // arbitrary timeout.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(c => setTimeout(c, 2000));
-
-      is(
-        Services.focus.focusedWindow,
-        window,
-        "Shouldn't steal focus without user gesture"
+      await TestUtils.ensureConditionHolds(
+        () => Services.focus.focusedWindow == window,
+        "Shouldn't steal focus without user gesture",
+        2000
       );
 
       win.close();
