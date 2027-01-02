@@ -4700,6 +4700,13 @@ smart_window:
         description: >
           For a model's suggestion, the number of characters in its label,
           which a chat, search, Smart Page or watch enters for the user
+      loaded:
+        type: boolean
+        description: >
+          For another page of the site, whether it loaded rather than an error,
+          like for one that's gone. Absent when that isn't known, like when it
+          took over 5 seconds, its tab closed first or the site answered with
+          something else, as it can to check for bots
       model: &actions_toolbar_model
         type: string
         description: >
@@ -4759,8 +4766,9 @@ smart_window:
       where:
         type: string
         description: >
-          For a search, where the results opened: current, tab, tabshifted
-          or window, from the click's modifiers and the toolbar's setting
+          For a search or another page of the site, where it opened: current,
+          tab, tabshifted or window, from the click's modifiers and, for a
+          search, the toolbar's setting
 
   actions_toolbar_click_failed:
     type: event
@@ -4807,6 +4815,7 @@ smart_window:
       - chat
       - group
       - jump
+      - navigate
       - resume
       - search
       - smart_page

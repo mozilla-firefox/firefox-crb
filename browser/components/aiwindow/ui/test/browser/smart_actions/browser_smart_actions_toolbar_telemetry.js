@@ -30,6 +30,8 @@ const OUTCOME_IDS = {
   group: "group_id",
   // scroll_px says how it went.
   jump: null,
+  // Only opens one of the site's pages. loaded says if it's there.
+  navigate: null,
   resume: "chat_id",
   search: "impression_id",
   smart_page: "origin_id",
@@ -760,6 +762,57 @@ describe("Smart actions toolbar telemetry", () => {
         "It has the origin id of the page's own events"
       );
     });
+  });
+
+  it("records where the page's category opened", async () => {
+    await loadInTab(page.tab, kindUrl("in-a-category"));
+    await waitForLocalActions(page.win, [
+      ["smart-actions-more-in-category", { category: "Kitchen" }],
+    ]);
+
+    clickAction(page.win, "smart-actions-more-in-category");
+
+    const click = await waitForClick("navigate");
+    Assert.equal(click.where, "current", "Opens in the same tab");
+    Assert.equal(click.loaded, "false", "The site has no such page");
+  });
+
+  it("records that the page's category loaded in a new tab", async () => {
+    const { gBrowser } = page.win;
+    await loadInTab(page.tab, kindUrl("in-a-recipe-category"));
+    await waitForLocalActions(page.win, [
+      ["smart-actions-more-in-category", { category: "Recipes" }],
+    ]);
+    const opened = BrowserTestUtils.waitForNewTab(gBrowser, kindUrl("recipe"));
+
+    EventUtils.synthesizeMouseAtCenter(
+      actionButton(page.win, "smart-actions-more-in-category"),
+      { button: 1 },
+      page.win
+    );
+
+    const category = await opened;
+    onTestFinished(() => BrowserTestUtils.removeTab(category));
+    const { loaded, where } = await waitForClick("navigate");
+    Assert.deepEqual(
+      { loaded, where },
+      { loaded: "true", where: "tab" },
+      "The site has the page"
+    );
+  });
+
+  it("doesn't take another page for the category", async () => {
+    const tab = await page.openTab(kindUrl("in-a-category"));
+    await waitForLocalActions(page.win, [
+      ["smart-actions-more-in-category", { category: "Kitchen" }],
+    ]);
+
+    clickAction(page.win, "smart-actions-more-in-category");
+    await loadInTab(tab, newPageUrl());
+    BrowserTestUtils.removeTab(tab);
+
+    const click = await waitForClick("navigate");
+    Assert.ok(!("loaded" in click), "The category never showed");
   });
 
   it("records where a search opened", async () => {

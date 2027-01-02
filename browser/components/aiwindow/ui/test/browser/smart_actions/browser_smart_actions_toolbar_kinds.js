@@ -100,6 +100,92 @@ describe("Smart actions toolbar local actions", () => {
     await promise;
   });
 
+  it("asks how others reported a news story", async () => {
+    const asked = Promise.withResolvers();
+    const submit = sandbox
+      .stub(AIWindowUI, "submitToSidebarChat")
+      .callsFake(async (_win, options) => {
+        asked.resolve(options);
+        return { chatId: "id", repeated: false };
+      });
+    await loadInTab(page.tab, kindUrl("news"));
+    await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+
+    clickAction(page.win, "smart-actions-chat-coverage");
+
+    const { contextPageUrl, privateData, text, untrustedInput } =
+      await asked.promise;
+    Assert.ok(submit.calledOnce, "Asks once");
+    Assert.equal(
+      text,
+      actionButton(page.win, "smart-actions-chat-coverage").label,
+      "Asks what the button says"
+    );
+    Assert.equal(contextPageUrl.href, kindUrl("news"), "Asks about the page");
+    Assert.deepEqual(
+      { privateData, untrustedInput },
+      { privateData: false, untrustedInput: true },
+      "Has only what the page declares"
+    );
+  });
+
+  it("asks if a home's price is fair", async () => {
+    await loadInTab(page.tab, kindUrl("home-for-sale"));
+
+    await waitForLocalActions(page.win, [
+      ["smart-actions-chat-fair-price", { price: "$899,000" }],
+    ]);
+  });
+
+  it("asks if an old movie holds up", async () => {
+    await loadInTab(page.tab, kindUrl("movie-classic"));
+
+    await waitForLocalActions(page.win, [
+      [
+        "smart-actions-chat-classic",
+        { years: new Date().getFullYear() - 1972 },
+      ],
+    ]);
+  });
+
+  it("asks if a book people like fits in a weekend", async () => {
+    await loadInTab(page.tab, kindUrl("book-liked"));
+
+    await waitForLocalActions(page.win, [
+      ["smart-actions-chat-weekend", { pages: 320 }],
+    ]);
+  });
+
+  it("asks why people don't like a book", async () => {
+    await loadInTab(page.tab, kindUrl("book-disliked"));
+
+    await waitForLocalActions(page.win, [
+      [
+        "smart-actions-chat-rating",
+        { averageRating: 3.2, ratingCount: 7000000, shortRatingCount: "7.1M" },
+      ],
+    ]);
+  });
+
+  it("asks what to order at a restaurant", async () => {
+    await loadInTab(page.tab, kindUrl("restaurant"));
+
+    await waitForLocalActions(page.win, [
+      ["smart-actions-chat-order", { name: "Harbor Kitchen" }],
+    ]);
+  });
+
+  it("asks why a product has its rating", async () => {
+    await loadInTab(page.tab, kindUrl("product-rated"));
+
+    await waitForLocalActions(page.win, [
+      [
+        "smart-actions-chat-rating",
+        { averageRating: 4.5, ratingCount: 33000, shortRatingCount: "33K" },
+      ],
+    ]);
+  });
+
   it("jumps to a recipe's first step", async () => {
     await loadInTab(page.tab, kindUrl("recipe"));
     await waitForLocalActions(page.win, [
@@ -169,6 +255,92 @@ describe("Smart actions toolbar local actions", () => {
         "Waiting to scroll to the ingredient"
       )
     );
+  });
+
+  it("jumps to the first question of a page's FAQ", async () => {
+    await loadInTab(page.tab, kindUrl("faq"));
+    await waitForLocalActions(page.win, ["smart-actions-jump-faq"]);
+
+    clickAction(page.win, "smart-actions-jump-faq");
+
+    await SpecialPowers.spawn(page.tab.linkedBrowser, [], () =>
+      ContentTaskUtils.waitForCondition(
+        () => content.scrollY > 0,
+        "Waiting to scroll to the question"
+      )
+    );
+  });
+
+  it("opens the page's category", async () => {
+    await loadInTab(page.tab, kindUrl("in-a-category"));
+    await waitForLocalActions(page.win, [
+      ["smart-actions-more-in-category", { category: "Kitchen" }],
+    ]);
+    const category = new URL("/kitchen", kindUrl("in-a-category")).href;
+    const opened = BrowserTestUtils.waitForLocationChange(
+      page.win.gBrowser,
+      category
+    );
+
+    clickAction(page.win, "smart-actions-more-in-category");
+
+    await opened;
+    Assert.equal(
+      page.win.gBrowser.selectedTab,
+      page.tab,
+      "Opens in the same tab"
+    );
+  });
+
+  it("opens the page's category in a new tab of the same container", async () => {
+    const { gBrowser } = page.win;
+    const category = new URL("/kitchen", kindUrl("in-a-category")).href;
+    const tab = BrowserTestUtils.addTab(gBrowser, kindUrl("in-a-category"), {
+      userContextId: 1,
+    });
+    onTestFinished(() => BrowserTestUtils.removeTab(tab));
+    await BrowserTestUtils.switchTab(gBrowser, tab);
+    await waitForLocalActions(page.win, [
+      ["smart-actions-more-in-category", { category: "Kitchen" }],
+    ]);
+    const opened = BrowserTestUtils.waitForNewTab(gBrowser, category);
+
+    EventUtils.synthesizeMouseAtCenter(
+      actionButton(page.win, "smart-actions-more-in-category"),
+      { button: 1 },
+      page.win
+    );
+
+    const categoryTab = await opened;
+    onTestFinished(() => BrowserTestUtils.removeTab(categoryTab));
+    Assert.equal(categoryTab.userContextId, 1, "Stays in the container");
+  });
+
+  it("shows a visited page's category before reading it again", async () => {
+    const more = ["smart-actions-more-in-category", { category: "Kitchen" }];
+    await loadInTab(page.tab, kindUrl("in-a-category"));
+    await waitForLocalActions(page.win, [more]);
+    await loadInTab(page.tab, kindUrl("recipe"));
+    const read = Promise.withResolvers();
+    sandbox
+      .stub(PageExtractorParent.prototype, "getStructuredMetadata")
+      .returns(read.promise);
+
+    await loadInTab(page.tab, kindUrl("in-a-category"));
+
+    await waitForLocalActions(page.win, [more]);
+    read.resolve(null);
+    await waitForToolbar(
+      page.win,
+      () => !hasLocalAction(page.win, "smart-actions-more-in-category"),
+      "Waiting for it to go when the page can't be read"
+    );
+  });
+
+  it("shows the jump to a question cut in the middle of an emoji", async () => {
+    await loadInTab(page.tab, kindUrl("faq-cut"));
+
+    await waitForLocalActions(page.win, ["smart-actions-jump-faq"]);
   });
 
   it("watches live coverage with the condition filled in", async () => {
@@ -785,6 +957,124 @@ describe("Smart actions toolbar local actions", () => {
       );
     });
 
+    it("finds a recipe an article declares later", async () => {
+      await declareItem(page.tab, { "@type": "NewsArticle" });
+      await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        const first = content.document.getElementById("declared");
+        const second = first.cloneNode(true);
+        second.textContent = JSON.stringify({ "@type": "Recipe", name: "A" });
+        first.after(second);
+      });
+
+      await waitForLocalActions(page.win, ["smart-actions-smart-page-recipe"]);
+      Assert.ok(
+        !hasLocalAction(page.win, "smart-actions-chat-coverage"),
+        "It's about the recipe now"
+      );
+    });
+
+    it("finds an FAQ", async () => {
+      await declareFaq(page.tab);
+
+      await waitForLocalActions(page.win, ["smart-actions-jump-faq"]);
+    });
+
+    it("keeps an article's question when it adds an FAQ and a next story", async () => {
+      await declareItem(page.tab, {
+        "@type": "NewsArticle",
+        headline: "Storm",
+      });
+      await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+
+      await declareFaq(page.tab, {
+        "@type": "NewsArticle",
+        headline: "Harbor",
+      });
+
+      await waitForLocalActions(page.win, [
+        "smart-actions-chat-coverage",
+        "smart-actions-jump-faq",
+      ]);
+    });
+
+    it("asks about an article that turns out to be news", async () => {
+      await declareItem(page.tab, { "@type": "Article" });
+      await readMetadata(page.tab);
+
+      await declareItem(page.tab, { "@type": "NewsArticle" });
+
+      await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+    });
+
+    it("replaces the model's watch once an article declares a product", async () => {
+      await declareItem(page.tab, { "@type": "NewsArticle" });
+      await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+      const { respond } = await askForSuggestions(page);
+      respond(
+        JSON.stringify({
+          actions: [
+            { type: "watch", label: "Watch for a sale", detail: "A sale" },
+            { type: "chat", label: SUGGESTION },
+          ],
+        })
+      );
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).length == 2,
+        "Waiting for both suggestions"
+      );
+
+      await declareProduct(page.tab);
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        [SUGGESTION],
+        "The page's own watch takes the place of the model's"
+      );
+    });
+
+    it("keeps an article's question when reading it again fails", async () => {
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.smartwindow.actionsToolbar.pageInfoRetries", 0]],
+      });
+      onTestFinished(() => SpecialPowers.popPrefEnv());
+      await loadInTab(page.tab, `${kindUrl("news")}&${crypto.randomUUID()}`);
+      await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+      const read = sandbox
+        .stub(PageExtractorParent.prototype, "getStructuredMetadata")
+        .rejects(new Error("Can't read the page"));
+
+      await askForSuggestions(page);
+
+      Assert.ok(read.called, "Read it again to ask about it");
+      Assert.ok(
+        hasLocalAction(page.win, "smart-actions-chat-coverage"),
+        "It's still a news story"
+      );
+    });
+
+    it("keeps the model's chats beside the page's own question", async () => {
+      const { respond } = await askForSuggestions(page);
+      respond(chatActions(SUGGESTION));
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).length == 1,
+        "Waiting for the model's chat"
+      );
+
+      await declareItem(page.tab, { "@type": "NewsArticle" });
+
+      await waitForLocalActions(page.win, ["smart-actions-chat-coverage"]);
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        [SUGGESTION],
+        "The page's question doesn't take the place of another one"
+      );
+    });
+
     it("keeps the focused suggestion until the focus leaves the toolbar", async () => {
       const { respond } = await askForSuggestions(page);
       respond(
@@ -912,6 +1202,22 @@ describe("Smart actions toolbar local actions", () => {
       await declareProduct(page.tab, "Late");
 
       await waitForLocalActions(page.win, [[SPEC_SHEET, { brand: "Late" }]]);
+    });
+
+    it("sends the page's own item without one left over beside it", async () => {
+      await leaveProduct();
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        const left = content.document.getElementById("declared");
+        const added = left.cloneNode(true);
+        added.textContent = JSON.stringify({ "@type": "Recipe", name: "Stew" });
+        left.after(added);
+      });
+      await waitForLocalActions(page.win, ["smart-actions-smart-page-recipe"]);
+
+      const { content } = await askForSuggestions(page);
+
+      Assert.stringContains(content, "Stew", "Sends the page's recipe");
+      Assert.ok(!content.includes("Example"), "Leaves out the product before");
     });
 
     it("sends the page's own description beside an item left over", async () => {

@@ -9,6 +9,8 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
   declaredInfo,
+  declaredParts,
+  isSpecificKind,
   withoutLeftovers,
 } from "moz-src:///browser/components/aiwindow/ui/modules/PageFacts.sys.mjs";
 
@@ -86,6 +88,7 @@ export function readStructuredMetadata(browser) {
  * @type {WeakMap<MozBrowser, {
  *   info: PageInfo,
  *   key: string,
+ *   parts: Pick<PageInfo, "category" | "faq">,
  *   read: PromiseWithResolvers<?StructuredMetadata>,
  *   rechecks: boolean,
  *   settled: boolean,
@@ -109,7 +112,10 @@ const documentItems = new WeakMap();
  * What each browser's recent pages declared, by URL, so going back to one
  * shows its actions before it's read again.
  *
- * @type {WeakMap<MozBrowser, Map<string, PageInfo>>}
+ * @type {WeakMap<MozBrowser, Map<string, {
+ *   info: PageInfo,
+ *   parts: Pick<PageInfo, "category" | "faq">,
+ * }>>}
  */
 const recentInfos = new WeakMap();
 
@@ -132,8 +138,9 @@ async function readDeclaredInfo(browser, onDeclared) {
   const previous = declaredInfos.get(browser);
   const known = recent.get(page);
   const entry = {
-    info: known ?? { kind: null },
+    info: known?.info ?? { kind: null },
     key,
+    parts: (previous?.key == key ? previous : known)?.parts ?? {},
     read: Promise.withResolvers(),
     // A site can declare a page after showing it. Reading it for a request
     // meanwhile keeps rechecking.
@@ -165,10 +172,10 @@ async function readDeclaredInfo(browser, onDeclared) {
     entry.unchanged = false;
     return declared;
   };
-  const remember = () => {
+  const remember = isKnown => {
     recent.delete(page);
-    if (info) {
-      recent.set(page, info);
+    if (isKnown) {
+      recent.set(page, { info: entry.info, parts: entry.parts });
       if (recent.size > lazy.recentPages) {
         recent.delete(recent.keys().next().value);
       }
@@ -207,15 +214,28 @@ async function readDeclaredInfo(browser, onDeclared) {
   }
   stopWaiting();
   // The model doesn't get what another page declares either.
-  const ownMetadata = () =>
-    metadata && !info ? withoutLeftovers(metadata, page, declaredOn) : metadata;
+  const ownMetadata = () => {
+    const own = metadata && withoutLeftovers(metadata, page, declaredOn);
+    // Out of date, so its other items are about another page too.
+    return own && !info ? { ...own, jsonLd: [] } : own;
+  };
   entry.read.resolve(ownMetadata());
   entry.settled = true;
   entry.unchanged = watching && !joinsRead && !!metadata;
   // A failed read, or one still declaring another page, offers nothing rather
-  // than what the address declared before.
-  entry.info = info ?? { kind: null };
-  remember();
+  // than what the address declared before. Failing to read the same page again
+  // doesn't change what it is.
+  entry.info =
+    info ??
+    (!metadata && previous?.key == key ? previous.info : { kind: null });
+  if (metadata) {
+    entry.parts = declaredParts(metadata, page, declaredOn);
+  } else if (previous?.key != key) {
+    entry.parts = {};
+  }
+  if (metadata || !entry.info.kind) {
+    remember(!!info);
+  }
   onDeclared(browser);
   if (!metadata && changed) {
     // Reads it again without waiting for a change.
@@ -223,7 +243,7 @@ async function readDeclaredInfo(browser, onDeclared) {
   }
   const watchUntil = ChromeUtils.now() + watchMs;
   let waitMs = lazy.readWaitMs;
-  while (!entry.info.kind && (await changed) && isCurrent()) {
+  while (!isSpecificKind(entry.info.kind) && (await changed) && isCurrent()) {
     // Sites add several of these in a row. The window's own timer doesn't
     // keep it alive once it closes.
     await new Promise(resolveWait =>
@@ -244,17 +264,21 @@ async function readDeclaredInfo(browser, onDeclared) {
     if (!isCurrent()) {
       return;
     }
-    if (metadata) {
-      entry.read = Promise.withResolvers();
-      entry.read.resolve(ownMetadata());
-      entry.unchanged = watching;
-    } else if (left > 0) {
+    if (!metadata) {
       // Reads it again without waiting for a change.
-      changed = true;
+      changed = left > 0;
+      continue;
     }
-    if (info?.kind) {
-      entry.info = info;
-      remember();
+    entry.read = Promise.withResolvers();
+    entry.read.resolve(ownMetadata());
+    entry.unchanged = watching;
+    const parts = declaredParts(metadata, page, declaredOn);
+    const differs = (a, b) => JSON.stringify(a) != JSON.stringify(b);
+    const saysMore = info?.kind && differs(info, entry.info);
+    if (saysMore || differs(parts, entry.parts)) {
+      entry.info = saysMore ? info : entry.info;
+      entry.parts = parts;
+      remember(!!info);
       onDeclared(browser);
     }
   }
@@ -320,7 +344,7 @@ export function waitingForPageInfo(browser) {
  * @param {(browser: MozBrowser) => void} onDeclared - See pageInfo.
  * @returns {Promise<?StructuredMetadata>} Once reading the page finishes, what
  *   it found, so a request can reuse it and name all of the page's actions. A
- *   page of no kind is read again if it can have declared one since.
+ *   page of no kind, or an article, is read again if it can have declared one since.
  */
 export async function pageInfoRead(browser, onDeclared) {
   pageInfo(browser, onDeclared);
@@ -329,7 +353,7 @@ export async function pageInfoRead(browser, onDeclared) {
   if (
     isCurrent(entry) &&
     entry.settled &&
-    !entry.info.kind &&
+    !isSpecificKind(entry.info.kind) &&
     !entry.unchanged
   ) {
     readDeclaredInfo(browser, onDeclared);
@@ -357,5 +381,6 @@ export function pageInfo(browser, onDeclared) {
   if (declaredInfos.get(browser)?.key != pageDocumentKey(browser)) {
     readDeclaredInfo(browser, onDeclared);
   }
-  return withUrlKind(browser, declaredInfos.get(browser).info);
+  const { info, parts } = declaredInfos.get(browser);
+  return { ...withUrlKind(browser, info), ...parts };
 }

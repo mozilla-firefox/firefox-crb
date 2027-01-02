@@ -95,7 +95,10 @@ const lazy = XPCOMUtils.declareLazy({
  * >}
  */
 export const ACTION_TYPES = {
-  chat: { build: chatAction, tooltipId: "smart-actions-model-chat" },
+  chat: {
+    build: (win, label) => chatSuggestion(win, { label }),
+    tooltipId: "smart-actions-model-chat",
+  },
   jump: { build: jumpAction, tooltipId: "smart-actions-model-jump" },
   search: { build: searchAction, tooltipId: "smart-actions-model-search" },
   smart_page: {
@@ -114,14 +117,21 @@ export const ACTION_TYPES = {
 
 /**
  * @param {ChromeWindow} win
- * @param {string} label - Button text, also the message sent.
+ * @param {object} options
+ * @param {object} [options.l10nArgs] - Arguments for the local action's label.
+ * @param {string} [options.l10nId] - The local action's label, also the message
+ *   sent.
+ * @param {string} [options.label] - The model's button text, also the message
+ *   sent.
  * @returns {ToolbarAction} Asks about this page in the sidebar's chat, or
  *   scrolls to where it already asked.
  */
-function chatAction(win, label) {
+export function chatSuggestion(win, { l10nArgs, l10nId, label }) {
   const url = win.gBrowser.currentURI.spec;
   return {
     iconSrc: "chrome://browser/content/aiwindow/assets/ask-icon.svg",
+    l10nArgs,
+    l10nId,
     label,
     run: async () => {
       const { chatId, repeated } = await lazy.AIWindowUI.submitToSidebarChat(
@@ -131,10 +141,12 @@ function chatAction(win, label) {
             { label: win.gBrowser.selectedTab.label, type: "currentTab", url },
           ],
           contextPageUrl: URL.parse(url),
-          // The model wrote the label from what the page and other tabs say.
-          privateData: true,
+          // The model writes its labels from what the page and other tabs say. A
+          // local one has only what this page declares, like its name.
+          privateData: !l10nId,
           submitType: "toolbar",
-          text: label,
+          text:
+            label ?? (await actionLabel(win.document, { l10nArgs, l10nId })),
           untrustedInput: true,
         },
         { continueChat: lazy.continueChat }
@@ -155,7 +167,7 @@ function chatAction(win, label) {
 export function jumpAction(win, label, text) {
   const fragment = text.startsWith("#")
     ? text
-    : `#:~:text=${encodeURIComponent(text.replace(/\s+/g, " ")).replace(/-/g, "%2D")}`;
+    : `#:~:text=${encodeURIComponent(text.replace(/\s+/g, " ").toWellFormed()).replace(/-/g, "%2D")}`;
   return {
     iconSrc: "chrome://global/skin/icons/arrow-down.svg",
     label,

@@ -378,6 +378,11 @@ smart-actions-customize-group =
 smart-actions-customize-jump =
     .label = Page Sections
     .accesskey = c
+# Checkbox for suggestions that open another page of the same website, like “More
+# in Laptops”, which opens the category that the current page belongs to.
+smart-actions-customize-navigate =
+    .label = Site Navigation
+    .accesskey = N
 smart-actions-customize-resume =
     .label = Related Past Journeys
     .accesskey = R
@@ -591,6 +596,58 @@ smart-actions-smart-page-spec-sheet =
     .tooltiptext = Create a { -smart-page-brand-name } with this product’s specs
 smart-actions-smart-page-spec-sheet-focus = A spec sheet for this product, with what each spec means
 
+## Page actions that ask the assistant about the page. Each label is also sent as
+## the user's question, so it has to read well as one.
+
+# Shown on news stories.
+smart-actions-chat-coverage =
+    .label = How did other outlets report this?
+    .tooltiptext = Ask { -smart-window-brand-name } how other news sites covered this story
+# Shown on homes for sale or rent.
+# Variables:
+#   $price (String) - Its price in the user's locale, like "$899,000"
+smart-actions-chat-fair-price =
+    .label = Is { $price } a fair price?
+    .tooltiptext = Ask { -smart-window-brand-name } how this compares with similar homes nearby
+# Shown on movies and series that are at least 25 years old.
+# Variables:
+#   $years (Number) - How many years ago it came out, like 55
+smart-actions-chat-classic =
+    .label =
+        { $years ->
+           *[other] Still worth watching { $years } years later?
+        }
+    .tooltiptext = Ask { -smart-window-brand-name } how well it holds up
+# Shown on books.
+# Variables:
+#   $pages (Number) - How many pages it has, from 100 to 700
+smart-actions-chat-weekend =
+    .label =
+        { $pages ->
+           *[other] Can I finish { $pages } pages in a weekend?
+        }
+    .tooltiptext = Ask { -smart-window-brand-name } how long this takes to read
+# Shown on restaurants.
+# Variables:
+#   $name (String) - The restaurant's name, like "The French Laundry"
+smart-actions-chat-order =
+    .label = What should I order at { $name }?
+    .tooltiptext = Ask { -smart-window-brand-name } what this place is known for
+# Shown on books, courses and products, like "Why 4.5 out of 5 from 33K ratings?"
+# Variables:
+#   $averageRating (Number) - Its average rating out of 5, like 4.5
+#   $ratingCount (Number) - How many people rated it, at least 50, in whole
+#     thousands or millions when it's shortened, like 33000. Only for choosing the
+#     plural form
+#   $shortRatingCount (String) - The same count to show, shortened in the user's
+#     locale, like "33K"
+smart-actions-chat-rating =
+    .label =
+        { $ratingCount ->
+           *[other] Why { $averageRating } out of 5 from { $shortRatingCount } ratings?
+        }
+    .tooltiptext = Ask { -smart-window-brand-name } what people liked and didn’t
+
 ## Grouping the open tabs about the same kind of thing as the current page.
 
 # Variables:
@@ -616,12 +673,20 @@ smart-actions-group-name = Related tabs
 
 ## Page actions that move around the page or its history.
 
+smart-actions-jump-faq =
+    .label = Jump to the FAQ
+    .tooltiptext = Scroll to the first question
 smart-actions-jump-recipe =
     .label = Jump to the recipe
     .tooltiptext = Scroll to the recipe
 smart-actions-jump-steps =
     .label = Jump to the steps
     .tooltiptext = Scroll to the first step
+# Variables:
+#   $category (String) - The page's category as the site names it, like "Laptops"
+smart-actions-more-in-category =
+    .label = More in { $category }
+    .tooltiptext = Open this category on the same site
 smart-actions-back-to-results =
     .label = Back to results
     .tooltiptext = Go back to the search results this page came from

@@ -256,9 +256,9 @@ interface GleanImpl {
     accumulatedTimeToFirstChunk: GleanEventWithExtras<{ chat_id?: string, context_length?: string|number, context_message_count?: string|number, duration?: string|number, location?: string, message_seq?: string|number, model?: string, model_request_count?: string|number, output_tokens?: string|number, request_id?: string, tool_call_count?: string|number, turn_index?: string|number }>;
     actionsToolbarBlockedActions: GleanStringList;
     actionsToolbarBlockedKinds: GleanStringList;
-    actionsToolbarClick: GleanEventWithExtras<{ chat_id?: string, count?: string|number, flow_id?: string, group_id?: string, impression_id?: string, input?: string, length?: string|number, model?: string, pages_back?: string|number, position?: string|number, repeated?: string|boolean, scroll_percent?: string|number, scroll_px?: string|number, shown_ms?: string|number, source?: string, surface?: string, tab_count?: string|number, type?: string, where?: string }>;
+    actionsToolbarClick: GleanEventWithExtras<{ chat_id?: string, count?: string|number, flow_id?: string, group_id?: string, impression_id?: string, input?: string, length?: string|number, loaded?: string|boolean, model?: string, pages_back?: string|number, position?: string|number, repeated?: string|boolean, scroll_percent?: string|number, scroll_px?: string|number, shown_ms?: string|number, source?: string, surface?: string, tab_count?: string|number, type?: string, where?: string }>;
     actionsToolbarClickFailed: GleanEventWithExtras<{ error?: string, filename?: string, lineno?: string|number, source?: string, surface?: string, type?: string }>;
-    actionsToolbarClickShare: Record<"back_to_results"|"chat"|"group"|"jump"|"resume"|"search"|"smart_page"|"watch", GleanQuantity>;
+    actionsToolbarClickShare: Record<"back_to_results"|"chat"|"group"|"jump"|"navigate"|"resume"|"search"|"smart_page"|"watch", GleanQuantity>;
     actionsToolbarCreated: GleanEventWithExtras<{ action_id?: string, flow_id?: string, origin_id?: string, source?: string, surface?: string, type?: string }>;
     actionsToolbarDisabledActions: GleanStringList;
     actionsToolbarMenuCommand: GleanEventWithExtras<{ checked?: string|boolean, id?: string, menu?: string }>;

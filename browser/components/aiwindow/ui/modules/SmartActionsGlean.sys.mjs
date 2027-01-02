@@ -47,6 +47,8 @@ const lazy = XPCOMUtils.declareLazy({
   errorPlace: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   generationErrorType:
     "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs",
+  pageStatus:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   SearchSERPTelemetry:
@@ -63,8 +65,11 @@ const lazy = XPCOMUtils.declareLazy({
  * @type {WeakMap<ChromeWindow, Record<string, {at: number, done: Promise<void>, names: string[], view: object}>>}
  */
 const recordedShown = new WeakMap();
-// How long a results page has to start loading for a click to have its id.
-const RESULTS_WAIT_MS = 5000;
+// Statuses of a page that isn't there, 0 being Firefox's own error page. Others
+// but 200 can come from a check for bots before it.
+const ERROR_STATUSES = [0, 404, 410, 500];
+// How long a page has to start loading for its click to say how it went.
+const PAGE_WAIT_MS = 5000;
 // Where the toolbar is changing the visible pref from, which notifies its
 // observers before setBoolPref returns.
 let settingSource = null;
@@ -117,6 +122,48 @@ export function impressionId(browser) {
 }
 
 /**
+ * @param {MozBrowser} browser
+ * @param {object} [page]
+ * @param {() => boolean} [page.isThere] - Whether it shows already.
+ * @param {string} [page.url] - The address it's loaded from, unless any will do.
+ * @returns {Promise<boolean>} Whether the page starts showing in time, rather
+ *   than taking too long, its tab closing or another page taking its place.
+ */
+async function nextPage(browser, { isThere = () => false, url } = {}) {
+  const { gBrowser } = browser.documentGlobal;
+  const tab = gBrowser.getTabForBrowser(browser);
+  if (!tab || isThere()) {
+    return !!tab;
+  }
+  const { promise, resolve } = Promise.withResolvers();
+  const listener = {
+    onLocationChange(target, webProgress, request, uri, flags) {
+      if (
+        target == browser &&
+        webProgress.isTopLevel &&
+        !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) &&
+        /^https?$/.test(uri.scheme)
+      ) {
+        resolve(
+          !url ||
+            (request instanceof Ci.nsIChannel &&
+              request.originalURI.spec == url)
+        );
+      }
+    },
+  };
+  const giveUp = () => resolve(false);
+  const timer = lazy.setTimeout(giveUp, PAGE_WAIT_MS);
+  gBrowser.addTabsProgressListener(listener);
+  tab.addEventListener("TabClose", giveUp);
+  const shows = await promise;
+  lazy.clearTimeout(timer);
+  gBrowser.removeTabsProgressListener(listener);
+  tab.removeEventListener("TabClose", giveUp);
+  return shows;
+}
+
+/**
  * Waits for a search's results page, which has its id once it starts loading.
  *
  * @param {MozBrowser} browser - The browser it loads in.
@@ -125,36 +172,37 @@ export function impressionId(browser) {
  *   its tab closed or search telemetry doesn't know the search engine.
  */
 export async function resultsPage(browser, lastId) {
-  const { gBrowser } = browser.documentGlobal;
-  const tab = gBrowser.getTabForBrowser(browser);
   const read = () => {
     const id = impressionId(browser);
     return id && id != lastId ? { impression_id: id } : null;
   };
   // It can have loaded already.
-  if (tab && !read()) {
-    const { promise, resolve } = Promise.withResolvers();
-    const listener = {
-      onLocationChange(target, webProgress, _request, uri, flags) {
-        if (
-          target == browser &&
-          webProgress.isTopLevel &&
-          !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) &&
-          /^https?$/.test(uri.scheme)
-        ) {
-          resolve();
-        }
-      },
-    };
-    const timer = lazy.setTimeout(resolve, RESULTS_WAIT_MS);
-    gBrowser.addTabsProgressListener(listener);
-    tab.addEventListener("TabClose", resolve);
-    await promise;
-    lazy.clearTimeout(timer);
-    gBrowser.removeTabsProgressListener(listener);
-    tab.removeEventListener("TabClose", resolve);
-  }
+  await nextPage(browser, { isThere: () => !!read() });
   return read();
+}
+
+/**
+ * @param {string} url - A page of the site.
+ * @param {?MozBrowser} current - The browser it opens in, unless a new one.
+ * @param {Promise<MozBrowser>} [created] - The new one.
+ * @returns {Promise<?{loaded: boolean}>} Whether it's a page rather than an
+ *   error. Null when that isn't known: it didn't load in time, something closed
+ *   or another page took its place, or the site checks for bots first.
+ */
+export async function openedPage(url, current, created) {
+  const { promise: late, resolve } = Promise.withResolvers();
+  const timer = lazy.setTimeout(() => resolve(null), PAGE_WAIT_MS);
+  // A new window that closes at once never has one.
+  const browser = current ?? (await Promise.race([created, late]));
+  lazy.clearTimeout(timer);
+  const isThere = () => !current && /^https?$/.test(browser.currentURI.scheme);
+  if (!browser || !(await nextPage(browser, { isThere, url }))) {
+    return null;
+  }
+  const status = await lazy.pageStatus(browser);
+  return status == 200 || ERROR_STATUSES.includes(status)
+    ? { loaded: status == 200 }
+    : null;
 }
 
 let observingSettings = false;

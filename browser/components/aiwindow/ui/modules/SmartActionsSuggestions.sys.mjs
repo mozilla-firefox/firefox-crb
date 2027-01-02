@@ -41,6 +41,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
+ * @property {boolean} [knowsFaq] - Whether the model was told of the jump to the
+ *   page's FAQ.
  * @property {?string} [pageKind] - The page's kind when asked, if known.
  * @property {string} [promptVersion] - The prompt's params version, if any.
  * @property {SentPrompt} [sent] - What the model was sent, page content
@@ -294,7 +296,10 @@ const PROMPT_VALUES = {
   page_facts: (_tab, _limit, _readPage, _metadata, info) =>
     info?.kind
       ? Object.entries(info)
-          .filter(([key, value]) => key != "steps" && value != null)
+          .filter(
+            ([key, value]) =>
+              !["category", "faq", "steps"].includes(key) && value != null
+          )
           .map(([key, value]) => [
             key,
             key == "price" ? formatPrice(value) : value,
@@ -345,16 +350,23 @@ export async function skipReason(browser, automatic) {
   if (isSensitive(browser.contentTitle, browser.currentURI.spec)) {
     return "sensitive";
   }
+  const status = await pageStatus(browser);
+  return status === 0 || status >= 400 ? "error_page" : null;
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @returns {Promise<?number>} The HTTP status of the page it shows, 0 for
+ *   Firefox's own error page, or null when that can't be told.
+ */
+export async function pageStatus(browser) {
   try {
     const { currentWindowGlobal } = browser.browsingContext;
     // Firefox's own, shown at the address that failed to load.
     if (currentWindowGlobal.documentURI.schemeIs("about")) {
-      return "error_page";
+      return 0;
     }
-    const status = await currentWindowGlobal
-      .getActor("SmartActionsPage")
-      .status();
-    return status >= 400 ? "error_page" : null;
+    return await currentWindowGlobal.getActor("SmartActionsPage").status();
   } catch {
     return null;
   }
