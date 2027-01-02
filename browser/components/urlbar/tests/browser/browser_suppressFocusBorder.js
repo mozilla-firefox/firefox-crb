@@ -139,9 +139,11 @@ add_task(async function afterMousedown_noTopSites() {
 
       EventUtils.synthesizeMouseAtCenter(win.gURLBar.inputField, {}, win);
       // Because the panel opening may not be immediate, we must wait a bit.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(resolve => setTimeout(resolve, 500));
-      Assert.ok(!UrlbarTestUtils.isPopupOpen(win), "The popup is not open.");
+      await TestUtils.ensureConditionHolds(
+        () => !UrlbarTestUtils.isPopupOpen(win),
+        "The popup is not open.",
+        500
+      );
 
       Assert.ok(
         !win.gURLBar.hasAttribute("suppress-focus-border"),

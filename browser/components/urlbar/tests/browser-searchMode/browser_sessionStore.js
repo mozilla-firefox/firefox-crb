@@ -16,6 +16,25 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
 });
 
+const { SpecialPowersForProcess } = ChromeUtils.importESModule(
+  "resource://testing-common/SpecialPowersProcessActor.sys.mjs"
+);
+
+// Closed about:newtab windows stay alive until a shrinking GC (bug 2041420),
+// which the harness only forces in the parent process. Force one where these
+// pages live, or they pile up when this test is repeated and the next ones take
+// seconds to load.
+registerCleanupFunction(async () => {
+  for (let domProcess of ChromeUtils.getAllDOMProcesses()) {
+    if (domProcess.canSend && domProcess.remoteType === "privilegedabout") {
+      await new SpecialPowersForProcess(this, domProcess).spawn([], () => {
+        Cu.forceShrinkingGC();
+        Cu.forceCC();
+      });
+    }
+  }
+});
+
 // This test takes a long time on the OS X 10.14 machines, so request a longer
 // timeout.  See bug 1671045.  This may also fix a different failure on Linux in
 // bug 1671087, but it's not clear.  Regardless, a longer timeout won't hurt.
@@ -204,7 +223,15 @@ async function doTest({
 
   if (exitSearchMode) {
     // If we exited search mode, it should be null.
-    await new Promise(r => win.setTimeout(r, 500));
+    await TestUtils.waitForCondition(
+      () => !SessionStore.isTabRestoring(win.gBrowser.selectedTab),
+      "Waiting for the tab to be restored"
+    );
+    await TestUtils.ensureConditionHolds(
+      () => !win.gURLBar.searchMode,
+      "Search mode should not be restored",
+      500
+    );
     await UrlbarTestUtils.assertSearchMode(win, null);
   } else {
     // If we didn't exit search mode, it should be restored.

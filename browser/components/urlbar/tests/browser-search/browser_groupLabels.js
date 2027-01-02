@@ -396,13 +396,11 @@ add_task(async function clickLabel() {
     AccessibilityUtils.setEnv({ labelRule: false });
     click(result1.element.row, { y: -2 });
     AccessibilityUtils.resetEnv();
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(r => setTimeout(r, 500));
-    Assert.ok(UrlbarTestUtils.isPopupOpen(window), "View remains open");
-    Assert.equal(
-      gBrowser.currentURI.spec,
-      url2,
-      "Current URL is still URL from index 2"
+    await TestUtils.ensureConditionHolds(
+      () =>
+        UrlbarTestUtils.isPopupOpen(window) && gBrowser.currentURI.spec == url2,
+      "View remains open and current URL is still URL from index 2",
+      500
     );
 
     // Now click the main part of the row at index 1. Its URL should load.

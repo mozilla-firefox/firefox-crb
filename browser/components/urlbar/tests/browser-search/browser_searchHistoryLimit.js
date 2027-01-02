@@ -75,13 +75,13 @@ add_task(async function urlbar_checkLongString() {
   );
   EventUtils.synthesizeKey("VK_RETURN");
   await loadPromise;
-  // There's nothing we can wait for, since addition should not be happening.
-  /* eslint-disable mozilla/no-arbitrary-setTimeout */
-  await new Promise(resolve => setTimeout(resolve, 500));
-  let formHistory = (
-    await UrlbarTestUtils.formHistory.search({ source: gEngine.name })
-  ).map(entry => entry.value);
-  Assert.deepEqual(formHistory, [], "Should not find form history");
+  await TestUtils.ensureConditionHolds(
+    async () =>
+      !(await UrlbarTestUtils.formHistory.search({ source: gEngine.name }))
+        .length,
+    "Should not find form history",
+    500
+  );
 
   await UrlbarTestUtils.formHistory.clear();
 });
