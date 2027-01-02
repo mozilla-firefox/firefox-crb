@@ -527,9 +527,11 @@ async function awaitNoTip(searchString, win = window) {
 async function checkTip(win, expectedTip, closeView = true) {
   if (!expectedTip) {
     // Wait a bit for the tip to not show up.
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(resolve => setTimeout(resolve, 100));
-    Assert.ok(!win.gURLBar.view.isOpen, "View is not open");
+    await TestUtils.ensureConditionHolds(
+      () => !win.gURLBar.view.isOpen,
+      "View is not open",
+      100
+    );
     return;
   }
 

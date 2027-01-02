@@ -1,10 +1,6 @@
 /* Any copyright is dedicated to the Public Domain.
    http://creativecommons.org/publicdomain/zero/1.0/ */
 
-ChromeUtils.defineESModuleGetters(this, {
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
-});
-
 const TOPSITES = "about:robots";
 const CONFIG = [
   { identifier: "engine1" },
@@ -175,9 +171,11 @@ async function test_dont_open_switcher(dontOpenKey) {
   await focusSearchModeSwitcher();
   EventUtils.synthesizeKey(dontOpenKey);
 
-  /* eslint-disable mozilla/no-arbitrary-setTimeout */
-  await new Promise(r => setTimeout(r, 50));
-  Assert.ok(!popupOpened, "The popup was not opened");
+  await TestUtils.ensureConditionHolds(
+    () => !popupOpened,
+    "The popup was not opened",
+    50
+  );
   popup.removeEventListener("popupshown", opened);
 }
 

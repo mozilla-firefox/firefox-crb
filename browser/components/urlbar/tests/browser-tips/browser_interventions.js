@@ -244,8 +244,10 @@ add_task(async function pickHelp() {
     await BrowserTestUtils.removeTab(newTab);
 
     // Wait a bit and make sure the clear recent history dialog did not open.
-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-    await new Promise(r => setTimeout(r, 2000));
-    Assert.strictEqual(gDialogBox.isOpen, false, "No dialog should be open");
+    await TestUtils.ensureConditionHolds(
+      () => !gDialogBox.isOpen,
+      "No dialog should be open",
+      2000
+    );
   });
 });
