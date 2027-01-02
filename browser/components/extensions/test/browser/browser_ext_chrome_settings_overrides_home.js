@@ -52,7 +52,6 @@ async function assertPreferencesShown(_spotlight) {
         spotlight,
         "The correct section is spotlighted."
       );
-      await new Promise(r => content.setTimeout(r, 2000));
     }
   );
 
