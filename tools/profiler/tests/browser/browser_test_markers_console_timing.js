@@ -22,6 +22,7 @@ add_task(async function test_console_time_markers() {
     await SpecialPowers.spawn(contentBrowser, [], async () => {
       // console.time/timeEnd pair should create a marker.
       content.console.time("testTimer");
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
       await new Promise(resolve => content.setTimeout(resolve, 5));
       content.console.timeEnd("testTimer");
 

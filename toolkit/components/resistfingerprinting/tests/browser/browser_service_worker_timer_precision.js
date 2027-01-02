@@ -27,6 +27,7 @@ async function collectTimerSamples() {
     // value until real time crosses the next boundary.
     const start = self.performance.now();
     do {
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
       await new Promise(resolve => self.setTimeout(resolve, 10));
     } while (self.performance.now() === start);
     perf.push(self.performance.now());
@@ -45,6 +46,7 @@ async function collectTimestamps(event) {
   perf.clearResourceTimings();
 
   perf.mark("start");
+  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
   await new Promise(resolve => self.setTimeout(resolve, 20));
   perf.mark("end");
   perf.measure("measure", "start", "end");
@@ -65,6 +67,7 @@ async function collectTimestamps(event) {
   for (let i = 0; i < 100 && !entry; i++) {
     [entry] = perf.getEntriesByName(url, "resource");
     if (!entry) {
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
       await new Promise(resolve => self.setTimeout(resolve, 50));
     }
   }
@@ -263,36 +266,46 @@ add_task(async function test_sw_timer_precision_disabled() {
 });
 
 add_task(async function test_sw_performance_timestamps_disabled() {
-  await withServiceWorkerTab(
-    [
-      ["privacy.resistFingerprinting", false],
-      ["privacy.reduceTimerPrecision", false],
-      ["privacy.reduceTimerPrecision.unconditional", false],
-    ],
-    TEST_EMPTY_PAGE,
-    async browser => {
-      await startServiceWorkerEarly(browser);
-      const values = timestampValues(
-        await runFunctionInServiceWorker(browser, collectTimestamps),
-        "SW"
-      );
-      const unclamped = name =>
-        values.some(
-          ([label, value]) =>
-            label.startsWith(name) && !isTimeValueRounded(value, PRECISION_MS)
-        );
-      for (const name of [
-        "performance.timeOrigin",
-        "mark",
-        "measure",
-        "PerformanceResourceTiming",
-        "ExtendableMessageEvent.timeStamp",
-      ]) {
-        ok(
-          unclamped(name),
-          `SW ${name} should expose unclamped values when timer precision reduction is disabled`
+  const values = [];
+  const unclamped = name =>
+    values.some(
+      ([label, value]) =>
+        label.startsWith(name) && !isTimeValueRounded(value, PRECISION_MS)
+    );
+
+  // A worker has a single timeOrigin, which is in whole milliseconds on Windows,
+  // so one in PRECISION_MS of them looks clamped by chance. Try another worker
+  // when that happens.
+  for (let i = 0; i < 3 && !unclamped("performance.timeOrigin"); i++) {
+    await withServiceWorkerTab(
+      [
+        ["privacy.resistFingerprinting", false],
+        ["privacy.reduceTimerPrecision", false],
+        ["privacy.reduceTimerPrecision.unconditional", false],
+      ],
+      TEST_EMPTY_PAGE,
+      async browser => {
+        await startServiceWorkerEarly(browser);
+        values.push(
+          ...timestampValues(
+            await runFunctionInServiceWorker(browser, collectTimestamps),
+            "SW"
+          )
         );
       }
-    }
-  );
+    );
+  }
+
+  for (const name of [
+    "performance.timeOrigin",
+    "mark",
+    "measure",
+    "PerformanceResourceTiming",
+    "ExtendableMessageEvent.timeStamp",
+  ]) {
+    ok(
+      unclamped(name),
+      `SW ${name} should expose unclamped values when timer precision reduction is disabled`
+    );
+  }
 });
