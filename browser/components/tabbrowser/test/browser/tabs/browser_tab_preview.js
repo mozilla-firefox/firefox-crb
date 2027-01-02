@@ -873,12 +873,10 @@ add_task(async function tabNotesTests() {
     window
   );
 
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 300));
-
-  Assert.ok(
-    previewPanel.hasAttribute("panelopen"),
-    "Preview panel is still open"
+  await TestUtils.ensureConditionHolds(
+    () => previewPanel.hasAttribute("panelopen"),
+    "Preview panel is still open",
+    300
   );
 
   info(

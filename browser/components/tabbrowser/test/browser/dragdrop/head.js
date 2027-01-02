@@ -103,46 +103,16 @@ async function runAndCleanup(localeDirection, testFn) {
 const bounds = el => window.windowUtils.getBoundsWithoutFlushing(el);
 
 /**
- * Run an operation with a time limit; if the time limit is exceeded, the
- * operation should fail.
- *
- * The main motivation for this helper was the lack of a time budget for
- * `BrowserTestUtils.waitForEvent` -- if an expected event never fired,
- * then the test would hang until the test runner timed out. That felt like
- * too long to wait for some events that should be triggered in short order.
- *
- * @template T
- * @param {Promise<T>} operation
- *   Async operation to run within a time budget
- * @param {number} timeLimit
- *   The time budget (in milliseconds) for `operation` to run
- * @param {string} message
- *   Rejection message if `operation` loses the race due to exceeding `timeLimit`
- * @returns {Promise<T>}
- */
-function raceTimeout(operation, timeLimit, message) {
-  return Promise.race([
-    operation,
-    new Promise((_, reject) => {
-      /* eslint-disable mozilla/no-arbitrary-setTimeout */
-      window.setTimeout(() => {
-        reject(message);
-      }, timeLimit);
-    }),
-  ]);
-}
-
-/**
  * @param {MozTabbrowserTab} tab
  * @returns {Promise<CustomEvent>}
  *   Resolves to the `TabMove` event emitted from `tab`. Rejects if `tab` did
  *   not move in a timely fashion.
  */
 function waitForTabMove(tab) {
-  return raceTimeout(
+  return TestUtils.promiseWithTimeout(
     BrowserTestUtils.waitForEvent(tab, "TabMove"),
-    1000,
-    "Tab did not change position after a drop"
+    "Waiting for the tab to change position after a drop",
+    1000
   );
 }
 
