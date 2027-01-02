@@ -405,24 +405,22 @@ async function search({
  */
 function waitForLoadStartOrTimeout(win = window, timeoutMs = 1000) {
   let listener;
-  let timeout;
-  return Promise.race([
-    new Promise(resolve => {
-      listener = {
-        onStateChange(browser, webprogress, request, flags) {
-          if (flags & Ci.nsIWebProgressListener.STATE_START) {
-            resolve(request.QueryInterface(Ci.nsIChannel).URI);
-          }
-        },
-      };
-      win.gBrowser.addTabsProgressListener(listener);
-    }),
-    new Promise((resolve, reject) => {
-      timeout = win.setTimeout(() => reject("timed out"), timeoutMs);
-    }),
-  ]).finally(() => {
+  let loadStart = new Promise(resolve => {
+    listener = {
+      onStateChange(browser, webprogress, request, flags) {
+        if (flags & Ci.nsIWebProgressListener.STATE_START) {
+          resolve(request.QueryInterface(Ci.nsIChannel).URI);
+        }
+      },
+    };
+    win.gBrowser.addTabsProgressListener(listener);
+  });
+  return TestUtils.promiseWithTimeout(
+    loadStart,
+    "Waiting for a load to start",
+    timeoutMs
+  ).finally(() => {
     win.gBrowser.removeTabsProgressListener(listener);
-    win.clearTimeout(timeout);
   });
 }
 
