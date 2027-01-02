@@ -10,6 +10,7 @@ var imported = ChromeUtils.importESModule(
 );
 
 add_task(async function test_setTimeout() {
+  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
   let timeout1 = imported.setTimeout(
     () => do_throw("Should not be called"),
     100
@@ -20,6 +21,7 @@ add_task(async function test_setTimeout() {
   imported.clearTimeout(timeout1);
 
   await new Promise(resolve => {
+    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
     let timeout2 = imported.setTimeout(
       (param1, param2) => {
         Assert.ok(true, "Should be called");

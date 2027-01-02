@@ -137,13 +137,6 @@ add_task(async function test_inline_script_start_positions() {
       () => Services.appinfo.processID
     );
 
-    // Wait a bit for scripts to execute.
-    await SpecialPowers.spawn(contentBrowser, [], () => {
-      return new Promise(resolve => {
-        content.window.setTimeout(resolve, 100);
-      });
-    });
-
     const { contentProcess } = await stopProfilerNowAndGetThreads(contentPid);
     Assert.ok(
       !!contentProcess,

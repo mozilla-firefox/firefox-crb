@@ -65,15 +65,16 @@ add_task(async function test_favicon_updates_during_idle_starvation() {
   await dispatchToContent(browser, "TestStarveIdleCallbacks");
 
   // Ensure we're properly starving idle callbacks.
-  let idleStarved = await SpecialPowers.spawn(browser, [], async () => {
+  await SpecialPowers.spawn(browser, [], async () => {
     let fired = false;
     ChromeUtils.idleDispatch(() => {
       fired = true;
     });
-    await new Promise(resolve => content.setTimeout(resolve, 1000));
-    return !fired;
+    await ContentTaskUtils.ensureConditionHolds(
+      () => !fired,
+      "An idle callback didn't fire."
+    );
   });
-  ok(idleStarved, "An idle callback didn't fire.");
 
   let secondIcon = trackFavicon(browser, TEST_ROOT + "moz.png");
 

@@ -42,10 +42,11 @@ add_task(async function test_rs_not_initialized_when_disabled() {
   // 2s is load-bearing: it needs to be long enough to cover a slow
   // async RS init on loaded CI hardware. If this test ever goes
   // intermittent, bump the wait rather than shorten it.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 2000));
-
-  ok(!getCalled, "RemoteSettings.get() should not be called when disabled");
+  await TestUtils.ensureConditionHolds(
+    () => !getCalled,
+    "RemoteSettings.get() should not be called when disabled",
+    2000
+  );
 });
 
 // Basic blocking: a feature selected for blocking via the engines pref

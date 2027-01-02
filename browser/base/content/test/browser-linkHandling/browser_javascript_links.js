@@ -54,12 +54,10 @@ add_task(async function () {
       );
       // This is fragile and might miss the new window, but the test will fail
       // anyway when finishing with an extra window left behind.
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(resolve => setTimeout(resolve, 200));
-      is(
-        BrowserWindowTracker.windowCount,
-        1,
-        "Shift+click on javascript: link shouldn't open a new window"
+      await TestUtils.ensureConditionHolds(
+        () => BrowserWindowTracker.windowCount == 1,
+        "Shift+click on javascript: link shouldn't open a new window",
+        200
       );
     }
   );
@@ -76,12 +74,10 @@ add_task(async function iframe_link() {
         browser.browsingContext.children[0]
       );
 
-      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-      await new Promise(resolve => setTimeout(resolve, 200));
-      is(
-        gBrowser.tabs.length,
-        2,
-        "Click on javascript: link in iframe shouldn't open a new tab"
+      await TestUtils.ensureConditionHolds(
+        () => gBrowser.tabs.length == 2,
+        "Click on javascript: link in iframe shouldn't open a new tab",
+        200
       );
     }
   );

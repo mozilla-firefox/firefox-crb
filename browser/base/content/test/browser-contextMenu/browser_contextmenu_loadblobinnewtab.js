@@ -73,13 +73,10 @@ async function rightClickOpenInNewTabAndReturnContent(selector) {
     gBrowser.selectedBrowser,
     [],
     async function () {
-      while (!content.document.querySelector("body pre")) {
-        await new Promise(resolve =>
-          content.setTimeout(() => {
-            resolve();
-          }, 100)
-        );
-      }
+      await ContentTaskUtils.waitForCondition(
+        () => content.document.querySelector("body pre"),
+        "Waiting for the blob to be shown"
+      );
       return content.document.body.firstElementChild.innerText.trim();
     }
   );
@@ -123,13 +120,10 @@ async function openInNewTabAndReturnContent(selector) {
     gBrowser.selectedBrowser,
     [],
     async function () {
-      while (!content.document.querySelector("body pre")) {
-        await new Promise(resolve =>
-          content.setTimeout(() => {
-            resolve();
-          }, 100)
-        );
-      }
+      await ContentTaskUtils.waitForCondition(
+        () => content.document.querySelector("body pre"),
+        "Waiting for the blob to be shown"
+      );
       return content.document.body.firstElementChild.innerText.trim();
     }
   );

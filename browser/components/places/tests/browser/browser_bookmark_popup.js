@@ -140,11 +140,10 @@ async function test_bookmarks_popup({
         );
 
         if (!shouldAutoClose) {
-          await new Promise(resolve => setTimeout(resolve, 400));
-          Assert.equal(
-            bookmarkPanel.state,
-            "open",
-            "Panel should still be 'open' for non-autoclose"
+          await TestUtils.ensureConditionHolds(
+            () => bookmarkPanel.state == "open",
+            "Panel should still be 'open' for non-autoclose",
+            400
           );
         }
 
@@ -297,11 +296,10 @@ add_task(async function panel_shown_for_new_bookmarks_mousemove_mouseout() {
       await mouseMovePromise;
       info("Got mousemove event");
 
-      await new Promise(resolve => setTimeout(resolve, 400));
-      is(
-        bookmarkPanel.state,
-        "open",
-        "Panel should still be open on mousemove"
+      await TestUtils.ensureConditionHolds(
+        () => bookmarkPanel.state == "open",
+        "Panel should still be open on mousemove",
+        400
       );
     },
     async popupHideFn() {
@@ -709,11 +707,10 @@ add_task(async function ctrl_d_new_bookmark_mousedown_mouseout_no_autoclose() {
       await mouseMovePromise;
       info("Got mousemove event");
 
-      await new Promise(resolve => setTimeout(resolve, 400));
-      is(
-        bookmarkPanel.state,
-        "open",
-        "Panel should still be open on mousemove"
+      await TestUtils.ensureConditionHolds(
+        () => bookmarkPanel.state == "open",
+        "Panel should still be open on mousemove",
+        400
       );
 
       EventUtils.synthesizeMouseAtCenter(

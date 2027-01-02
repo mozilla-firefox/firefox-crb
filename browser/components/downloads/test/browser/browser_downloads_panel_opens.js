@@ -287,12 +287,10 @@ add_task(async function test_customizemode_doesnt_wreck_things() {
   info("Try to open the panel (will not work, in customize mode)");
   let promise = promisePanelOpened();
   DownloadsCommon.getData(window)._notifyDownloadEvent("start");
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(r => setTimeout(r, 100));
-  is(
-    DownloadsPanel.panel.state,
-    "closed",
-    "Should not start opening the panel."
+  await TestUtils.ensureConditionHolds(
+    () => DownloadsPanel.panel.state == "closed",
+    "Should not start opening the panel.",
+    100
   );
 
   let afterCustomizationPromise = BrowserTestUtils.waitForEvent(
