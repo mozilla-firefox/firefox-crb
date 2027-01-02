@@ -193,12 +193,14 @@ async function isTouchEventEmitted(browserOrBrowsingContext) {
           content
         );
 
+        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
         await new Promise(res => content.setTimeout(res, 10));
         EventUtils.synthesizeMouseAtCenter(
           el,
           { type: "mouseup", isSynthesized: false },
           content
         );
+        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
         await new Promise(res => content.setTimeout(res, 50));
       }
 

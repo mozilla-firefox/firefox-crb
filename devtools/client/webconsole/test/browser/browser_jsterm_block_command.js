@@ -79,6 +79,7 @@ async function tryFetching() {
         "https://example.com/browser/devtools/client/webconsole/" +
         "test/browser/test-block-action-style.css";
       const timeout = new Promise(res =>
+        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
         win.setTimeout(() => res(timeoutStr), 1000)
       );
       const fetchPromise = win.fetch(FETCH_URI);

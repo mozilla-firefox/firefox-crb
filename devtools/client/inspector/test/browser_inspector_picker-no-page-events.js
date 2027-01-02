@@ -47,23 +47,19 @@ async function triggerPageEvents(shouldTriggerListeners) {
       EventUtils.synthesizeMouse(h2, 1, 1, { type: "mouseover" }, content);
       if (triggerListeners) {
         await onH2MouseOver;
-      } else {
-        await new Promise(r => {
-          content.setTimeout(r, 1000);
-        });
-      }
-      if (triggerListeners) {
         is(content.wrappedJSObject.events.enter, 1);
         is(content.wrappedJSObject.events.over, 1);
         is(content.wrappedJSObject.events.move, 2);
         is(content.wrappedJSObject.events.out, 1);
         is(content.wrappedJSObject.events.leave, 1);
       } else {
-        is(content.wrappedJSObject.events.enter, 0);
-        is(content.wrappedJSObject.events.over, 0);
-        is(content.wrappedJSObject.events.move, 0);
-        is(content.wrappedJSObject.events.out, 0);
-        is(content.wrappedJSObject.events.leave, 0);
+        await ContentTaskUtils.ensureConditionHolds(
+          () =>
+            Object.values(content.wrappedJSObject.events).every(
+              count => count === 0
+            ),
+          "The page should not get any mouse events"
+        );
       }
       content.wrappedJSObject.reset();
     }
