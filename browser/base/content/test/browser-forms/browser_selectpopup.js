@@ -1,6 +1,5 @@
 /* Any copyright is dedicated to the Public Domain.
    http://creativecommons.org/publicdomain/zero/1.0/ */
-/* eslint-disable mozilla/no-arbitrary-setTimeout */
 
 // This test tests <select> in a child process. This is different than
 // single-process as a <menulist> is used to implement the dropdown list.
@@ -318,9 +317,10 @@ add_task(async function () {
   });
 
   // Wait a bit just to make sure the popup won't close.
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  is(selectPopup.state, "open", "Different popup did not affect open popup");
+  await TestUtils.ensureConditionHolds(
+    () => selectPopup.state == "open",
+    "Different popup did not affect open popup"
+  );
 
   await hideSelectPopup();
 

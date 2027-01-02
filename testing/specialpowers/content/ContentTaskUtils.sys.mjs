@@ -16,6 +16,12 @@
 
 import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  TestUtils: "resource://testing-common/TestUtils.sys.mjs",
+});
+
 export var ContentTaskUtils = {
   /**
    * Checks if a DOM element is hidden.
@@ -117,6 +123,33 @@ export var ContentTaskUtils = {
       `waitForCondition - ${msg}`
     );
     throw msg;
+  },
+
+  /**
+   * Checks that a condition stays true for a while. See
+   * `TestUtils.ensureConditionHolds`.
+   *
+   * @param {Function} condition
+   * @param {string} msg
+   * @param {number} [duration]
+   * @returns {Promise<void>}
+   */
+  ensureConditionHolds(condition, msg, duration) {
+    return lazy.TestUtils.ensureConditionHolds(condition, msg, duration);
+  },
+
+  /**
+   * Waits for a promise, but not for longer than a timeout. See
+   * `TestUtils.promiseWithTimeout`.
+   *
+   * @template T
+   * @param {Promise<T>} promise
+   * @param {string} msg
+   * @param {number} [timeout]
+   * @returns {Promise<T>}
+   */
+  promiseWithTimeout(promise, msg, timeout) {
+    return lazy.TestUtils.promiseWithTimeout(promise, msg, timeout);
   },
 
   /**

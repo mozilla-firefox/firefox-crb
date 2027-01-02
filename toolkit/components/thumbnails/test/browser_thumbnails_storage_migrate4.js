@@ -40,10 +40,11 @@ add_task(async function thumbnails_migrate_to_version_4_keeps_new() {
 
   PageThumbsStorageMigrator.migrate();
 
-  // There is no event to wait for when nothing should happen.
-  // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-  await new Promise(resolve => setTimeout(resolve, 500));
-  ok(thumbnailExists(URL), "Thumbnail was kept at the latest version");
+  await TestUtils.ensureConditionHolds(
+    () => thumbnailExists(URL),
+    "Thumbnail was kept at the latest version",
+    500
+  );
 
   await PageThumbsStorage.remove(URL);
   await SpecialPowers.popPrefEnv();

@@ -78,12 +78,10 @@ add_task(async function testStopStartingAutoScroll() {
         await waitForNewTabForeground;
         // To confirm that autoscrolling won't start accidentally, we should
         // wait a while.
-        // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
-        await new Promise(resolve => setTimeout(resolve, 500));
-        is(
-          autoScroller,
-          undefined,
-          `${aDescription}: autoscroller should not be open because requested tab is now in background`
+        await TestUtils.ensureConditionHolds(
+          () => autoScroller === undefined,
+          `${aDescription}: autoscroller should not be open because requested tab is now in background`,
+          500
         );
         // Clean up
         await EventUtils.promiseNativeMouseEvent({

@@ -69,12 +69,11 @@ add_task(async function testExpiredCache() {
       );
       await BrowserTestUtils.browserLoaded(browser);
 
-      // Wait for 3 times of expiration timeout, hopefully it's evicted...
-      await SpecialPowers.spawn(browser, [], () => {
-        return new Promise(resolve => {
-          content.setTimeout(resolve, 5000);
-        });
-      });
+      const { sessionHistory } = browser.browsingContext;
+      await TestUtils.waitForCondition(
+        () => !sessionHistory.getEntryAtIndex(0).isInBFCache,
+        "Waiting for the first page to be evicted"
+      );
 
       // Go back and verify text content.
       let awaitPageShow = BrowserTestUtils.waitForContentEvent(
